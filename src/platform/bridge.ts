@@ -39,7 +39,6 @@ export function defaultSettings(): AppSettings {
       face: 'official-omega',
       headwear: null,
       eyewear: null,
-      handProp: null,
       keyboard: 'cream-65',
       deskDecor: null,
     },

@@ -21,8 +21,6 @@ function slotToKey(slot: WorkshopSlotId): keyof WorkshopSlotSelection {
   switch (slot) {
     case 'body_finish':
       return 'bodyFinish';
-    case 'hand_prop':
-      return 'handProp';
     case 'desk_decor':
       return 'deskDecor';
     default:

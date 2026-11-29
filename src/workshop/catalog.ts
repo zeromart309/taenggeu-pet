@@ -23,7 +23,6 @@ export const SLOT_LABELS: Record<WorkshopSlotId, string> = {
   face: '五官表情',
   headwear: '头饰 / 帽子',
   eyewear: '眼镜 / 墨镜',
-  hand_prop: '手部小道具',
   keyboard: '立体键盘套件',
   desk_decor: '桌面摆件',
 };
@@ -77,11 +76,6 @@ export const BUILTIN_PARTS: BuiltinSlotPart[] = [
     tintChannels: [{ id: 'frame', label: '镜框色', defaultHex: '#1b1a1c' }],
   },
   {
-    partId: 'taeng-lightstick',
-    slot: 'hand_prop',
-    displayName: '迷你应援小手灯',
-  },
-  {
     partId: 'cream-65',
     slot: 'keyboard',
     displayName: '奶油白键盘',
@@ -115,7 +109,6 @@ export const BUILTIN_PRESETS: BuiltinPreset[] = [
       face: 'official-omega',
       headwear: null,
       eyewear: null,
-      handProp: null,
       keyboard: 'cream-65',
       deskDecor: null,
     },
@@ -131,7 +124,6 @@ export const BUILTIN_PRESETS: BuiltinPreset[] = [
       face: 'official-omega',
       headwear: 'polka-dot-cap',
       eyewear: 'round-sunglasses',
-      handProp: null,
       keyboard: 'walnut-65',
       deskDecor: null,
     },
@@ -147,7 +139,6 @@ export const BUILTIN_PRESETS: BuiltinPreset[] = [
       face: 'official-omega',
       headwear: null,
       eyewear: null,
-      handProp: null,
       keyboard: 'cream-65',
       deskDecor: null,
     },

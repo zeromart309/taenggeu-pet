@@ -20,7 +20,6 @@
         "face": { "type": ["string", "null"] },
         "headwear": { "type": ["string", "null"] },
         "eyewear": { "type": ["string", "null"] },
-        "hand_prop": { "type": ["string", "null"] },
         "keyboard": { "type": ["string", "null"] },
         "desk_decor": { "type": ["string", "null"] }
       }

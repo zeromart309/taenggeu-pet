@@ -12,7 +12,7 @@
 | **工程架构** | Tauri v2 + Rust 原生壳 + Vite + TypeScript + Three.js，彻底前后端状态解耦（[architecture-blueprint.md](architecture-blueprint.md)） |
 | **平台与权限** | macOS 优先落地（兼容 Windows 抽象）；全局键鼠联动设为**可选开关 + 优雅权限引导 + 无权限平滑降级** |
 | **系统实用特性** | 系统级密码框防偷窥（泰蛋捂眼）+ 全屏/游戏检测自动降帧节能 |
-| **扩展生态** | 完整分块皮肤与饰品工作坊（8 大插槽、独立 3D 工坊编辑器、`.taengpack` 校验脚手架与导入导出，见 [workshop-spec.md](workshop-spec.md)） |
+| **扩展生态** | 完整分块皮肤与饰品工作坊（7 大插槽、独立 3D 工坊编辑器、`.taengpack` 校验脚手架与导入导出，见 [workshop-spec.md](workshop-spec.md)） |
 | **暂缓模块** | OBS 透明源与 AI/MCP 服务端首期不纳入，但通过单向事件总线与标准化 JSON Schema 保留扩展接口 |
 
 ---
@@ -58,7 +58,7 @@
 ---
 
 ### Phase 4：完整分块皮肤与饰品工坊生态
-- [x] 开发独立工坊页面（`workshop.html` + `src/app/workshopMain.ts` + `src/workshop/catalog.ts`）：3D 自由轨道视角、居中视口自适应、8 大插槽切换、预设切换、深浅舞台切换、全部动作状态试播
+- [x] 开发独立工坊页面（`workshop.html` + `src/app/workshopMain.ts` + `src/workshop/catalog.ts`）：3D 自由轨道视角、居中视口自适应、7 大插槽切换、预设切换、深浅舞台切换、全部动作状态试播
 - [x] 编写 Rust 侧 `.taengpack` 导入/导出与安全路径校验（`src-tauri/src/workshop/mod.rs`）与 CLI 包校验器（`scripts/validate-workshop-pack.mjs`）
 - [ ] 完成工坊调色盘染色、挂件偏移微调向 3D 场景的完整实时写回与持久化，以及 Tauri 桌面端 `.taengpack` 导出→校验→导入闭环实机验证
 - [ ] 补齐官方预设与对应独立 3D 部件资产（当前内置 3 套预设：`classic-fresh-taenggeu`、`baked-egg-official`、`giant-30cm-taenggeu`；`concert-stage` / `late-night-coder` 及羊角毛巾帽/应援手灯/小夜灯 GLB 待后续由 Codex Blender 管线生成并接入）

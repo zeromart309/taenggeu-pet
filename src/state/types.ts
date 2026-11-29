@@ -8,7 +8,6 @@ export type WorkshopSlotId =
   | 'face'
   | 'headwear'
   | 'eyewear'
-  | 'hand_prop'
   | 'keyboard'
   | 'desk_decor';
 
@@ -18,7 +17,6 @@ export interface WorkshopSlotSelection {
   face: string | null;
   headwear: string | null;
   eyewear: string | null;
-  handProp: string | null;
   keyboard: string | null;
   deskDecor: string | null;
 }

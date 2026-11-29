@@ -166,14 +166,6 @@ export class KeyboardStage {
     if (click) this.mousePulse = 1.0;
   }
 
-  public getMouseHandTarget(): THREE.Vector3 {
-    return new THREE.Vector3(
-      this.mouseMesh.position.x + this.pointerTarget.x,
-      0.16,
-      this.group.position.z + this.mouseMesh.position.z + this.pointerTarget.y,
-    );
-  }
-
   public step(dt: number): void {
     for (const k of this.keys) {
       k.press = Math.max(0, k.press - dt * 9.0);

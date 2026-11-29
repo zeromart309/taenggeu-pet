@@ -8,7 +8,6 @@ const VALID_SLOTS = new Set([
   'face',
   'headwear',
   'eyewear',
-  'hand_prop',
   'keyboard',
   'desk_decor',
 ]);

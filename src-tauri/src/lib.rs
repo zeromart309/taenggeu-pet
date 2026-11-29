@@ -186,7 +186,6 @@ pub fn apply_preset_and_save(app: &AppHandle, preset_id: &str) {
                     face: Some("official-omega".to_string()),
                     headwear: Some("polka-dot-cap".to_string()),
                     eyewear: Some("round-sunglasses".to_string()),
-                    hand_prop: None,
                     keyboard: Some("walnut-65".to_string()),
                     desk_decor: None,
                 };

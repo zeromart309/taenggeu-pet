@@ -6,11 +6,16 @@ import giantGlbUrl from '../../../assets/models/taenggeu-giant-30cm.glb?url';
 import bakedGlbUrl from '../../../assets/models/taenggeu-baked-egg.glb?url';
 import bakedNakedGlbUrl from '../../../assets/models/taenggeu-baked-naked.glb?url';
 import shellPartUrl from '../../../assets/models/parts/yellow-jagged-shell.glb?url';
+import shellGiantPartUrl from '../../../assets/models/parts/yellow-jagged-shell-giant.glb?url';
 import capPartUrl from '../../../assets/models/parts/polka-dot-cap.glb?url';
+import capGiantPartUrl from '../../../assets/models/parts/polka-dot-cap-giant.glb?url';
 import glassesPartUrl from '../../../assets/models/parts/round-sunglasses.glb?url';
+import glassesGiantPartUrl from '../../../assets/models/parts/round-sunglasses-giant.glb?url';
+import saunaYangmeoriUrl from '../../../assets/models/parts/sauna-yangmeori.glb?url';
+import saunaYangmeoriGiantUrl from '../../../assets/models/parts/sauna-yangmeori-giant.glb?url';
+import moodLampUrl from '../../../assets/models/parts/mood-lamp.glb?url';
 import type { AppSettings, CameraPresetId, PetAnimationState } from '../../state/types';
 import { PetStateMachine } from '../../state/petStateMachine';
-import { Spring3D } from '../physics/springs';
 import { KeyboardStage } from './KeyboardStage';
 
 export class TaenggeuScene {
@@ -28,16 +33,6 @@ export class TaenggeuScene {
   private readonly characterSlot = new THREE.Group();
   private activeModelRoot: THREE.Object3D | null = null;
   private bodyGroup: THREE.Object3D | null = null;
-  private pawLeft: THREE.Object3D | null = null;
-  private pawRight: THREE.Object3D | null = null;
-  private pawLHome = new THREE.Vector3(-0.34, 0.45, 0.08);
-  private pawRHome = new THREE.Vector3(0.34, 0.45, 0.08);
-  private pawLScaleHome = new THREE.Vector3(0.05, 0.05, 0.05);
-  private pawRScaleHome = new THREE.Vector3(0.05, 0.05, 0.05);
-  private pawLSpring = new Spring3D(new THREE.Vector3(-0.34, 0.45, 0.08), 5.5, 0.72);
-  private pawRSpring = new Spring3D(new THREE.Vector3(0.34, 0.45, 0.08), 5.5, 0.72);
-  private pawLTarget = new THREE.Vector3(-0.34, 0.45, 0.08);
-  private pawRTarget = new THREE.Vector3(0.34, 0.45, 0.08);
 
   private extraHeadwear: THREE.Object3D | null = null;
   private extraEyewear: THREE.Object3D | null = null;
@@ -178,11 +173,6 @@ export class TaenggeuScene {
   public triggerKeyDown(vk: number): void {
     const res = this.keyboard.pressByVk(vk);
     this.stateMachine.onKeyDown(res.side);
-    if (res.side < 0) {
-      this.pawLTarget.copy(res.target);
-    } else {
-      this.pawRTarget.copy(res.target);
-    }
   }
 
   public triggerMouseMove(nx: number, ny: number): void {
@@ -233,6 +223,7 @@ export class TaenggeuScene {
       : settings.bodyVariant === 'giant-30cm'
         ? giantGlbUrl
         : freshGlbUrl;
+    const isGiantBase = baseUrl === giantGlbUrl;
 
     const gltf = await this.loader.loadAsync(baseUrl);
     if (seq !== this.loadSeq) return;
@@ -242,7 +233,7 @@ export class TaenggeuScene {
     // Normalize Blender export height (~1.4 units tall) onto stage comfortably
     const box = new THREE.Box3().setFromObject(root);
     const height = Math.max(box.max.y - box.min.y, 0.01);
-    const normScale = (settings.bodyVariant === 'giant-30cm' ? 1.32 : 1.18) / height;
+    const normScale = (isGiantBase ? 1.32 : 1.18) / height;
     root.scale.setScalar(normScale);
     root.position.y = -box.min.y * normScale;
 
@@ -256,95 +247,93 @@ export class TaenggeuScene {
     this.characterSlot.add(root);
     this.activeModelRoot = root;
     this.bodyGroup = root.getObjectByName('BodyGroup') ?? root;
-    this.pawLeft = root.getObjectByName('PawLeft') ?? null;
-    this.pawRight = root.getObjectByName('PawRight') ?? null;
-
-    if (this.pawLeft) {
-      this.pawLHome.copy(this.pawLeft.position);
-      this.pawLScaleHome.copy(this.pawLeft.scale);
-    }
-    if (this.pawRight) {
-      this.pawRHome.copy(this.pawRight.position);
-      this.pawRScaleHome.copy(this.pawRight.scale);
-    }
 
     // Handle modular workshop slots against base rig anchors
-    await this.syncModularParts(settings, seq, hasBakedFull);
+    await this.syncModularParts(settings, seq, hasBakedFull, isBakedBase, isGiantBase);
+  }
+
+  private enableShadows(obj: THREE.Object3D): void {
+    obj.traverse((child) => {
+      if (child instanceof THREE.Mesh) {
+        child.castShadow = true;
+        child.receiveShadow = true;
+      }
+    });
   }
 
   private async syncModularParts(
     settings: AppSettings,
     seq: number,
     hasBakedFull: boolean,
+    isBakedBase: boolean,
+    isGiantBase: boolean,
   ): Promise<void> {
     if (!this.activeModelRoot) return;
     const root = this.activeModelRoot;
 
-    // Attach procedural or GLB workshop accessories on anchors
+    // Attach Blender-generated workshop accessories at identity on their named anchors
     const headAnchor = root.getObjectByName('Anchor_HeadTop') ?? this.bodyGroup ?? root;
     const eyeAnchor = root.getObjectByName('Anchor_EyeBridge') ?? this.bodyGroup ?? root;
+    const shellSlot = root.getObjectByName('Slot_Shell') ?? root;
 
     if (settings.slots.headwear === 'polka-dot-cap' && !hasBakedFull) {
-      const capGltf = await this.loader.loadAsync(capPartUrl);
+      const capGltf = await this.loader.loadAsync(isGiantBase ? capGiantPartUrl : capPartUrl);
       if (seq !== this.loadSeq) return;
+      this.enableShadows(capGltf.scene);
       this.extraHeadwear = capGltf.scene;
       headAnchor.add(this.extraHeadwear);
     } else if (settings.slots.headwear === 'sauna-yangmeori') {
-      const yang = this.createSaunaYangmeori();
-      this.extraHeadwear = yang;
-      headAnchor.add(yang);
+      const towelGltf = await this.loader.loadAsync(
+        isGiantBase ? saunaYangmeoriGiantUrl : saunaYangmeoriUrl,
+      );
+      if (seq !== this.loadSeq) return;
+      this.enableShadows(towelGltf.scene);
+      this.extraHeadwear = towelGltf.scene;
+      headAnchor.add(this.extraHeadwear);
     }
 
     if (settings.slots.eyewear === 'round-sunglasses' && !hasBakedFull) {
-      const gl = await this.loader.loadAsync(glassesPartUrl);
+      const gl = await this.loader.loadAsync(isGiantBase ? glassesGiantPartUrl : glassesPartUrl);
       if (seq !== this.loadSeq) return;
+      this.enableShadows(gl.scene);
       this.extraEyewear = gl.scene;
       eyeAnchor.add(this.extraEyewear);
     }
 
-    if (settings.slots.shell === 'yellow-jagged-shell' && settings.slots.bodyFinish === 'baked-caramel') {
-      const sh = await this.loader.loadAsync(shellPartUrl);
-      if (seq !== this.loadSeq) return;
-      this.extraShell = sh.scene;
-      (root.getObjectByName('Slot_Shell') ?? root).add(this.extraShell);
+    const matchesStockShell = isBakedBase
+      ? settings.slots.shell === 'baked-caramel-shell'
+      : settings.slots.shell === 'yellow-jagged-shell';
+    if (!matchesStockShell) {
+      for (const child of shellSlot.children) {
+        child.visible = false;
+      }
+      if (
+        settings.slots.shell === 'yellow-jagged-shell' ||
+        settings.slots.shell === 'baked-caramel-shell'
+      ) {
+        const sh = await this.loader.loadAsync(isGiantBase ? shellGiantPartUrl : shellPartUrl);
+        if (seq !== this.loadSeq) return;
+        this.enableShadows(sh.scene);
+        if (settings.slots.shell === 'baked-caramel-shell') {
+          sh.scene.traverse((child) => {
+            if (child instanceof THREE.Mesh && child.material instanceof THREE.MeshStandardMaterial) {
+              child.material.color.setHex(0xb06424);
+            }
+          });
+        }
+        this.extraShell = sh.scene;
+        shellSlot.add(this.extraShell);
+      }
     }
 
     if (settings.slots.deskDecor === 'mood-lamp') {
-      this.extraDecor = this.createMiniMoodLamp();
-      this.extraDecor.position.set(-1.35, 0.22, 0.45);
+      const lampGltf = await this.loader.loadAsync(moodLampUrl);
+      if (seq !== this.loadSeq) return;
+      this.enableShadows(lampGltf.scene);
+      this.extraDecor = lampGltf.scene;
+      this.extraDecor.position.set(-1.35, 0, 0.45);
       this.scene.add(this.extraDecor);
     }
-  }
-
-  private createSaunaYangmeori(): THREE.Group {
-    const g = new THREE.Group();
-    const mat = new THREE.MeshStandardMaterial({ color: 0xf7f1e3, roughness: 0.94 });
-    const crown = new THREE.Mesh(
-      new THREE.SphereGeometry(0.45, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.45),
-      mat,
-    );
-    g.add(crown);
-    for (const s of [-1, 1]) {
-      const roll = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.075, 12, 20), mat);
-      roll.position.set(s * 0.44, 0.04, 0);
-      roll.rotation.y = Math.PI / 2;
-      g.add(roll);
-    }
-    return g;
-  }
-
-  private createMiniMoodLamp(): THREE.Group {
-    const g = new THREE.Group();
-    const lampMat = new THREE.MeshStandardMaterial({
-      color: 0xfff8dc,
-      emissive: 0xffe49e,
-      emissiveIntensity: 0.45,
-      roughness: 0.5,
-    });
-    const orb = new THREE.Mesh(new THREE.SphereGeometry(0.22, 20, 16), lampMat);
-    orb.scale.set(1, 1.15, 0.95);
-    g.add(orb);
-    return g;
   }
 
   private disposeObjectTree(obj: THREE.Object3D): void {
@@ -377,8 +366,6 @@ export class TaenggeuScene {
       this.activeModelRoot = null;
     }
     this.bodyGroup = null;
-    this.pawLeft = null;
-    this.pawRight = null;
   }
 
   private startLoop(): void {
@@ -395,43 +382,20 @@ export class TaenggeuScene {
 
       if (this.bodyGroup) {
         const isSleep = snap.state === 'sleep';
+        const isPrivacy = snap.state === 'privacy';
         const breath = Math.sin(t * (isSleep ? 1.5 : 2.8)) * (isSleep ? 0.025 : 0.016);
         const bounceY = Math.sin(snap.petBounce * Math.PI) * (snap.state === 'petting' ? 0.14 : 0.03);
-        const leanX = snap.state === 'typing' ? 0.09 : isSleep ? 0.14 : 0;
+        const leanX = isPrivacy ? 0.2 : snap.state === 'typing' ? 0.09 : isSleep ? 0.14 : 0;
         const leanZ = snap.state === 'typing' ? snap.activeSide * -0.04 : Math.sin(t * 1.1) * 0.015;
 
         this.bodyGroup.position.y = bounceY;
         this.bodyGroup.scale.set(
-          1 + breath * 0.4 + snap.petBounce * 0.04,
-          1 - breath - snap.petBounce * 0.04 - (isSleep ? 0.05 : 0),
-          1 + breath * 0.4 + snap.petBounce * 0.04,
+          1 + breath * 0.4 + snap.petBounce * 0.04 + (isPrivacy ? 0.03 : 0),
+          1 - breath - snap.petBounce * 0.04 - (isSleep ? 0.05 : isPrivacy ? 0.06 : 0),
+          1 + breath * 0.4 + snap.petBounce * 0.04 + (isPrivacy ? 0.03 : 0),
         );
         this.bodyGroup.rotation.x = THREE.MathUtils.lerp(this.bodyGroup.rotation.x, leanX, Math.min(1, dt * 10));
         this.bodyGroup.rotation.z = THREE.MathUtils.lerp(this.bodyGroup.rotation.z, leanZ, Math.min(1, dt * 10));
-      }
-
-      // Emergent stubby paws animation when PawLeft/PawRight exist in loaded GLB
-      if (this.pawLeft && this.pawRight) {
-        const showPaws = snap.state === 'typing' || snap.state === 'privacy' || snap.state === 'petting';
-        const targetS = showPaws ? 1.0 : 0.02;
-        if (snap.state === 'typing') {
-          const lGoal = this.pawLTarget.clone().multiplyScalar(0.55);
-          const rGoal = this.pawRTarget.clone().multiplyScalar(0.55);
-          const curL = this.pawLSpring.step(lGoal, dt);
-          const curR = this.pawRSpring.step(rGoal, dt);
-          this.pawLeft.position.copy(curL);
-          this.pawRight.position.copy(curR);
-        } else if (snap.state === 'privacy') {
-          this.pawLeft.position.lerp(new THREE.Vector3(-0.14, 0.56, 0.48), Math.min(1, dt * 12));
-          this.pawRight.position.lerp(new THREE.Vector3(0.14, 0.56, 0.48), Math.min(1, dt * 12));
-        } else {
-          this.pawLeft.position.lerp(this.pawLHome, Math.min(1, dt * 10));
-          this.pawRight.position.lerp(this.pawRHome, Math.min(1, dt * 10));
-        }
-        const sL = THREE.MathUtils.lerp(this.pawLeft.scale.x, targetS * Math.max(this.pawLScaleHome.x, 1), Math.min(1, dt * 12));
-        const sR = THREE.MathUtils.lerp(this.pawRight.scale.x, targetS * Math.max(this.pawRScaleHome.x, 1), Math.min(1, dt * 12));
-        this.pawLeft.scale.setScalar(sL);
-        this.pawRight.scale.setScalar(sR);
       }
 
       this.controls?.update();

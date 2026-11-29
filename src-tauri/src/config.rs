@@ -12,7 +12,6 @@ pub struct WorkshopSlotSelection {
     pub face: Option<String>,
     pub headwear: Option<String>,
     pub eyewear: Option<String>,
-    pub hand_prop: Option<String>,
     pub keyboard: Option<String>,
     pub desk_decor: Option<String>,
 }
@@ -25,7 +24,6 @@ impl Default for WorkshopSlotSelection {
             face: Some("official-omega".to_string()),
             headwear: None,
             eyewear: None,
-            hand_prop: None,
             keyboard: Some("cream-65".to_string()),
             desk_decor: None,
         }

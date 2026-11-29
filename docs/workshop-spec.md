@@ -4,7 +4,7 @@
 
 ---
 
-## 1. 八大分块插槽体系（Modular Slots）
+## 1. 七大分块插槽体系（Modular Slots）
 
 所有部件统一基于 `TaenggeuRoot` 局部坐标系定义（参考 [character-design-3d.md](character-design-3d.md)）：
 
@@ -13,11 +13,10 @@
 | `body_finish` | 蛋体材质与涂装 | Shader 参数 / 表面贴图 | 象牙白、烤蛋微焦渐变、果冻半透、珍珠釉 |
 | `shell` | 蛋壳/下身外衣 | 程序化参数 / `.glb` 替换件 | 经典奶黄锯齿碎裂壳、焦糖烤壳、卫衣下摆、应援蝴蝶结围裙 |
 | `face` | 五官表情组 | 图集（PNG/WebP）或程序化参数 | 须覆盖 `idle`, `blink`, `typing`, `squint`, `happy`, `sleep`, `privacy` 7 态 |
-| `headwear` | 头饰 | `.glb` 挂件（`Anchor_HeadTop`） | 贝雷帽、兔耳发箍、迷你皇冠、头戴式耳机、煎蛋发卡 |
+| `headwear` | 头饰 | `.glb` 挂件（`Anchor_HeadTop`） | 波点头巾帽、汗蒸房羊角毛巾帽、贝雷帽、兔耳发箍 |
 | `eyewear` | 眼部饰品 | `.glb` 挂件（`Anchor_EyeBridge`） | 圆框金丝眼镜、酷黑墨镜、音符荧光镜 |
-| `hand_prop` | 手部/周身道具 | `.glb` 挂件（左手/右手/悬浮） | 复古话筒、应援棒、迷你咖啡杯、小吉他 |
 | `keyboard` | 立体键盘套件 | 配色方案 JSON / `.glb` 键帽组 | 支持 `65%` / `75%` / `108%` 布局与轴体敲击音包 |
-| `desk_decor` | 桌面摆件 | `.glb` 挂件（`Anchor_DeskLeft`/`Right`） | 迷你台灯、黑胶唱片机、奶油蛋糕、应援立牌 |
+| `desk_decor` | 桌面摆件 | `.glb` 挂件（`Anchor_DeskLeft`/`Right`） | 泰蛋小夜灯、黑胶唱片机、奶油蛋糕、应援立牌 |
 
 ---
 
@@ -100,7 +99,7 @@ taenggeu-baked-studio/
    - 禁止路径穿越（`..`、绝对路径、符号链接）与外部网络 URL 贴图引用。
    - `.glb` 中禁止包含可执行脚本或未知扩展节点。
 2. **性能预算（建议上限）**：
-   - 单饰品部件（`headwear` / `eyewear` / `hand_prop` / `desk_decor`）：`<= 8,000` 三角面。
+   - 单饰品部件（`headwear` / `eyewear` / `desk_decor`）：`<= 8,000` 三角面。
    - 主体/蛋壳/键盘套件（`shell` / `keyboard`）：`<= 20,000` 三角面。
    - 单张贴图分辨率：`<= 1024 × 1024 px`；单包解压后总体积：`<= 15 MB`。
 3. **Rig 兼容性检查**：
@@ -113,7 +112,7 @@ taenggeu-baked-studio/
 工坊编辑器作为一个独立非透明窗口（可从托盘菜单「打开泰蛋工坊」唤起），具备以下四大功能区：
 
 1. **中央 3D 预览舞台**：支持鼠标轨道旋转/缩放、背景明暗切换（亮色桌面/暗色桌面模拟）、以及一键测试 `Idle / Typing / Happy / Privacy捂眼 / Sleep` 动画状态。
-2. **左侧插槽拼装栏**：按 8 大插槽浏览内置与导入部件，支持跨创意包混搭与一键恢复默认。
+2. **左侧插槽拼装栏**：按 7 大插槽浏览内置与导入部件，支持跨创意包混搭与一键恢复默认。
 3. **右侧参数微调面板**：调色盘（修改 `tintChannels`）、挂件微调偏移滑块（Fine-tune Offset/Scale）、键盘布局与视角绑定。
 4. **顶部包管理栏**：拖拽或选择 `.taengpack` 导入（自动跑校验报告并提示失败原因）、保存为本地穿搭预设、一键打包导出当前自制方案为 `.taengpack`。
 

@@ -16,6 +16,8 @@ PRODUCT_PROOFS = (
      "taenggeu-giant-30cm", 242),
     ("Giant 30cm / back", "30cm_doll_2.png", (50,85,510,554),
      "taenggeu-giant-30cm-back", 242),
+    ("Baked naked / regular silhouette", "baked_2.jpg", (56,221,400,607),
+     "taenggeu-baked-naked", 237),
 )
 # Step 1 body crop rows, with the hanging loops and raised shell corners omitted
 # from the torso profile. Below y=240 the shell hides the body control sections.
@@ -118,7 +120,7 @@ def proof(matte_dir):
     import numpy as np
     from PIL import Image, ImageDraw, ImageFont
 
-    board = Image.new("RGB", (1500, 1850), "#eae4db")
+    board = Image.new("RGB", (1500, 134 + 429*len(PRODUCT_PROOFS)), "#eae4db")
     draw = ImageDraw.Draw(board)
     try:
         font = ImageFont.truetype("/System/Library/Fonts/Supplemental/Arial.ttf", 23)
@@ -132,7 +134,7 @@ def proof(matte_dir):
         photo = Image.open(PRODUCT_ANGLES / filename).convert("RGB").crop(crop)
         photo_pixels = np.asarray(photo)
         reference = photo_pixels.min(axis=2) < threshold
-        if i == 0:
+        if filename == "baked_2.jpg":
             # Exclude the removable key-ring loops above the shoulder.
             rows = np.asarray(REGULAR_BODY)
             for y in range(39):
@@ -168,6 +170,7 @@ def proof(matte_dir):
         model_aspect = model_height/(box[2]-box[0])
         print(f"ALIGNMENT {label}: {ref_width}x{ref_height} px, photo {ref_aspect:.3f}, "
               f"model {model_aspect:.3f}, IoU {iou:.1%}, mean row width error {error:.1%}", flush=True)
+        assert iou >= .95, f"{label} fell below 95% silhouette IoU"
         rendered = Image.new("RGB", photo.size, "#d4cec4")
         rendered.paste(matte, (dx,dy), matte)
         pixels = photo_pixels.astype(float)*0.52 + np.array([250,246,238])*0.48
@@ -181,7 +184,7 @@ def proof(matte_dir):
         summary = (f"{label}   |   Photo H/W {ref_aspect:.3f}   |   "
                    f"Model H/W {model_aspect:.3f}   |   IoU {iou:.1%}")
         draw.text((30,488+i*429), summary, font=font, fill="#2a2220")
-    draw.text((30,1820), "Warm = official mask   |   Blue = model mask   |   "
+    draw.text((30,board.height-30), "Warm = official mask   |   Blue = model mask   |   "
               "Shared contours show both colors   |   Uniform scale", font=font, fill="#2a2220")
     board.save(RENDERS / "comparison-1to1-overlay.png")
 

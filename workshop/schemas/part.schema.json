@@ -16,7 +16,6 @@
         "face",
         "headwear",
         "eyewear",
-        "hand_prop",
         "keyboard",
         "desk_decor"
       ]
@@ -36,8 +35,6 @@
         "Slot_Face",
         "Anchor_HeadTop",
         "Anchor_EyeBridge",
-        "Anchor_HandLeft",
-        "Anchor_HandRight",
         "Slot_Keyboard",
         "Anchor_DeskLeft",
         "Anchor_DeskRight"

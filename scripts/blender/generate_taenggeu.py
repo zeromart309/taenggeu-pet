@@ -11,11 +11,13 @@ from pathlib import Path
 import struct
 import subprocess
 import sys
+from shutil import copyfile
 from tempfile import TemporaryDirectory
 
 import bpy
 import bmesh
 from mathutils import Vector
+from mathutils.bvhtree import BVHTree
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -35,11 +37,15 @@ RINGS = 22
 SIDES = 48
 HEAD = (0.0, 0.0, REGULAR_HEIGHT)
 BRIDGE = (0.0, -0.374, 1.016)
+GIANT_BRIDGE = (0.0, -0.318, 0.948)
 TRIANGLE_LIMITS = {
     "taenggeu-fresh": 20000, "taenggeu-giant-30cm": 20000,
     "taenggeu-baked-egg": 32000, "taenggeu-baked-naked": 20000,
     "yellow-jagged-shell": 8000, "polka-dot-cap": 8000, "round-sunglasses": 6000,
+    "sauna-yangmeori": 8000, "mood-lamp": 8000,
 }
+TRIANGLE_LIMITS.update({name+"-giant": TRIANGLE_LIMITS[name] for name in (
+    "yellow-jagged-shell", "polka-dot-cap", "round-sunglasses", "sauna-yangmeori")})
 PALETTE = {
     "fresh": ("FEFCF8", "FBE7AA", "130F0E"),
     "baked": ("DDA36D", "B06424", "522A17"),
@@ -205,13 +211,13 @@ def toast_texture():
     return image("Toasted plush with eyewear tan line", np.dstack((tint,np.ones_like(x))))
 
 
-def body(parent, mat, giant):
-    angles = [2*pi*i/SIDES for i in range(SIDES)]
-    latitudes = [(1 - cos(pi*i/RINGS))/2 for i in range(1, RINGS)]
+def body(parent, mat, giant, rings=RINGS, sides=SIDES):
+    angles = [2*pi*i/sides for i in range(sides)]
+    latitudes = [(1 - cos(pi*i/rings))/2 for i in range(1, rings)]
     bottom, height = dimensions(giant)
     rows = [[body_point(t, a, giant=giant) for a in angles] for t in latitudes]
-    rows.insert(0, [body_point(0, 0, giant=giant)] * SIDES)
-    rows.append([(0, 0, height)] * SIDES)
+    rows.insert(0, [body_point(0, 0, giant=giant)] * sides)
+    rows.append([(0, 0, height)] * sides)
     ob = ring_mesh("BodyMesh", rows, mat, parent)
     # Weld both poles while retaining the per-corner UVs.
     weld = ob.modifiers.new("Closed poles", "WELD")
@@ -234,7 +240,7 @@ def skirt(parent, mat, baked=False, giant=False):
             z = np.interp(min(a, 2*pi-a), profile_angles, profile_height)
             edge = (z-bottom)/(height-bottom)
             t = edge*v
-            flare = 0 if giant else .020*abs(sin(a))**6*v**5
+            flare = 0 if giant else .007*abs(sin(a))**6*v**5
             x, y, z = body_point(t, a, .004*sqrt(v)+.007*sin(pi*v)+flare, giant)
             row.append((x, y, z - 0.004*(1-v)))
         rows.append(row)
@@ -306,7 +312,7 @@ def tube(name, points, radii, depth_ratio, mat, parent, closed=False):
         row = []
         for j in range(12):
             a = 2*pi*j/12
-            q = Vector(p) + radii[i]*(cos(a)*normal + Vector((0, sin(a)*depth_ratio, 0)))
+            q = Vector(p) + float(radii[i])*(cos(a)*normal + Vector((0, sin(a)*depth_ratio, 0)))
             row.append(tuple(q))
         rows.append(row)
     if closed:
@@ -354,7 +360,7 @@ def face(parent, mat, giant):
     oval("SignatureMole", (x,front(x,z,giant)-0.005,z), (.009,.006,.0095), mat, parent)
 
 
-def hood_coordinates(u, v):
+def hood_coordinates(u, v, giant=False):
     """Parameterize the baked doll's cracked-shell bonnet around its face opening."""
     angle = 2*pi*u
     cx, cz = sin(angle), cos(angle)
@@ -370,10 +376,11 @@ def hood_coordinates(u, v):
     z_dir = az/opening * np.sin(theta)
     y_dir = -np.cos(theta)
     t = (1+z_dir)/2
-    r = radius(t)/np.sqrt(np.maximum(1e-9, 1-z_dir*z_dir))
+    r = radius(t, giant)/np.sqrt(np.maximum(1e-9, 1-z_dir*z_dir))
     padding = 0.017 + 0.006*np.sin(pi*v)
+    bottom, height = dimensions(giant)
     return ((r+padding)*x_dir, (r*DEPTH+padding)*y_dir,
-            REGULAR_BOTTOM+(REGULAR_HEIGHT-REGULAR_BOTTOM)*t+padding*z_dir)
+            bottom+(height-bottom)*t+padding*z_dir)
 
 
 def hood_texture():
@@ -395,9 +402,9 @@ def hood_texture():
     return image("Cream polka dots", np.dstack((colors, np.ones_like(mask))))
 
 
-def cap(parent, mat, trim, origin=(0, 0, 0)):
+def cap(parent, mat, trim, origin, giant=False):
     bands = [i/24 for i in range(25)]
-    rows = [[tuple(p-o for p,o in zip(hood_coordinates(i/64, v), origin))
+    rows = [[tuple(p-o for p,o in zip(hood_coordinates(i/64, v, giant), origin))
              for i in range(64)] for v in bands]
     ob = ring_mesh("PolkaDotBonnet", rows, mat, parent)
     # Trim the lower hem so the baked body and its caramel skirt stay visible.
@@ -410,8 +417,9 @@ def cap(parent, mat, trim, origin=(0, 0, 0)):
 
     for vertex in model.verts:
         vertex.co.z -= hem_offset(vertex)
+    hem = .303 if giant else .345
     bmesh.ops.bisect_plane(model, geom=[*model.verts, *model.edges, *model.faces],
-                           dist=0.00001, plane_co=(0, 0, .345-origin[2]),
+                           dist=0.00001, plane_co=(0, 0, hem-origin[2]),
                            plane_no=(0,0,1), clear_inner=True)
     for vertex in model.verts:
         vertex.co.z += hem_offset(vertex)
@@ -422,41 +430,189 @@ def cap(parent, mat, trim, origin=(0, 0, 0)):
     thickness(ob, 0.017, 0.005)
     # The official hood closes with two short folded fabric ends.
     for sign, name in ((-1,"Left"), (1,"Right")):
-        x, z = .038*sign, .355
-        bow = oval("BonnetFold"+name, (x-origin[0], front(x,z)-.025-origin[1],
+        x, z = .038*sign, hem+.010
+        bow = oval("BonnetFold"+name, (x-origin[0], front(x,z,giant)-.025-origin[1],
                                       z-origin[2]), (.048,.019,.024), trim, parent, trim=True)
         bow.rotation_euler.y = .32*sign
-    oval("BonnetKnot", (-origin[0],front(0,.361)-.046-origin[1],.361-origin[2]),
+    oval("BonnetKnot", (-origin[0],front(0,hem+.016,giant)-.046-origin[1],hem+.016-origin[2]),
          (.024,.018,.024), trim, parent, trim=True)
     return ob
 
 
-def glasses(parent, materials, origin=(0,0,0)):
+def glasses(parent, materials, origin, giant=False):
     frame, lenses = materials
     ox, oy, oz = origin
+    bottom, height = dimensions(giant)
+    vertical = (height-bottom)/(REGULAR_HEIGHT-REGULAR_BOTTOM)
+    wide = 1.12 if giant else 1
+    lens_y = -.362 if not giant else front(0, origin[2], True)-.085
+    lens_shift = lens_y+.362
     for side, name in ((-1,"Left"), (1,"Right")):
         variant = "baked"
         key = "left_lens" if side < 0 else "right_lens"
         x, z = model_point(variant, CALIBRATION[variant]["landmarks"][key])
+        x *= wide
+        z = origin[2]+(z-BRIDGE[2])*vertical
         cx, cz = x-ox, z-oz
-        cy = -.362-oy
-        loop = [(cx+.134*cos(a), cy+side*.040*cos(a), cz+.111*sin(a))
+        cy = lens_y-oy
+        loop = [(cx+.134*wide*cos(a), cy+side*.040*cos(a), cz+.111*vertical*sin(a))
                 for a in [2*pi*j/44 for j in range(44)]]
         tube("RoundFrame"+name, loop, [.016]*len(loop), .78, frame, parent, closed=True)
-        oval("SmokeLens"+name, (cx,cy+.004,cz), (.131,.013,.109), lenses, parent,
-             side*atan2(.040,.134))
-        outer = cx + side*.149
+        oval("SmokeLens"+name, (cx,cy+.004,cz), (.131*wide,.013,.109*vertical), lenses, parent,
+             side*atan2(.040,.134*wide))
+        outer = cx + side*.149*wide
         oval("Hinge"+name, (outer,cy+.043,cz+.025), (.020,.028,.020),
              frame, parent, -side*.34)
         hinge = (outer, cy+.047, cz+.025)
-        endpoint = (side*.229-ox, -.116-oy, .984-oz)
+        tip_z = origin[2]+(.984-BRIDGE[2])*vertical
+        tip_x = side*.229*wide
+        tip_y = front(tip_x, tip_z, giant)-.013
+        endpoint = (tip_x-ox, tip_y-oy, tip_z-oz)
         middle = ((hinge[0]+endpoint[0])/2, (hinge[1]+endpoint[1])/2, cz+.027)
         arm = [*bezier_path(((hinge, (hinge[0], hinge[1]+.035, hinge[2]),
                               middle, endpoint),), 10), endpoint]
         tube("Temple"+name, arm, [.015]*len(arm), .80, frame, parent)
-    bridge = [(x-ox, -.401-oy, 1.033+0.007*(1-(x/.045)**2)-oz)
+    bridge = [(x*wide-ox, -.401+lens_shift-oy,
+               (1.033-BRIDGE[2]+0.007*(1-(x/.045)**2))*vertical)
               for x in np.linspace(-.045,.027,12)]
     tube("NoseBridge", bridge, [.015]*len(bridge), .85, frame, parent)
+
+
+def towel(parent, terry, fold, giant):
+    bottom, height = dimensions(giant)
+    # Fit to the evaluated subdivision surface as well as the digitized profile.
+    probe = body(parent, terry, giant)
+    bpy.context.view_layer.update()
+    surface = BVHTree.FromObject(probe, bpy.context.evaluated_depsgraph_get())
+    bpy.data.objects.remove(probe, do_unlink=True)
+    angles = [2*pi*i/72 for i in range(72)]
+    # The front hem sweeps down towards both rolls and stays above the lashes.
+    def hem(a):
+        return .735 + .082*max(0, cos(a))**3 - .017*sin(a)*max(0, cos(a))
+
+    def cloth_point(a, v, outside, lift=0):
+        t = 1-(1-hem(a))*cos(pi*v/2)
+        p = Vector(body_point(t, a, giant=giant))
+        radial = Vector((sin(a), -cos(a), 0))
+        hit, normal, _, _ = surface.ray_cast(p+.08*radial, -radial, .17)
+        if hit is None:
+            hit, normal, _, _ = surface.ray_cast(Vector((0,0,height+.05)),
+                                                   Vector((0,0,-1)))
+        depth = .0024
+        if outside:
+            depth = .022 + .014*sin(pi*v/2) + .003*cos(8*a)*sin(pi*v)
+        return tuple(hit+normal*(depth+lift)-Vector((0,0,height)))
+
+    bands = (0,.065,.15,.27,.4,.53,.65,.76,.85,.92,.965,.99,1)
+    rows = [[cloth_point(a, v, True) for a in angles] for v in bands]
+    rows += [[cloth_point(a, v, False) for a in angles] for v in reversed(bands)]
+    rows.append(rows[0])
+    wrap = ring_mesh("CrossedTerryWrap", rows, terry, parent)
+    weld = wrap.modifiers.new("Closed crown and hem", "WELD")
+    weld.merge_threshold = .00001
+
+    def forehead_fold(name, start, end, lower, upper, lift, material):
+        vertices, faces, uvs = [], [], []
+        section = ((0,-.006), (.08,.012), (.25,.031), (.5,.028), (.77,.012), (1,-.006))
+        width = len(section)
+        for i in range(35):
+            u = i/34
+            a = start+(end-start)*u
+            taper = min(1,u*8,(1-u)*8)
+            edge = lower*(1-u)+upper*u+.085*sin(pi*u)
+            for v, d in section:
+                vertices.append(cloth_point(a, edge+v*.32, True, (d+lift)*taper-.004))
+            if i:
+                for j in range(width-1):
+                    start_index = (i-1)*width+j
+                    faces.append((start_index,start_index+width,start_index+width+1,start_index+1))
+                    uvs.extend((((i-1)/34,j/5),(u,j/5),(u,(j+1)/5),((i-1)/34,(j+1)/5)))
+        mesh(name, vertices, faces, material, parent, uvs)
+
+    # Tuck the rising end under the continuous fold that crosses the forehead.
+    forehead_fold("TuckedForeheadFold", -1.14, .34, .046, .46, 0, fold)
+    forehead_fold("CrossingForeheadFold", -1.03, 1.19, .59, .045, .014, terry)
+
+    for side, label in ((-1,"Left"), (1,"Right")):
+        t, a = .812, side*1.05
+        x, y, z = body_point(t, a, giant=giant)
+        cx, cy, cz = x+side*.042, y-.064, z-height+.013
+        bun = oval("TowelRoll"+label, (cx,cy,cz), (.117,.077,.117),
+                   terry, parent, trim=True)
+        for vert in bun.data.vertices:
+            p = vert.co+Vector((cx,cy,cz+height))
+            # Shape the hidden back of the roll around the dome.
+            hit, normal, _, _ = surface.find_nearest(p)
+            clearance = (p-hit).dot(normal)
+            if clearance < .006:
+                vert.co += normal*(.006-clearance)
+        points, radii = [], []
+        for u in np.linspace(0, 1, 44):
+            angle = 3.65*pi*u-.7
+            r = .091*(1-u)+.012*u
+            x, z = cx+side*r*cos(angle), cz+r*sin(angle)
+            y = cy-.077*sqrt(1-(r/.118)**2)
+            points.append((x,y-.004,z))
+            radii.append(.020*(.45+.55*min(1,u*13,(1-u)*14)))
+        tube("RolledTerrySpiral"+label, points, radii, .64, fold, parent)
+
+
+def mood_lamp(parent):
+    silicone = material("Frosted warm silicone", "FFF8ED", .46)
+    shader = silicone.node_tree.nodes.get("Principled BSDF")
+    shader.inputs["Emission Color"].default_value = (*rgb("FFF1D3"), 1)
+    shader.inputs["Emission Strength"].default_value = .15
+    cream = material("Cream lamp shell", "F5DBA0", .58)
+    cocoa = material("Cocoa face print", "7A4B28", .75)
+    gold = material("Golden star print", "EBC357", .54)
+    body(parent, silicone, False, rings=12, sides=32)
+    rows = []
+    for v in (0,.07,.22,.51,.77,.93,1):
+        row = []
+        for a in np.linspace(0, 2*pi, 40, endpoint=False):
+            lip = .235+.035*cos(5*a)
+            row.append(body_point(v*lip, a, .012*sqrt(v)))
+        rows.append(row)
+    base = ring_mesh("LampCreamShell", rows, cream, parent)
+    backing = base.modifiers.new("Rounded shell backing", "SOLIDIFY")
+    backing.thickness = .009
+    for side, label in ((-1,"Left"), (1,"Right")):
+        foot = oval("LampFoot"+label, (side*.166,-.242,.072),
+                    (.145,.122,.083), silicone, parent, trim=True)
+        for vertex in foot.data.vertices:
+            vertex.co.z = max(-.072, vertex.co.z)
+        x, z = side*.148, .598
+        eye = oval("LampEye"+label, (x,front(x,z)-.004,z),
+                   (.046,.014,.046), cocoa, parent, trim=True)
+        eye.rotation_euler.z = side*.27
+        lash = [(x+side*.043*u, front(x+side*.043*u,z+.052*u)-.009, z+.052*u)
+                for u in np.linspace(.35, 1.1, 6)]
+        tube("LampLash"+label, lash, [.011]*len(lash), .7, cocoa, parent)
+    knots = (
+        ((-.084,.528),(-.065,.529),(-.062,.488),(-.046,.496)),
+        ((-.046,.496),(-.031,.5),(-.012,.528),(0,.529)),
+        ((0,.529),(.016,.529),(.033,.496),(.047,.496)),
+        ((.047,.496),(.062,.496),(.066,.526),(.084,.528)),
+    )
+    smile = [(x,front(x,z)-.007,z) for x,z in [*bezier_path(knots, 4), knots[-1][-1]]]
+    tube("LampOmegaSmile", smile, [.015]*len(smile), .7, cocoa, parent)
+    oval("LampTearMole", (.202,front(.202,.513)-.007,.513),
+         (.011,.008,.011), cocoa, parent, trim=True)
+    arc = [(.29+.118*sin(pi*.45*u), .936-.188*u) for u in np.linspace(0,1,18)]
+    points = [(x,front(x,z)-.006,z) for x,z in arc]
+    tube("LampGoldenArc", points, [.012*sin(pi*(.08+.84*u)) for u in np.linspace(0,1,18)],
+         .58, gold, parent)
+    x, z = .414, .687
+    star = [(x+sin(a)*(.027 if i%2==0 else .010),
+             z+cos(a)*(.027 if i%2==0 else .010))
+            for i,a in enumerate(np.linspace(0,2*pi,8,endpoint=False))]
+    appliqué("LampGoldenStar", star, (x,z), parent, gold, False)
+    # Apply the display scale to the payload so its mounting node stays identity.
+    for ob in parent.children:
+        ob.location *= .48
+        for vertex in ob.data.vertices:
+            vertex.co *= .48
+    backing.thickness *= .48
 
 
 def character(variant, materials):
@@ -469,17 +625,13 @@ def character(variant, materials):
     skirt(empty("Slot_Shell", group), materials[finish+"Shell"], baked, giant)
     face(empty("Slot_Face", group), materials[finish+"Thread"], giant)
     head = empty("Anchor_HeadTop", group, (0,0,dimensions(giant)[1]))
-    bridge = empty("Anchor_EyeBridge", group, BRIDGE if not giant else (0,-.318,.948))
+    bridge = empty("Anchor_EyeBridge", group, GIANT_BRIDGE if giant else BRIDGE)
     foot_material = materials["bakedFoot"] if baked else materials["fresh"]
     for side, label in ((-1, "Left"), (1, "Right")):
         foot_x, foot_z, foot_w, foot_depth = ((.185,.077,.187,.170) if giant
                                              else (.159,.071,.162,.153))
         oval("Foot"+label, (side*foot_x,-.176,foot_z), (foot_w,foot_depth,foot_z),
              foot_material, root, side*.05, foot=True)
-        paw = oval("Paw"+label, (side*.24,-.075,.44), (.116,.147,.087),
-                   foot_material, root, side*.15)
-        paw["retracted"] = True
-        empty("Anchor_HeldItem"+label, paw, (side*.065,-.044,0))
     if variant == "baked":
         cap(head, materials["cap"], materials["capTrim"], HEAD)
         glasses(bridge, materials["glasses"], BRIDGE)
@@ -502,7 +654,18 @@ def export(root, path):
                 for m in gltf["meshes"] for p in m["primitives"])
     assert count <= TRIANGLE_LIMITS[path.stem], f"{path.name} exceeds budget: {count:,}"
     assert len({node["name"] for node in gltf["nodes"]}) == len(gltf["nodes"])
-    assert len(gltf.get("images", [])) >= (1 if "sunglasses" not in path.name else 0)
+    names = {node["name"]: node for node in gltf["nodes"]}
+    assert not any(name.startswith(("Paw", "Anchor_HeldItem")) for name in names)
+    if path.stem.startswith("taenggeu-"):
+        def children(name):
+            return {gltf["nodes"][index]["name"] for index in names[name]["children"]}
+
+        assert {"BodyGroup", "FootLeft", "FootRight"} <= children("TaenggeuRoot")
+        assert {"BodyMesh", "Slot_Shell", "Slot_Face", "Anchor_HeadTop",
+                "Anchor_EyeBridge"} == children("BodyGroup")
+        assert children("Slot_Shell") <= {"YellowJaggedShell", "CaramelShell"}
+    if "sauna" in path.stem:
+        assert any("normalTexture" in mat for mat in gltf["materials"])
     print(f"VERIFIED {path.relative_to(ROOT)} {count:,} triangles", flush=True)
 
 
@@ -561,31 +724,44 @@ def remove_tree(root):
         bpy.data.objects.remove(ob, do_unlink=True)
 
 
-def typing_pose(scene, camera):
-    for sign, key in ((-1,"PawLeft"), (1,"PawRight")):
-        paw = bpy.data.objects[key]
-        paw.location = (sign*.285,-.377,.227+(.066 if sign>0 else 0))
-        paw.rotation_euler.x = .48 if sign < 0 else .32
-        paw.scale.y = 1.25
-    keyboard = empty("Typing verification keyboard")
-    board = material("Warm graphite keyboard case", "61554D", .76)
-    keycap = material("Ivory typing keycap", "E5D8B9", .85)
+def mount(path, parent=None):
+    before = set(bpy.data.objects)
+    bpy.ops.import_scene.gltf(filepath=str(path))
+    root, = [ob for ob in bpy.data.objects if ob not in before and ob.parent is None]
+    root.parent = parent
+    assert root.matrix_basis.is_identity
+    return root
 
-    def block(name, center, size, mat):
-        bpy.ops.mesh.primitive_cube_add(size=1, location=center)
-        ob = bpy.context.object
-        ob.name, ob.parent, ob.dimensions = name, keyboard, size
-        bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
-        bevel = ob.modifiers.new("Soft key edges", "BEVEL")
-        bevel.width, bevel.segments = .008, 3
-        ob.data.materials.append(mat)
 
-    block("Keyboard case", (0,-.658,.038), (.875,.348,.074), board)
-    for row in range(4):
-        for col in range(10):
-            block("Keycap", ((col-4.5)*.078,-.54-row*.078,.088), (.069,.066,.042), keycap)
-    render(scene, camera, "taenggeu-fresh-typing-pose", 25, 1.34, target=(0,-.25,.485))
-    remove_tree(keyboard)
+def mount_part(name, parent=None):
+    return mount(MODELS / "parts" / (name+".glb"), parent)
+
+
+def verify_floor(*objects):
+    for ob in objects:
+        floor = min((ob.matrix_world @ vertex.co).z for vertex in ob.data.vertices)
+        assert abs(floor) < .00001, f"{ob.name} floor contact: {floor}"
+
+
+def world_mesh(ob):
+    return ([ob.matrix_world @ vertex.co for vertex in ob.data.vertices],
+            [tuple(poly.vertices) for poly in ob.data.polygons])
+
+
+def verify_fit(part, body, face, tolerance):
+    bpy.context.view_layer.update()
+    skin = BVHTree.FromPolygons(*world_mesh(body))
+    details = [BVHTree.FromPolygons(*world_mesh(ob)) for ob in face.children]
+    distance = float("inf")
+    for ob in part.children_recursive:
+        vertices, faces = world_mesh(ob)
+        tree = BVHTree.FromPolygons(vertices, faces)
+        assert not skin.overlap(tree), f"{part.name} clips {ob.name} into egg"
+        assert not any(detail.overlap(tree) for detail in details), f"{part.name} clips the face"
+        distance = min(distance, min(skin.find_nearest(vertex)[3] for vertex in vertices))
+    assert distance < tolerance, f"{part.name} has lost surface contact: {distance}"
+    print(f"FIT {part.name}: clearance {distance:.5f}, no skin or face intersections",
+          flush=True)
 
 
 def main():
@@ -605,21 +781,37 @@ def main():
     mats["capTrim"] = material("Buttercream fabric trim", "F4D495", .93, pile)
     mats["glasses"] = (material("Black acetate", "141216", .25),
                        material("Smoked brown lenses", "281C14", .20))
-    for filename, attach in (
-        ("yellow-jagged-shell", lambda root: skirt(root, mats["freshShell"])),
-        ("polka-dot-cap", lambda root: cap(root, mats["cap"], mats["capTrim"], HEAD)),
-        ("round-sunglasses", lambda root: glasses(root, mats["glasses"], BRIDGE)),
-    ):
-        part = empty({"yellow-jagged-shell": "YellowJaggedShellPart",
-                      "polka-dot-cap": "PolkaDotCapPart",
-                      "round-sunglasses": "RoundSunglassesPart"}[filename])
-        attach(part)
-        export(part, MODELS / "parts" / (filename+".glb"))
-        remove_tree(part)
+    terry = material("Ivory terrycloth", "F6EAD3", .96, pile)
+    roll = material("Rolled terrycloth hem", "F1E4CB", .96, pile)
+    starter = ROOT / "skins/presets/official-starter/parts"
+    for giant in (False, True):
+        head = (0,0,GIANT_HEIGHT) if giant else HEAD
+        bridge = GIANT_BRIDGE if giant else BRIDGE
+        for filename, name, attach in (
+            ("yellow-jagged-shell", "YellowJaggedShellPart",
+             lambda root: skirt(root, mats["freshShell"], giant=giant)),
+            ("polka-dot-cap", "PolkaDotCapPart",
+             lambda root: cap(root, mats["cap"], mats["capTrim"], head, giant)),
+            ("round-sunglasses", "RoundSunglassesPart",
+             lambda root: glasses(root, mats["glasses"], bridge, giant)),
+            ("sauna-yangmeori", "SaunaYangmeoriPart",
+             lambda root: towel(root, terry, roll, giant)),
+        ):
+            part = empty(name)
+            path = MODELS / "parts" / (filename+("-giant" if giant else "")+".glb")
+            attach(part)
+            export(part, path)
+            if not giant and filename != "sauna-yangmeori":
+                copyfile(path, starter / filename / "model.glb")
+            remove_tree(part)
+    lamp = empty("MoodLampPart")
+    mood_lamp(lamp)
+    export(lamp, MODELS / "parts/mood-lamp.glb")
+    remove_tree(lamp)
     wants_renders = "--models-only" not in sys.argv
     if wants_renders:
         scene, camera, floor = studio()
-    with TemporaryDirectory(prefix="front-matte-", dir=RENDERS) as temp_dir:
+    with TemporaryDirectory(prefix="taenggeu-front-matte-") as temp_dir:
         matte_dir = Path(temp_dir)
         for variant, filename, views in (
             ("fresh", "taenggeu-fresh", (("front",0,0), ("three-quarter",38,.54),
@@ -635,18 +827,50 @@ def main():
                     render(scene, camera, filename+"-"+label, angle, rise)
                 floor.hide_render = scene.render.film_transparent = True
                 scene.cycles.samples = 8
-                if variant != "baked-naked":
-                    render(scene, camera, filename, 0, 0, directory=matte_dir)
+                render(scene, camera, filename, 0, 0, directory=matte_dir)
                 if variant == "giant":
                     render(scene, camera, filename+"-back", 180, 0, directory=matte_dir)
                 floor.hide_render = scene.render.film_transparent = False
                 scene.cycles.samples = 24
-                if variant == "fresh":
-                    typing_pose(scene, camera)
             remove_tree(root)
         if wants_renders:
             subprocess.run(["python3", str(Path(__file__).with_name("calibrate_reference.py")),
                             str(matte_dir)], check=True)
+            for variant in ("fresh", "baked-naked", "giant"):
+                giant = variant == "giant"
+                suffix = "-giant" if giant else ""
+                base = "taenggeu-"+("giant-30cm" if giant else variant)
+                root = mount(MODELS / (base+".glb"))
+                group = root.children[0]
+                slots = {ob.name: ob for ob in group.children}
+                head, eyes = slots["Anchor_HeadTop"], slots["Anchor_EyeBridge"]
+                bpy.context.view_layer.update()
+                verify_floor(*[ob for ob in root.children if ob.name.startswith("Foot")])
+                hat = mount_part("sauna-yangmeori"+suffix, head)
+                verify_fit(hat, slots["BodyMesh"], slots["Slot_Face"], .003)
+                for label, angle, rise in (("front",0,0), ("three-quarter",38,.54)):
+                    render(scene, camera, base+"-sauna-yangmeori"+suffix+"-"+label,
+                           angle, rise)
+                remove_tree(hat)
+                if variant != "baked-naked":
+                    shell = slots["Slot_Shell"]
+                    for ob in list(shell.children):
+                        remove_tree(ob)
+                    mount_part("yellow-jagged-shell"+suffix, shell)
+                    glasses_part = mount_part("round-sunglasses"+suffix, eyes)
+                    verify_fit(glasses_part, slots["BodyMesh"], slots["Slot_Face"], .004)
+                    render(scene, camera, base+"-round-sunglasses"+suffix+"-three-quarter", 38,.54)
+                    remove_tree(glasses_part)
+                    mount_part("polka-dot-cap"+suffix, head)
+                    render(scene, camera, base+"-polka-dot-cap"+suffix+"-three-quarter", 38,.54)
+                remove_tree(root)
+            lamp = mount_part("mood-lamp")
+            bpy.context.view_layer.update()
+            verify_floor(*[ob for ob in lamp.children if ob.name.startswith("LampFoot")])
+            camera.data.ortho_scale = .76
+            render(scene, camera, "mood-lamp-front", 0,.15, target=(0,0,.27))
+            render(scene, camera, "mood-lamp-three-quarter", 30,.60, target=(0,0,.27))
+            remove_tree(lamp)
 
 
 if __name__ == "__main__":
