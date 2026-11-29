@@ -134,8 +134,8 @@ export class TaenggeuScene {
     return this.renderer.domElement;
   }
 
-  public setCameraPreset(preset: CameraPresetId): void {
-    if (this.cameraPreset === preset) return;
+  public setCameraPreset(preset: CameraPresetId, force = false): void {
+    if (!force && this.cameraPreset === preset) return;
     this.cameraPreset = preset;
     const target = new THREE.Vector3(0.14, 0.56, 0.24);
     switch (preset) {
@@ -168,6 +168,16 @@ export class TaenggeuScene {
       this.camera.lookAt(target);
     }
     this.fitStage();
+  }
+
+  public resetCameraView(): void {
+    this.setCameraPreset(this.cameraPreset ?? 'classic-desk', true);
+  }
+
+  public setAutoRotate(enabled: boolean): void {
+    if (!this.controls) return;
+    this.controls.autoRotate = enabled;
+    this.controls.autoRotateSpeed = 1.6;
   }
 
   private fitStage(): void {

@@ -5,57 +5,151 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>TaenggeuPet · 泰蛋分块皮肤与饰品工坊</title>
   </head>
-  <body class="workshop-body">
+  <body class="workshop-body" data-theme="light">
     <div id="workshop-app" class="workshop-layout">
       <header class="ws-topbar">
-        <div class="ws-title">
-          <strong>Taenggeu Workshop</strong>
-          <span>官方 3D 泰蛋分块皮肤与饰品工坊</span>
+        <div class="ws-brand">
+          <div class="ws-logo" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none">
+              <path
+                d="M12 3C8.2 3 5.5 8.1 5.5 13.4C5.5 17.7 8.1 20.5 12 20.5C15.9 20.5 18.5 17.7 18.5 13.4C18.5 8.1 15.8 3 12 3Z"
+                fill="#FBF8F1"
+                stroke="currentColor"
+                stroke-width="1.6"
+              />
+              <path
+                d="M5.7 14.8L8.4 16.4L12 14.3L15.6 16.4L18.3 14.8C18 18.3 15.6 20.5 12 20.5C8.4 20.5 6 18.3 5.7 14.8Z"
+                fill="#F6D365"
+                stroke="currentColor"
+                stroke-width="1.3"
+                stroke-linejoin="round"
+              />
+              <circle cx="9.6" cy="11.2" r="1" fill="currentColor" />
+              <circle cx="14.4" cy="11.2" r="1" fill="currentColor" />
+            </svg>
+          </div>
+          <div class="ws-title">
+            <strong>Taenggeu Workshop</strong>
+            <span>泰蛋潮玩手办工作台</span>
+          </div>
         </div>
+
         <div class="ws-actions">
-          <button data-sound-toggle aria-pressed="false" type="button">音效：关</button>
-          <button id="ws-import-btn" type="button">导入 .taengpack</button>
+          <span id="ws-dirty-pill" class="ws-dirty-pill hidden" role="status" aria-live="polite">
+            <span class="ws-dirty-dot" aria-hidden="true"></span>
+            未应用更改
+          </span>
+          <button id="ws-revert-btn" class="ws-btn ws-btn-ghost hidden" type="button" title="还原为上次应用到桌面的外观">
+            还原更改
+          </button>
+          <button data-sound-toggle aria-pressed="false" class="ws-btn" type="button" title="切换键鼠与摸头合成音效">
+            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M2.5 6.2H5.2L8.8 3.2V12.8L5.2 9.8H2.5V6.2Z" />
+              <path d="M11.3 5.5C12.2 6.4 12.2 9.6 11.3 10.5" />
+            </svg>
+            <span data-sound-label>音效：关</span>
+          </button>
+          <button id="ws-bg-toggle" aria-pressed="false" class="ws-btn" type="button" title="同步切换工坊界面与 3D 展台深浅色调">
+            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="8" cy="8" r="3" />
+              <path d="M8 1.8V3.1M8 12.9V14.2M1.8 8H3.1M12.9 8H14.2M3.6 3.6L4.5 4.5M11.5 11.5L12.4 12.4M12.4 3.6L11.5 4.5M4.5 11.5L3.6 12.4" />
+            </svg>
+            <span id="ws-bg-label">深色展台</span>
+          </button>
+          <span class="ws-divider" aria-hidden="true"></span>
+          <button id="ws-import-btn" class="ws-btn" type="button">导入 .taengpack</button>
           <input id="ws-import-input" type="file" accept=".taengpack,.zip" hidden />
-          <button id="ws-export-btn" type="button">导出当前穿搭包</button>
-          <button id="ws-apply-btn" class="primary" type="button">应用到桌面泰蛋</button>
+          <button id="ws-export-btn" class="ws-btn" type="button">导出穿搭包</button>
+          <button id="ws-apply-btn" class="ws-btn primary" type="button">应用到桌面泰蛋</button>
         </div>
       </header>
 
-      <aside class="ws-sidebar-left">
+      <aside class="ws-sidebar-left" aria-label="穿搭预设与分块插槽">
         <section class="ws-section">
-          <h3>官方体型与快速预设</h3>
+          <div class="ws-section-head">
+            <h3>官方体型与预设方案</h3>
+            <button id="ws-save-preset-toggle" class="ws-inline-action" type="button">存为方案</button>
+          </div>
+          <form id="ws-save-preset-form" class="ws-save-form hidden">
+            <input
+              id="ws-save-preset-input"
+              type="text"
+              maxlength="24"
+              placeholder="输入方案名称，如 汗蒸烤蛋"
+              aria-label="自定义方案名称"
+            />
+            <button class="ws-btn primary ws-btn-sm" type="submit">保存</button>
+            <button id="ws-save-preset-cancel" class="ws-btn ws-btn-sm" type="button">取消</button>
+          </form>
           <div id="ws-preset-list" class="ws-pill-grid"></div>
         </section>
-        <section class="ws-section">
-          <h3>7 大分块插槽</h3>
-          <div id="ws-slot-groups" class="ws-slot-groups"></div>
+
+        <section class="ws-section ws-slot-section">
+          <div class="ws-section-head">
+            <h3>7 大分块插槽</h3>
+            <span id="ws-equipped-count" class="ws-meta-badge">已配 4/7</span>
+          </div>
+          <div id="ws-slot-tabs" class="ws-slot-tabs" role="tablist" aria-label="分块插槽切换"></div>
+          <div id="ws-slot-panel" class="ws-slot-panel" role="tabpanel"></div>
+          <div class="ws-summary-block">
+            <div class="ws-summary-title">当前整套装配</div>
+            <div id="ws-outfit-summary" class="ws-outfit-summary"></div>
+          </div>
         </section>
       </aside>
 
-      <main class="ws-stage-panel">
+      <main class="ws-stage-panel" aria-label="3D 预览展台">
         <div class="ws-stage-controls">
-          <div class="ws-btn-row" id="ws-state-btns">
+          <div class="ws-control-pill" id="ws-state-btns" role="group" aria-label="泰蛋动作状态试播">
             <button data-ws-state="idle" class="active" type="button">待机 굿모닝</button>
             <button data-ws-state="typing" type="button">敲键打字</button>
             <button data-ws-state="petting" type="button">摸头 복복복</button>
             <button data-ws-state="privacy" type="button">密码捂眼</button>
             <button data-ws-state="sleep" type="button">节能打盹</button>
           </div>
-          <div class="ws-btn-row">
-            <button id="ws-bg-toggle" type="button">切换深浅舞台</button>
+          <div class="ws-control-pill" role="group" aria-label="3D 舞台快捷控制">
+            <button id="ws-sim-type-btn" type="button" title="模拟一段连续键盘敲击（也可直接按键盘测试）">
+              <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="1.8" y="4" width="12.4" height="8" rx="1.6" />
+                <path d="M4.3 6.8H5.3M7.5 6.8H8.5M10.7 6.8H11.7M5 9.6H11" />
+              </svg>
+              模拟敲键
+            </button>
+            <button id="ws-autorotate-btn" aria-pressed="false" type="button" title="开启或暂停 360° 展台缓慢旋转">
+              <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M13.2 8A5.2 5.2 0 1 1 11.4 4.1" />
+                <path d="M12.2 2.4V4.8H9.8" />
+              </svg>
+              缓转展示
+            </button>
+            <button id="ws-reset-cam-btn" type="button" title="一键回正 3D 摄像机视角">
+              <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M2.5 5.5V2.8H5.2M10.8 2.8H13.5V5.5M13.5 10.5V13.2H10.8M5.2 13.2H2.5V10.5" />
+                <circle cx="8" cy="8" r="1.6" />
+              </svg>
+              回正视角
+            </button>
           </div>
         </div>
         <div id="ws-canvas-host" class="ws-canvas-host"></div>
-        <div id="ws-pack-notice" class="ws-notice">拖拽 360° 审视当前装配模型；支持跨包混搭并实时校验桌面面数预算。</div>
+        <div id="ws-pack-notice" class="ws-notice" role="status" aria-live="polite">
+          拖拽旋转审视 3D 泰蛋，滚轮缩放，点击泰蛋可直接触发摸头表情与粒子；支持直接按键盘试敲联动。
+        </div>
       </main>
 
-      <aside class="ws-sidebar-right">
+      <aside class="ws-sidebar-right" aria-label="染色微调与舞台设置">
         <section class="ws-section">
-          <h3>已选部件微调 & 染色通道</h3>
+          <div class="ws-section-head">
+            <h3>染色微调 & 推荐色板</h3>
+            <button id="ws-reset-all-tints" class="ws-inline-action" type="button" disabled>全部还原</button>
+          </div>
           <div id="ws-inspector" class="ws-inspector"></div>
         </section>
+
         <section class="ws-section">
-          <h3>桌面布局与视角</h3>
+          <div class="ws-section-head">
+            <h3>桌面布局与默认机位</h3>
+          </div>
           <div class="ws-field">
             <label for="ws-kb-layout">立体键盘布局</label>
             <select id="ws-kb-layout">
@@ -74,8 +168,11 @@
             </select>
           </div>
         </section>
+
         <section class="ws-section">
-          <h3>本地工坊扩展包</h3>
+          <div class="ws-section-head">
+            <h3>本地工坊扩展包</h3>
+          </div>
           <div id="ws-installed-packs" class="ws-installed-packs"></div>
         </section>
       </aside>

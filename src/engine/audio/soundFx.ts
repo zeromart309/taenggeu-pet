@@ -17,9 +17,12 @@ export class SoundFx {
   }
 
   private renderControls(): void {
+    const text = this.enabled ? '音效：开' : '音效：关';
     for (const button of this.controls) {
       button.setAttribute('aria-pressed', String(this.enabled));
-      button.textContent = this.enabled ? '音效：开' : '音效：关';
+      const label = button.querySelector('[data-sound-label]');
+      if (label) label.textContent = text;
+      else button.textContent = text;
     }
   }
 
