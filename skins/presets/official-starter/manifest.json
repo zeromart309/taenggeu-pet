@@ -1,0 +1,30 @@
+{
+  "$schema": "../../../workshop/schemas/pack-manifest.schema.json",
+  "schemaVersion": "1.0.0",
+  "packId": "taenggeu.official-starter",
+  "name": "官方泰蛋核心工坊包",
+  "author": "TaenggeuPet",
+  "version": "1.0.0",
+  "description": "包含官方常规 Fresh、#1 墨镜烤蛋波点帽与奶黄锯齿底壳分块资源",
+  "parts": [
+    {
+      "partId": "yellow-jagged-shell",
+      "slot": "shell",
+      "entry": "parts/yellow-jagged-shell/part.json"
+    },
+    {
+      "partId": "polka-dot-cap",
+      "slot": "headwear",
+      "entry": "parts/polka-dot-cap/part.json"
+    },
+    {
+      "partId": "round-sunglasses",
+      "slot": "eyewear",
+      "entry": "parts/round-sunglasses/part.json"
+    }
+  ],
+  "presets": [
+    "presets/classic-fresh.json",
+    "presets/baked-egg.json"
+  ]
+}

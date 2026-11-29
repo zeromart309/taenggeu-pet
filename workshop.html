@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>TaenggeuPet · 泰蛋分块皮肤与饰品工坊</title>
+  </head>
+  <body class="workshop-body">
+    <div id="workshop-app" class="workshop-layout">
+      <header class="ws-topbar">
+        <div class="ws-title">
+          <strong>Taenggeu Workshop</strong>
+          <span>官方 3D 泰蛋分块皮肤与饰品工坊</span>
+        </div>
+        <div class="ws-actions">
+          <button id="ws-import-btn" type="button">导入 .taengpack</button>
+          <input id="ws-import-input" type="file" accept=".taengpack,.zip" hidden />
+          <button id="ws-export-btn" type="button">导出当前穿搭包</button>
+          <button id="ws-apply-btn" class="primary" type="button">应用到桌面泰蛋</button>
+        </div>
+      </header>
+
+      <aside class="ws-sidebar-left">
+        <section class="ws-section">
+          <h3>官方体型与快速预设</h3>
+          <div id="ws-preset-list" class="ws-pill-grid"></div>
+        </section>
+        <section class="ws-section">
+          <h3>8 大分块插槽</h3>
+          <div id="ws-slot-groups" class="ws-slot-groups"></div>
+        </section>
+      </aside>
+
+      <main class="ws-stage-panel">
+        <div class="ws-stage-controls">
+          <div class="ws-btn-row" id="ws-state-btns">
+            <button data-ws-state="idle" class="active" type="button">待机 굿모닝</button>
+            <button data-ws-state="typing" type="button">敲键打字</button>
+            <button data-ws-state="petting" type="button">摸头 복복복</button>
+            <button data-ws-state="privacy" type="button">密码捂眼</button>
+            <button data-ws-state="sleep" type="button">节能打盹</button>
+          </div>
+          <div class="ws-btn-row">
+            <button id="ws-bg-toggle" type="button">切换深浅舞台</button>
+          </div>
+        </div>
+        <div id="ws-canvas-host" class="ws-canvas-host"></div>
+        <div id="ws-pack-notice" class="ws-notice">拖拽 360° 审视当前装配模型；支持跨包混搭并实时校验桌面面数预算。</div>
+      </main>
+
+      <aside class="ws-sidebar-right">
+        <section class="ws-section">
+          <h3>已选部件微调 & 染色通道</h3>
+          <div id="ws-inspector" class="ws-inspector"></div>
+        </section>
+        <section class="ws-section">
+          <h3>桌面布局与视角</h3>
+          <div class="ws-field">
+            <label for="ws-kb-layout">立体键盘布局</label>
+            <select id="ws-kb-layout">
+              <option value="65">65% 紧凑机械键盘</option>
+              <option value="75">75% 实用机械键盘</option>
+              <option value="108">108 全尺寸机械键盘</option>
+            </select>
+          </div>
+          <div class="ws-field">
+            <label for="ws-cam-preset">默认机位</label>
+            <select id="ws-cam-preset">
+              <option value="classic-desk">经典 3/4 桌面</option>
+              <option value="front-closeup">正面萌态特写</option>
+              <option value="top-down">俯视打字视角</option>
+              <option value="corner-peek">角落探头视角</option>
+            </select>
+          </div>
+        </section>
+        <section class="ws-section">
+          <h3>本地工坊扩展包</h3>
+          <div id="ws-installed-packs" class="ws-installed-packs"></div>
+        </section>
+      </aside>
+    </div>
+    <script type="module" src="/src/app/workshopMain.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,28 @@
+# Dependencies & build outputs
+node_modules/
+dist/
+dist-ssr/
+*.local
+
+# Rust / Tauri
+src-tauri/target/
+src-tauri/gen/schemas/
+
+# Reference clones (keep upstream reference repos untracked inside references/)
+references/kurocat/
+references/official-taenggeu/
+
+# OS & editor artifacts
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.vscode/*
+!.vscode/extensions.json
+.idea/
+
+# Logs & test outputs
+*.log
+playwright-report/
+test-results/
+coverage/

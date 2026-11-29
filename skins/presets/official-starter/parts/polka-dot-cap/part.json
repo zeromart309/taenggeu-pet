@@ -1,0 +1,8 @@
+{
+  "partId": "polka-dot-cap",
+  "slot": "headwear",
+  "displayName": "官方 #1 波点头巾帽",
+  "bodyScaleTarget": "regular",
+  "model": "model.glb",
+  "anchor": "Anchor_HeadTop"
+}

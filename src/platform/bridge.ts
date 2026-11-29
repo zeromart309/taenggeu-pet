@@ -1,0 +1,228 @@
+import { invoke } from '@tauri-apps/api/core';
+import { listen, type UnlistenFn } from '@tauri-apps/api/event';
+import { getCurrentWindow } from '@tauri-apps/api/window';
+import type {
+  AppSettings,
+  InputEvent,
+  InstalledWorkshopPack,
+  PermissionStatus,
+  PowerSavePayload,
+} from '../state/types';
+
+export const isTauriRuntime =
+  typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+
+const STORAGE_KEY = 'taenggeu-pet.preview-settings.v1';
+const channel =
+  !isTauriRuntime && typeof BroadcastChannel !== 'undefined'
+    ? new BroadcastChannel('taenggeu-preview-sync')
+    : null;
+
+export function defaultSettings(): AppSettings {
+  return {
+    x: null,
+    y: null,
+    displayId: null,
+    scale: 1.0,
+    alwaysOnTop: true,
+    clickThrough: false,
+    globalInputEnabled: true,
+    privacyPasswordGuard: true,
+    powerSaveFullscreen: true,
+    keyboardLayout: '65',
+    cameraPreset: 'classic-desk',
+    bodyVariant: 'regular',
+    activePreset: 'classic-fresh-taenggeu',
+    slots: {
+      bodyFinish: 'fresh-ivory',
+      shell: 'yellow-jagged-shell',
+      face: 'official-omega',
+      headwear: null,
+      eyewear: null,
+      handProp: null,
+      keyboard: 'cream-65',
+      deskDecor: null,
+    },
+    tints: {},
+    fpsCap: 60,
+  };
+}
+
+function loadBrowserSettings(): AppSettings {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return defaultSettings();
+    return { ...defaultSettings(), ...JSON.parse(raw) };
+  } catch {
+    return defaultSettings();
+  }
+}
+
+function saveBrowserSettings(settings: AppSettings): void {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+    channel?.postMessage({ type: 'settings', payload: settings });
+  } catch {
+    // ignore quota issues in preview
+  }
+}
+
+export async function getSettings(): Promise<AppSettings> {
+  if (isTauriRuntime) {
+    return invoke<AppSettings>('get_settings');
+  }
+  return loadBrowserSettings();
+}
+
+export async function updateAppearance(params: {
+  activePreset: string;
+  bodyVariant: AppSettings['bodyVariant'];
+  slots: AppSettings['slots'];
+  tints: AppSettings['tints'];
+  keyboardLayout?: AppSettings['keyboardLayout'];
+  cameraPreset?: AppSettings['cameraPreset'];
+}): Promise<AppSettings> {
+  if (isTauriRuntime) {
+    return invoke<AppSettings>('update_appearance', params);
+  }
+  const cur = loadBrowserSettings();
+  const next: AppSettings = {
+    ...cur,
+    activePreset: params.activePreset,
+    bodyVariant: params.bodyVariant,
+    slots: params.slots,
+    tints: params.tints,
+    keyboardLayout: params.keyboardLayout ?? cur.keyboardLayout,
+    cameraPreset: params.cameraPreset ?? cur.cameraPreset,
+  };
+  saveBrowserSettings(next);
+  return next;
+}
+
+export async function getPermissionStatus(): Promise<PermissionStatus> {
+  if (isTauriRuntime) {
+    return invoke<PermissionStatus>('get_permission_status');
+  }
+  return {
+    inputMonitoring: true,
+    accessibility: true,
+    ready: true,
+    platform: 'web-preview',
+  };
+}
+
+export async function requestInputPermission(target: string): Promise<PermissionStatus> {
+  if (isTauriRuntime) {
+    return invoke<PermissionStatus>('request_input_permission', { target });
+  }
+  return getPermissionStatus();
+}
+
+export async function setClickThrough(enabled: boolean): Promise<void> {
+  if (isTauriRuntime) {
+    await invoke('set_click_through', { enabled });
+  }
+}
+
+export async function openWorkshop(): Promise<void> {
+  if (isTauriRuntime) {
+    await invoke('open_workshop');
+    return;
+  }
+  window.open('/workshop.html', '_blank', 'noopener');
+}
+
+export async function saveWindowPosition(x: number, y: number): Promise<void> {
+  if (isTauriRuntime) {
+    await invoke('save_window_position', { x, y });
+  }
+}
+
+export async function startWindowDrag(): Promise<{ x: number; y: number } | null> {
+  if (!isTauriRuntime) return null;
+  const win = getCurrentWindow();
+  await win.startDragging();
+  const pos = await win.outerPosition();
+  return { x: pos.x, y: pos.y };
+}
+
+export async function listWorkshopPacks(): Promise<InstalledWorkshopPack[]> {
+  if (isTauriRuntime) {
+    return invoke<InstalledWorkshopPack[]>('list_workshop_packs');
+  }
+  return [];
+}
+
+export async function importWorkshopPackBytes(bytes: number[]): Promise<InstalledWorkshopPack> {
+  if (isTauriRuntime) {
+    return invoke<InstalledWorkshopPack>('import_workshop_pack_bytes', { bytes });
+  }
+  throw new Error('网页预览暂不解压外部 .taengpack，请在 Tauri 桌面端导入（或使用命令行 pnpm validate:pack 校验）');
+}
+
+export async function exportWorkshopPresetBytes(params: {
+  presetJson: string;
+  packId: string;
+  name: string;
+}): Promise<number[] | null> {
+  if (isTauriRuntime) {
+    return invoke<number[]>('export_workshop_preset_bytes', params);
+  }
+  return null;
+}
+
+export async function subscribeRuntimeEvents(handlers: {
+  onSettings: (s: AppSettings) => void;
+  onPermissionStatus: (p: PermissionStatus) => void;
+  onInput: (e: InputEvent) => void;
+  onPrivacy: (active: boolean) => void;
+  onPowerSave: (p: PowerSavePayload) => void;
+  onPreviewState: (s: string) => void;
+}): Promise<() => void> {
+  if (isTauriRuntime) {
+    const unsubs: UnlistenFn[] = await Promise.all([
+      listen<AppSettings>('taeng-settings', (ev) => handlers.onSettings(ev.payload)),
+      listen<PermissionStatus>('taeng-permission-status', (ev) =>
+        handlers.onPermissionStatus(ev.payload),
+      ),
+      listen<InputEvent>('taeng-input', (ev) => handlers.onInput(ev.payload)),
+      listen<boolean>('taeng-privacy', (ev) => handlers.onPrivacy(ev.payload)),
+      listen<PowerSavePayload>('taeng-power-save', (ev) => handlers.onPowerSave(ev.payload)),
+      listen<string>('taeng-preview-state', (ev) => handlers.onPreviewState(ev.payload)),
+    ]);
+    return () => {
+      for (const u of unsubs) u();
+    };
+  }
+
+  // Browser preview mode: sync across tabs & listen to browser keyboard/pointer directly
+  const onMsg = (ev: MessageEvent) => {
+    if (ev.data?.type === 'settings') {
+      handlers.onSettings(ev.data.payload);
+    }
+  };
+  channel?.addEventListener('message', onMsg);
+
+  const onKeyDown = (e: KeyboardEvent) => {
+    handlers.onInput({ kind: 'keyDown', vk: e.keyCode || 0x41, repeat: e.repeat });
+  };
+  const onPointerMove = (e: PointerEvent) => {
+    const nx = e.clientX / Math.max(1, window.innerWidth);
+    const ny = e.clientY / Math.max(1, window.innerHeight);
+    handlers.onInput({ kind: 'mouseMove', nx, ny });
+  };
+  const onPointerDown = (e: PointerEvent) => {
+    handlers.onInput({ kind: 'mouseDown', button: e.button === 2 ? 'right' : 'left' });
+  };
+
+  window.addEventListener('keydown', onKeyDown);
+  window.addEventListener('pointermove', onPointerMove);
+  window.addEventListener('pointerdown', onPointerDown);
+
+  return () => {
+    channel?.removeEventListener('message', onMsg);
+    window.removeEventListener('keydown', onKeyDown);
+    window.removeEventListener('pointermove', onPointerMove);
+    window.removeEventListener('pointerdown', onPointerDown);
+  };
+}

@@ -1,0 +1,80 @@
+export type KeyboardLayoutId = '65' | '75' | '108';
+export type CameraPresetId = 'classic-desk' | 'front-closeup' | 'top-down' | 'corner-peek';
+export type BodyVariantId = 'regular' | 'giant-30cm';
+
+export type WorkshopSlotId =
+  | 'body_finish'
+  | 'shell'
+  | 'face'
+  | 'headwear'
+  | 'eyewear'
+  | 'hand_prop'
+  | 'keyboard'
+  | 'desk_decor';
+
+export interface WorkshopSlotSelection {
+  bodyFinish: string | null;
+  shell: string | null;
+  face: string | null;
+  headwear: string | null;
+  eyewear: string | null;
+  handProp: string | null;
+  keyboard: string | null;
+  deskDecor: string | null;
+}
+
+export interface AppSettings {
+  x: number | null;
+  y: number | null;
+  displayId: string | null;
+  scale: number;
+  alwaysOnTop: boolean;
+  clickThrough: boolean;
+  globalInputEnabled: boolean;
+  privacyPasswordGuard: boolean;
+  powerSaveFullscreen: boolean;
+  keyboardLayout: KeyboardLayoutId;
+  cameraPreset: CameraPresetId;
+  bodyVariant: BodyVariantId;
+  activePreset: string;
+  slots: WorkshopSlotSelection;
+  tints: Record<string, Record<string, string>>;
+  fpsCap: number;
+}
+
+export interface PermissionStatus {
+  inputMonitoring: boolean;
+  accessibility: boolean;
+  ready: boolean;
+  platform: string;
+}
+
+export interface PowerSavePayload {
+  active: boolean;
+  reason: string | null;
+}
+
+export type InputEvent =
+  | { kind: 'keyDown'; vk: number; repeat: boolean }
+  | { kind: 'keyUp'; vk: number }
+  | { kind: 'mouseDown'; button: string }
+  | { kind: 'mouseUp'; button: string }
+  | { kind: 'mouseWheel'; delta: number }
+  | { kind: 'mouseMove'; nx: number; ny: number }
+  | { kind: 'privacyTyping' };
+
+export type PetAnimationState = 'idle' | 'typing' | 'petting' | 'privacy' | 'sleep';
+
+export interface InstalledWorkshopPack {
+  manifest: {
+    schemaVersion: string;
+    packId: string;
+    name: string;
+    author: string;
+    version: string;
+    description: string;
+    parts: Array<{ partId: string; slot: WorkshopSlotId; entry: string }>;
+    presets: string[];
+  };
+  rootDir: string;
+}

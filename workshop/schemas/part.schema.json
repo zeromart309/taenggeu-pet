@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://taenggeu-pet.local/schemas/part.schema.json",
+  "title": "Taenggeu Workshop Modular Part",
+  "type": "object",
+  "required": ["partId", "slot", "displayName"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "partId": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{1,48}$" },
+    "slot": {
+      "type": "string",
+      "enum": [
+        "body_finish",
+        "shell",
+        "face",
+        "headwear",
+        "eyewear",
+        "hand_prop",
+        "keyboard",
+        "desk_decor"
+      ]
+    },
+    "displayName": { "type": "string", "minLength": 1, "maxLength": 48 },
+    "bodyScaleTarget": {
+      "type": "string",
+      "enum": ["regular", "giant-30cm", "any"]
+    },
+    "model": { "type": "string" },
+    "anchor": {
+      "type": "string",
+      "enum": [
+        "TaenggeuRoot",
+        "BodyGroup",
+        "Slot_Shell",
+        "Slot_Face",
+        "Anchor_HeadTop",
+        "Anchor_EyeBridge",
+        "Anchor_HandLeft",
+        "Anchor_HandRight",
+        "Slot_Keyboard",
+        "Anchor_DeskLeft",
+        "Anchor_DeskRight"
+      ]
+    },
+    "transform": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "position": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+        "rotationDeg": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+        "scale": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 }
+      }
+    },
+    "tintChannels": {
+      "type": "array",
+      "maxItems": 6,
+      "items": {
+        "type": "object",
+        "required": ["id", "label", "defaultHex"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z0-9_-]{1,32}$" },
+          "label": { "type": "string", "minLength": 1, "maxLength": 32 },
+          "materialName": { "type": "string" },
+          "defaultHex": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" }
+        }
+      }
+    },
+    "materialParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "baseColorHex": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" },
+        "gradientTopHex": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" },
+        "roughness": { "type": "number", "minimum": 0, "maximum": 1 },
+        "plushStrength": { "type": "number", "minimum": 0, "maximum": 1 },
+        "sunglassesTanLine": { "type": "boolean" }
+      }
+    },
+    "faceStates": {
+      "type": "object",
+      "required": ["idle", "blink", "typing", "happy", "sleep", "privacy"],
+      "additionalProperties": { "type": "string" }
+    }
+  }
+}

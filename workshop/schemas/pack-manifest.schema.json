@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://taenggeu-pet.local/schemas/pack-manifest.schema.json",
+  "title": "Taenggeu Workshop Pack Manifest",
+  "type": "object",
+  "required": ["schemaVersion", "packId", "name", "version", "parts"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "schemaVersion": { "type": "string", "const": "1.0.0" },
+    "packId": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]{2,63}$"
+    },
+    "name": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "author": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "version": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?$"
+    },
+    "engineMinVersion": { "type": "string" },
+    "description": { "type": "string", "maxLength": 280 },
+    "preview": { "type": "string" },
+    "tags": {
+      "type": "array",
+      "maxItems": 12,
+      "items": { "type": "string", "minLength": 1, "maxLength": 24 }
+    },
+    "parts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["partId", "slot", "entry"],
+        "additionalProperties": false,
+        "properties": {
+          "partId": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{1,48}$" },
+          "slot": {
+            "type": "string",
+            "enum": [
+              "body_finish",
+              "shell",
+              "face",
+              "headwear",
+              "eyewear",
+              "hand_prop",
+              "keyboard",
+              "desk_decor"
+            ]
+          },
+          "entry": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "presets": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    }
+  }
+}

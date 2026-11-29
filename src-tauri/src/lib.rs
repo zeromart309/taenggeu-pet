@@ -1,0 +1,328 @@
+mod config;
+mod guards;
+mod input;
+mod platform;
+mod tray;
+mod workshop;
+
+use config::{load_settings, normalize_body_variant, normalize_camera_preset, normalize_keyboard_layout, save_settings, AppSettings, WorkshopSlotSelection};
+use input::permission::PermissionStatus;
+use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use tauri::{AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, Size, State, WebviewUrl, WebviewWindowBuilder};
+use workshop::InstalledWorkshopPack;
+
+pub struct AppState {
+    pub settings: Arc<Mutex<AppSettings>>,
+    pub paused: Arc<AtomicBool>,
+}
+
+fn emit_settings(app: &AppHandle, settings: &AppSettings) {
+    let _ = app.emit("taeng-settings", settings);
+    tray::sync_tray_checks(app);
+}
+
+#[tauri::command]
+fn get_settings(state: State<'_, AppState>) -> AppSettings {
+    state
+        .settings
+        .lock()
+        .map(|s| s.clone())
+        .unwrap_or_else(|_| AppSettings::default())
+}
+
+#[tauri::command]
+fn update_appearance(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    active_preset: String,
+    body_variant: String,
+    slots: WorkshopSlotSelection,
+    tints: BTreeMap<String, BTreeMap<String, String>>,
+    keyboard_layout: Option<String>,
+    camera_preset: Option<String>,
+) -> Result<AppSettings, String> {
+    let mut guard = state.settings.lock().map_err(|_| "settings lock poisoned")?;
+    guard.active_preset = active_preset;
+    guard.body_variant = normalize_body_variant(&body_variant);
+    guard.slots = slots;
+    guard.tints = tints;
+    if let Some(kb) = keyboard_layout {
+        guard.keyboard_layout = normalize_keyboard_layout(&kb);
+    }
+    if let Some(cam) = camera_preset {
+        guard.camera_preset = normalize_camera_preset(&cam);
+    }
+    let snapshot = guard.clone();
+    drop(guard);
+
+    save_settings(&app, &snapshot)?;
+    if let Some(win) = app.get_webview_window("main") {
+        let (w, h) = platform::window_dimensions(&snapshot.keyboard_layout, snapshot.scale);
+        let _ = win.set_size(Size::Logical(LogicalSize { width: w, height: h }));
+    }
+    emit_settings(&app, &snapshot);
+    Ok(snapshot)
+}
+
+#[tauri::command]
+fn save_window_position(app: AppHandle, state: State<'_, AppState>, x: i32, y: i32) {
+    if let Ok(mut guard) = state.settings.lock() {
+        guard.x = Some(x);
+        guard.y = Some(y);
+        let _ = save_settings(&app, &guard);
+    }
+}
+
+#[tauri::command]
+fn set_click_through(app: AppHandle, enabled: bool) {
+    apply_click_through_and_save(&app, enabled);
+}
+
+#[tauri::command]
+fn set_global_input_enabled(app: AppHandle, enabled: bool) -> PermissionStatus {
+    apply_global_input_and_save(&app, enabled);
+    input::permission::probe_permission_status()
+}
+
+#[tauri::command]
+fn get_permission_status() -> PermissionStatus {
+    input::permission::probe_permission_status()
+}
+
+#[tauri::command]
+fn request_input_permission(target: String) -> PermissionStatus {
+    input::permission::request_or_open_settings(&target)
+}
+
+#[tauri::command]
+fn open_workshop(app: AppHandle) -> Result<(), String> {
+    open_workshop_window(&app)
+}
+
+#[tauri::command]
+fn list_workshop_packs(app: AppHandle) -> Vec<InstalledWorkshopPack> {
+    workshop::list_installed_packs(&app)
+}
+
+#[tauri::command]
+fn import_workshop_pack_bytes(
+    app: AppHandle,
+    bytes: Vec<u8>,
+) -> Result<InstalledWorkshopPack, String> {
+    workshop::import_taengpack_bytes(&app, &bytes)
+}
+
+#[tauri::command]
+fn export_workshop_preset_bytes(
+    preset_json: String,
+    pack_id: String,
+    name: String,
+) -> Result<Vec<u8>, String> {
+    workshop::export_preset_taengpack(&preset_json, &pack_id, &name)
+}
+
+#[tauri::command]
+fn preview_workshop_state(app: AppHandle, state_name: String) {
+    let _ = app.emit("taeng-preview-state", state_name);
+}
+
+pub fn apply_click_through_and_save(app: &AppHandle, enabled: bool) {
+    if let Some(win) = app.get_webview_window("main") {
+        let _ = win.set_ignore_cursor_events(enabled);
+    }
+    if let Ok(mut guard) = app.state::<AppState>().settings.lock() {
+        guard.click_through = enabled;
+        let snapshot = guard.clone();
+        drop(guard);
+        let _ = save_settings(app, &snapshot);
+        emit_settings(app, &snapshot);
+    }
+}
+
+pub fn apply_global_input_and_save(app: &AppHandle, enabled: bool) {
+    input::input_hook::set_global_input_enabled(enabled);
+    if let Ok(mut guard) = app.state::<AppState>().settings.lock() {
+        guard.global_input_enabled = enabled;
+        let snapshot = guard.clone();
+        drop(guard);
+        let _ = save_settings(app, &snapshot);
+        emit_settings(app, &snapshot);
+    }
+    let status = input::permission::probe_permission_status();
+    let _ = app.emit("taeng-permission-status", &status);
+}
+
+pub fn apply_privacy_guard_and_save(app: &AppHandle, enabled: bool) {
+    if let Ok(mut guard) = app.state::<AppState>().settings.lock() {
+        guard.privacy_password_guard = enabled;
+        let snapshot = guard.clone();
+        drop(guard);
+        let _ = save_settings(app, &snapshot);
+        emit_settings(app, &snapshot);
+    }
+}
+
+pub fn apply_power_save_and_save(app: &AppHandle, enabled: bool) {
+    if let Ok(mut guard) = app.state::<AppState>().settings.lock() {
+        guard.power_save_fullscreen = enabled;
+        let snapshot = guard.clone();
+        drop(guard);
+        let _ = save_settings(app, &snapshot);
+        emit_settings(app, &snapshot);
+    }
+}
+
+pub fn apply_preset_and_save(app: &AppHandle, preset_id: &str) {
+    if let Ok(mut guard) = app.state::<AppState>().settings.lock() {
+        guard.active_preset = preset_id.to_string();
+        match preset_id {
+            "baked-egg-official" => {
+                guard.body_variant = "regular".to_string();
+                guard.slots = WorkshopSlotSelection {
+                    body_finish: Some("baked-caramel".to_string()),
+                    shell: Some("baked-caramel-shell".to_string()),
+                    face: Some("official-omega".to_string()),
+                    headwear: Some("polka-dot-cap".to_string()),
+                    eyewear: Some("round-sunglasses".to_string()),
+                    hand_prop: None,
+                    keyboard: Some("walnut-65".to_string()),
+                    desk_decor: None,
+                };
+            }
+            "giant-30cm-taenggeu" => {
+                guard.body_variant = "giant-30cm".to_string();
+                guard.slots = WorkshopSlotSelection::default();
+            }
+            _ => {
+                guard.body_variant = "regular".to_string();
+                guard.slots = WorkshopSlotSelection::default();
+            }
+        }
+        let snapshot = guard.clone();
+        drop(guard);
+        let _ = save_settings(app, &snapshot);
+        emit_settings(app, &snapshot);
+    }
+}
+
+pub fn toggle_pet_visibility(app: &AppHandle) {
+    if let Some(win) = app.get_webview_window("main") {
+        let visible = win.is_visible().unwrap_or(true);
+        if visible {
+            let _ = win.hide();
+            app.state::<AppState>().paused.store(true, Ordering::SeqCst);
+            input::input_hook::set_paused(true);
+        } else {
+            let _ = win.show();
+            app.state::<AppState>().paused.store(false, Ordering::SeqCst);
+            input::input_hook::set_paused(false);
+        }
+        tray::sync_tray_checks(app);
+    }
+}
+
+pub fn reset_pet_position(app: &AppHandle) {
+    if let Some(win) = app.get_webview_window("main") {
+        #[cfg(target_os = "macos")]
+        {
+            let _ = platform::macos_window::place_bottom_right(&win, None);
+        }
+        if let Ok(mut guard) = app.state::<AppState>().settings.lock() {
+            guard.x = None;
+            guard.y = None;
+            guard.click_through = false;
+            let _ = win.set_ignore_cursor_events(false);
+            let snapshot = guard.clone();
+            drop(guard);
+            let _ = save_settings(app, &snapshot);
+            emit_settings(app, &snapshot);
+        }
+    }
+}
+
+pub fn open_workshop_window(app: &AppHandle) -> Result<(), String> {
+    if let Some(win) = app.get_webview_window("workshop") {
+        let _ = win.show();
+        let _ = win.set_focus();
+        return Ok(());
+    }
+    WebviewWindowBuilder::new(app, "workshop", WebviewUrl::App("workshop.html".into()))
+        .title("TaenggeuPet · 泰蛋分块皮肤与饰品工坊")
+        .inner_size(980.0, 660.0)
+        .min_inner_size(820.0, 560.0)
+        .resizable(true)
+        .build()
+        .map_err(|e| format!("open workshop window: {e}"))?;
+    Ok(())
+}
+
+pub fn run() {
+    tauri::Builder::default()
+        .setup(|app| {
+            let handle = app.handle();
+            let initial_settings = load_settings(handle);
+            let settings_arc = Arc::new(Mutex::new(initial_settings.clone()));
+            let paused_arc = Arc::new(AtomicBool::new(false));
+
+            app.manage(AppState {
+                settings: settings_arc.clone(),
+                paused: paused_arc.clone(),
+            });
+
+            if let Some(win) = app.get_webview_window("main") {
+                let (w, h) = platform::window_dimensions(
+                    &initial_settings.keyboard_layout,
+                    initial_settings.scale,
+                );
+                let _ = win.set_size(Size::Logical(LogicalSize { width: w, height: h }));
+
+                #[cfg(target_os = "macos")]
+                {
+                    platform::macos_window::configure_pet_window(&win, initial_settings.always_on_top);
+                    if let (Some(x), Some(y)) = (initial_settings.x, initial_settings.y) {
+                        let _ = win.set_position(PhysicalPosition::new(x, y));
+                        platform::macos_window::clamp_to_screens(&win);
+                    } else {
+                        let _ = platform::macos_window::place_bottom_right(
+                            &win,
+                            initial_settings.display_id.as_deref(),
+                        );
+                    }
+                    platform::macos_window::register_display_change_observer(handle);
+                }
+            }
+
+            tray::setup_tray(handle)?;
+            input::input_hook::start(handle.clone(), initial_settings.global_input_enabled);
+            guards::privacy::start_password_privacy_watcher(
+                handle.clone(),
+                settings_arc.clone(),
+                paused_arc.clone(),
+            );
+            guards::game_detect::start_fullscreen_power_watcher(
+                handle.clone(),
+                settings_arc,
+                paused_arc,
+            );
+
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            get_settings,
+            update_appearance,
+            save_window_position,
+            set_click_through,
+            set_global_input_enabled,
+            get_permission_status,
+            request_input_permission,
+            open_workshop,
+            list_workshop_packs,
+            import_workshop_pack_bytes,
+            export_workshop_preset_bytes,
+            preview_workshop_state,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running TaenggeuPet");
+}

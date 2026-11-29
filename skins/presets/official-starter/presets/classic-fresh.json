@@ -1,0 +1,15 @@
+{
+  "presetId": "classic-fresh-taenggeu",
+  "name": "Fresh 常规白蛋（默认）",
+  "bodyVariant": "regular",
+  "slots": {
+    "body_finish": "fresh-ivory",
+    "shell": "yellow-jagged-shell",
+    "face": "official-omega",
+    "headwear": null,
+    "eyewear": null,
+    "hand_prop": null,
+    "keyboard": "cream-65",
+    "desk_decor": null
+  }
+}

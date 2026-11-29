@@ -1,0 +1,8 @@
+{
+  "partId": "yellow-jagged-shell",
+  "slot": "shell",
+  "displayName": "奶黄锯齿蛋壳",
+  "bodyScaleTarget": "regular",
+  "model": "model.glb",
+  "anchor": "Slot_Shell"
+}

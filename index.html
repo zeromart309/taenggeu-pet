@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>TaenggeuPet</title>
+  </head>
+  <body>
+    <canvas id="pet-canvas-3d"></canvas>
+
+    <div id="web-preview-bar" class="web-preview-bar hidden">
+      <span class="web-badge">🌐 网页预览模式（直接敲键盘或点击可互动）</span>
+      <div class="web-btn-group">
+        <button data-web-preset="classic-fresh-taenggeu" type="button">Fresh 白蛋</button>
+        <button data-web-preset="baked-egg-official" type="button">烤蛋 #1</button>
+        <button data-web-preset="giant-30cm-taenggeu" type="button">30cm 巨大版</button>
+        <button id="web-privacy-btn" type="button">测试捂眼</button>
+        <button id="web-sleep-btn" type="button">测试节能</button>
+        <a href="/workshop.html" target="_blank" rel="noopener">打开分块工坊 ↗</a>
+      </div>
+    </div>
+
+    <div id="permission-pill" class="floating-pill hidden" role="status" aria-live="polite">
+      <span id="permission-pill-text">未开启输入监控权限，当前仅支持本地点击互动</span>
+      <button id="btn-grant-permission" type="button">前往授权</button>
+      <button id="btn-dismiss-permission" type="button" title="忽略">×</button>
+    </div>
+
+    <div id="status-badge" class="status-badge hidden" aria-live="polite"></div>
+
+    <div id="context-menu" class="context-menu hidden">
+      <div class="menu-header">🥚 TaenggeuPet 泰蛋</div>
+      <button class="menu-item" data-action="preset-fresh" type="button">Fresh 常规白蛋</button>
+      <button class="menu-item" data-action="preset-baked" type="button">Baked Egg 墨镜烤蛋 (#1)</button>
+      <button class="menu-item" data-action="preset-giant" type="button">30CM 巨大圆胖态 (#14)</button>
+      <div class="menu-sep"></div>
+      <button class="menu-item" data-action="camera-next" type="button">切换视角机位</button>
+      <button class="menu-item" data-action="open-workshop" type="button">打开泰蛋分块工坊...</button>
+      <button class="menu-item" data-action="toggle-click-through" type="button">开启鼠标穿透</button>
+    </div>
+
+    <script type="module" src="/src/app/petMain.ts"></script>
+  </body>
+</html>

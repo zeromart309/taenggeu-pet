@@ -1,0 +1,340 @@
+use serde::Serialize;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc;
+use std::sync::OnceLock;
+use std::time::{Duration, Instant};
+use tauri::{AppHandle, Emitter};
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum InputEvent {
+    KeyDown { vk: u32, repeat: bool },
+    KeyUp { vk: u32 },
+    MouseDown { button: String },
+    MouseUp { button: String },
+    MouseWheel { delta: i16 },
+    MouseMove { nx: f64, ny: f64 },
+    PrivacyTyping,
+}
+
+enum RawMsg {
+    KeyDown(u32),
+    KeyUp(u32),
+    MouseDown(&'static str),
+    MouseUp(&'static str),
+    MouseWheel(i16),
+    MouseMove(f64, f64),
+}
+
+static HOOK_TX: OnceLock<mpsc::Sender<RawMsg>> = OnceLock::new();
+static GLOBAL_ENABLED: AtomicBool = AtomicBool::new(true);
+static PAUSED: AtomicBool = AtomicBool::new(false);
+static PASSWORD_PRIVACY_ACTIVE: AtomicBool = AtomicBool::new(false);
+
+pub fn set_global_input_enabled(enabled: bool) {
+    GLOBAL_ENABLED.store(enabled, Ordering::SeqCst);
+}
+
+pub fn set_paused(paused: bool) {
+    PAUSED.store(paused, Ordering::SeqCst);
+}
+
+pub fn set_password_privacy_active(active: bool) {
+    PASSWORD_PRIVACY_ACTIVE.store(active, Ordering::SeqCst);
+}
+
+pub fn start(app: AppHandle, initial_enabled: bool) {
+    GLOBAL_ENABLED.store(initial_enabled, Ordering::SeqCst);
+    let (tx, rx) = mpsc::channel::<RawMsg>();
+    let _ = HOOK_TX.set(tx);
+
+    // Consumer thread dispatches normalized events to the frontend without blocking OS hooks.
+    let app_emit = app.clone();
+    std::thread::spawn(move || {
+        let mut last_move = Instant::now() - Duration::from_millis(100);
+        let mut last_privacy_emit = Instant::now() - Duration::from_millis(500);
+        while let Ok(msg) = rx.recv() {
+            if !GLOBAL_ENABLED.load(Ordering::Relaxed) || PAUSED.load(Ordering::Relaxed) {
+                continue;
+            }
+            if PASSWORD_PRIVACY_ACTIVE.load(Ordering::Relaxed) {
+                if matches!(msg, RawMsg::KeyDown(_))
+                    && last_privacy_emit.elapsed() >= Duration::from_millis(120)
+                {
+                    last_privacy_emit = Instant::now();
+                    let _ = app_emit.emit("taeng-input", InputEvent::PrivacyTyping);
+                }
+                continue;
+            }
+            match msg {
+                RawMsg::KeyDown(vk) => {
+                    let _ = app_emit.emit("taeng-input", InputEvent::KeyDown { vk, repeat: false });
+                }
+                RawMsg::KeyUp(vk) => {
+                    let _ = app_emit.emit("taeng-input", InputEvent::KeyUp { vk });
+                }
+                RawMsg::MouseDown(btn) => {
+                    let _ = app_emit.emit(
+                        "taeng-input",
+                        InputEvent::MouseDown {
+                            button: btn.to_string(),
+                        },
+                    );
+                }
+                RawMsg::MouseUp(btn) => {
+                    let _ = app_emit.emit(
+                        "taeng-input",
+                        InputEvent::MouseUp {
+                            button: btn.to_string(),
+                        },
+                    );
+                }
+                RawMsg::MouseWheel(delta) => {
+                    let _ = app_emit.emit("taeng-input", InputEvent::MouseWheel { delta });
+                }
+                RawMsg::MouseMove(nx, ny) => {
+                    if last_move.elapsed() >= Duration::from_millis(32) {
+                        last_move = Instant::now();
+                        let _ = app_emit.emit("taeng-input", InputEvent::MouseMove { nx, ny });
+                    }
+                }
+            }
+        }
+    });
+
+    #[cfg(target_os = "macos")]
+    std::thread::spawn(move || {
+        macos_impl::run_loop(app);
+    });
+}
+
+#[cfg(target_os = "macos")]
+mod macos_impl {
+    use super::{
+        super::mac_keycodes::{macos_keycode_to_vk, modifier_down},
+        super::permission::probe_permission_status,
+        RawMsg, GLOBAL_ENABLED, HOOK_TX, PAUSED,
+    };
+    use std::ffi::c_void;
+    use std::sync::atomic::{AtomicPtr, Ordering};
+    use std::time::Duration;
+    use tauri::{AppHandle, Emitter};
+
+    type CGEventTapProxy = *mut c_void;
+    type CGEventRef = *mut c_void;
+    type CFMachPortRef = *mut c_void;
+    type CFRunLoopSourceRef = *mut c_void;
+    type CFRunLoopRef = *mut c_void;
+    type CFStringRef = *const c_void;
+    type CGEventType = u32;
+    type CGEventMask = u64;
+    type CGDirectDisplayID = u32;
+
+    #[repr(C)]
+    #[derive(Copy, Clone)]
+    struct CGPoint {
+        x: f64,
+        y: f64,
+    }
+    #[repr(C)]
+    #[derive(Copy, Clone)]
+    struct CGSize {
+        width: f64,
+        height: f64,
+    }
+    #[repr(C)]
+    #[derive(Copy, Clone)]
+    struct CGRect {
+        origin: CGPoint,
+        size: CGSize,
+    }
+
+    const K_CG_EVENT_LEFT_MOUSE_DOWN: u32 = 1;
+    const K_CG_EVENT_LEFT_MOUSE_UP: u32 = 2;
+    const K_CG_EVENT_RIGHT_MOUSE_DOWN: u32 = 3;
+    const K_CG_EVENT_RIGHT_MOUSE_UP: u32 = 4;
+    const K_CG_EVENT_MOUSE_MOVED: u32 = 5;
+    const K_CG_EVENT_LEFT_MOUSE_DRAGGED: u32 = 6;
+    const K_CG_EVENT_RIGHT_MOUSE_DRAGGED: u32 = 7;
+    const K_CG_EVENT_KEY_DOWN: u32 = 10;
+    const K_CG_EVENT_KEY_UP: u32 = 11;
+    const K_CG_EVENT_FLAGS_CHANGED: u32 = 12;
+    const K_CG_EVENT_SCROLL_WHEEL: u32 = 22;
+    const K_CG_EVENT_TAP_DISABLED_BY_TIMEOUT: u32 = 0xFFFFFFFE;
+    const K_CG_EVENT_TAP_DISABLED_BY_USER_INPUT: u32 = 0xFFFFFFFF;
+    const K_CG_KEYBOARD_EVENT_KEYCODE: u32 = 9;
+    const K_CG_SCROLL_WHEEL_EVENT_DELTA_AXIS_1: u32 = 11;
+    const K_CG_SESSION_EVENT_TAP: u32 = 1;
+    const K_CG_HEAD_INSERT_EVENT_TAP: u32 = 0;
+    const K_CG_EVENT_TAP_OPTION_LISTEN_ONLY: u32 = 1;
+
+    static TAP_PTR: AtomicPtr<c_void> = AtomicPtr::new(std::ptr::null_mut());
+
+    type CGEventTapCallBack = extern "C" fn(
+        proxy: CGEventTapProxy,
+        event_type: CGEventType,
+        event: CGEventRef,
+        user_info: *mut c_void,
+    ) -> CGEventRef;
+
+    #[link(name = "CoreGraphics", kind = "framework")]
+    extern "C" {
+        fn CGEventTapCreate(
+            tap: u32,
+            place: u32,
+            options: u32,
+            events_of_interest: CGEventMask,
+            callback: CGEventTapCallBack,
+            user_info: *mut c_void,
+        ) -> CFMachPortRef;
+        fn CGEventTapEnable(tap: CFMachPortRef, enable: bool);
+        fn CGEventGetLocation(event: CGEventRef) -> CGPoint;
+        fn CGEventGetIntegerValueField(event: CGEventRef, field: u32) -> i64;
+        fn CGEventGetFlags(event: CGEventRef) -> u64;
+        fn CGMainDisplayID() -> CGDirectDisplayID;
+        fn CGDisplayBounds(display: CGDirectDisplayID) -> CGRect;
+    }
+
+    #[link(name = "CoreFoundation", kind = "framework")]
+    extern "C" {
+        static kCFRunLoopCommonModes: CFStringRef;
+        fn CFMachPortCreateRunLoopSource(
+            allocator: *const c_void,
+            port: CFMachPortRef,
+            order: isize,
+        ) -> CFRunLoopSourceRef;
+        fn CFRunLoopGetCurrent() -> CFRunLoopRef;
+        fn CFRunLoopAddSource(rl: CFRunLoopRef, source: CFRunLoopSourceRef, mode: CFStringRef);
+        fn CFRunLoopRunInMode(mode: CFStringRef, seconds: f64, return_after_source_handled: bool) -> i32;
+        fn CFRelease(cf: *const c_void);
+    }
+
+    extern "C" fn tap_callback(
+        _proxy: CGEventTapProxy,
+        event_type: CGEventType,
+        event: CGEventRef,
+        _user_info: *mut c_void,
+    ) -> CGEventRef {
+        if event_type == K_CG_EVENT_TAP_DISABLED_BY_TIMEOUT
+            || event_type == K_CG_EVENT_TAP_DISABLED_BY_USER_INPUT
+        {
+            let tap = TAP_PTR.load(Ordering::Acquire);
+            if !tap.is_null() {
+                unsafe { CGEventTapEnable(tap, true) };
+            }
+            return event;
+        }
+        if !GLOBAL_ENABLED.load(Ordering::Relaxed) || PAUSED.load(Ordering::Relaxed) {
+            return event;
+        }
+        let Some(tx) = HOOK_TX.get() else {
+            return event;
+        };
+        unsafe {
+            match event_type {
+                K_CG_EVENT_KEY_DOWN => {
+                    let kc = CGEventGetIntegerValueField(event, K_CG_KEYBOARD_EVENT_KEYCODE) as u16;
+                    if let Some(vk) = macos_keycode_to_vk(kc) {
+                        let _ = tx.send(RawMsg::KeyDown(vk));
+                    }
+                }
+                K_CG_EVENT_KEY_UP => {
+                    let kc = CGEventGetIntegerValueField(event, K_CG_KEYBOARD_EVENT_KEYCODE) as u16;
+                    if let Some(vk) = macos_keycode_to_vk(kc) {
+                        let _ = tx.send(RawMsg::KeyUp(vk));
+                    }
+                }
+                K_CG_EVENT_FLAGS_CHANGED => {
+                    let kc = CGEventGetIntegerValueField(event, K_CG_KEYBOARD_EVENT_KEYCODE) as u16;
+                    let flags = CGEventGetFlags(event);
+                    if let (Some(vk), Some(down)) = (macos_keycode_to_vk(kc), modifier_down(kc, flags)) {
+                        let _ = tx.send(if down { RawMsg::KeyDown(vk) } else { RawMsg::KeyUp(vk) });
+                    }
+                }
+                K_CG_EVENT_LEFT_MOUSE_DOWN => {
+                    let _ = tx.send(RawMsg::MouseDown("left"));
+                }
+                K_CG_EVENT_LEFT_MOUSE_UP => {
+                    let _ = tx.send(RawMsg::MouseUp("left"));
+                }
+                K_CG_EVENT_RIGHT_MOUSE_DOWN => {
+                    let _ = tx.send(RawMsg::MouseDown("right"));
+                }
+                K_CG_EVENT_RIGHT_MOUSE_UP => {
+                    let _ = tx.send(RawMsg::MouseUp("right"));
+                }
+                K_CG_EVENT_SCROLL_WHEEL => {
+                    let delta = CGEventGetIntegerValueField(event, K_CG_SCROLL_WHEEL_EVENT_DELTA_AXIS_1);
+                    let _ = tx.send(RawMsg::MouseWheel(delta.clamp(-120, 120) as i16));
+                }
+                K_CG_EVENT_MOUSE_MOVED
+                | K_CG_EVENT_LEFT_MOUSE_DRAGGED
+                | K_CG_EVENT_RIGHT_MOUSE_DRAGGED => {
+                    let pt = CGEventGetLocation(event);
+                    let bounds = CGDisplayBounds(CGMainDisplayID());
+                    let w = bounds.size.width.max(1.0);
+                    let h = bounds.size.height.max(1.0);
+                    let nx = ((pt.x - bounds.origin.x) / w).clamp(0.0, 1.0);
+                    let ny = ((pt.y - bounds.origin.y) / h).clamp(0.0, 1.0);
+                    let _ = tx.send(RawMsg::MouseMove(nx, ny));
+                }
+                _ => {}
+            }
+        }
+        event
+    }
+
+    pub fn run_loop(app: AppHandle) {
+        let mask: CGEventMask = (1 << K_CG_EVENT_LEFT_MOUSE_DOWN)
+            | (1 << K_CG_EVENT_LEFT_MOUSE_UP)
+            | (1 << K_CG_EVENT_RIGHT_MOUSE_DOWN)
+            | (1 << K_CG_EVENT_RIGHT_MOUSE_UP)
+            | (1 << K_CG_EVENT_MOUSE_MOVED)
+            | (1 << K_CG_EVENT_LEFT_MOUSE_DRAGGED)
+            | (1 << K_CG_EVENT_RIGHT_MOUSE_DRAGGED)
+            | (1 << K_CG_EVENT_KEY_DOWN)
+            | (1 << K_CG_EVENT_KEY_UP)
+            | (1 << K_CG_EVENT_FLAGS_CHANGED)
+            | (1 << K_CG_EVENT_SCROLL_WHEEL);
+
+        loop {
+            let status = probe_permission_status();
+            let _ = app.emit("taeng-permission-status", &status);
+
+            if !GLOBAL_ENABLED.load(Ordering::Relaxed) || !status.ready {
+                std::thread::sleep(Duration::from_millis(1200));
+                continue;
+            }
+
+            let tap = unsafe {
+                CGEventTapCreate(
+                    K_CG_SESSION_EVENT_TAP,
+                    K_CG_HEAD_INSERT_EVENT_TAP,
+                    K_CG_EVENT_TAP_OPTION_LISTEN_ONLY,
+                    mask,
+                    tap_callback,
+                    std::ptr::null_mut(),
+                )
+            };
+            if tap.is_null() {
+                std::thread::sleep(Duration::from_millis(1500));
+                continue;
+            }
+
+            TAP_PTR.store(tap, Ordering::Release);
+            unsafe {
+                let source = CFMachPortCreateRunLoopSource(std::ptr::null(), tap, 0);
+                let rl = CFRunLoopGetCurrent();
+                CFRunLoopAddSource(rl, source, kCFRunLoopCommonModes);
+                CGEventTapEnable(tap, true);
+                while GLOBAL_ENABLED.load(Ordering::Relaxed) {
+                    CFRunLoopRunInMode(kCFRunLoopCommonModes, 0.5, false);
+                }
+                CGEventTapEnable(tap, false);
+                TAP_PTR.store(std::ptr::null_mut(), Ordering::Release);
+                CFRelease(source);
+                CFRelease(tap);
+            }
+        }
+    }
+}

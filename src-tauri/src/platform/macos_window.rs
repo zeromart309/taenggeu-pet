@@ -1,0 +1,172 @@
+use std::ptr::NonNull;
+
+use block2::RcBlock;
+use objc2::MainThreadMarker;
+use objc2_app_kit::{
+    NSApplicationDidChangeScreenParametersNotification, NSColor, NSNormalWindowLevel, NSScreen,
+    NSStatusWindowLevel, NSWindow, NSWindowCollectionBehavior as Behavior,
+};
+use objc2_core_foundation::{CFRetained, CFUUID};
+use objc2_foundation::{
+    NSNotification, NSNotificationCenter, NSNumber, NSOperationQueue, NSPoint, NSRect, NSSize,
+    NSString,
+};
+use tauri::{AppHandle, Manager, WebviewWindow};
+
+use crate::AppState;
+
+#[link(name = "ColorSync", kind = "framework")]
+extern "C" {
+    fn CGDisplayCreateUUIDFromDisplayID(display: u32) -> Option<NonNull<CFUUID>>;
+}
+
+struct DisplayInfo {
+    id: String,
+    visible_frame: NSRect,
+}
+
+fn displays(mtm: MainThreadMarker) -> Vec<DisplayInfo> {
+    NSScreen::screens(mtm)
+        .iter()
+        .filter_map(|screen| {
+            let number = screen
+                .deviceDescription()
+                .objectForKey(&NSString::from_str("NSScreenNumber"))?
+                .downcast::<NSNumber>()
+                .ok()?
+                .unsignedIntValue();
+            let id = unsafe { CGDisplayCreateUUIDFromDisplayID(number) }
+                .map(|uuid| unsafe { CFRetained::from_raw(uuid) })
+                .and_then(|uuid| CFUUID::new_string(None, Some(&uuid)))
+                .map(|uuid| uuid.to_string())
+                .unwrap_or_else(|| number.to_string());
+            Some(DisplayInfo {
+                id,
+                visible_frame: screen.visibleFrame(),
+            })
+        })
+        .collect()
+}
+
+fn with_native_window<T>(
+    window: &WebviewWindow,
+    action: impl FnOnce(MainThreadMarker, &NSWindow) -> T,
+) -> Option<T> {
+    let mtm = MainThreadMarker::new()?;
+    let native = window.ns_window().ok()?.cast::<NSWindow>();
+    let native = unsafe { native.as_ref()? };
+    Some(action(mtm, native))
+}
+
+fn bottom_right_frame(visible: NSRect, size: NSSize) -> NSRect {
+    const RIGHT_MARGIN: f64 = 28.0;
+    const BOTTOM_MARGIN: f64 = 18.0;
+    NSRect::new(
+        NSPoint::new(
+            (visible.origin.x + visible.size.width - size.width - RIGHT_MARGIN)
+                .max(visible.origin.x),
+            visible.origin.y + BOTTOM_MARGIN,
+        ),
+        size,
+    )
+}
+
+pub fn configure_pet_window(window: &WebviewWindow, always_on_top: bool) {
+    let win = window.clone();
+    let _ = window.run_on_main_thread(move || {
+        let _ = with_native_window(&win, |_, native| {
+            native.setOpaque(false);
+            native.setBackgroundColor(Some(&NSColor::clearColor()));
+            native.setHasShadow(false);
+
+            let mut behavior = native.collectionBehavior();
+            behavior.remove(Behavior::MoveToActiveSpace | Behavior::Managed | Behavior::Transient);
+            behavior.insert(Behavior::CanJoinAllSpaces | Behavior::Stationary);
+            behavior.remove(
+                Behavior::FullScreenPrimary
+                    | Behavior::FullScreenAuxiliary
+                    | Behavior::FullScreenNone,
+            );
+            behavior.insert(Behavior::FullScreenAuxiliary);
+            native.setCollectionBehavior(behavior);
+            native.setLevel(if always_on_top {
+                NSStatusWindowLevel
+            } else {
+                NSNormalWindowLevel
+            });
+        });
+    });
+}
+
+pub fn place_bottom_right(window: &WebviewWindow, preferred_display: Option<&str>) -> bool {
+    with_native_window(window, |mtm, native| {
+        let connected = displays(mtm);
+        let target = preferred_display
+            .and_then(|id| connected.iter().find(|d| d.id == id))
+            .or_else(|| connected.first());
+        let Some(display) = target else {
+            return false;
+        };
+        let frame = bottom_right_frame(display.visible_frame, native.frame().size);
+        native.setFrameOrigin(frame.origin);
+        true
+    })
+    .unwrap_or(false)
+}
+
+pub fn clamp_to_screens(window: &WebviewWindow) {
+    let win = window.clone();
+    let _ = window.run_on_main_thread(move || {
+        let _ = with_native_window(&win, |mtm, native| {
+            let connected = displays(mtm);
+            if connected.is_empty() {
+                return;
+            }
+            let frame = native.frame();
+            let cx = frame.origin.x + frame.size.width * 0.5;
+            let cy = frame.origin.y + frame.size.height * 0.5;
+
+            let visible_on_any = connected.iter().any(|d| {
+                cx >= d.visible_frame.origin.x - frame.size.width * 0.2
+                    && cx <= d.visible_frame.origin.x + d.visible_frame.size.width + frame.size.width * 0.2
+                    && cy >= d.visible_frame.origin.y - frame.size.height * 0.2
+                    && cy <= d.visible_frame.origin.y + d.visible_frame.size.height + frame.size.height * 0.2
+            });
+
+            if !visible_on_any {
+                if let Some(primary) = connected.first() {
+                    let target = bottom_right_frame(primary.visible_frame, frame.size);
+                    native.setFrameOrigin(target.origin);
+                }
+            }
+        });
+    });
+}
+
+pub fn register_display_change_observer(app: &AppHandle) {
+    let handle = app.clone();
+    let observer = RcBlock::new(move |_: NonNull<NSNotification>| {
+        if let Some(win) = handle.get_webview_window("main") {
+            let preferred = handle
+                .state::<AppState>()
+                .settings
+                .lock()
+                .ok()
+                .and_then(|s| s.display_id.clone());
+            if preferred.is_some() {
+                let _ = place_bottom_right(&win, preferred.as_deref());
+            } else {
+                clamp_to_screens(&win);
+            }
+        }
+    });
+    unsafe {
+        NSNotificationCenter::defaultCenter().addObserverForName_object_queue_usingBlock(
+            Some(NSApplicationDidChangeScreenParametersNotification),
+            None,
+            Some(&NSOperationQueue::mainQueue()),
+            &observer,
+        );
+    }
+    std::mem::forget(observer);
+}

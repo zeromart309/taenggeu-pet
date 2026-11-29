@@ -1,0 +1,15 @@
+{
+  "presetId": "baked-egg-official",
+  "name": "Baked Egg 墨镜烤蛋 (#1)",
+  "bodyVariant": "regular",
+  "slots": {
+    "body_finish": "baked-caramel",
+    "shell": "baked-caramel-shell",
+    "face": "official-omega",
+    "headwear": "polka-dot-cap",
+    "eyewear": "round-sunglasses",
+    "hand_prop": null,
+    "keyboard": "walnut-65",
+    "desk_decor": null
+  }
+}
