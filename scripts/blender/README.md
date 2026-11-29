@@ -1,4 +1,4 @@
-# Taenggeu v3 模型与验收
+# Taenggeu v4 模型与验收
 
 原皮蛋默认使用常规 8cm 造型，与裸装及全装烤蛋共享同一蛋身网格、脚部比例、壳口和工坊锚点。30cm 公仔独立保留更宽、更矮的轮廓。GLB 使用归一化尺寸，8cm 和 30cm 是实物版本名称。
 
@@ -11,14 +11,14 @@
 python3 scripts/blender/calibrate_reference.py --measure
 ```
 
-第一条命令重建 13 个 GLB、21 张 Cycles PNG 和一张叠图，并同步官方入门预设的三件常规配件。只更新 GLB 时，在 Blender 命令末尾加 `-- --models-only`。第二条命令输出从脚底到冠顶的逐百分点轮廓宽度。
+第一条命令重建 13 个 GLB、27 张 Cycles PNG 和一张叠图，并同步官方入门预设的三件常规配件。只更新 GLB 时，在 Blender 命令末尾加 `-- --models-only`。第二条命令输出从脚底到冠顶的逐百分点轮廓宽度。
 
 | GLB | 三角面 / 上限 | 装配点 |
 | --- | ---: | --- |
-| [常规原皮蛋](../../assets/models/taenggeu-fresh.glb) | 18,092 / 20,000 | `TaenggeuRoot` |
-| [Giant 30cm](../../assets/models/taenggeu-giant-30cm.glb) | 17,996 / 20,000 | `TaenggeuRoot` |
-| [全装烤蛋](../../assets/models/taenggeu-baked-egg.glb) | 30,312 / 32,000 | `TaenggeuRoot` |
-| [裸装烤蛋](../../assets/models/taenggeu-baked-naked.glb) | 18,092 / 20,000 | `TaenggeuRoot` |
+| [常规原皮蛋](../../assets/models/taenggeu-fresh.glb) | 19,004 / 20,000 | `TaenggeuRoot` |
+| [Giant 30cm](../../assets/models/taenggeu-giant-30cm.glb) | 18,908 / 20,000 | `TaenggeuRoot` |
+| [全装烤蛋](../../assets/models/taenggeu-baked-egg.glb) | 31,224 / 32,000 | `TaenggeuRoot` |
+| [裸装烤蛋](../../assets/models/taenggeu-baked-naked.glb) | 19,004 / 20,000 | `TaenggeuRoot` |
 | 奶黄锯齿壳 [常规](../../assets/models/parts/yellow-jagged-shell.glb) · [Giant](../../assets/models/parts/yellow-jagged-shell-giant.glb) | 5,152 / 8,000 · 5,056 / 8,000 | `Slot_Shell` |
 | 波点壳帽 [常规](../../assets/models/parts/polka-dot-cap.glb) · [Giant](../../assets/models/parts/polka-dot-cap-giant.glb) | 7,252 / 8,000 · 7,264 / 8,000 | `Anchor_HeadTop` |
 | 黑圆墨镜 [常规](../../assets/models/parts/round-sunglasses.glb) · [Giant](../../assets/models/parts/round-sunglasses-giant.glb) | 4,968 / 6,000 · 4,968 / 6,000 | `Anchor_EyeBridge` |
@@ -51,6 +51,16 @@ python3 scripts/blender/calibrate_reference.py --measure
 | 全装烤蛋 | [PNG](../../assets/concept/renders/taenggeu-baked-egg-front.png) | [PNG](../../assets/concept/renders/taenggeu-baked-egg-three-quarter.png) | | |
 | 裸装烤蛋 | [PNG](../../assets/concept/renders/taenggeu-baked-naked-front.png) | | | |
 | Giant 30cm | [PNG](../../assets/concept/renders/taenggeu-giant-30cm-front.png) | | | [PNG](../../assets/concept/renders/taenggeu-giant-30cm-back.png) |
+
+## 动态表情
+
+四种基模的 `Slot_Face` 包含 `Expr_Idle`、`Expr_Closed`、`Expr_Happy` 三组表情，依据 `emoticon_pack_1.jpg` 和 `video-frames/teaser_1950768_sheet.jpg` 制作。默认显示待机脸与独立的 `SignatureMole`，其他表情与两颊腮红由实时场景控制。GLB 的 `hiddenByDefault` 节点属性记录初始可见性。
+
+| 版本 | 闭眼 | 开心与腮红 |
+| --- | --- | --- |
+| 常规原皮蛋 | [PNG](../../assets/concept/renders/taenggeu-fresh-closed.png) | [PNG](../../assets/concept/renders/taenggeu-fresh-happy.png) |
+| 裸装烤蛋 | [PNG](../../assets/concept/renders/taenggeu-baked-naked-closed.png) | [PNG](../../assets/concept/renders/taenggeu-baked-naked-happy.png) |
+| Giant 30cm | [PNG](../../assets/concept/renders/taenggeu-giant-30cm-closed.png) | [PNG](../../assets/concept/renders/taenggeu-giant-30cm-happy.png) |
 
 ## 配件装配回读渲染
 

@@ -68,7 +68,7 @@ async function bootstrap(): Promise<void> {
       activePreset: preset.presetId,
       bodyVariant: preset.bodyVariant,
       slots: { ...preset.slots },
-      tints: settings.tints,
+      tints: {},
       keyboardLayout: settings.keyboardLayout,
       cameraPreset: settings.cameraPreset,
     });
@@ -180,6 +180,8 @@ async function bootstrap(): Promise<void> {
       menu.classList.add('hidden');
     }
   });
+
+  menu.querySelector('[data-sound-toggle]')?.addEventListener('click', () => menu.classList.add('hidden'));
 
   menu.querySelectorAll<HTMLButtonElement>('[data-action]').forEach((btn) => {
     btn.addEventListener('click', async () => {

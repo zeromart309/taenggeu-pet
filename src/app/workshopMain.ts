@@ -44,11 +44,11 @@ async function bootstrapWorkshop(): Promise<void> {
   kbSelect.value = draft.keyboardLayout;
   camSelect.value = draft.cameraPreset;
 
-  const refreshStage = async () => {
-    await scene.applySettings(draft);
+  const refreshStage = () => {
     renderPresets();
     renderSlots();
     renderInspector();
+    return scene.applySettings(draft);
   };
 
   const renderPresets = () => {
@@ -62,6 +62,7 @@ async function bootstrapWorkshop(): Promise<void> {
         draft.activePreset = p.presetId;
         draft.bodyVariant = p.bodyVariant;
         draft.slots = { ...p.slots };
+        draft.tints = {};
         await refreshStage();
       });
       presetList.appendChild(btn);
@@ -129,14 +130,32 @@ async function bootstrapWorkshop(): Promise<void> {
         const picker = document.createElement('input');
         picker.type = 'color';
         picker.value = draft.tints[part.partId]?.[ch.id] ?? ch.defaultHex;
-        picker.addEventListener('input', async () => {
+        const reset = document.createElement('button');
+        reset.type = 'button';
+        reset.className = 'ws-reset-tint';
+        reset.textContent = '恢复默认色';
+        reset.disabled = picker.value === ch.defaultHex;
+        picker.addEventListener('input', () => {
           draft.tints[part.partId] = {
             ...(draft.tints[part.partId] ?? {}),
             [ch.id]: picker.value,
           };
-          await scene.applySettings(draft);
+          reset.disabled = picker.value === ch.defaultHex;
+          scene.applyTints(draft);
         });
-        row.append(lbl, picker);
+        reset.addEventListener('click', () => {
+          const tints = draft.tints[part.partId];
+          if (tints) {
+            delete tints[ch.id];
+            if (!Object.keys(tints).length) delete draft.tints[part.partId];
+          }
+          picker.value = ch.defaultHex;
+          reset.disabled = true;
+          scene.applyTints(draft);
+        });
+        picker.id = `tint-${part.partId}-${ch.id}`;
+        lbl.htmlFor = picker.id;
+        row.append(lbl, picker, reset);
         inspector.appendChild(row);
       }
     }
@@ -173,6 +192,13 @@ async function bootstrapWorkshop(): Promise<void> {
       if (s === 'typing') scene.triggerKeyDown(0x41);
       if (s === 'petting') scene.triggerDirectPet();
     });
+  });
+
+  window.addEventListener('keydown', (event) => {
+    if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing ||
+      (event.target instanceof HTMLElement && event.target.closest('input, select, textarea, [contenteditable]')) ||
+      (event.target instanceof HTMLButtonElement && (event.key === ' ' || event.key === 'Enter'))) return;
+    scene.triggerKeyDown(event.keyCode);
   });
 
   document.getElementById('ws-bg-toggle')?.addEventListener('click', () => {

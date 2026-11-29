@@ -27,6 +27,14 @@ export class PetStateMachine {
 
   public setPrivacy(active: boolean): void {
     this.privacyActive = active;
+    if (active) {
+      this.typingHeat = 0;
+      this.typingUntil = 0;
+    }
+  }
+
+  public isPrivacyActive(): boolean {
+    return this.privacyActive || this.forcedPreview === 'privacy';
   }
 
   public setPowerSave(active: boolean): void {
@@ -39,6 +47,10 @@ export class PetStateMachine {
 
   public setForcedPreview(state: PetAnimationState | null): void {
     this.forcedPreview = state;
+    if (state === 'privacy') {
+      this.typingHeat = 0;
+      this.typingUntil = 0;
+    }
     if (state === 'petting') {
       this.petBounce = 1.0;
     }
@@ -66,10 +78,10 @@ export class PetStateMachine {
     this.petBounce = Math.max(0, this.petBounce - dt * 2.8);
 
     let state: PetAnimationState = 'idle';
-    if (this.forcedPreview) {
-      state = this.forcedPreview;
-    } else if (this.privacyActive) {
+    if (this.isPrivacyActive()) {
       state = 'privacy';
+    } else if (this.forcedPreview) {
+      state = this.forcedPreview;
     } else if (this.dragging || this.elapsed < this.pettingUntil) {
       state = 'petting';
     } else if (this.elapsed < this.typingUntil) {
@@ -79,7 +91,7 @@ export class PetStateMachine {
     }
 
     const cycle = this.elapsed % 4.4;
-    const blinking = state === 'idle' && cycle >= 4.14;
+    const blinking = (state === 'idle' || state === 'typing') && cycle >= 4.24;
 
     return {
       state,

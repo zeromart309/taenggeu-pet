@@ -16,6 +16,9 @@ import saunaYangmeoriGiantUrl from '../../../assets/models/parts/sauna-yangmeori
 import moodLampUrl from '../../../assets/models/parts/mood-lamp.glb?url';
 import type { AppSettings, CameraPresetId, PetAnimationState } from '../../state/types';
 import { PetStateMachine } from '../../state/petStateMachine';
+import { BUILTIN_PARTS } from '../../workshop/catalog';
+import { SoundFx } from '../audio/soundFx';
+import { ParticleFx } from './ParticleFx';
 import { KeyboardStage } from './KeyboardStage';
 
 export class TaenggeuScene {
@@ -28,6 +31,16 @@ export class TaenggeuScene {
   private readonly isOrbitStage: boolean;
   private readonly loader = new GLTFLoader();
   private readonly keyboard = new KeyboardStage();
+  private readonly particles = new ParticleFx();
+  private readonly sound = new SoundFx();
+  private readonly crown = new THREE.Vector3(0, 1.18, -.18);
+  private crownAnchor?: THREE.Object3D;
+  private expressions: Array<THREE.Object3D | undefined> = [];
+  private gazeEyes: THREE.Object3D[] = [];
+  private cheeks: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>[] = [];
+  private blush = 0;
+  private latestSettings?: AppSettings;
+  private cameraPreset?: CameraPresetId;
   private readonly stateMachine = new PetStateMachine();
 
   private readonly characterSlot = new THREE.Group();
@@ -103,16 +116,27 @@ export class TaenggeuScene {
 
     this.characterSlot.position.set(0, 0, -0.18);
     this.scene.add(this.characterSlot);
-    this.scene.add(this.keyboard.group);
+    this.scene.add(this.keyboard.group, this.particles.group);
+    this.renderer.domElement.addEventListener('pointermove', this.onLocalPointer);
+    this.renderer.domElement.addEventListener('pointerleave', this.resetPointer);
 
     this.startLoop();
   }
+
+  private readonly onLocalPointer = (event: PointerEvent) => {
+    const bounds = this.renderer.domElement.getBoundingClientRect();
+    this.triggerMouseMove((event.clientX - bounds.left) / bounds.width, (event.clientY - bounds.top) / bounds.height);
+  };
+
+  private readonly resetPointer = () => this.triggerMouseMove(.5, .5);
 
   public getDomElement(): HTMLCanvasElement {
     return this.renderer.domElement;
   }
 
   public setCameraPreset(preset: CameraPresetId): void {
+    if (this.cameraPreset === preset) return;
+    this.cameraPreset = preset;
     const target = new THREE.Vector3(0.14, 0.56, 0.24);
     switch (preset) {
       case 'front-closeup':
@@ -143,13 +167,32 @@ export class TaenggeuScene {
     } else {
       this.camera.lookAt(target);
     }
+    this.fitStage();
+  }
+
+  private fitStage(): void {
+    // Keep the keyboard and mouse in view in narrow workshop panels and pet windows.
+    this.camera.zoom = 1;
+    this.camera.updateProjectionMatrix();
+    this.camera.updateMatrixWorld();
+    const keyboard = new THREE.Box3().setFromObject(this.keyboard.group);
+    const point = new THREE.Vector3();
+    let extent = 1;
+    for (const x of [keyboard.min.x, keyboard.max.x]) {
+      for (const z of [keyboard.min.z, keyboard.max.z]) {
+        point.set(x, keyboard.max.y, z).project(this.camera);
+        extent = Math.max(extent, Math.abs(point.x) / .94, Math.abs(point.y) / .94);
+      }
+    }
+    this.camera.zoom = 1 / extent;
+    this.camera.updateProjectionMatrix();
   }
 
   public resize(): void {
     const w = Math.max(this.container.clientWidth, 100);
     const h = Math.max(this.container.clientHeight, 100);
     this.camera.aspect = w / h;
-    this.camera.updateProjectionMatrix();
+    this.fitStage();
     this.renderer.setSize(w, h, false);
   }
 
@@ -171,8 +214,11 @@ export class TaenggeuScene {
   }
 
   public triggerKeyDown(vk: number): void {
+    if (this.stateMachine.isPrivacyActive()) return;
     const res = this.keyboard.pressByVk(vk);
     this.stateMachine.onKeyDown(res.side);
+    this.particles.keyDown(res.target);
+    this.sound.play('key', res.side);
   }
 
   public triggerMouseMove(nx: number, ny: number): void {
@@ -182,16 +228,20 @@ export class TaenggeuScene {
 
   public triggerMouseClick(): void {
     this.keyboard.pulseMouse(0.5, 0.5, true);
+    this.sound.play('mouse');
   }
 
   public triggerDirectPet(): void {
     this.stateMachine.onDirectPet();
+    this.sound.play('pet');
   }
 
   public async applySettings(settings: AppSettings): Promise<void> {
+    this.latestSettings = settings;
     this.setCameraPreset(settings.cameraPreset);
     if (this.keyboard.getLayout() !== settings.keyboardLayout) {
       this.keyboard.rebuild(settings.keyboardLayout);
+      this.fitStage();
     }
 
     const kbSlot = settings.slots.keyboard;
@@ -199,19 +249,16 @@ export class TaenggeuScene {
     else if (kbSlot === 'dark-geek') this.keyboard.setTheme('dark-geek');
     else this.keyboard.setTheme('cream-65');
 
-    const modelKey = JSON.stringify({
-      preset: settings.activePreset,
-      variant: settings.bodyVariant,
-      slots: settings.slots,
-      tints: settings.tints,
-    });
-    if (modelKey === this.currentSettingsKey) return;
+    const { bodyFinish, shell, headwear, eyewear, deskDecor } = settings.slots;
+    const modelKey = JSON.stringify([settings.bodyVariant, bodyFinish, shell, headwear, eyewear, deskDecor]);
+    if (modelKey === this.currentSettingsKey) {
+      this.applyTints(settings);
+      return;
+    }
     this.currentSettingsKey = modelKey;
 
     const seq = ++this.loadSeq;
-    const isBakedBase =
-      settings.activePreset === 'baked-egg-official' ||
-      settings.slots.bodyFinish === 'baked-caramel';
+    const isBakedBase = bodyFinish === 'baked-caramel';
     const hasBakedFull =
       isBakedBase &&
       settings.slots.headwear === 'polka-dot-cap' &&
@@ -225,8 +272,24 @@ export class TaenggeuScene {
         : freshGlbUrl;
     const isGiantBase = baseUrl === giantGlbUrl;
 
+    try {
+      await this.loadModel(settings, seq, baseUrl, hasBakedFull, isBakedBase, isGiantBase);
+    } catch (error) {
+      if (seq !== this.loadSeq) return;
+      this.currentSettingsKey = '';
+      throw error;
+    }
+  }
+
+  private async loadModel(
+    settings: AppSettings, seq: number, baseUrl: string,
+    hasBakedFull: boolean, isBakedBase: boolean, isGiantBase: boolean,
+  ): Promise<void> {
     const gltf = await this.loader.loadAsync(baseUrl);
-    if (seq !== this.loadSeq) return;
+    if (seq !== this.loadSeq) {
+      this.disposeObjectTree(gltf.scene);
+      return;
+    }
 
     this.disposeCurrentModel();
     const root = gltf.scene;
@@ -237,23 +300,77 @@ export class TaenggeuScene {
     root.scale.setScalar(normScale);
     root.position.y = -box.min.y * normScale;
 
-    root.traverse((obj) => {
-      if (obj instanceof THREE.Mesh) {
-        obj.castShadow = true;
-        obj.receiveShadow = true;
-      }
-    });
-
+    this.enableShadows(root);
     this.characterSlot.add(root);
     this.activeModelRoot = root;
     this.bodyGroup = root.getObjectByName('BodyGroup') ?? root;
+    this.crownAnchor = root.getObjectByName('Anchor_HeadTop');
+    this.expressions = ['Idle', 'Closed', 'Happy'].map((state) => root.getObjectByName(`Expr_${state}`));
+    this.gazeEyes = [];
+    this.cheeks = [];
+    for (const side of ['Left', 'Right']) {
+      const eye = this.expressions[0]?.getObjectByName(`Eye${side}`);
+      if (eye) this.gazeEyes.push(eye);
+      const cheek = root.getObjectByName(`CheekBlush${side}`);
+      if (!(cheek instanceof THREE.Mesh) || !(cheek.material instanceof THREE.MeshStandardMaterial)) continue;
+      cheek.castShadow = false;
+      cheek.material.transparent = true;
+      cheek.material.depthWrite = false;
+      cheek.material.opacity = 0;
+      this.cheeks.push(cheek);
+    }
+
+    this.registerTint(root.getObjectByName('BodyMesh'), settings.slots.bodyFinish);
+    for (const side of ['Left', 'Right']) {
+      this.registerTint(root.getObjectByName(`Foot${side}`), settings.slots.bodyFinish);
+    }
+    if (hasBakedFull) {
+      this.registerTint(this.crownAnchor, settings.slots.headwear);
+      this.registerTint(root.getObjectByName('Anchor_EyeBridge'), settings.slots.eyewear);
+    }
 
     // Handle modular workshop slots against base rig anchors
+    this.applyTints(this.latestSettings ?? settings);
     await this.syncModularParts(settings, seq, hasBakedFull, isBakedBase, isGiantBase);
+    if (seq === this.loadSeq) this.applyTints(this.latestSettings ?? settings);
+  }
+
+  private registerTint(root: THREE.Object3D | undefined, partId: string | null): void {
+    if (!root || !partId) return;
+    const channel = BUILTIN_PARTS.find((part) => part.partId === partId)?.tintChannels?.[0];
+    if (!channel) return;
+    root.traverse((mesh) => {
+      if (!(mesh instanceof THREE.Mesh) || !(mesh.material instanceof THREE.MeshStandardMaterial)) return;
+      if (partId === 'round-sunglasses' && mesh.name.startsWith('SmokeLens')) return;
+      mesh.userData.tint = { partId, channel, base: mesh.material.color.clone(), textured: Boolean(mesh.material.map) };
+    });
+  }
+
+  public applyTints(settings: AppSettings): void {
+    this.latestSettings = settings;
+    const selected = new THREE.Color();
+    const defaults = new THREE.Color();
+    this.activeModelRoot?.traverse((mesh) => {
+      const tint = mesh.userData.tint;
+      if (!tint || !(mesh instanceof THREE.Mesh)) return;
+      const hex = settings.tints[tint.partId]?.[tint.channel.id];
+      const color = mesh.material.color as THREE.Color;
+      color.copy(tint.base);
+      if (!hex || hex.toLowerCase() === tint.channel.defaultHex) return;
+      selected.set(hex);
+      if (tint.textured) {
+        defaults.set(tint.channel.defaultHex);
+        selected.setRGB(selected.r / defaults.r, selected.g / defaults.g, selected.b / defaults.b);
+        color.multiply(selected);
+      } else {
+        color.copy(selected);
+      }
+    });
   }
 
   private enableShadows(obj: THREE.Object3D): void {
     obj.traverse((child) => {
+      if (child.userData.hiddenByDefault) child.visible = false;
       if (child instanceof THREE.Mesh) {
         child.castShadow = true;
         child.receiveShadow = true;
@@ -278,24 +395,36 @@ export class TaenggeuScene {
 
     if (settings.slots.headwear === 'polka-dot-cap' && !hasBakedFull) {
       const capGltf = await this.loader.loadAsync(isGiantBase ? capGiantPartUrl : capPartUrl);
-      if (seq !== this.loadSeq) return;
+      if (seq !== this.loadSeq) {
+        this.disposeObjectTree(capGltf.scene);
+        return;
+      }
       this.enableShadows(capGltf.scene);
+      this.registerTint(capGltf.scene, settings.slots.headwear);
       this.extraHeadwear = capGltf.scene;
       headAnchor.add(this.extraHeadwear);
     } else if (settings.slots.headwear === 'sauna-yangmeori') {
       const towelGltf = await this.loader.loadAsync(
         isGiantBase ? saunaYangmeoriGiantUrl : saunaYangmeoriUrl,
       );
-      if (seq !== this.loadSeq) return;
+      if (seq !== this.loadSeq) {
+        this.disposeObjectTree(towelGltf.scene);
+        return;
+      }
       this.enableShadows(towelGltf.scene);
+      this.registerTint(towelGltf.scene, settings.slots.headwear);
       this.extraHeadwear = towelGltf.scene;
       headAnchor.add(this.extraHeadwear);
     }
 
     if (settings.slots.eyewear === 'round-sunglasses' && !hasBakedFull) {
       const gl = await this.loader.loadAsync(isGiantBase ? glassesGiantPartUrl : glassesPartUrl);
-      if (seq !== this.loadSeq) return;
+      if (seq !== this.loadSeq) {
+        this.disposeObjectTree(gl.scene);
+        return;
+      }
       this.enableShadows(gl.scene);
+      this.registerTint(gl.scene, settings.slots.eyewear);
       this.extraEyewear = gl.scene;
       eyeAnchor.add(this.extraEyewear);
     }
@@ -303,7 +432,9 @@ export class TaenggeuScene {
     const matchesStockShell = isBakedBase
       ? settings.slots.shell === 'baked-caramel-shell'
       : settings.slots.shell === 'yellow-jagged-shell';
-    if (!matchesStockShell) {
+    if (matchesStockShell) {
+      this.registerTint(shellSlot, settings.slots.shell);
+    } else {
       for (const child of shellSlot.children) {
         child.visible = false;
       }
@@ -312,7 +443,10 @@ export class TaenggeuScene {
         settings.slots.shell === 'baked-caramel-shell'
       ) {
         const sh = await this.loader.loadAsync(isGiantBase ? shellGiantPartUrl : shellPartUrl);
-        if (seq !== this.loadSeq) return;
+        if (seq !== this.loadSeq) {
+          this.disposeObjectTree(sh.scene);
+          return;
+        }
         this.enableShadows(sh.scene);
         if (settings.slots.shell === 'baked-caramel-shell') {
           sh.scene.traverse((child) => {
@@ -321,6 +455,7 @@ export class TaenggeuScene {
             }
           });
         }
+        this.registerTint(sh.scene, settings.slots.shell);
         this.extraShell = sh.scene;
         shellSlot.add(this.extraShell);
       }
@@ -328,7 +463,10 @@ export class TaenggeuScene {
 
     if (settings.slots.deskDecor === 'mood-lamp') {
       const lampGltf = await this.loader.loadAsync(moodLampUrl);
-      if (seq !== this.loadSeq) return;
+      if (seq !== this.loadSeq) {
+        this.disposeObjectTree(lampGltf.scene);
+        return;
+      }
       this.enableShadows(lampGltf.scene);
       this.extraDecor = lampGltf.scene;
       this.extraDecor.position.set(-1.35, 0, 0.45);
@@ -337,15 +475,20 @@ export class TaenggeuScene {
   }
 
   private disposeObjectTree(obj: THREE.Object3D): void {
+    const textures = new Set<THREE.Texture>();
     obj.traverse((child) => {
       if (child instanceof THREE.Mesh) {
         child.geometry.dispose();
         const mats = Array.isArray(child.material) ? child.material : [child.material];
         for (const m of mats) {
+          for (const value of Object.values(m ?? {})) {
+            if (value instanceof THREE.Texture) textures.add(value);
+          }
           m?.dispose();
         }
       }
     });
+    for (const texture of textures) texture.dispose();
   }
 
   private disposeCurrentModel(): void {
@@ -366,6 +509,10 @@ export class TaenggeuScene {
       this.activeModelRoot = null;
     }
     this.bodyGroup = null;
+    this.crownAnchor = undefined;
+    this.expressions = [];
+    this.gazeEyes = [];
+    this.cheeks = [];
   }
 
   private startLoop(): void {
@@ -375,14 +522,32 @@ export class TaenggeuScene {
       if (now - this.lastRenderMs < minInterval * 0.85) return;
       this.lastRenderMs = now;
 
-      const dt = Math.min(this.clock.getDelta(), 0.08);
+      const dt = Math.min(this.clock.getDelta(), 0.15);
       const t = this.clock.elapsedTime;
       const snap = this.stateMachine.step(dt);
       this.keyboard.step(dt);
+      const isPrivacy = snap.state === 'privacy';
+      const isSleep = snap.state === 'sleep';
+      const hotTyping = snap.state === 'typing' && snap.typingHeat > .6;
+      const petting = snap.state === 'petting';
+      const expression = isPrivacy || isSleep ? 1 : petting || hotTyping ? 2 : snap.blinking ? 1 : 0;
+      for (const [index, group] of this.expressions.entries()) {
+        if (group) group.visible = index === expression;
+      }
+      this.blush = THREE.MathUtils.damp(this.blush, petting ? .72 : isPrivacy ? .52 : hotTyping ? .36 : 0, 9, dt);
+      for (const cheek of this.cheeks) {
+        cheek.visible = this.blush > .008;
+        cheek.material.opacity = this.blush;
+      }
 
       if (this.bodyGroup) {
-        const isSleep = snap.state === 'sleep';
-        const isPrivacy = snap.state === 'privacy';
+        const tracksPointer = snap.state === 'idle' || snap.state === 'typing';
+        const gazeX = tracksPointer ? THREE.MathUtils.clamp(snap.pointerNX - .5, -.5, .5) : 0;
+        const gazeY = tracksPointer ? THREE.MathUtils.clamp(snap.pointerNY - .5, -.5, .5) : 0;
+        for (const eye of this.gazeEyes) {
+          eye.rotation.y = THREE.MathUtils.damp(eye.rotation.y, gazeX * .048, 12, dt);
+          eye.rotation.x = THREE.MathUtils.damp(eye.rotation.x, gazeY * .014, 12, dt);
+        }
         const breath = Math.sin(t * (isSleep ? 1.5 : 2.8)) * (isSleep ? 0.025 : 0.016);
         const bounceY = Math.sin(snap.petBounce * Math.PI) * (snap.state === 'petting' ? 0.14 : 0.03);
         const leanX = isPrivacy ? 0.2 : snap.state === 'typing' ? 0.09 : isSleep ? 0.14 : 0;
@@ -394,10 +559,13 @@ export class TaenggeuScene {
           1 - breath - snap.petBounce * 0.04 - (isSleep ? 0.05 : isPrivacy ? 0.06 : 0),
           1 + breath * 0.4 + snap.petBounce * 0.04 + (isPrivacy ? 0.03 : 0),
         );
-        this.bodyGroup.rotation.x = THREE.MathUtils.lerp(this.bodyGroup.rotation.x, leanX, Math.min(1, dt * 10));
-        this.bodyGroup.rotation.z = THREE.MathUtils.lerp(this.bodyGroup.rotation.z, leanZ, Math.min(1, dt * 10));
+        this.bodyGroup.rotation.x = THREE.MathUtils.damp(this.bodyGroup.rotation.x, leanX + gazeY * .09, 10, dt);
+        this.bodyGroup.rotation.y = THREE.MathUtils.damp(this.bodyGroup.rotation.y, gazeX * .13, 8, dt);
+        this.bodyGroup.rotation.z = THREE.MathUtils.damp(this.bodyGroup.rotation.z, leanZ - gazeX * .06, 10, dt);
       }
 
+      this.crownAnchor?.getWorldPosition(this.crown);
+      this.particles.step(dt, snap, this.crown);
       this.controls?.update();
       this.renderer.render(this.scene, this.camera);
     };
@@ -407,6 +575,13 @@ export class TaenggeuScene {
   public dispose(): void {
     cancelAnimationFrame(this.rafId);
     this.resizeObserver?.disconnect();
+    this.loadSeq++;
+    this.particles.dispose();
+    this.keyboard.dispose();
+    this.sound.dispose();
+    this.controls?.dispose();
+    this.renderer.domElement.removeEventListener('pointermove', this.onLocalPointer);
+    this.renderer.domElement.removeEventListener('pointerleave', this.resetPointer);
     this.disposeCurrentModel();
     this.renderer.dispose();
   }

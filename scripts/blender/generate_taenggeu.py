@@ -323,7 +323,29 @@ def tube(name, points, radii, depth_ratio, mat, parent, closed=False):
     return ob
 
 
-def face(parent, mat, giant):
+def face(parent, mat, blush, tongue, giant):
+    idle = empty("Expr_Idle", parent)
+    closed = empty("Expr_Closed", parent)
+    happy = empty("Expr_Happy", parent)
+    for group in (closed, happy):
+        group["hiddenByDefault"] = True
+
+    def stroke(name, profile, width, group):
+        points = [(x, front(x,z,giant)-.005, z) for x,z in profile]
+        radii = [width] * len(points)
+        radii[0] *= .35
+        radii[-1] *= .35
+        return tube(name, points, radii, .60, mat, group)
+
+    def patch(name, cx, cz, width, height, depth, material, group):
+        rows = []
+        for scale, lift in ((1, depth*.65), (.70, depth), (.001, depth)):
+            rows.append([(x, front(x,z,giant)-lift, z)
+                         for i in range(24)
+                         for a in [i*2*pi/24]
+                         for x,z in [(cx+scale*width*cos(a), cz+scale*height*sin(a))]])
+        return ring_mesh(name, rows, material, group)
+
     ref = CALIBRATION["giant"]["landmarks"] if giant else REGULAR_LANDMARKS
 
     def point(name):
@@ -341,7 +363,15 @@ def face(parent, mat, giant):
         cx, z = point("left_eye" if sign < 0 else "right_eye")
         xs, zs = (.95, 1.00) if giant else (.94, .96)
         appliqué(label, [(cx+sign*x*xs, z+h*zs) for x,h in outline],
-                 (cx, z), parent, mat, giant)
+                 (cx, z), idle, mat, giant)
+        arc = [(-.048,.020), (-.039,.011), (-.030,.015), (-.023,.001),
+               (-.012,-.010), (0,-.014), (.014,-.010), (.026,0), (.037,.016)]
+        squint = [(-.045,.031), (-.032,.022), (-.014,.013), (.004,.004),
+                  (.018,-.003), (.008,-.007), (-.012,-.013), (-.030,-.020)]
+        for group, name, coordinates in ((closed, "Lid", arc), (happy, "Squint", squint)):
+            stroke(name+label, [(cx-sign*x*xs, z+h*zs) for x,h in coordinates], .010, group)
+        cheek = patch("CheekBlush"+label[3:], cx+sign*.077, z-.109, .051, .028, .003, blush, parent)
+        cheek["hiddenByDefault"] = True
     # A compact embroidered W with a shallow central peak and pill-shaped tips.
     knots = (
         ((-.073, .691), (-.063, .679), (-.058, .667), (-.047, .668)),
@@ -353,11 +383,24 @@ def face(parent, mat, giant):
     profile = [(cx+x*(1.04 if giant else 1.12), cz+(z-.683)*1.24)
                for x,z in [*bezier_path(knots, steps=5), knots[-1][-1]]]
     points = [(x, front(x,z,giant)-0.005, z) for x,z in profile]
-    tube("OmegaSmile", points, [0.0145]*len(points), 0.60, mat, parent)
-    for label, (x, y, z) in zip(("Left", "Right"), (points[0], points[-1])):
-        oval("SmileTip"+label, (x,y,z), (.0135,.008,.0135), mat, parent)
+    for group in (idle, closed):
+        suffix = "" if group == idle else "Relaxed"
+        tube(suffix+"OmegaSmile", points, [0.0145]*len(points), 0.60, mat, group)
+        for label, (x, z) in zip(("Left", "Right"), (profile[0], profile[-1])):
+            patch(suffix+"SmileTip"+label, x, z, .0135, .0135, .014, mat, group)
+    patch("HappyMouth", cx, cz-.012, .073, .054, .006, mat, happy)
+    patch("HappyTongue", cx, cz-.037, .038, .017, .009, tongue, happy)
     x, z = point("mole")
     oval("SignatureMole", (x,front(x,z,giant)-0.005,z), (.009,.006,.0095), mat, parent)
+
+
+def render_expression(root, expression="Idle", blush=False):
+    for ob in root.children_recursive:
+        if ob.name.startswith("Expr_"):
+            for detail in ob.children:
+                detail.hide_render = ob.name != "Expr_"+expression
+        elif ob.name.startswith("CheekBlush"):
+            ob.hide_render = not blush
 
 
 def hood_coordinates(u, v, giant=False):
@@ -623,7 +666,8 @@ def character(variant, materials):
     group = empty("BodyGroup", root)
     body(group, materials[finish], giant)
     skirt(empty("Slot_Shell", group), materials[finish+"Shell"], baked, giant)
-    face(empty("Slot_Face", group), materials[finish+"Thread"], giant)
+    face(empty("Slot_Face", group), materials[finish+"Thread"],
+         materials["blush"], materials["tongue"], giant)
     head = empty("Anchor_HeadTop", group, (0,0,dimensions(giant)[1]))
     bridge = empty("Anchor_EyeBridge", group, GIANT_BRIDGE if giant else BRIDGE)
     foot_material = materials["bakedFoot"] if baked else materials["fresh"]
@@ -751,7 +795,7 @@ def world_mesh(ob):
 def verify_fit(part, body, face, tolerance):
     bpy.context.view_layer.update()
     skin = BVHTree.FromPolygons(*world_mesh(body))
-    details = [BVHTree.FromPolygons(*world_mesh(ob)) for ob in face.children]
+    details = [BVHTree.FromPolygons(*world_mesh(ob)) for ob in face.children_recursive if ob.type == "MESH"]
     distance = float("inf")
     for ob in part.children_recursive:
         vertices, faces = world_mesh(ob)
@@ -775,6 +819,8 @@ def main():
         mats[variant] = material(variant+" plush", fabric, .92, pile, color_map=color_map)
         mats[variant+"Shell"] = material(variant+" shell plush", shell, .92, pile)
         mats[variant+"Thread"] = material(variant+" embroidery", thread, .87)
+    mats["blush"] = material("Rose cheek blush", "F4889E", .96)
+    mats["tongue"] = material("Happy smile tongue", "F6A39E", .90)
     mats["bakedFoot"] = material("Toasted foot plush", "D9A06E", .92, pile)
     mats["cap"] = material("Cream polka-dot plush", "F1CE8C", .93, pile,
                           color_map=hood_texture())
@@ -823,8 +869,15 @@ def main():
             root = character(variant, mats)
             export(root, MODELS / (filename+".glb"))
             if wants_renders:
+                render_expression(root)
                 for label, angle, rise in views:
                     render(scene, camera, filename+"-"+label, angle, rise)
+                if variant in ("fresh", "baked-naked", "giant"):
+                    render_expression(root, "Happy", blush=True)
+                    render(scene, camera, filename+"-happy", 0,.10)
+                    render_expression(root, "Closed")
+                    render(scene, camera, filename+"-closed", 0,.10)
+                    render_expression(root)
                 floor.hide_render = scene.render.film_transparent = True
                 scene.cycles.samples = 8
                 render(scene, camera, filename, 0, 0, directory=matte_dir)
@@ -841,6 +894,7 @@ def main():
                 suffix = "-giant" if giant else ""
                 base = "taenggeu-"+("giant-30cm" if giant else variant)
                 root = mount(MODELS / (base+".glb"))
+                render_expression(root)
                 group = root.children[0]
                 slots = {ob.name: ob for ob in group.children}
                 head, eyes = slots["Anchor_HeadTop"], slots["Anchor_EyeBridge"]
