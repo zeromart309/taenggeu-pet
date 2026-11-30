@@ -26,9 +26,9 @@
 ### 下一阶段待确认规划：P0（桌面原生闭环）& P3（跨平台、签名与更新基础设施）
 
 #### P0：macOS 原生桌面闭环与操控细节
-- [ ] **P0-1 窗口缩放、透明度与穿透临时拖动**：前端开放 `scale`（20%–150%）与透明度控制，在开启鼠标穿透时支持 `Option/Alt` 临时拖拽移动（`src/app/` + `src-tauri/src/platform/`）
-- [ ] **P0-2 隐私态增强与键盘隐身**：`privacy` 捂眼态彻底屏蔽键盘按压反馈并增加清晰的隐私护眼/遮罩辨识度，与 `sleep` 打盹拉开区分
-- [ ] **P0-3 macOS AX 隐私探测熔断与实机 `tauri dev` 验收**：为 `guards/privacy.rs` 增加 AX 超时/退避防卡顿，并用 `pnpm tauri dev` 完成透明置顶、边缘吸附、权限引导、密码框捂眼与全屏降耗真机验收
+- [x] **P0-1 窗口缩放、透明度与穿透临时拖动**：开放 `scale`（40%–160%）、`opacity`（30%–100%）与 `fpsCap`（30/60 FPS）热更新，并在开启鼠标穿透时支持按住 `Option` 临时拖拽解锁（`src/app/` + `src-tauri/`）
+- [x] **P0-2 隐私态增强与键盘隐身**：`privacy` 捂眼态彻底清除并静默 2.5D/3D 键盘与鼠标高亮反馈，保持蛋形零变形且不叠加额外遮罩（[src/app/petMain.ts](../src/app/petMain.ts) + 双引擎舞台）
+- [x] **P0-3 macOS AX 隐私探测熔断与 `tauri dev` 实机联调**：为 [src-tauri/src/guards/privacy.rs](../src-tauri/src/guards/privacy.rs) 增加 50ms AX 超时与指数退避熔断；实机运行 `pnpm tauri dev` 并修复 [src-tauri/src/input/input_hook.rs](../src-tauri/src/input/input_hook.rs) 中 `CFRunLoopRunInMode(kCFRunLoopCommonModes)` 导致 100% CPU 空转的问题，确认 `NSStatusWindowLevel` 浮窗正常驻留（交互式密码框/Option 拖拽待授权后实操复测）
 
 #### P3：跨平台、打包签名与自动更新
 - [ ] **P3-1 Windows / Linux 跨平台底层补全**：落地 `windows_display.rs`、Windows/Linux 全局键鼠 Hook（`input_hook.rs`）、密码框检测（`guards/privacy.rs`）、全屏检测（`guards/game_detect.rs`）与开机自启

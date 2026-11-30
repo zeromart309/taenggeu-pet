@@ -209,13 +209,16 @@ mod macos_impl {
     #[link(name = "CoreFoundation", kind = "framework")]
     extern "C" {
         static kCFRunLoopCommonModes: CFStringRef;
+        static kCFRunLoopDefaultMode: CFStringRef;
         fn CFMachPortCreateRunLoopSource(
             allocator: *const c_void,
             port: CFMachPortRef,
             order: isize,
         ) -> CFRunLoopSourceRef;
+        fn CFMachPortInvalidate(port: CFMachPortRef);
         fn CFRunLoopGetCurrent() -> CFRunLoopRef;
         fn CFRunLoopAddSource(rl: CFRunLoopRef, source: CFRunLoopSourceRef, mode: CFStringRef);
+        fn CFRunLoopRemoveSource(rl: CFRunLoopRef, source: CFRunLoopSourceRef, mode: CFStringRef);
         fn CFRunLoopRunInMode(mode: CFStringRef, seconds: f64, return_after_source_handled: bool) -> i32;
         fn CFRelease(cf: *const c_void);
     }
@@ -355,10 +358,12 @@ mod macos_impl {
                 CFRunLoopAddSource(rl, source, kCFRunLoopCommonModes);
                 CGEventTapEnable(tap, true);
                 while GLOBAL_ENABLED.load(Ordering::Relaxed) {
-                    CFRunLoopRunInMode(kCFRunLoopCommonModes, 0.5, false);
+                    CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.5, false);
                 }
                 CGEventTapEnable(tap, false);
                 TAP_PTR.store(std::ptr::null_mut(), Ordering::Release);
+                CFRunLoopRemoveSource(rl, source, kCFRunLoopCommonModes);
+                CFMachPortInvalidate(tap);
                 CFRelease(source);
                 CFRelease(tap);
             }
