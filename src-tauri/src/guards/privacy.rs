@@ -15,6 +15,8 @@ pub fn start_password_privacy_watcher(
         let mut clear_streak: u8 = 0;
         #[cfg(target_os = "macos")]
         let mut ax_probe = mac_ax::Probe::start();
+        #[cfg(windows)]
+        let mut uia_probe = win_uia::Probe::start();
 
         loop {
             std::thread::sleep(Duration::from_millis(140));
@@ -37,7 +39,9 @@ pub fn start_password_privacy_watcher(
 
             #[cfg(target_os = "macos")]
             let is_pwd = secure_event_input_enabled() || ax_probe.is_secure();
-            #[cfg(not(target_os = "macos"))]
+            #[cfg(windows)]
+            let is_pwd = uia_probe.is_secure();
+            #[cfg(not(any(target_os = "macos", windows)))]
             let is_pwd = false;
             if is_pwd {
                 clear_streak = 0;
@@ -57,6 +61,99 @@ pub fn start_password_privacy_watcher(
             }
         }
     });
+}
+
+#[cfg(windows)]
+mod win_uia {
+    use std::sync::mpsc::{self, Receiver, SyncSender};
+    use std::time::{Duration, Instant};
+    use windows::Win32::System::Com::{
+        CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_INPROC_SERVER,
+        COINIT_MULTITHREADED,
+    };
+    use windows::Win32::UI::Accessibility::{
+        CUIAutomation, IUIAutomation, IUIAutomationCacheRequest, UIA_IsPasswordPropertyId,
+    };
+
+    const INITIAL_BACKOFF: Duration = Duration::from_millis(280);
+    const MAX_BACKOFF: Duration = Duration::from_secs(4);
+    const SLOW_PROBE: Duration = Duration::from_millis(100);
+    const SAMPLE_LIFETIME: Duration = Duration::from_millis(560);
+
+    struct ComApartment;
+
+    impl Drop for ComApartment {
+        fn drop(&mut self) {
+            unsafe { CoUninitialize() };
+        }
+    }
+
+    pub(super) struct Probe {
+        request: SyncSender<()>,
+        response: Receiver<(bool, Instant)>,
+        last_sample: Option<(bool, Instant)>,
+    }
+
+    impl Probe {
+        pub(super) fn start() -> Self {
+            let (request, pending) = mpsc::sync_channel(0);
+            let (completed, response) = mpsc::channel();
+            std::thread::spawn(move || {
+                // UIA providers can block. Keep COM calls off the watcher and
+                // drop poll requests while the worker is busy or backing off.
+                if unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.is_err() {
+                    return;
+                }
+                let _com = ComApartment;
+                let mut automation = None;
+                let mut backoff = INITIAL_BACKOFF;
+                while pending.recv().is_ok() {
+                    let start = Instant::now();
+                    let sample = unsafe {
+                        if automation.is_none() {
+                            automation = create_probe().ok();
+                        }
+                        automation.as_ref().and_then(|(uia, cache)| {
+                            let focused = uia.GetFocusedElementBuildCache(cache).ok()?;
+                            focused.CachedIsPassword().ok().map(|value| value.as_bool())
+                        })
+                    };
+                    if let Some(secure) = sample {
+                        if completed.send((secure, start)).is_err() {
+                            break;
+                        }
+                    }
+                    if sample.is_none() || start.elapsed() >= SLOW_PROBE {
+                        std::thread::sleep(backoff);
+                        backoff = (backoff * 2).min(MAX_BACKOFF);
+                    } else {
+                        backoff = INITIAL_BACKOFF;
+                    }
+                }
+            });
+            Self {
+                request,
+                response,
+                last_sample: None,
+            }
+        }
+
+        pub(super) fn is_secure(&mut self) -> bool {
+            while let Ok(sample) = self.response.try_recv() {
+                self.last_sample = Some(sample);
+            }
+            let _ = self.request.try_send(());
+            self.last_sample
+                .is_some_and(|(secure, start)| secure && start.elapsed() < SAMPLE_LIFETIME)
+        }
+    }
+
+    unsafe fn create_probe() -> windows::core::Result<(IUIAutomation, IUIAutomationCacheRequest)> {
+        let uia: IUIAutomation = CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER)?;
+        let cache = uia.CreateCacheRequest()?;
+        cache.AddProperty(UIA_IsPasswordPropertyId)?;
+        Ok((uia, cache))
+    }
 }
 
 #[cfg(target_os = "macos")]

@@ -105,9 +105,88 @@ fn detect_fullscreen_frontmost() -> Option<String> {
         }
         None
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(windows)]
+    {
+        win_fullscreen::detect()
+    }
+    #[cfg(not(any(target_os = "macos", windows)))]
     {
         None
+    }
+}
+
+#[cfg(windows)]
+mod win_fullscreen {
+    use std::mem::size_of;
+    use windows_sys::Win32::Foundation::RECT;
+    use windows_sys::Win32::Graphics::Gdi::{
+        GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST,
+    };
+    use windows_sys::Win32::UI::Shell::{
+        SHQueryUserNotificationState, QUNS_RUNNING_D3D_FULL_SCREEN,
+    };
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GetClassNameW, GetDesktopWindow, GetForegroundWindow, GetShellWindow, GetWindowLongW,
+        GetWindowRect, GetWindowThreadProcessId, IsIconic, IsWindowVisible, GWL_STYLE, WS_CAPTION,
+    };
+
+    pub(super) fn detect() -> Option<String> {
+        unsafe {
+            let window = GetForegroundWindow();
+            if window.is_null()
+                || window == GetDesktopWindow()
+                || window == GetShellWindow()
+                || IsWindowVisible(window) == 0
+                || IsIconic(window) != 0
+            {
+                return None;
+            }
+
+            let mut pid = 0;
+            if GetWindowThreadProcessId(window, &mut pid) == 0 || pid == std::process::id() {
+                return None;
+            }
+            let mut class = [0u16; 128];
+            let len = GetClassNameW(window, class.as_mut_ptr(), class.len() as i32);
+            let class = String::from_utf16_lossy(&class[..len.max(0) as usize]);
+            if matches!(
+                class.as_str(),
+                "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd"
+            ) {
+                return None;
+            }
+
+            let mut state = 0;
+            if SHQueryUserNotificationState(&mut state) >= 0
+                && state == QUNS_RUNNING_D3D_FULL_SCREEN
+            {
+                return Some("fullscreen".into());
+            }
+
+            let mut rect = RECT::default();
+            let monitor = MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST);
+            let mut info = MONITORINFO {
+                cbSize: size_of::<MONITORINFO>() as u32,
+                ..Default::default()
+            };
+            if monitor.is_null()
+                || GetMonitorInfoW(monitor, &mut info) == 0
+                || GetWindowRect(window, &mut rect) == 0
+            {
+                return None;
+            }
+
+            // A maximized decorated window can extend beyond the work area
+            // with invisible resize borders. Exclude it before comparing bounds.
+            let style = GetWindowLongW(window, GWL_STYLE) as u32;
+            let bounds = info.rcMonitor;
+            (style & WS_CAPTION != WS_CAPTION
+                && rect.left <= bounds.left + 1
+                && rect.top <= bounds.top + 1
+                && rect.right >= bounds.right - 1
+                && rect.bottom >= bounds.bottom - 1)
+                .then(|| "fullscreen".into())
+        }
     }
 }
 

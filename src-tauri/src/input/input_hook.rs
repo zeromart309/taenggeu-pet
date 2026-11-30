@@ -24,6 +24,8 @@ enum RawMsg {
     MouseUp(&'static str),
     MouseWheel(i16),
     MouseMove(f64, f64),
+    #[cfg(windows)]
+    PrivacyTyping,
 }
 
 #[cfg(target_os = "macos")]
@@ -31,6 +33,14 @@ static OPTION_HELD: AtomicBool = AtomicBool::new(false);
 
 #[cfg(target_os = "macos")]
 pub fn option_held() -> bool {
+    OPTION_HELD.load(Ordering::Relaxed)
+}
+
+#[cfg(windows)]
+static OPTION_HELD: AtomicBool = AtomicBool::new(false);
+
+#[cfg(windows)]
+pub fn alt_held() -> bool {
     OPTION_HELD.load(Ordering::Relaxed)
 }
 
@@ -66,15 +76,18 @@ pub fn start(app: AppHandle, initial_enabled: bool) {
                 continue;
             }
             if PASSWORD_PRIVACY_ACTIVE.load(Ordering::Relaxed) {
-                if matches!(msg, RawMsg::KeyDown(_))
-                    && last_privacy_emit.elapsed() >= Duration::from_millis(120)
-                {
+                let is_typing = matches!(msg, RawMsg::KeyDown(_));
+                #[cfg(windows)]
+                let is_typing = is_typing || matches!(msg, RawMsg::PrivacyTyping);
+                if is_typing && last_privacy_emit.elapsed() >= Duration::from_millis(120) {
                     last_privacy_emit = Instant::now();
                     let _ = app_emit.emit("taeng-input", InputEvent::PrivacyTyping);
                 }
                 continue;
             }
             match msg {
+                #[cfg(windows)]
+                RawMsg::PrivacyTyping => {}
                 RawMsg::KeyDown(vk) => {
                     let _ = app_emit.emit("taeng-input", InputEvent::KeyDown { vk, repeat: false });
                 }
@@ -115,6 +128,11 @@ pub fn start(app: AppHandle, initial_enabled: bool) {
         let app_for_modifiers = app.clone();
         std::thread::spawn(move || macos_impl::watch_option_key(app_for_modifiers));
         std::thread::spawn(move || macos_impl::run_loop(app));
+    }
+    #[cfg(windows)]
+    {
+        std::thread::spawn(move || windows_impl::watch_alt_key(app));
+        std::thread::spawn(windows_impl::run_loop);
     }
 }
 
@@ -368,5 +386,154 @@ mod macos_impl {
                 CFRelease(tap);
             }
         }
+    }
+}
+
+#[cfg(windows)]
+mod windows_impl {
+    use super::{RawMsg, GLOBAL_ENABLED, HOOK_TX, OPTION_HELD, PASSWORD_PRIVACY_ACTIVE, PAUSED};
+    use std::cell::Cell;
+    use std::ptr::{null, null_mut};
+    use std::sync::atomic::Ordering;
+    use std::time::Duration;
+    use tauri::AppHandle;
+    use windows_sys::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
+    use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_MENU, VK_RETURN};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        CallNextHookEx, DispatchMessageW, GetMessageW, GetSystemMetrics, SetWindowsHookExW,
+        UnhookWindowsHookEx, HHOOK, KBDLLHOOKSTRUCT, LLKHF_EXTENDED, MSG, MSLLHOOKSTRUCT,
+        SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN,
+        WH_KEYBOARD_LL, WH_MOUSE_LL, WM_KEYDOWN, WM_KEYUP, WM_LBUTTONDOWN, WM_LBUTTONUP,
+        WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_RBUTTONDOWN, WM_RBUTTONUP,
+        WM_SYSKEYDOWN, WM_SYSKEYUP,
+    };
+
+    thread_local! {
+        static LAST_MOUSE_MOVE: Cell<Option<u32>> = const { Cell::new(None) };
+    }
+
+    pub(super) fn watch_alt_key(app: AppHandle) {
+        // Keep dragging available even when global input reactions are disabled.
+        loop {
+            let held = unsafe { GetAsyncKeyState(i32::from(VK_MENU)) } < 0;
+            if OPTION_HELD.swap(held, Ordering::Relaxed) != held {
+                let handle = app.clone();
+                let _ = app.run_on_main_thread(move || crate::sync_click_through(&handle));
+            }
+            std::thread::sleep(Duration::from_millis(24));
+        }
+    }
+
+    pub(super) fn run_loop() {
+        loop {
+            if GLOBAL_ENABLED.load(Ordering::Relaxed) {
+                unsafe {
+                    let module = GetModuleHandleW(null());
+                    let keyboard =
+                        SetWindowsHookExW(WH_KEYBOARD_LL, Some(keyboard_proc), module, 0);
+                    let mouse = SetWindowsHookExW(WH_MOUSE_LL, Some(mouse_proc), module, 0);
+                    let status = if !keyboard.is_null() && !mouse.is_null() {
+                        let mut message = MSG::default();
+                        loop {
+                            let status = GetMessageW(&mut message, null_mut(), 0, 0);
+                            if status <= 0 {
+                                break status;
+                            }
+                            DispatchMessageW(&message);
+                        }
+                    } else {
+                        -1
+                    };
+                    unhook(keyboard);
+                    unhook(mouse);
+                    if status == 0 {
+                        break;
+                    }
+                }
+            }
+            std::thread::sleep(Duration::from_secs(1));
+        }
+    }
+
+    unsafe fn unhook(hook: HHOOK) {
+        if !hook.is_null() {
+            UnhookWindowsHookEx(hook);
+        }
+    }
+
+    fn reactions_enabled() -> bool {
+        GLOBAL_ENABLED.load(Ordering::Relaxed) && !PAUSED.load(Ordering::Relaxed)
+    }
+
+    unsafe extern "system" fn keyboard_proc(code: i32, message: WPARAM, data: LPARAM) -> LRESULT {
+        if code == 0 && reactions_enabled() {
+            let down = matches!(message as u32, WM_KEYDOWN | WM_SYSKEYDOWN);
+            let up = matches!(message as u32, WM_KEYUP | WM_SYSKEYUP);
+            if let Some(tx) = HOOK_TX.get() {
+                if PASSWORD_PRIVACY_ACTIVE.load(Ordering::Relaxed) {
+                    if down {
+                        let _ = tx.send(RawMsg::PrivacyTyping);
+                    }
+                } else if down || up {
+                    let key = &*(data as *const KBDLLHOOKSTRUCT);
+                    let vk =
+                        if key.vkCode == u32::from(VK_RETURN) && key.flags & LLKHF_EXTENDED != 0 {
+                            0x10d
+                        } else {
+                            key.vkCode
+                        };
+                    let _ = tx.send(if down {
+                        RawMsg::KeyDown(vk)
+                    } else {
+                        RawMsg::KeyUp(vk)
+                    });
+                }
+            }
+        }
+        CallNextHookEx(null_mut(), code, message, data)
+    }
+
+    unsafe extern "system" fn mouse_proc(code: i32, message: WPARAM, data: LPARAM) -> LRESULT {
+        if code == 0 && reactions_enabled() && !PASSWORD_PRIVACY_ACTIVE.load(Ordering::Relaxed) {
+            if let Some(tx) = HOOK_TX.get() {
+                let mouse = &*(data as *const MSLLHOOKSTRUCT);
+                let event = match message as u32 {
+                    WM_LBUTTONDOWN => Some(RawMsg::MouseDown("left")),
+                    WM_LBUTTONUP => Some(RawMsg::MouseUp("left")),
+                    WM_RBUTTONDOWN => Some(RawMsg::MouseDown("right")),
+                    WM_RBUTTONUP => Some(RawMsg::MouseUp("right")),
+                    WM_MBUTTONDOWN => Some(RawMsg::MouseDown("middle")),
+                    WM_MBUTTONUP => Some(RawMsg::MouseUp("middle")),
+                    WM_MOUSEWHEEL => Some(RawMsg::MouseWheel((mouse.mouseData >> 16) as i16)),
+                    WM_MOUSEMOVE => normalized_motion(mouse),
+                    _ => None,
+                };
+                if let Some(event) = event {
+                    let _ = tx.send(event);
+                }
+            }
+        }
+        CallNextHookEx(null_mut(), code, message, data)
+    }
+
+    unsafe fn normalized_motion(mouse: &MSLLHOOKSTRUCT) -> Option<RawMsg> {
+        // Throttle before sending to avoid queueing every high-frequency pointer sample.
+        LAST_MOUSE_MOVE.with(|last| {
+            if last
+                .get()
+                .is_some_and(|time| mouse.time.wrapping_sub(time) < 24)
+            {
+                return None;
+            }
+            last.set(Some(mouse.time));
+            let left = f64::from(GetSystemMetrics(SM_XVIRTUALSCREEN));
+            let top = f64::from(GetSystemMetrics(SM_YVIRTUALSCREEN));
+            let width = f64::from(GetSystemMetrics(SM_CXVIRTUALSCREEN).max(1));
+            let height = f64::from(GetSystemMetrics(SM_CYVIRTUALSCREEN).max(1));
+            let nx = ((f64::from(mouse.pt.x) - left) / width).clamp(0.0, 1.0);
+            let ny = ((f64::from(mouse.pt.y) - top) / height).clamp(0.0, 1.0);
+            Some(RawMsg::MouseMove(nx, ny))
+        })
     }
 }
