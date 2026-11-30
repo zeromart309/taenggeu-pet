@@ -22,46 +22,46 @@ interface ThemeColors {
 
 const THEMES: Record<KeyboardTheme25D, ThemeColors> = {
   'cream-65': {
-    caseColor: '#f3eee2',
-    bezelColor: '#b7ae9c',
+    caseColor: '#f6f3ec',
+    bezelColor: '#e6e1d6',
     lightCap: '#ffffff',
-    lightCapSide: '#dfd9cc',
-    accentCap: '#f7df9c',
-    accentCapSide: '#d7bc70',
-    ink: '#66513f',
-    accentInk: '#62492e',
-    mouseDome: '#f7f4ec',
-    mouseShell: '#f5e2a8',
-    mouseWheelWell: '#4a3e36',
-    mouseAccent: '#f6d365',
+    lightCapSide: '#ede9df',
+    accentCap: '#fbecc2',
+    accentCapSide: '#eedb9e',
+    ink: '#847161',
+    accentInk: '#7c6548',
+    mouseDome: '#fbf9f4',
+    mouseShell: '#fbedc4',
+    mouseWheelWell: '#b3a697',
+    mouseAccent: '#fae59c',
   },
   'walnut-65': {
-    caseColor: '#7c5032',
-    bezelColor: '#4c301d',
-    lightCap: '#fbf5e8',
-    lightCapSide: '#dfd2bc',
-    accentCap: '#d99b52',
-    accentCapSide: '#b07834',
-    ink: '#674735',
-    accentInk: '#39281e',
-    mouseDome: '#f5e5d1',
-    mouseShell: '#d99b52',
-    mouseWheelWell: '#4a3e36',
-    mouseAccent: '#d99b52',
+    caseColor: '#986c4d',
+    bezelColor: '#7a543b',
+    lightCap: '#fcf8ef',
+    lightCapSide: '#eae0cf',
+    accentCap: '#ebc085',
+    accentCapSide: '#d6a564',
+    ink: '#7d5d49',
+    accentInk: '#5c412e',
+    mouseDome: '#faf0e3',
+    mouseShell: '#ecc288',
+    mouseWheelWell: '#8f7868',
+    mouseAccent: '#ecc288',
   },
   'dark-geek': {
-    caseColor: '#272a32',
-    bezelColor: '#16181d',
-    lightCap: '#3a3f4b',
-    lightCapSide: '#252932',
-    accentCap: '#f6d365',
-    accentCapSide: '#cca63d',
-    ink: '#f5ecd8',
-    accentInk: '#413925',
-    mouseDome: '#3a3f4b',
-    mouseShell: '#f6d365',
-    mouseWheelWell: '#22242c',
-    mouseAccent: '#f6d365',
+    caseColor: '#353944',
+    bezelColor: '#292c36',
+    lightCap: '#4b5160',
+    lightCapSide: '#3a3f4c',
+    accentCap: '#fae39c',
+    accentCapSide: '#e4c772',
+    ink: '#f3ede0',
+    accentInk: '#5d5139',
+    mouseDome: '#4b5160',
+    mouseShell: '#fae39c',
+    mouseWheelWell: '#363a46',
+    mouseAccent: '#fae39c',
   },
 };
 
@@ -190,14 +190,13 @@ const MOUSE_EDGE_CLEARANCE = 0.94;
 const MOUSE_SHADOW_X = 0.06;
 const MOUSE_SHADOW_WIDTH = 1.04;
 const MOUSE_SHADOW_DEPTH = 0.68;
-const MOUSE_SHADOW_Y = 0.32;
+const MOUSE_SHADOW_Y = 0.28;
 const MOUSE_TRAVEL_Y = 0.33;
-const MOUSE_BASE_THICKNESS = 0.032;
 const MOUSE_Y_ANCHOR = 0.55;
-const TRAY_SHADOW_WIDTH = 0.55;
-const TRAY_SHADOW_DEPTH = 0.58;
-const TRAY_SHADOW_Y = 0.20;
-const CHASSIS_HEIGHT = 0.16;
+const TRAY_SHADOW_WIDTH = 0.54;
+const TRAY_SHADOW_DEPTH = 0.54;
+const TRAY_SHADOW_Y = 0.18;
+const CHASSIS_HEIGHT = 0.11;
 const TRAY_DEPTH_PADDING = 0.36;
 const TRAY_PERSPECTIVE_DEPTH = 3.2;
 
@@ -450,7 +449,7 @@ export class Keyboard25D {
     const fullScaledUnitPx = mouseUnitPx * FULL_LAYOUT_FACTOR * this.keyboardScale;
     const mouseR = mouseUnitPx * MOUSE_RADIUS_UNITS * this.mouseScale;
     const mouseFrontExtent = MOUSE_TRAVEL_Y + Math.max(
-      1 + MOUSE_BASE_THICKNESS,
+      1,
       MOUSE_SHADOW_Y + MOUSE_SHADOW_DEPTH,
     );
     const calcFrontDepth = (rows: number, scalePx: number) => Math.max(
@@ -522,65 +521,37 @@ export class Keyboard25D {
       });
     const [backLeft, backRight, frontRight, frontLeft] = corners(0, 0, halfWidth, halfDepth);
     const chassisHeight = unitPx * CHASSIS_HEIGHT;
-    const footLeft = { x: frontLeft.x + unitPx * 0.17, y: frontLeft.y + chassisHeight };
-    const footRight = { x: frontRight.x - unitPx * 0.17, y: footLeft.y };
 
     ctx.save();
     contactShadow(ctx, trayCx, trayCy + trayD * TRAY_SHADOW_Y, trayW * TRAY_SHADOW_WIDTH, trayD * TRAY_SHADOW_DEPTH);
-    const wallStops = [[0, 'rgba(255,255,255,0.12)'], [1, 'rgba(40,30,25,0.18)']] as const;
-    for (const wall of [
-      [backLeft, frontLeft, footLeft, { x: backLeft.x + unitPx * 0.16, y: backLeft.y + chassisHeight * 0.7 }],
-      [frontRight, backRight, { x: backRight.x - unitPx * 0.16, y: backRight.y + chassisHeight * 0.7 }, footRight],
-      [frontLeft, frontRight, footRight, footLeft],
-    ]) {
-      fillShaded(ctx, roundedQuad(wall, unitPx * 0.04), colors.caseColor,
-        ctx.createLinearGradient(0, frontLeft.y - unitPx * 0.15, 0, footLeft.y), wallStops);
-    }
+    const baseShell = roundedQuad(corners(0, 0, halfWidth, halfDepth, -chassisHeight), unitPx * 0.27);
+    fillShaded(ctx, baseShell, colors.caseColor,
+      ctx.createLinearGradient(0, backLeft.y, 0, frontLeft.y + chassisHeight), [
+        [0, 'rgba(60,48,38,0.06)'],
+        [1, 'rgba(60,48,38,0.11)'],
+      ]);
 
     const deck = roundedQuad([backLeft, backRight, frontRight, frontLeft], unitPx * 0.27);
     fillShaded(ctx, deck, colors.caseColor, ctx.createLinearGradient(0, backLeft.y, 0, frontLeft.y), [
-      [0, 'rgba(255,255,255,0.26)'],
-      [0.18, 'rgba(255,255,255,0.10)'],
-      [0.91, 'rgba(50,35,26,0.05)'],
-      [1, 'rgba(255,255,255,0.14)'],
+      [0, 'rgba(255,255,255,0.18)'],
+      [1, 'rgba(255,255,255,0)'],
     ]);
 
     const plate = roundedQuad(corners(0, 0, halfWidth - 0.18, halfDepth - 0.19), unitPx * 0.18);
-    const recess = ctx.createLinearGradient(0, backLeft.y, 0, frontLeft.y);
-    fillShaded(ctx, plate, colors.bezelColor, recess, [
-      [0, 'rgba(26,22,20,0.22)'],
-      [0.14, 'rgba(26,22,20,0.11)'],
-      [0.94, 'rgba(26,22,20,0.11)'],
-      [1, 'rgba(26,22,20,0.18)'],
-    ]);
+    ctx.fillStyle = colors.bezelColor;
+    ctx.fill(plate);
 
     for (const k of [...this.keys].reverse()) {
       const center = project(k.nx, k.ny);
       const halfCap = k.wUnits / 2;
-      const lift = unitPx * (0.10 - k.press * 0.065);
-      const skirtCorners = corners(k.nx, k.ny, halfCap - 0.055, 0.43);
-      skirtCorners[0].y -= lift * 0.65;
-      skirtCorners[1].y -= lift * 0.65;
-      const skirt = roundedQuad(skirtCorners, unitPx * 0.12);
-      const top = roundedQuad(corners(k.nx, k.ny, halfCap - 0.105, 0.36, lift), unitPx * 0.105);
-      const topY = center.y - lift - unitPx * 0.26;
-      const bottomY = center.y + unitPx * 0.31;
+      const lift = unitPx * (0.065 - k.press * 0.045);
+      const base = roundedQuad(corners(k.nx, k.ny, halfCap - 0.08, 0.39), unitPx * 0.11);
+      const top = roundedQuad(corners(k.nx, k.ny, halfCap - 0.095, 0.37, lift), unitPx * 0.10);
 
-      ctx.fillStyle = 'rgba(27,21,19,0.08)';
-      ctx.fill(roundedQuad(corners(k.nx, k.ny + 0.02, halfCap - 0.04, 0.44), unitPx * 0.12));
-      fillShaded(ctx, skirt, k.accent ? colors.accentCapSide : colors.lightCapSide,
-        ctx.createLinearGradient(0, topY, 0, bottomY), [
-          [0, 'rgba(255,255,255,0.14)'],
-          [0.65, 'rgba(52,37,29,0)'],
-          [1, 'rgba(52,37,29,0.13)'],
-        ]);
-      fillShaded(ctx, top, k.accent ? colors.accentCap : colors.lightCap,
-        ctx.createLinearGradient(0, topY, 0, bottomY - lift), [
-          [0, 'rgba(255,255,255,0.22)'],
-          [0.14, 'rgba(255,255,255,0.05)'],
-          [0.68, 'rgba(255,255,255,0)'],
-          [1, 'rgba(68,49,28,0.04)'],
-        ]);
+      ctx.fillStyle = k.accent ? colors.accentCapSide : colors.lightCapSide;
+      ctx.fill(base);
+      ctx.fillStyle = k.accent ? colors.accentCap : colors.lightCap;
+      ctx.fill(top);
 
       if (k.press > 0) {
         ctx.save();
@@ -588,8 +559,8 @@ export class Keyboard25D {
         ctx.translate(center.x, center.y - lift);
         ctx.scale((halfCap - 0.06) * unitPx, unitPx * 0.38);
         const glow = ctx.createRadialGradient(0, -0.14, 0, 0, 0, 1.2);
-        glow.addColorStop(0, '#ffe07d');
-        glow.addColorStop(1, 'rgba(255,224,125,0.06)');
+        glow.addColorStop(0, colors.mouseAccent);
+        glow.addColorStop(1, 'rgba(250,229,156,0.06)');
         ctx.globalAlpha *= k.press * 0.85;
         ctx.fillStyle = glow;
         ctx.fillRect(-1.2, -1.2, 2.4, 2.4);
@@ -601,7 +572,7 @@ export class Keyboard25D {
         ctx.translate(center.x, center.y - lift);
         ctx.rotate(Math.PI);
         ctx.fillStyle = k.accent ? colors.accentInk : colors.ink;
-        ctx.font = `700 ${Math.max(6, Math.round(unitPx * (k.label.length > 2 ? 0.27 : 0.34)))}px -apple-system, BlinkMacSystemFont, sans-serif`;
+        ctx.font = `600 ${Math.max(6, Math.round(unitPx * (k.label.length > 2 ? 0.26 : 0.33)))}px -apple-system, BlinkMacSystemFont, sans-serif`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(k.label, 0, 0, (k.wUnits - 0.25) * unitPx);
@@ -648,138 +619,98 @@ export class Keyboard25D {
     pebble.bezierCurveTo(-0.84, -0.70, -0.55, -1.01, 0, -1);
     pebble.closePath();
 
-    ctx.save();
-    ctx.translate(0, MOUSE_BASE_THICKNESS);
-    fillShaded(ctx, pebble, '#b9a78a', ctx.createLinearGradient(0, 0.37, 0, 1.03), [
-      [0, 'rgba(255,247,226,0.20)'],
-      [1, 'rgba(54,41,31,0.15)'],
-    ]);
-    ctx.restore();
-
     const domeLight = ctx.createRadialGradient(-0.27, -0.42, 0.06, -0.16, -0.24, 1.32);
     fillShaded(ctx, pebble, colors.mouseDome, domeLight, [
-      [0, 'rgba(255,255,255,0.25)'],
-      [0.55, 'rgba(255,255,255,0.04)'],
-      [0.81, 'rgba(69,54,44,0.04)'],
-      [1, 'rgba(69,54,44,0.11)'],
+      [0, 'rgba(255,255,255,0.18)'],
+      [0.65, 'rgba(255,255,255,0)'],
+      [1, 'rgba(69,54,44,0.05)'],
     ]);
     ctx.clip(pebble);
 
-    // The crack has five rounded tips, with the outer tips following the shoulders.
     const crack = new Path2D();
-    crack.moveTo(-0.84, -0.57);
+    crack.moveTo(-0.88, -0.57);
     for (const [x, y, nextX, nextY] of [
-      [-0.74, -0.39, -0.52, -0.68],
-      [-0.52, -0.68, -0.41, -0.45],
-      [-0.41, -0.45, -0.19, -0.69],
-      [-0.19, -0.69, 0, -0.46],
-      [0, -0.46, 0.19, -0.69],
-      [0.19, -0.69, 0.41, -0.45],
-      [0.41, -0.45, 0.52, -0.68],
-      [0.52, -0.68, 0.74, -0.39],
-      [0.74, -0.39, 0.84, -0.57],
+      [-0.64, -0.42, -0.36, -0.66],
+      [-0.36, -0.66, 0, -0.44],
+      [0, -0.44, 0.36, -0.66],
+      [0.36, -0.66, 0.64, -0.42],
+      [0.64, -0.42, 0.88, -0.57],
     ]) {
-      crack.arcTo(x, y, nextX, nextY, 0.016);
+      crack.arcTo(x, y, nextX, nextY, 0.024);
     }
-    crack.lineTo(0.84, -0.57);
+    crack.lineTo(0.88, -0.57);
 
     const shell = new Path2D(crack);
     shell.lineTo(1, -1.06);
     shell.lineTo(-1, -1.06);
     shell.closePath();
-    ctx.lineWidth = 0.7 / r;
-    ctx.strokeStyle = 'rgba(87,58,32,0.18)';
-    ctx.stroke(crack);
-    fillShaded(ctx, shell, colors.mouseShell, ctx.createRadialGradient(-0.27, -0.79, 0.08, 0, -0.68, 0.93), [
-      [0, 'rgba(255,255,255,0.24)'],
-      [0.57, 'rgba(255,255,255,0.05)'],
-      [1, 'rgba(102,64,21,0.11)'],
+    fillShaded(ctx, shell, colors.mouseShell, ctx.createRadialGradient(-0.24, -0.78, 0.08, 0, -0.68, 0.95), [
+      [0, 'rgba(255,255,255,0.16)'],
+      [0.7, 'rgba(255,255,255,0)'],
+      [1, 'rgba(102,64,21,0.05)'],
     ]);
-    ctx.save();
-    ctx.clip(shell);
-    ctx.translate(0, -0.016);
-    ctx.strokeStyle = 'rgba(255,249,210,0.32)';
-    ctx.stroke(crack);
-    ctx.restore();
 
     const seamSegments = [
       [-1, this.rightBtn.press],
       [1, this.leftBtn.press],
     ] as const;
     for (const [side, press] of seamSegments) {
-      const drop = press * 0.047;
+      const drop = press * 0.032;
       ctx.save();
       ctx.scale(side, 1);
       const panelSeam = new Path2D();
-      panelSeam.moveTo(0, 0.085);
-      panelSeam.bezierCurveTo(0.30, 0.085, 0.62, 0.185 + drop, 0.83, 0.40 + drop);
+      panelSeam.moveTo(0, 0.11);
+      panelSeam.bezierCurveTo(0.32, 0.11, 0.62, 0.21 + drop, 0.82, 0.38 + drop);
       const panel = new Path2D(panelSeam);
       panel.lineTo(1, 1.12);
       panel.lineTo(0, 1.12);
       panel.closePath();
-      const panelShade = ctx.createLinearGradient(0, 0.09, 0, 1);
-      panelShade.addColorStop(0, `rgba(255,255,255,${0.16 - press * 0.10})`);
-      panelShade.addColorStop(0.76, 'rgba(255,255,255,0)');
-      panelShade.addColorStop(1, 'rgba(88,61,40,0.06)');
-      ctx.fillStyle = panelShade;
-      ctx.fill(panel);
 
       if (press > 0) {
         ctx.save();
         ctx.clip(panel);
-        ctx.globalAlpha *= press * 0.47;
+        ctx.globalAlpha *= press * 0.42;
         const glow = ctx.createRadialGradient(0.40, 0.41 + drop, 0.02, 0.40, 0.41 + drop, 0.58);
         glow.addColorStop(0, colors.mouseAccent);
-        glow.addColorStop(1, 'rgba(246,211,101,0)');
+        glow.addColorStop(1, 'rgba(250,229,156,0)');
         ctx.fillStyle = glow;
         ctx.fill(panel);
         ctx.restore();
       }
-      ctx.lineWidth = 0.018 + drop * 0.16;
-      ctx.strokeStyle = 'rgba(73,58,45,0.26)';
+      ctx.lineWidth = 0.013;
+      ctx.strokeStyle = 'rgba(73,58,45,0.12)';
       ctx.stroke(panelSeam);
       ctx.restore();
     }
 
-    ctx.lineWidth = 0.018;
-    ctx.strokeStyle = 'rgba(73,58,45,0.28)';
+    ctx.lineWidth = 0.013;
+    ctx.strokeStyle = 'rgba(73,58,45,0.13)';
     ctx.beginPath();
-    ctx.moveTo(0, 0.085);
-    ctx.lineTo(0, 1);
+    ctx.moveTo(0, 0.11);
+    ctx.lineTo(0, 0.96);
     ctx.stroke();
 
     const well = new Path2D();
-    well.moveTo(0, 0.28);
-    well.bezierCurveTo(0.051, 0.33, 0.136, 0.43, 0.135, 0.57);
-    well.bezierCurveTo(0.136, 0.70, 0.076, 0.79, 0, 0.83);
-    well.bezierCurveTo(-0.076, 0.79, -0.136, 0.70, -0.135, 0.57);
-    well.bezierCurveTo(-0.136, 0.43, -0.051, 0.33, 0, 0.28);
-    well.closePath();
-    fillShaded(ctx, well, colors.mouseWheelWell, ctx.createLinearGradient(0, 0.28, 0.04, 0.83), [
-      [0, 'rgba(60,40,24,0.40)'],
-      [0.69, 'rgba(60,40,24,0.18)'],
-      [1, 'rgba(255,236,191,0.15)'],
-    ]);
+    well.roundRect(-0.125, 0.30, 0.25, 0.51, 0.125);
+    ctx.fillStyle = colors.mouseWheelWell;
+    ctx.fill(well);
 
     const wheel = new Path2D();
-    wheel.roundRect(-0.078, 0.385, 0.156, 0.36, 0.078);
-    const yolkLight = ctx.createRadialGradient(-0.024, 0.46, 0.012, -0.018, 0.52, 0.24);
-    fillShaded(ctx, wheel, '#f6d365', yolkLight, [
-      [0, 'rgba(255,250,212,0.66)'],
-      [0.47, 'rgba(255,233,154,0.21)'],
-      [1, 'rgba(142,92,20,0.36)'],
-    ]);
+    wheel.roundRect(-0.078, 0.385, 0.156, 0.35, 0.078);
+    ctx.fillStyle = colors.mouseAccent;
+    ctx.fill(wheel);
     ctx.clip(wheel);
-    for (let i = 0; i < 8; i++) {
-      const angle = i * Math.PI / 4 + this.wheelPhase;
+    for (let i = 0; i < 4; i++) {
+      const angle = i * Math.PI / 2 + this.wheelPhase;
       const visibility = Math.cos(angle);
       if (visibility <= 0) continue;
-      const y = 0.565 + Math.sin(angle) * 0.166;
+      const y = 0.56 + Math.sin(angle) * 0.155;
       ctx.beginPath();
-      ctx.moveTo(-0.062, y + 0.01);
-      ctx.quadraticCurveTo(0, y - 0.013, 0.062, y + 0.01);
-      ctx.lineWidth = 0.012;
-      ctx.strokeStyle = `rgba(151,101,29,${visibility * 0.26})`;
+      ctx.moveTo(-0.048, y);
+      ctx.lineTo(0.048, y);
+      ctx.lineWidth = 0.014;
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = `rgba(160,125,65,${visibility * 0.16})`;
       ctx.stroke();
     }
 
