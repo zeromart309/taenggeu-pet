@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import type { KeyboardLayoutId } from '../../state/types';
+import { mapDeskPointerToStage } from '../deskPointer';
 import {
   CUTE_MOUSE_RADIUS,
   CuteEggMouse,
@@ -421,9 +422,10 @@ export class KeyboardStage {
   }
 
   pulseMouse(nx: number, ny: number, click = false): void {
+    const offset = mapDeskPointerToStage(nx, ny);
     this.pointerTarget.set(
-      (THREE.MathUtils.clamp(nx, 0, 1) * 2 - 1) * MOUSE_TRAVEL_X,
-      (THREE.MathUtils.clamp(ny, 0, 1) * 2 - 1) * MOUSE_TRAVEL_Z,
+      offset.x * MOUSE_TRAVEL_X,
+      offset.y * MOUSE_TRAVEL_Z,
     );
     if (click) this.mouseDown('left');
   }

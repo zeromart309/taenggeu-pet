@@ -1,4 +1,5 @@
 import type { KeyboardLayoutId } from '../../state/types';
+import { mapDeskPointerToStage } from '../deskPointer';
 
 type Side = -1 | 1;
 type KeyDef = [legend: string, vk: number, width?: number];
@@ -394,15 +395,16 @@ export class Keyboard25D {
   }
 
   pulseMouse(nx: number, ny: number): void {
-    this.pointerNX = nx - 0.5;
-    this.pointerNY = ny - 0.5;
+    const offset = mapDeskPointerToStage(nx, ny);
+    this.pointerNX = offset.x;
+    this.pointerNY = offset.y;
   }
 
   isAnimating(): boolean {
     if (this.leftBtn.press > 0.02 || this.rightBtn.press > 0.02 || Math.abs(this.wheelVelocity) > 0.25) {
       return true;
     }
-    if (Math.abs(this.mouseOffsetX - this.pointerNX) > 0.015 || Math.abs(this.mouseOffsetY - this.pointerNY) > 0.015) {
+    if (Math.abs(this.mouseOffsetX - this.pointerNX) > 0.03 || Math.abs(this.mouseOffsetY - this.pointerNY) > 0.03) {
       return true;
     }
     return this.keys.some((k) => k.held || k.dwell > 0 || k.press > 0.02);
@@ -601,8 +603,8 @@ export class Keyboard25D {
     const toTrayNy = (y: number) =>
       Math.max(-halfDepth, Math.min(halfDepth, (y - trayCy) / (unitPx * 0.72)));
     const mouseBaseX = project(-halfWidth, toTrayNy(mouseBaseY)).x - mouseR * MOUSE_GAP_FACTOR;
-    const mouseX = Math.max(-1, Math.min(1, this.mouseOffsetX * 2));
-    const mouseY = Math.max(-1, Math.min(1, this.mouseOffsetY * 2));
+    const mouseX = Math.max(-1, Math.min(1, this.mouseOffsetX));
+    const mouseY = Math.max(-1, Math.min(1, this.mouseOffsetY));
     const my = mouseBaseY + mouseY * mouseR * 0.33;
     const mouseRowLeftX = project(-halfWidth, toTrayNy(my + mouseR * 0.35)).x;
     const mx = Math.min(
