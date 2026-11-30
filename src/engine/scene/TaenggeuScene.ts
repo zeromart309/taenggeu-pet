@@ -57,6 +57,7 @@ export class TaenggeuScene implements TaenggeuStage {
   private readonly stateMachine = new PetStateMachine();
 
   private readonly characterSlot = new THREE.Group();
+  private readonly characterBounds = new THREE.Box3();
   private activeModelRoot: THREE.Object3D | null = null;
   private bodyGroup: THREE.Object3D | null = null;
 
@@ -177,28 +178,23 @@ export class TaenggeuScene implements TaenggeuStage {
   public setCameraPreset(preset: CameraPresetId, force = false): void {
     if (!force && this.cameraPreset === preset) return;
     this.cameraPreset = preset;
-    const target = new THREE.Vector3(0.14, 0.56, 0.24);
+    const target = new THREE.Vector3();
     switch (preset) {
       case 'front-closeup':
-        this.camera.position.set(0.0, 1.08, 3.65);
-        target.set(0.06, 0.58, 0.15);
+        this.camera.position.set(0, 1.24, 3.92);
+        target.set(-0.06, 0.56, 0.19);
         break;
       case 'top-down':
-        this.camera.position.set(0.12, 3.35, 2.55);
-        target.set(0.12, 0.32, 0.42);
+        this.camera.position.set(0.08, 3.17, 2.96);
+        target.set(-0.06, 0.41, 0.26);
         break;
       case 'corner-peek':
-        this.camera.position.set(-1.35, 1.48, 3.55);
-        target.set(0.16, 0.56, 0.22);
+        this.camera.position.set(-1.25, 1.56, 3.85);
+        target.set(-0.06, 0.54, 0.22);
         break;
       default:
-        if (this.isOrbitStage) {
-          this.camera.position.set(1.38, 2.02, 4.25);
-          target.set(0.14, 0.54, 0.26);
-        } else {
-          this.camera.position.set(1.52, 1.98, 4.08);
-          target.set(0.14, 0.54, 0.24);
-        }
+        this.camera.position.set(1.9, 1.9, 4.05);
+        target.set(-0.13, 0.53, 0.24);
         break;
     }
     if (this.controls) {
@@ -221,17 +217,21 @@ export class TaenggeuScene implements TaenggeuStage {
   }
 
   private fitStage(): void {
-    // Keep the keyboard and mouse in view in narrow workshop panels and pet windows.
     this.camera.zoom = 1;
     this.camera.updateProjectionMatrix();
     this.camera.updateMatrixWorld();
-    const keyboard = new THREE.Box3().setFromObject(this.keyboard.group);
+    const deskBounds = this.keyboard.getFramingBounds();
     const point = new THREE.Vector3();
     let extent = 1;
-    for (const x of [keyboard.min.x, keyboard.max.x]) {
-      for (const z of [keyboard.min.z, keyboard.max.z]) {
-        point.set(x, keyboard.max.y, z).project(this.camera);
-        extent = Math.max(extent, Math.abs(point.x) / .94, Math.abs(point.y) / .94);
+    for (const bounds of [deskBounds, this.characterBounds]) {
+      if (bounds.isEmpty()) continue;
+      for (const x of [bounds.min.x, bounds.max.x]) {
+        for (const y of [bounds.min.y, bounds.max.y]) {
+          for (const z of [bounds.min.z, bounds.max.z]) {
+            point.set(x, y, z).project(this.camera);
+            extent = Math.max(extent, Math.abs(point.x) / .94, Math.abs(point.y) / .94);
+          }
+        }
       }
     }
     this.camera.zoom = 1 / extent;
@@ -447,10 +447,20 @@ export class TaenggeuScene implements TaenggeuStage {
       this.registerTint(root.getObjectByName('Anchor_EyeBridge'), settings.slots.eyewear);
     }
 
-    // Handle modular workshop slots against base rig anchors
+    // Keep the fitted bounds independent of the current animation pose.
+    this.characterBounds.setFromObject(this.characterSlot);
     this.applyTints(this.latestSettings ?? settings);
+    this.fitStage();
     await this.syncModularParts(settings, seq, hasBakedFull, isBakedBase);
-    if (seq === this.loadSeq) this.applyTints(this.latestSettings ?? settings);
+    if (seq === this.loadSeq) {
+      this.characterSlot.updateWorldMatrix(true, true);
+      for (const part of [this.extraShell, this.extraHeadwear, this.extraEyewear]) {
+        if (part) this.characterBounds.expandByObject(part);
+      }
+      this.characterBounds.max.y += 0.08;
+      this.applyTints(this.latestSettings ?? settings);
+      this.fitStage();
+    }
   }
 
   private wrapCenteredEyePivot(eye: THREE.Object3D | undefined): void {

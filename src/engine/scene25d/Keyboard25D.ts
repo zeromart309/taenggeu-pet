@@ -178,6 +178,21 @@ function contactShadow(
   ctx.restore();
 }
 
+const COMPACT_WIDTH_UNITS = 16.2;
+const FULL_WIDTH_UNITS = 21.5;
+const TRAY_EDGE_UNITS = 0.55;
+const FULL_LAYOUT_FACTOR = 0.96;
+const MOUSE_RADIUS_UNITS = 1.95;
+const MOUSE_GAP_FACTOR = 1.32;
+const MOUSE_TRAVEL_X = 0.26;
+const MOUSE_EDGE_CLEARANCE = 0.98;
+const MOUSE_SHADOW_LEFT = 1.12;
+const TRAY_SHADOW_WIDTH = 0.62;
+const TRAY_SHADOW_DEPTH = 0.73;
+const TRAY_SHADOW_Y = 0.28;
+const TRAY_DEPTH_PADDING = 0.36;
+const TRAY_PERSPECTIVE_DEPTH = 3.2;
+
 /**
  * Projects tray-local coordinates onto trapezoidal 2.5D desk screen coordinates.
  * Negative depth is the back edge, and X increases toward viewer-right.
@@ -190,7 +205,7 @@ function projectTrayPoint(
   ny: number,
   skew: number,
 ): { x: number; y: number; scale: number } {
-  const depthNorm = ny / 3.2; // -1 back (near pet) .. +1 front (near viewer)
+  const depthNorm = ny / TRAY_PERSPECTIVE_DEPTH; // -1 back (near pet) .. +1 front (near viewer)
   const persp = 1 + depthNorm * skew;
   return {
     x: cx + nx * unitPx * persp,
@@ -204,7 +219,7 @@ export class Keyboard25D {
   private theme: KeyboardTheme25D = 'cream-65';
   private keys: KeyCap25D[] = [];
   private readonly fallbackKeys = new Map<number, KeyCap25D>();
-  private totalWidthUnits = 16.2;
+  private totalWidthUnits = COMPACT_WIDTH_UNITS;
   private totalRows = 5;
   private keyboardScale = 1.0;
   private mouseScale = 1.0;
@@ -243,7 +258,7 @@ export class Keyboard25D {
     const rows: KeyDef[][] = extraRow
       ? [FUNCTION, [['~', 192], ...MAIN[0].slice(1)], ...MAIN.slice(1)]
       : MAIN;
-    const widthUnits = full ? 21.5 : 16.2;
+    const widthUnits = full ? FULL_WIDTH_UNITS : COMPACT_WIDTH_UNITS;
     this.totalWidthUnits = widthUnits;
     this.totalRows = rows.length;
 
@@ -416,6 +431,42 @@ export class Keyboard25D {
     this.mouseOffsetY = damp(this.mouseOffsetY, this.pointerNY, 12, dt);
   }
 
+  getDeskGeometry(mouseUnitPx: number, skew: number) {
+    const unitPx = mouseUnitPx * (this.layout === '108' ? FULL_LAYOUT_FACTOR : 1);
+    const scaledUnitPx = unitPx * this.keyboardScale;
+    const halfWidth = (this.totalWidthUnits + TRAY_EDGE_UNITS) * scaledUnitPx / 2;
+    const halfDepth = this.totalRows / 2 + TRAY_DEPTH_PADDING;
+    const mouseR = mouseUnitPx * MOUSE_RADIUS_UNITS * this.mouseScale;
+    const shadowDepth = (this.totalRows * 0.72 + 0.55) * scaledUnitPx;
+    const horizontalBounds = (width: number, depth: number) => {
+      const frontEdge = width * (1 + depth / TRAY_PERSPECTIVE_DEPTH * skew);
+      return {
+        left: Math.max(
+          width + mouseR * (MOUSE_GAP_FACTOR + MOUSE_TRAVEL_X + MOUSE_SHADOW_LEFT),
+          frontEdge + mouseR * (MOUSE_EDGE_CLEARANCE + MOUSE_SHADOW_LEFT),
+        ),
+        right: Math.max(frontEdge, 2 * width * TRAY_SHADOW_WIDTH),
+      };
+    };
+    const bounds = horizontalBounds(halfWidth, halfDepth);
+    const fullHalfWidth = (FULL_WIDTH_UNITS + TRAY_EDGE_UNITS)
+      * mouseUnitPx * FULL_LAYOUT_FACTOR * this.keyboardScale / 2;
+    const fullBounds = horizontalBounds(fullHalfWidth, (MAIN.length + 1) / 2 + TRAY_DEPTH_PADDING);
+
+    return {
+      unitPx,
+      ...bounds,
+      // Fit all layouts to the same stage scale so changing layouts keeps the mouse size.
+      maxWidth: fullBounds.left + fullBounds.right,
+      backDepth: halfDepth * scaledUnitPx * 0.72,
+      frontDepth: Math.max(
+        shadowDepth * (TRAY_SHADOW_Y + TRAY_SHADOW_DEPTH),
+        mouseR * 1.59 - mouseUnitPx * 0.45,
+      ),
+      forwardShift: Math.max(0, this.keyboardScale - 1) * halfDepth * unitPx * 0.72,
+    };
+  }
+
   projectKeyWorld(
     stageCx: number,
     trayCy: number,
@@ -433,15 +484,16 @@ export class Keyboard25D {
     trayCx: number,
     trayCy: number,
     baseUnitPx: number,
-    skew = 0.075,
+    skew: number,
+    mouseUnitPx: number,
   ): void {
     const colors = THEMES[this.theme];
     const unitPx = baseUnitPx * this.keyboardScale;
-    const trayW = (this.totalWidthUnits + 0.55) * unitPx;
+    const trayW = (this.totalWidthUnits + TRAY_EDGE_UNITS) * unitPx;
     const trayD = (this.totalRows * 0.72 + 0.55) * unitPx;
 
-    const halfWidth = (this.totalWidthUnits + 0.55) / 2;
-    const halfDepth = this.totalRows / 2 + 0.36;
+    const halfWidth = (this.totalWidthUnits + TRAY_EDGE_UNITS) / 2;
+    const halfDepth = this.totalRows / 2 + TRAY_DEPTH_PADDING;
     const project = (nx: number, ny: number): Point => projectTrayPoint(trayCx, trayCy, unitPx, nx, ny, skew);
     const corners = (x: number, y: number, w: number, d: number, elevation = 0): Point[] =>
       [[x - w, y - d], [x + w, y - d], [x + w, y + d], [x - w, y + d]].map(([nx, ny]) => {
@@ -454,7 +506,7 @@ export class Keyboard25D {
     const footRight = { x: frontRight.x - unitPx * 0.17, y: footLeft.y };
 
     ctx.save();
-    contactShadow(ctx, trayCx, trayCy + trayD * 0.28, trayW * 0.62, trayD * 0.73);
+    contactShadow(ctx, trayCx, trayCy + trayD * TRAY_SHADOW_Y, trayW * TRAY_SHADOW_WIDTH, trayD * TRAY_SHADOW_DEPTH);
     const wallStops = [[0, 'rgba(255,255,255,0.20)'], [1, 'rgba(40,30,25,0.35)']] as const;
     for (const wall of [
       [backLeft, frontLeft, footLeft, { x: backLeft.x + unitPx * 0.16, y: backLeft.y + chassisHeight * 0.7 }],
@@ -538,11 +590,16 @@ export class Keyboard25D {
     }
     ctx.restore();
 
-    const mouseR = baseUnitPx * 1.44 * this.mouseScale;
-    const mouseBaseX = trayCx - trayW * 0.5 - mouseR * 1.23;
-    const mouseBaseY = trayCy - unitPx * 0.45;
-    const mx = mouseBaseX + this.mouseOffsetX * baseUnitPx * 1.8;
-    const my = mouseBaseY + this.mouseOffsetY * baseUnitPx * 1.3;
+    const mouseR = mouseUnitPx * MOUSE_RADIUS_UNITS * this.mouseScale;
+    const mouseBaseX = trayCx - trayW * 0.5 - mouseR * MOUSE_GAP_FACTOR;
+    const mouseBaseY = trayCy - mouseUnitPx * 0.45;
+    const mouseX = Math.max(-1, Math.min(1, this.mouseOffsetX * 2));
+    const mouseY = Math.max(-1, Math.min(1, this.mouseOffsetY * 2));
+    const mx = Math.min(
+      mouseBaseX + mouseX * mouseR * MOUSE_TRAVEL_X,
+      frontLeft.x - mouseR * MOUSE_EDGE_CLEARANCE,
+    );
+    const my = mouseBaseY + mouseY * mouseR * 0.33;
 
     this.drawCuteMouse(ctx, mx, my, mouseR, colors);
   }

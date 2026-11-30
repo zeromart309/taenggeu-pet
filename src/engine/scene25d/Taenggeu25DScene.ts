@@ -27,6 +27,17 @@ const DEFAULT_SLOTS: WorkshopSlotSelection = {
   keyboard: 'cream-65',
 };
 
+const CAMERA_FRAMING = {
+  'classic-desk': { petX: 0.51, petY: 0.40, radius: 0.236, trayY: 0.76, skew: 0.08 },
+  'front-closeup': { petX: 0.50, petY: 0.41, radius: 0.255, trayY: 0.80, skew: 0.055 },
+  'top-down': { petX: 0.51, petY: 0.32, radius: 0.20, trayY: 0.69, skew: 0.045 },
+  'corner-peek': { petX: 0.55, petY: 0.39, radius: 0.22, trayY: 0.75, skew: 0.095 },
+} satisfies Record<CameraPresetId, {
+  petX: number; petY: number; radius: number; trayY: number; skew: number;
+}>;
+
+const UNIT_PER_PET_RADIUS = 0.0385 / 0.236;
+
 export class Taenggeu25DScene implements TaenggeuStage {
   private readonly container: HTMLElement;
   private readonly canvas: HTMLCanvasElement;
@@ -364,62 +375,28 @@ export class Taenggeu25DScene implements TaenggeuStage {
     this.dirtyImmediateRender = true;
   }
 
-  private computeFrameMetrics(): {
-    petCx: number;
-    petCy: number;
-    petRadius: number;
-    trayCx: number;
-    trayCy: number;
-    unitPx: number;
-    skew: number;
-  } {
+  private computeFrameMetrics() {
+    const framing = CAMERA_FRAMING[this.cameraPreset];
     const base = Math.min(this.viewW, this.viewH);
-    const full108 = this.keyboard.getLayout() === '108';
-    const layoutFactor = full108 ? 0.86 : 1;
+    const margin = base * 0.035;
+    const preferredRadius = base * framing.radius;
+    const preferredUnitPx = preferredRadius * UNIT_PER_PET_RADIUS;
+    const { maxWidth } = this.keyboard.getDeskGeometry(preferredUnitPx, framing.skew);
+    const fit = Math.min(1, (this.viewW - 2 * margin) / maxWidth);
+    const petRadius = preferredRadius * fit;
+    const mouseUnitPx = preferredUnitPx * fit;
+    const desk = this.keyboard.getDeskGeometry(mouseUnitPx, framing.skew);
+    const petCx = this.viewW * framing.petX;
+    const trayCx = Math.max(margin + desk.left,
+      Math.min(petCx + margin, this.viewW - margin - desk.right));
+    const maxTrayCy = this.viewH - margin - desk.frontDepth;
+    const feetClearance = petRadius * 1.08 + desk.backDepth;
+    const petCy = Math.min(this.viewH * framing.petY, maxTrayCy - feetClearance);
+    const preferredTrayCy = this.viewH * framing.trayY
+      - (preferredRadius - petRadius) * 1.08 + desk.forwardShift;
+    const trayCy = Math.min(maxTrayCy, Math.max(preferredTrayCy, petCy + feetClearance));
 
-    if (this.cameraPreset === 'front-closeup') {
-      return {
-        petCx: this.viewW * 0.5,
-        petCy: this.viewH * 0.43,
-        petRadius: base * 0.255,
-        trayCx: this.viewW * 0.55,
-        trayCy: this.viewH * 0.82,
-        unitPx: base * 0.043 * layoutFactor,
-        skew: 0.055,
-      };
-    }
-    if (this.cameraPreset === 'top-down') {
-      return {
-        petCx: this.viewW * 0.51,
-        petCy: this.viewH * 0.34,
-        petRadius: base * 0.2,
-        trayCx: this.viewW * 0.55,
-        trayCy: this.viewH * 0.69,
-        unitPx: base * 0.044 * layoutFactor,
-        skew: 0.035,
-      };
-    }
-    if (this.cameraPreset === 'corner-peek') {
-      return {
-        petCx: this.viewW * 0.57,
-        petCy: this.viewH * 0.43,
-        petRadius: base * 0.22,
-        trayCx: this.viewW * 0.55,
-        trayCy: this.viewH * 0.77,
-        unitPx: base * 0.039 * layoutFactor,
-        skew: 0.095,
-      };
-    }
-    // classic-desk
-    return {
-      petCx: this.viewW * 0.52,
-      petCy: this.viewH * 0.41,
-      petRadius: base * 0.215,
-      trayCx: this.viewW * 0.55,
-      trayCy: this.viewH * 0.75,
-      unitPx: base * 0.041 * layoutFactor,
-      skew: 0.08,
-    };
+    return { petCx, petCy, petRadius, trayCx, trayCy, unitPx: desk.unitPx, mouseUnitPx, skew: framing.skew };
   }
 
   private startLoop(): void {
@@ -574,7 +551,7 @@ export class Taenggeu25DScene implements TaenggeuStage {
         previewPitch: this.previewPitch,
       });
 
-      this.keyboard.draw(this.ctx, m.trayCx, m.trayCy, m.unitPx, m.skew);
+      this.keyboard.draw(this.ctx, m.trayCx, m.trayCy, m.unitPx, m.skew, m.mouseUnitPx);
 
       this.crownPos = { x: crown.crownX, y: crown.crownY, scalePx: m.petRadius * 0.9 };
       this.particles.step(dt, snap, this.crownPos.x, this.crownPos.y, this.crownPos.scalePx);

@@ -15,8 +15,11 @@ const PITCH = .142;
 const ROW = .155;
 const BASE_Y = .075;
 const TRAY_HALF_H = .113 / 2;
-const MOUSE_RADIUS = CUTE_MOUSE_RADIUS;
-const MOUSE_FLOOR_Y = -TRAY_HALF_H;
+const DESK_KB_BASE_SCALE = .74;
+const FULL_LAYOUT_FACTOR = .94;
+const DESK_MOUSE_BASE_SCALE = 1.24;
+const MOUSE_TRAVEL_X = .05;
+const MOUSE_TRAVEL_Z = .04;
 const MIN_PRESS_DWELL = .065;
 const HIGHLIGHT_POOL_SIZE = 16;
 
@@ -144,8 +147,8 @@ export class KeyboardStage {
   private keyboardScale = 1.0;
   private mouseScale = 1.0;
   private mouseBaseX = 0;
-  private mouseBaseY = MOUSE_FLOOR_Y;
-  private mouseBaseZ = .05;
+  private readonly mouseBaseY = 0;
+  private mouseBaseZ = 0;
   private readonly leftBtnState: CuteMouseButtonState = { held: false, dwell: 0, press: 0 };
   private readonly rightBtnState: CuteMouseButtonState = { held: false, dwell: 0, press: 0 };
   private readonly pointerTarget = new THREE.Vector2();
@@ -153,8 +156,7 @@ export class KeyboardStage {
   constructor(onReady?: () => void) {
     this.cuteMouse = new CuteEggMouse(onReady);
     this.mouse = this.cuteMouse.group;
-    this.group.position.set(0, .05, .92);
-    this.group.rotation.x = .08;
+    this.group.position.set(.14, 0, .66);
     this.tray.rotation.y = Math.PI;
     // The native mouse click end is +Z, with its left button at +X.
     this.mouse.rotation.y = 0;
@@ -253,15 +255,16 @@ export class KeyboardStage {
   }
 
   private updateDeskTransform(snapMouse = false): void {
-    this.tray.scale.setScalar(this.keyboardScale);
-    this.tray.position.y = (this.keyboardScale - 1) * TRAY_HALF_H;
-    // Push enlarged keyboards forward (+Z) so the rear bezel never clips Taenggeu's shell or feet
-    this.tray.position.z = Math.max(0, (this.keyboardScale - 1) * this.trayDepth * .56);
-    this.mouse.scale.setScalar(this.mouseScale);
-    // GLB mouse rests at local Y=0, so keeping position.y fixed at MOUSE_FLOOR_Y keeps it flush with the keyboard base
-    this.mouseBaseY = MOUSE_FLOOR_Y;
-    this.mouseBaseZ = this.tray.position.z + .05;
-    this.mouseBaseX = -(this.trayWidth * this.keyboardScale * .5 + MOUSE_RADIUS * this.mouseScale + .104);
+    const layoutFactor = this.currentLayout === '108' ? FULL_LAYOUT_FACTOR : 1;
+    const effectiveKbScale = this.keyboardScale * DESK_KB_BASE_SCALE * layoutFactor;
+    const effectiveMouseScale = this.mouseScale * DESK_MOUSE_BASE_SCALE;
+    this.tray.scale.setScalar(effectiveKbScale);
+    this.tray.position.y = TRAY_HALF_H * effectiveKbScale;
+    // Move oversized trays forward to keep the rear edge clear of the sitting feet.
+    this.tray.position.z = Math.max(0, (effectiveKbScale - DESK_KB_BASE_SCALE) * this.trayDepth * .56);
+    this.mouse.scale.setScalar(effectiveMouseScale);
+    this.mouseBaseX = -(this.trayWidth * effectiveKbScale * .5 + CUTE_MOUSE_RADIUS * effectiveMouseScale + .095);
+    this.mouseBaseZ = this.tray.position.z + .03;
     if (snapMouse) {
       this.mouse.position.set(this.mouseBaseX + this.pointerTarget.x, this.mouseBaseY, this.mouseBaseZ + this.pointerTarget.y);
     }
@@ -316,6 +319,25 @@ export class KeyboardStage {
     return this.currentLayout;
   }
 
+  getFramingBounds(): THREE.Box3 {
+    this.tray.updateWorldMatrix(true, false);
+    const bounds = new THREE.Box3();
+    for (const part of this.tray.children) {
+      if (part !== this.highlightGroup) bounds.expandByObject(part);
+    }
+    const mouseBounds = new THREE.Box3().setFromObject(this.mouse);
+    if (!mouseBounds.isEmpty()) {
+      mouseBounds.translate(new THREE.Vector3(
+        this.mouseBaseX - this.mouse.position.x,
+        0,
+        this.mouseBaseZ - this.mouse.position.z,
+      ));
+      mouseBounds.expandByVector(new THREE.Vector3(MOUSE_TRAVEL_X, 0, MOUSE_TRAVEL_Z));
+      bounds.union(mouseBounds);
+    }
+    return bounds;
+  }
+
   pressByVk(vk: number, repeat = false): { side: Side; target: THREE.Vector3 } {
     const normalized = normalizeVk(vk);
     const fallbackSide: Side = /[12345QWERTASDFGZXCVB]/.test(String.fromCharCode(vk)) ? 1 : -1;
@@ -328,7 +350,10 @@ export class KeyboardStage {
         if (key) this.fallbackKeys.set(normalized, key);
       }
     }
-    if (!key) return { side: fallbackSide, target: new THREE.Vector3(fallbackSide * .35, .12, .92) };
+    if (!key) {
+      const target = this.tray.localToWorld(new THREE.Vector3(-fallbackSide * .35, BASE_Y, 0));
+      return { side: fallbackSide, target };
+    }
     key.held = true;
     if (!repeat) key.dwell = MIN_PRESS_DWELL;
     else key.dwell = Math.max(key.dwell, MIN_PRESS_DWELL);
@@ -396,7 +421,10 @@ export class KeyboardStage {
   }
 
   pulseMouse(nx: number, ny: number, click = false): void {
-    this.pointerTarget.set((nx - .5) * .16, (ny - .5) * .12);
+    this.pointerTarget.set(
+      (THREE.MathUtils.clamp(nx, 0, 1) * 2 - 1) * MOUSE_TRAVEL_X,
+      (THREE.MathUtils.clamp(ny, 0, 1) * 2 - 1) * MOUSE_TRAVEL_Z,
+    );
     if (click) this.mouseDown('left');
   }
 
