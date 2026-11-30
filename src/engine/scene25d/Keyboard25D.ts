@@ -183,10 +183,11 @@ const FULL_WIDTH_UNITS = 21.5;
 const TRAY_EDGE_UNITS = 0.55;
 const FULL_LAYOUT_FACTOR = 0.96;
 const MOUSE_RADIUS_UNITS = 1.95;
-const MOUSE_GAP_FACTOR = 1.32;
-const MOUSE_TRAVEL_X = 0.26;
-const MOUSE_EDGE_CLEARANCE = 0.98;
+const MOUSE_GAP_FACTOR = 1.03;
+const MOUSE_TRAVEL_X = 0.18;
+const MOUSE_EDGE_CLEARANCE = 0.94;
 const MOUSE_SHADOW_LEFT = 1.12;
+const MOUSE_Y_ANCHOR = 0.55;
 const TRAY_SHADOW_WIDTH = 0.62;
 const TRAY_SHADOW_DEPTH = 0.73;
 const TRAY_SHADOW_Y = 0.28;
@@ -436,8 +437,14 @@ export class Keyboard25D {
     const scaledUnitPx = unitPx * this.keyboardScale;
     const halfWidth = (this.totalWidthUnits + TRAY_EDGE_UNITS) * scaledUnitPx / 2;
     const halfDepth = this.totalRows / 2 + TRAY_DEPTH_PADDING;
+    const fullRows = MAIN.length + 1;
+    const fullHalfDepth = fullRows / 2 + TRAY_DEPTH_PADDING;
+    const fullScaledUnitPx = mouseUnitPx * FULL_LAYOUT_FACTOR * this.keyboardScale;
     const mouseR = mouseUnitPx * MOUSE_RADIUS_UNITS * this.mouseScale;
-    const shadowDepth = (this.totalRows * 0.72 + 0.55) * scaledUnitPx;
+    const calcFrontDepth = (rows: number, scalePx: number) => Math.max(
+      (rows * 0.72 + 0.55) * scalePx * (TRAY_SHADOW_Y + TRAY_SHADOW_DEPTH),
+      mouseR * 1.59 - Math.min(scalePx, mouseUnitPx * 1.15) * MOUSE_Y_ANCHOR,
+    );
     const horizontalBounds = (width: number, depth: number) => {
       const frontEdge = width * (1 + depth / TRAY_PERSPECTIVE_DEPTH * skew);
       return {
@@ -449,9 +456,10 @@ export class Keyboard25D {
       };
     };
     const bounds = horizontalBounds(halfWidth, halfDepth);
-    const fullHalfWidth = (FULL_WIDTH_UNITS + TRAY_EDGE_UNITS)
-      * mouseUnitPx * FULL_LAYOUT_FACTOR * this.keyboardScale / 2;
-    const fullBounds = horizontalBounds(fullHalfWidth, (MAIN.length + 1) / 2 + TRAY_DEPTH_PADDING);
+    const fullHalfWidth = (FULL_WIDTH_UNITS + TRAY_EDGE_UNITS) * fullScaledUnitPx / 2;
+    const fullBounds = horizontalBounds(fullHalfWidth, fullHalfDepth);
+    const maxBackDepth = fullHalfDepth * fullScaledUnitPx * 0.72;
+    const maxFrontDepth = calcFrontDepth(fullRows, fullScaledUnitPx);
 
     return {
       unitPx,
@@ -459,11 +467,9 @@ export class Keyboard25D {
       // Fit all layouts to the same stage scale so changing layouts keeps the mouse size.
       maxWidth: fullBounds.left + fullBounds.right,
       backDepth: halfDepth * scaledUnitPx * 0.72,
-      frontDepth: Math.max(
-        shadowDepth * (TRAY_SHADOW_Y + TRAY_SHADOW_DEPTH),
-        mouseR * 1.59 - mouseUnitPx * 0.45,
-      ),
-      forwardShift: Math.max(0, this.keyboardScale - 1) * halfDepth * unitPx * 0.72,
+      frontDepth: calcFrontDepth(this.totalRows, scaledUnitPx),
+      maxBackDepth,
+      maxFrontDepth,
     };
   }
 
@@ -591,15 +597,18 @@ export class Keyboard25D {
     ctx.restore();
 
     const mouseR = mouseUnitPx * MOUSE_RADIUS_UNITS * this.mouseScale;
-    const mouseBaseX = trayCx - trayW * 0.5 - mouseR * MOUSE_GAP_FACTOR;
-    const mouseBaseY = trayCy - mouseUnitPx * 0.45;
+    const mouseBaseY = trayCy - Math.min(unitPx, mouseUnitPx * 1.15) * MOUSE_Y_ANCHOR;
+    const toTrayNy = (y: number) =>
+      Math.max(-halfDepth, Math.min(halfDepth, (y - trayCy) / (unitPx * 0.72)));
+    const mouseBaseX = project(-halfWidth, toTrayNy(mouseBaseY)).x - mouseR * MOUSE_GAP_FACTOR;
     const mouseX = Math.max(-1, Math.min(1, this.mouseOffsetX * 2));
     const mouseY = Math.max(-1, Math.min(1, this.mouseOffsetY * 2));
+    const my = mouseBaseY + mouseY * mouseR * 0.33;
+    const mouseRowLeftX = project(-halfWidth, toTrayNy(my + mouseR * 0.35)).x;
     const mx = Math.min(
       mouseBaseX + mouseX * mouseR * MOUSE_TRAVEL_X,
-      frontLeft.x - mouseR * MOUSE_EDGE_CLEARANCE,
+      mouseRowLeftX - mouseR * MOUSE_EDGE_CLEARANCE,
     );
-    const my = mouseBaseY + mouseY * mouseR * 0.33;
 
     this.drawCuteMouse(ctx, mx, my, mouseR, colors);
   }

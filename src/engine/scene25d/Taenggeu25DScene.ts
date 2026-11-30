@@ -27,13 +27,16 @@ const DEFAULT_SLOTS: WorkshopSlotSelection = {
   keyboard: 'cream-65',
 };
 
+const PET_TOP_CLEARANCE = 1.15;
+const PET_GROUND_OFFSET = 1.03;
+
 const CAMERA_FRAMING = {
-  'classic-desk': { petX: 0.51, petY: 0.40, radius: 0.236, trayY: 0.76, skew: 0.08 },
-  'front-closeup': { petX: 0.50, petY: 0.41, radius: 0.255, trayY: 0.80, skew: 0.055 },
-  'top-down': { petX: 0.51, petY: 0.32, radius: 0.20, trayY: 0.69, skew: 0.045 },
-  'corner-peek': { petX: 0.55, petY: 0.39, radius: 0.22, trayY: 0.75, skew: 0.095 },
+  'classic-desk': { petX: 0.51, centerY: 0.51, radius: 0.236, deskGap: 0.025, skew: 0.08 },
+  'front-closeup': { petX: 0.50, centerY: 0.52, radius: 0.255, deskGap: 0.015, skew: 0.055 },
+  'top-down': { petX: 0.51, centerY: 0.50, radius: 0.20, deskGap: 0.13, skew: 0.045 },
+  'corner-peek': { petX: 0.55, centerY: 0.51, radius: 0.22, deskGap: 0.03, skew: 0.095 },
 } satisfies Record<CameraPresetId, {
-  petX: number; petY: number; radius: number; trayY: number; skew: number;
+  petX: number; centerY: number; radius: number; deskGap: number; skew: number;
 }>;
 
 const UNIT_PER_PET_RADIUS = 0.0385 / 0.236;
@@ -381,20 +384,33 @@ export class Taenggeu25DScene implements TaenggeuStage {
     const margin = base * 0.035;
     const preferredRadius = base * framing.radius;
     const preferredUnitPx = preferredRadius * UNIT_PER_PET_RADIUS;
-    const { maxWidth } = this.keyboard.getDeskGeometry(preferredUnitPx, framing.skew);
-    const fit = Math.min(1, (this.viewW - 2 * margin) / maxWidth);
+    const preferredDesk = this.keyboard.getDeskGeometry(preferredUnitPx, framing.skew);
+    const preferredAssemblyHeight =
+      preferredRadius * (PET_TOP_CLEARANCE + PET_GROUND_OFFSET + framing.deskGap)
+      + preferredDesk.maxBackDepth
+      + preferredDesk.maxFrontDepth;
+    const fit = Math.min(
+      1,
+      (this.viewW - 2 * margin) / preferredDesk.maxWidth,
+      (this.viewH - 2 * margin) / preferredAssemblyHeight,
+    );
     const petRadius = preferredRadius * fit;
     const mouseUnitPx = preferredUnitPx * fit;
     const desk = this.keyboard.getDeskGeometry(mouseUnitPx, framing.skew);
     const petCx = this.viewW * framing.petX;
-    const trayCx = Math.max(margin + desk.left,
-      Math.min(petCx + margin, this.viewW - margin - desk.right));
-    const maxTrayCy = this.viewH - margin - desk.frontDepth;
-    const feetClearance = petRadius * 1.08 + desk.backDepth;
-    const petCy = Math.min(this.viewH * framing.petY, maxTrayCy - feetClearance);
-    const preferredTrayCy = this.viewH * framing.trayY
-      - (preferredRadius - petRadius) * 1.08 + desk.forwardShift;
-    const trayCy = Math.min(maxTrayCy, Math.max(preferredTrayCy, petCy + feetClearance));
+    const trayCx = Math.max(
+      margin + desk.left,
+      Math.min(petCx + margin, this.viewW - margin - desk.right),
+    );
+    const topExtent = petRadius * PET_TOP_CLEARANCE;
+    const deskOffsetFromPet = petRadius * (PET_GROUND_OFFSET + framing.deskGap) + desk.backDepth;
+    const bottomExtent = deskOffsetFromPet + desk.frontDepth;
+    const targetPetCy = this.viewH * framing.centerY - (bottomExtent - topExtent) * 0.5;
+    const petCy = Math.max(
+      margin + topExtent,
+      Math.min(targetPetCy, this.viewH - margin - bottomExtent),
+    );
+    const trayCy = Math.min(this.viewH - margin - desk.frontDepth, petCy + deskOffsetFromPet);
 
     return { petCx, petCy, petRadius, trayCx, trayCy, unitPx: desk.unitPx, mouseUnitPx, skew: framing.skew };
   }
