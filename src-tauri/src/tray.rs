@@ -1,8 +1,9 @@
 use crate::config::AppSettings;
 use crate::{
-    apply_click_through_and_save, apply_global_input_and_save, apply_power_save_and_save,
-    apply_preset_and_save, apply_privacy_guard_and_save, apply_render_mode_and_save,
-    open_workshop_window, reset_pet_position, toggle_pet_visibility, AppState,
+    apply_click_through_and_save, apply_fps_cap_and_save, apply_global_input_and_save,
+    apply_power_save_and_save, apply_preset_and_save, apply_privacy_guard_and_save,
+    apply_render_mode_and_save, open_workshop_window, reset_pet_position, toggle_pet_visibility,
+    AppState,
 };
 use std::sync::{Mutex, OnceLock};
 use tauri::image::Image;
@@ -21,6 +22,8 @@ struct TrayHandles {
     preset_baked: CheckMenuItem<Wry>,
     mode_25d: CheckMenuItem<Wry>,
     mode_3d: CheckMenuItem<Wry>,
+    fps_30: CheckMenuItem<Wry>,
+    fps_60: CheckMenuItem<Wry>,
 }
 
 fn handles_store() -> &'static Mutex<Option<TrayHandles>> {
@@ -43,7 +46,11 @@ pub fn sync_tray_checks(app: &AppHandle) {
         .and_then(|w| w.is_visible().ok())
         .unwrap_or(true);
 
-    let _ = h.show_hide.set_text(if visible { "隐藏泰蛋" } else { "显示泰蛋" });
+    let _ = h.show_hide.set_text(if visible {
+        "隐藏泰蛋"
+    } else {
+        "显示泰蛋"
+    });
     let _ = h.click_through.set_checked(settings.click_through);
     let _ = h.global_input.set_checked(settings.global_input_enabled);
     let _ = h.privacy_guard.set_checked(settings.privacy_password_guard);
@@ -56,6 +63,8 @@ pub fn sync_tray_checks(app: &AppHandle) {
         .set_checked(settings.active_preset == "baked-egg-official");
     let _ = h.mode_25d.set_checked(settings.render_mode != "3d");
     let _ = h.mode_3d.set_checked(settings.render_mode == "3d");
+    let _ = h.fps_30.set_checked(settings.fps_cap == 30);
+    let _ = h.fps_60.set_checked(settings.fps_cap == 60);
 }
 
 pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
@@ -153,12 +162,25 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
         s.render_mode == "3d",
         None::<&str>,
     )?;
-    let render_mode_menu = Submenu::with_items(
+    let render_mode_menu = Submenu::with_items(app, "画面模式", true, &[&mode_25d, &mode_3d])?;
+
+    let fps_30 = CheckMenuItem::with_id(
         app,
-        "画面模式",
+        "tray_fps_30",
+        "30 fps",
         true,
-        &[&mode_25d, &mode_3d],
+        s.fps_cap == 30,
+        None::<&str>,
     )?;
+    let fps_60 = CheckMenuItem::with_id(
+        app,
+        "tray_fps_60",
+        "60 fps",
+        true,
+        s.fps_cap == 60,
+        None::<&str>,
+    )?;
+    let fps_menu = Submenu::with_items(app, "帧率上限", true, &[&fps_30, &fps_60])?;
 
     let reset_pos = MenuItem::with_id(app, "tray_reset_pos", "重置桌面位置", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "tray_quit", "退出 TaenggeuPet", true, None::<&str>)?;
@@ -174,6 +196,7 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
             &open_workshop,
             &preset_menu,
             &render_mode_menu,
+            &fps_menu,
             &sep1,
             &global_input,
             &open_perms,
@@ -198,6 +221,8 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
             preset_baked: preset_baked.clone(),
             mode_25d: mode_25d.clone(),
             mode_3d: mode_3d.clone(),
+            fps_30,
+            fps_60,
         });
     }
 
@@ -276,6 +301,8 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
             "preset_baked" => apply_preset_and_save(app, "baked-egg-official"),
             "render_mode_25d" => apply_render_mode_and_save(app, "2.5d"),
             "render_mode_3d" => apply_render_mode_and_save(app, "3d"),
+            "tray_fps_30" => apply_fps_cap_and_save(app, 30),
+            "tray_fps_60" => apply_fps_cap_and_save(app, 60),
             "tray_reset_pos" => reset_pet_position(app),
             "tray_quit" => app.exit(0),
             _ => {}

@@ -6,15 +6,18 @@ mod tray;
 mod workshop;
 
 use config::{
-    clamp_desk_scale, load_settings, normalize_body_variant, normalize_camera_preset,
-    normalize_keyboard_layout, normalize_posture, normalize_render_mode, save_settings, AppSettings,
-    WorkshopSlotSelection,
+    clamp_desk_scale, clamp_fps_cap, clamp_opacity, clamp_scale, load_settings,
+    normalize_body_variant, normalize_camera_preset, normalize_keyboard_layout, normalize_posture,
+    normalize_render_mode, save_settings, AppSettings, WorkshopSlotSelection,
 };
 use input::permission::PermissionStatus;
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use tauri::{AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, Size, State, WebviewUrl, WebviewWindowBuilder};
+use tauri::{
+    AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, Size, State, WebviewUrl,
+    WebviewWindowBuilder,
+};
 use workshop::InstalledWorkshopPack;
 
 pub struct AppState {
@@ -50,37 +53,56 @@ fn update_appearance(
     camera_preset: Option<String>,
     keyboard_scale: Option<f64>,
     mouse_scale: Option<f64>,
+    scale: Option<f64>,
+    opacity: Option<f64>,
+    fps_cap: Option<u32>,
 ) -> Result<AppSettings, String> {
-    let mut guard = state.settings.lock().map_err(|_| "settings lock poisoned")?;
-    guard.active_preset = active_preset;
-    guard.body_variant = normalize_body_variant(&body_variant);
+    let mut guard = state
+        .settings
+        .lock()
+        .map_err(|_| "settings lock poisoned")?;
+    let mut snapshot = guard.clone();
+    snapshot.active_preset = active_preset;
+    snapshot.body_variant = normalize_body_variant(&body_variant);
     if let Some(p) = posture {
-        guard.posture = normalize_posture(&p);
+        snapshot.posture = normalize_posture(&p);
     }
-    guard.slots = slots;
-    guard.tints = tints;
+    snapshot.slots = slots;
+    snapshot.tints = tints;
     if let Some(kb) = keyboard_layout {
-        guard.keyboard_layout = normalize_keyboard_layout(&kb);
+        snapshot.keyboard_layout = normalize_keyboard_layout(&kb);
     }
     if let Some(mode) = render_mode {
-        guard.render_mode = normalize_render_mode(&mode);
+        snapshot.render_mode = normalize_render_mode(&mode);
     }
     if let Some(cam) = camera_preset {
-        guard.camera_preset = normalize_camera_preset(&cam);
+        snapshot.camera_preset = normalize_camera_preset(&cam);
     }
     if let Some(ks) = keyboard_scale {
-        guard.keyboard_scale = clamp_desk_scale(ks);
+        snapshot.keyboard_scale = clamp_desk_scale(ks);
     }
     if let Some(ms) = mouse_scale {
-        guard.mouse_scale = clamp_desk_scale(ms);
+        snapshot.mouse_scale = clamp_desk_scale(ms);
     }
-    let snapshot = guard.clone();
+    if let Some(scale) = scale {
+        snapshot.scale = clamp_scale(scale);
+    }
+    if let Some(opacity) = opacity {
+        snapshot.opacity = clamp_opacity(opacity);
+    }
+    if let Some(fps_cap) = fps_cap {
+        snapshot.fps_cap = clamp_fps_cap(fps_cap);
+    }
+    save_settings(&app, &snapshot)?;
+    *guard = snapshot.clone();
     drop(guard);
 
-    save_settings(&app, &snapshot)?;
     if let Some(win) = app.get_webview_window("main") {
         let (w, h) = platform::window_dimensions(&snapshot.keyboard_layout, snapshot.scale);
-        let _ = win.set_size(Size::Logical(LogicalSize { width: w, height: h }));
+        let _ = win.set_size(Size::Logical(LogicalSize {
+            width: w,
+            height: h,
+        }));
     }
     emit_settings(&app, &snapshot);
     Ok(snapshot)
@@ -149,14 +171,37 @@ fn preview_workshop_state(app: AppHandle, state_name: String) {
 }
 
 pub fn apply_click_through_and_save(app: &AppHandle, enabled: bool) {
-    if let Some(win) = app.get_webview_window("main") {
-        let _ = win.set_ignore_cursor_events(enabled);
-    }
     if let Ok(mut guard) = app.state::<AppState>().settings.lock() {
         guard.click_through = enabled;
+        let _ = save_settings(app, &guard);
         let snapshot = guard.clone();
         drop(guard);
-        let _ = save_settings(app, &snapshot);
+        sync_click_through(app);
+        emit_settings(app, &snapshot);
+    }
+}
+
+fn sync_click_through(app: &AppHandle) {
+    if let Some(win) = app.get_webview_window("main") {
+        #[cfg(target_os = "macos")]
+        platform::macos_window::sync_click_through(&win);
+        #[cfg(not(target_os = "macos"))]
+        if let Ok(settings) = app.state::<AppState>().settings.lock() {
+            let _ = win.set_ignore_cursor_events(settings.click_through);
+        }
+    }
+}
+
+pub fn apply_fps_cap_and_save(app: &AppHandle, fps_cap: u32) {
+    if let Ok(mut guard) = app.state::<AppState>().settings.lock() {
+        let mut snapshot = guard.clone();
+        snapshot.fps_cap = clamp_fps_cap(fps_cap);
+        if save_settings(app, &snapshot).is_ok() {
+            *guard = snapshot.clone();
+        } else {
+            snapshot = guard.clone();
+        }
+        drop(guard);
         emit_settings(app, &snapshot);
     }
 }
@@ -165,9 +210,9 @@ pub fn apply_global_input_and_save(app: &AppHandle, enabled: bool) {
     input::input_hook::set_global_input_enabled(enabled);
     if let Ok(mut guard) = app.state::<AppState>().settings.lock() {
         guard.global_input_enabled = enabled;
+        let _ = save_settings(app, &guard);
         let snapshot = guard.clone();
         drop(guard);
-        let _ = save_settings(app, &snapshot);
         emit_settings(app, &snapshot);
     }
     let status = input::permission::probe_permission_status();
@@ -177,9 +222,9 @@ pub fn apply_global_input_and_save(app: &AppHandle, enabled: bool) {
 pub fn apply_privacy_guard_and_save(app: &AppHandle, enabled: bool) {
     if let Ok(mut guard) = app.state::<AppState>().settings.lock() {
         guard.privacy_password_guard = enabled;
+        let _ = save_settings(app, &guard);
         let snapshot = guard.clone();
         drop(guard);
-        let _ = save_settings(app, &snapshot);
         emit_settings(app, &snapshot);
     }
 }
@@ -187,9 +232,9 @@ pub fn apply_privacy_guard_and_save(app: &AppHandle, enabled: bool) {
 pub fn apply_power_save_and_save(app: &AppHandle, enabled: bool) {
     if let Ok(mut guard) = app.state::<AppState>().settings.lock() {
         guard.power_save_fullscreen = enabled;
+        let _ = save_settings(app, &guard);
         let snapshot = guard.clone();
         drop(guard);
-        let _ = save_settings(app, &snapshot);
         emit_settings(app, &snapshot);
     }
 }
@@ -197,9 +242,9 @@ pub fn apply_power_save_and_save(app: &AppHandle, enabled: bool) {
 pub fn apply_render_mode_and_save(app: &AppHandle, mode: &str) {
     if let Ok(mut guard) = app.state::<AppState>().settings.lock() {
         guard.render_mode = normalize_render_mode(mode);
+        let _ = save_settings(app, &guard);
         let snapshot = guard.clone();
         drop(guard);
-        let _ = save_settings(app, &snapshot);
         emit_settings(app, &snapshot);
     }
 }
@@ -224,9 +269,9 @@ pub fn apply_preset_and_save(app: &AppHandle, preset_id: &str) {
                 guard.slots = WorkshopSlotSelection::default();
             }
         }
+        let _ = save_settings(app, &guard);
         let snapshot = guard.clone();
         drop(guard);
-        let _ = save_settings(app, &snapshot);
         emit_settings(app, &snapshot);
     }
 }
@@ -257,10 +302,10 @@ pub fn reset_pet_position(app: &AppHandle) {
             guard.x = None;
             guard.y = None;
             guard.click_through = false;
-            let _ = win.set_ignore_cursor_events(false);
+            let _ = save_settings(app, &guard);
             let snapshot = guard.clone();
             drop(guard);
-            let _ = save_settings(app, &snapshot);
+            sync_click_through(app);
             emit_settings(app, &snapshot);
         }
     }

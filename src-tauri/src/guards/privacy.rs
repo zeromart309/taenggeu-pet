@@ -13,6 +13,8 @@ pub fn start_password_privacy_watcher(
     std::thread::spawn(move || {
         let mut active = false;
         let mut clear_streak: u8 = 0;
+        #[cfg(target_os = "macos")]
+        let mut ax_probe = mac_ax::Probe::start();
 
         loop {
             std::thread::sleep(Duration::from_millis(140));
@@ -33,7 +35,10 @@ pub fn start_password_privacy_watcher(
                 continue;
             }
 
-            let is_pwd = detect_password_focus();
+            #[cfg(target_os = "macos")]
+            let is_pwd = secure_event_input_enabled() || ax_probe.is_secure();
+            #[cfg(not(target_os = "macos"))]
+            let is_pwd = false;
             if is_pwd {
                 clear_streak = 0;
                 if !active {
@@ -54,29 +59,21 @@ pub fn start_password_privacy_watcher(
     });
 }
 
-fn detect_password_focus() -> bool {
-    #[cfg(target_os = "macos")]
-    {
-        #[link(name = "Carbon", kind = "framework")]
-        extern "C" {
-            fn IsSecureEventInputEnabled() -> u8;
-        }
-        let secure_input = unsafe { IsSecureEventInputEnabled() != 0 };
-        if secure_input {
-            return true;
-        }
-        return mac_ax::is_focused_ax_secure_field();
+#[cfg(target_os = "macos")]
+fn secure_event_input_enabled() -> bool {
+    #[link(name = "Carbon", kind = "framework")]
+    extern "C" {
+        fn IsSecureEventInputEnabled() -> u8;
     }
-    #[cfg(not(target_os = "macos"))]
-    {
-        false
-    }
+    unsafe { IsSecureEventInputEnabled() != 0 }
 }
 
 #[cfg(target_os = "macos")]
 mod mac_ax {
     use std::ffi::c_void;
     use std::ptr;
+    use std::sync::mpsc::{self, Receiver, SyncSender};
+    use std::time::{Duration, Instant};
 
     type AXUIElementRef = *const c_void;
     type CFTypeRef = *const c_void;
@@ -86,6 +83,7 @@ mod mac_ax {
     extern "C" {
         fn AXIsProcessTrusted() -> bool;
         fn AXUIElementCreateSystemWide() -> AXUIElementRef;
+        fn AXUIElementSetMessagingTimeout(element: AXUIElementRef, seconds: f32) -> i32;
         fn AXUIElementCopyAttributeValue(
             element: AXUIElementRef,
             attribute: CFStringRef,
@@ -115,6 +113,59 @@ mod mac_ax {
 
     const UTF8: u32 = 0x0800_0100;
 
+    const AX_TIMEOUT_SECS: f32 = 0.05;
+    const SLOW_PROBE: Duration = Duration::from_millis(45);
+    const SAMPLE_LIFETIME: Duration = Duration::from_millis(500);
+    const INITIAL_BACKOFF: Duration = Duration::from_millis(250);
+    const MAX_BACKOFF: Duration = Duration::from_secs(4);
+    const AX_ERROR_ATTRIBUTE_UNSUPPORTED: i32 = -25205;
+    const AX_ERROR_NO_VALUE: i32 = -25212;
+
+    pub(super) struct Probe {
+        request: SyncSender<()>,
+        response: Receiver<(bool, Instant)>,
+        last_sample: Option<(bool, Instant)>,
+    }
+
+    impl Probe {
+        pub(super) fn start() -> Self {
+            // Keep cross-process AX calls off the watcher. A stalled call occupies
+            // at most this worker, and the zero-capacity channel drops new requests.
+            let (request, pending) = mpsc::sync_channel(0);
+            let (completed, response) = mpsc::channel();
+            std::thread::spawn(move || {
+                let mut backoff = INITIAL_BACKOFF;
+                while pending.recv().is_ok() {
+                    let start = Instant::now();
+                    let result = is_focused_ax_secure_field();
+                    if completed.send((result.unwrap_or(false), start)).is_err() {
+                        break;
+                    }
+                    if result.is_err() || start.elapsed() >= SLOW_PROBE {
+                        std::thread::sleep(backoff);
+                        backoff = (backoff * 2).min(MAX_BACKOFF);
+                    } else {
+                        backoff = INITIAL_BACKOFF;
+                    }
+                }
+            });
+            Self {
+                request,
+                response,
+                last_sample: None,
+            }
+        }
+
+        pub(super) fn is_secure(&mut self) -> bool {
+            if let Ok(sample) = self.response.try_recv() {
+                self.last_sample = Some(sample);
+            }
+            let _ = self.request.try_send(());
+            self.last_sample
+                .is_some_and(|(secure, start)| secure && start.elapsed() < SAMPLE_LIFETIME)
+        }
+    }
+
     unsafe fn make_cfstr(s: &str) -> CFStringRef {
         CFStringCreateWithBytes(ptr::null(), s.as_ptr(), s.len() as isize, UTF8, 0)
     }
@@ -124,45 +175,60 @@ mod mac_ax {
             return None;
         }
         let mut buf = [0i8; 128];
-        if CFStringGetCString(val as CFStringRef, buf.as_mut_ptr(), buf.len() as isize, UTF8) != 0 {
+        if CFStringGetCString(
+            val as CFStringRef,
+            buf.as_mut_ptr(),
+            buf.len() as isize,
+            UTF8,
+        ) != 0
+        {
             let cstr = std::ffi::CStr::from_ptr(buf.as_ptr());
             return Some(cstr.to_string_lossy().into_owned());
         }
         None
     }
 
-    pub fn is_focused_ax_secure_field() -> bool {
+    unsafe fn copy_attribute(element: AXUIElementRef, name: &str) -> Result<Option<CFTypeRef>, ()> {
+        if AXUIElementSetMessagingTimeout(element, AX_TIMEOUT_SECS) != 0 {
+            return Err(());
+        }
+        let attribute = make_cfstr(name);
+        if attribute.is_null() {
+            return Err(());
+        }
+        let mut value = ptr::null();
+        let error = AXUIElementCopyAttributeValue(element, attribute, &mut value);
+        CFRelease(attribute);
+        match error {
+            0 => Ok((!value.is_null()).then_some(value)),
+            AX_ERROR_ATTRIBUTE_UNSUPPORTED | AX_ERROR_NO_VALUE => Ok(None),
+            _ => Err(()),
+        }
+    }
+
+    fn is_focused_ax_secure_field() -> Result<bool, ()> {
         unsafe {
             if !AXIsProcessTrusted() {
-                return false;
+                return Ok(false);
             }
-            let sys = AXUIElementCreateSystemWide();
-            if sys.is_null() {
-                return false;
+            let system = AXUIElementCreateSystemWide();
+            if system.is_null() {
+                return Err(());
             }
-            let attr_focus = make_cfstr("AXFocusedUIElement");
-            let mut focused: CFTypeRef = ptr::null();
-            let err = AXUIElementCopyAttributeValue(sys, attr_focus, &mut focused);
-            CFRelease(attr_focus);
-            CFRelease(sys);
-            if err != 0 || focused.is_null() {
-                return false;
-            }
-
-            let attr_subrole = make_cfstr("AXSubrole");
-            let mut subrole: CFTypeRef = ptr::null();
-            let sub_err = AXUIElementCopyAttributeValue(focused, attr_subrole, &mut subrole);
-            CFRelease(attr_subrole);
-            let is_secure = if sub_err == 0 && !subrole.is_null() {
-                let s = read_cfstr(subrole);
-                CFRelease(subrole);
-                s.as_deref() == Some("AXSecureTextField")
-            } else {
-                false
+            let focus = copy_attribute(system, "AXFocusedUIElement");
+            CFRelease(system);
+            let Some(focused) = focus? else {
+                return Ok(false);
             };
 
+            let subrole = copy_attribute(focused, "AXSubrole");
             CFRelease(focused);
-            is_secure
+            let Some(subrole) = subrole? else {
+                return Ok(false);
+            };
+            let secure = read_cfstr(subrole).as_deref() == Some("AXSecureTextField");
+            CFRelease(subrole);
+            Ok(secure)
         }
     }
 }

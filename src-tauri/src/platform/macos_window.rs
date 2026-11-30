@@ -71,6 +71,24 @@ fn bottom_right_frame(visible: NSRect, size: NSSize) -> NSRect {
     )
 }
 
+pub fn sync_click_through(window: &WebviewWindow) {
+    let win = window.clone();
+    let _ = window.run_on_main_thread(move || {
+        let state = win.state::<AppState>();
+        let enabled = state
+            .settings
+            .lock()
+            .map(|settings| settings.click_through)
+            .unwrap_or(false);
+        let ignore = enabled && !crate::input::input_hook::option_held();
+        let _ = with_native_window(&win, |_, native| {
+            if native.ignoresMouseEvents() != ignore {
+                native.setIgnoresMouseEvents(ignore);
+            }
+        });
+    });
+}
+
 pub fn configure_pet_window(window: &WebviewWindow, always_on_top: bool) {
     let win = window.clone();
     let _ = window.run_on_main_thread(move || {

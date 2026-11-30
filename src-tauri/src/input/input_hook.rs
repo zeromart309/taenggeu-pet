@@ -26,6 +26,14 @@ enum RawMsg {
     MouseMove(f64, f64),
 }
 
+#[cfg(target_os = "macos")]
+static OPTION_HELD: AtomicBool = AtomicBool::new(false);
+
+#[cfg(target_os = "macos")]
+pub fn option_held() -> bool {
+    OPTION_HELD.load(Ordering::Relaxed)
+}
+
 static HOOK_TX: OnceLock<mpsc::Sender<RawMsg>> = OnceLock::new();
 static GLOBAL_ENABLED: AtomicBool = AtomicBool::new(true);
 static PAUSED: AtomicBool = AtomicBool::new(false);
@@ -103,9 +111,11 @@ pub fn start(app: AppHandle, initial_enabled: bool) {
     });
 
     #[cfg(target_os = "macos")]
-    std::thread::spawn(move || {
-        macos_impl::run_loop(app);
-    });
+    {
+        let app_for_modifiers = app.clone();
+        std::thread::spawn(move || macos_impl::watch_option_key(app_for_modifiers));
+        std::thread::spawn(move || macos_impl::run_loop(app));
+    }
 }
 
 #[cfg(target_os = "macos")]
@@ -113,7 +123,7 @@ mod macos_impl {
     use super::{
         super::mac_keycodes::{macos_keycode_to_vk, modifier_down},
         super::permission::probe_permission_status,
-        RawMsg, GLOBAL_ENABLED, HOOK_TX, PAUSED,
+        RawMsg, GLOBAL_ENABLED, HOOK_TX, OPTION_HELD, PAUSED,
     };
     use std::ffi::c_void;
     use std::sync::atomic::{AtomicPtr, Ordering};
@@ -191,6 +201,7 @@ mod macos_impl {
         fn CGEventGetLocation(event: CGEventRef) -> CGPoint;
         fn CGEventGetIntegerValueField(event: CGEventRef, field: u32) -> i64;
         fn CGEventGetFlags(event: CGEventRef) -> u64;
+        fn CGEventSourceFlagsState(state_id: i32) -> u64;
         fn CGMainDisplayID() -> CGDirectDisplayID;
         fn CGDisplayBounds(display: CGDirectDisplayID) -> CGRect;
     }
@@ -282,6 +293,22 @@ mod macos_impl {
             }
         }
         event
+    }
+
+    pub fn watch_option_key(app: AppHandle) {
+        const COMBINED_SESSION_STATE: i32 = 0;
+        const OPTION_FLAG: u64 = 1 << 19;
+
+        // Reading only the modifier mask keeps dragging independent of the
+        // global input tap, including when it is paused or unauthorized.
+        loop {
+            let flags = unsafe { CGEventSourceFlagsState(COMBINED_SESSION_STATE) };
+            let held = flags & OPTION_FLAG != 0;
+            if OPTION_HELD.swap(held, Ordering::Relaxed) != held {
+                crate::sync_click_through(&app);
+            }
+            std::thread::sleep(Duration::from_millis(24));
+        }
     }
 
     pub fn run_loop(app: AppHandle) {

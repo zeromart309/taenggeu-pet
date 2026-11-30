@@ -35,6 +35,8 @@ pub struct AppSettings {
     pub y: Option<i32>,
     pub display_id: Option<String>,
     pub scale: f64,
+    #[serde(default = "default_opacity")]
+    pub opacity: f64,
     pub keyboard_scale: f64,
     pub mouse_scale: f64,
     pub always_on_top: bool,
@@ -60,6 +62,7 @@ impl Default for AppSettings {
             y: None,
             display_id: None,
             scale: 1.0,
+            opacity: default_opacity(),
             keyboard_scale: 1.0,
             mouse_scale: 1.0,
             always_on_top: true,
@@ -105,6 +108,30 @@ pub fn normalize_body_variant(_raw: &str) -> String {
     "regular".to_string()
 }
 
+fn default_opacity() -> f64 {
+    1.0
+}
+
+pub fn clamp_scale(raw: f64) -> f64 {
+    if raw.is_finite() {
+        raw.clamp(0.4, 1.6)
+    } else {
+        1.0
+    }
+}
+
+pub fn clamp_opacity(raw: f64) -> f64 {
+    if raw.is_finite() {
+        raw.clamp(0.3, 1.0)
+    } else {
+        default_opacity()
+    }
+}
+
+pub fn clamp_fps_cap(raw: u32) -> u32 {
+    raw.clamp(12, 120)
+}
+
 pub fn clamp_desk_scale(raw: f64) -> f64 {
     if raw.is_finite() {
         raw.clamp(0.65, 1.45)
@@ -138,7 +165,8 @@ pub fn load_settings(app: &AppHandle) -> AppSettings {
     let Ok(mut parsed) = serde_json::from_str::<AppSettings>(&raw) else {
         return AppSettings::default();
     };
-    parsed.scale = parsed.scale.clamp(0.4, 1.6);
+    parsed.scale = clamp_scale(parsed.scale);
+    parsed.opacity = clamp_opacity(parsed.opacity);
     parsed.keyboard_scale = clamp_desk_scale(parsed.keyboard_scale);
     parsed.mouse_scale = clamp_desk_scale(parsed.mouse_scale);
     parsed.keyboard_layout = normalize_keyboard_layout(&parsed.keyboard_layout);
@@ -146,7 +174,7 @@ pub fn load_settings(app: &AppHandle) -> AppSettings {
     parsed.camera_preset = normalize_camera_preset(&parsed.camera_preset);
     parsed.body_variant = normalize_body_variant(&parsed.body_variant);
     parsed.posture = normalize_posture(&parsed.posture);
-    parsed.fps_cap = if parsed.fps_cap <= 30 { 30 } else { 60 };
+    parsed.fps_cap = clamp_fps_cap(parsed.fps_cap);
     // Never restore locked click-through across restarts if abnormal state occurred;
     // users can still re-enable it cleanly from the tray.
     parsed.click_through = false;
@@ -164,4 +192,32 @@ pub fn save_settings(app: &AppHandle, settings: &AppSettings) -> Result<(), Stri
     fs::write(&tmp, json).map_err(|e| format!("write temp settings: {e}"))?;
     fs::rename(&tmp, &path).map_err(|e| format!("atomic rename settings: {e}"))?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn old_settings_receive_appearance_defaults() {
+        let settings: AppSettings = serde_json::from_str(r#"{"fpsCap":75}"#).unwrap();
+        assert_eq!(settings.scale, 1.0);
+        assert_eq!(settings.opacity, 1.0);
+        assert_eq!(settings.fps_cap, 75);
+        assert_eq!(AppSettings::default().fps_cap, 60);
+    }
+
+    #[test]
+    fn appearance_limits_preserve_valid_values() {
+        assert_eq!(clamp_scale(0.1), 0.4);
+        assert_eq!(clamp_scale(2.0), 1.6);
+        assert_eq!(clamp_scale(f64::NAN), 1.0);
+        assert_eq!(clamp_opacity(0.0), 0.3);
+        assert_eq!(clamp_opacity(1.1), 1.0);
+        assert_eq!(clamp_opacity(0.75), 0.75);
+        assert_eq!(clamp_opacity(f64::INFINITY), 1.0);
+        assert_eq!(clamp_fps_cap(0), 12);
+        assert_eq!(clamp_fps_cap(75), 75);
+        assert_eq!(clamp_fps_cap(144), 120);
+    }
 }
