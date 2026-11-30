@@ -3,6 +3,8 @@ mod guards;
 mod input;
 mod platform;
 mod tray;
+mod updater;
+mod win_autostart;
 mod workshop;
 
 use config::{
@@ -170,6 +172,18 @@ fn preview_workshop_state(app: AppHandle, state_name: String) {
     let _ = app.emit("taeng-preview-state", state_name);
 }
 
+#[tauri::command]
+fn get_windows_autostart() -> bool {
+    win_autostart::is_autostart_enabled()
+}
+
+#[tauri::command]
+fn set_windows_autostart(app: AppHandle, enabled: bool) -> Result<bool, String> {
+    win_autostart::set_windows_autostart(enabled)?;
+    tray::sync_tray_checks(&app);
+    Ok(win_autostart::is_autostart_enabled())
+}
+
 pub fn apply_click_through_and_save(app: &AppHandle, enabled: bool) {
     if let Ok(mut guard) = app.state::<AppState>().settings.lock() {
         guard.click_through = enabled;
@@ -181,11 +195,19 @@ pub fn apply_click_through_and_save(app: &AppHandle, enabled: bool) {
     }
 }
 
-fn sync_click_through(app: &AppHandle) {
+pub(crate) fn sync_click_through(app: &AppHandle) {
     if let Some(win) = app.get_webview_window("main") {
         #[cfg(target_os = "macos")]
         platform::macos_window::sync_click_through(&win);
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(windows)]
+        if let Ok(settings) = app.state::<AppState>().settings.lock() {
+            platform::windows_display::sync_click_through(
+                &win,
+                settings.click_through,
+                input::input_hook::alt_held(),
+            );
+        }
+        #[cfg(all(not(target_os = "macos"), not(windows)))]
         if let Ok(settings) = app.state::<AppState>().settings.lock() {
             let _ = win.set_ignore_cursor_events(settings.click_through);
         }
@@ -298,6 +320,10 @@ pub fn reset_pet_position(app: &AppHandle) {
         {
             let _ = platform::macos_window::place_bottom_right(&win, None);
         }
+        #[cfg(windows)]
+        {
+            let _ = platform::windows_display::place_bottom_right(&win, None);
+        }
         if let Ok(mut guard) = app.state::<AppState>().settings.lock() {
             guard.x = None;
             guard.y = None;
@@ -361,6 +387,22 @@ pub fn run() {
                     }
                     platform::macos_window::register_display_change_observer(handle);
                 }
+                #[cfg(windows)]
+                {
+                    platform::windows_display::configure_pet_window(
+                        &win,
+                        initial_settings.always_on_top,
+                    );
+                    if let (Some(x), Some(y)) = (initial_settings.x, initial_settings.y) {
+                        let _ = win.set_position(PhysicalPosition::new(x, y));
+                        platform::windows_display::clamp_to_screens(&win);
+                    } else {
+                        let _ = platform::windows_display::place_bottom_right(
+                            &win,
+                            initial_settings.display_id.as_deref(),
+                        );
+                    }
+                }
             }
 
             tray::setup_tray(handle)?;
@@ -375,6 +417,7 @@ pub fn run() {
                 settings_arc,
                 paused_arc,
             );
+            updater::start_background_update_check(handle.clone());
 
             Ok(())
         })
@@ -391,6 +434,11 @@ pub fn run() {
             import_workshop_pack_bytes,
             export_workshop_preset_bytes,
             preview_workshop_state,
+            get_windows_autostart,
+            set_windows_autostart,
+            updater::check_for_updates,
+            updater::get_cached_update_info,
+            updater::download_and_verify_update,
         ])
         .run(tauri::generate_context!())
         .expect("error while running TaenggeuPet");

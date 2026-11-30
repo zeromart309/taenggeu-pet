@@ -31,9 +31,9 @@
 - [x] **P0-3 macOS AX 隐私探测熔断与 `tauri dev` 实机联调**：为 [src-tauri/src/guards/privacy.rs](../src-tauri/src/guards/privacy.rs) 增加 50ms AX 超时与指数退避熔断；实机运行 `pnpm tauri dev` 并修复 [src-tauri/src/input/input_hook.rs](../src-tauri/src/input/input_hook.rs) 中 `CFRunLoopRunInMode(kCFRunLoopCommonModes)` 导致 100% CPU 空转的问题，确认 `NSStatusWindowLevel` 浮窗正常驻留（交互式密码框/Option 拖拽待授权后实操复测）
 
 #### P3：跨平台、打包签名与自动更新
-- [ ] **P3-1 Windows / Linux 跨平台底层补全**：落地 `windows_display.rs`、Windows/Linux 全局键鼠 Hook（`input_hook.rs`）、密码框检测（`guards/privacy.rs`）、全屏检测（`guards/game_detect.rs`）与开机自启
-- [ ] **P3-2 应用内检查更新与校验**：参考 `kurocat/src-tauri/src/updater.rs` 实现版本检测、SHA-256 校验与托盘更新入口
-- [ ] **P3-3 签名脚本与 CI 发布流水线**：提供 `macos-codesign.sh`（跨版本保留辅助功能权限）与 GitHub Actions 多平台构建发布 workflow
+- [x] **P3-1 Windows 跨平台底层补全**：已实现 [windows_display.rs](../src-tauri/src/platform/windows_display.rs)、[win_autostart.rs](../src-tauri/src/win_autostart.rs)、以及 [input_hook.rs](../src-tauri/src/input/input_hook.rs) / [privacy.rs](../src-tauri/src/guards/privacy.rs) / [game_detect.rs](../src-tauri/src/guards/game_detect.rs) 的 `#[cfg(windows)]` 分支与接线（待 Windows Runner/真机编译运行验收）
+- [x] **P3-2 应用内检查更新与校验**：已实现并接入 [updater.rs](../src-tauri/src/updater.rs)（语义化版本比较、HTTPS + SHA-256 校验下载、后台静默巡检与托盘「检查更新」入口）
+- [x] **P3-3 签名脚本与 CI 发布流水线**：已新增 [scripts/macos-codesign.sh](../scripts/macos-codesign.sh)（跨版本保留辅助功能权限）与 [.github/workflows/release.yml](../.github/workflows/release.yml)（macOS Universal + Windows x64 构建打包发布流）
 
 #### 后续规划（P1 / P2）
 - [ ] **P1**：内置 MCP Server + AI 编程伴侣联动、OBS 原生 Alpha 透明直播源（`/obs.html`）

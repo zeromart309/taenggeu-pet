@@ -24,6 +24,9 @@ struct TrayHandles {
     mode_3d: CheckMenuItem<Wry>,
     fps_30: CheckMenuItem<Wry>,
     fps_60: CheckMenuItem<Wry>,
+    #[cfg(windows)]
+    autostart: CheckMenuItem<Wry>,
+    check_updates: MenuItem<Wry>,
 }
 
 fn handles_store() -> &'static Mutex<Option<TrayHandles>> {
@@ -65,6 +68,18 @@ pub fn sync_tray_checks(app: &AppHandle) {
     let _ = h.mode_3d.set_checked(settings.render_mode == "3d");
     let _ = h.fps_30.set_checked(settings.fps_cap == 30);
     let _ = h.fps_60.set_checked(settings.fps_cap == 60);
+    #[cfg(windows)]
+    let _ = h
+        .autostart
+        .set_checked(crate::win_autostart::is_autostart_enabled());
+    if let Some(info) = crate::updater::get_cached_update_info() {
+        let label = if info.has_update {
+            format!("发现新版本 v{}（点击打开）", info.latest_version)
+        } else {
+            format!("检查更新（当前已是 v{}）", info.current_version)
+        };
+        let _ = h.check_updates.set_text(label);
+    }
 }
 
 pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
@@ -182,6 +197,16 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
     )?;
     let fps_menu = Submenu::with_items(app, "帧率上限", true, &[&fps_30, &fps_60])?;
 
+    #[cfg(windows)]
+    let autostart = CheckMenuItem::with_id(
+        app,
+        "tray_autostart",
+        "开机自动启动",
+        true,
+        crate::win_autostart::is_autostart_enabled(),
+        None::<&str>,
+    )?;
+    let check_updates = MenuItem::with_id(app, "tray_check_updates", "检查更新...", true, None::<&str>)?;
     let reset_pos = MenuItem::with_id(app, "tray_reset_pos", "重置桌面位置", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "tray_quit", "退出 TaenggeuPet", true, None::<&str>)?;
 
@@ -189,6 +214,30 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
     let sep2 = PredefinedMenuItem::separator(app)?;
     let sep3 = PredefinedMenuItem::separator(app)?;
 
+    #[cfg(windows)]
+    let menu = Menu::with_items(
+        app,
+        &[
+            &show_hide,
+            &open_workshop,
+            &preset_menu,
+            &render_mode_menu,
+            &fps_menu,
+            &sep1,
+            &global_input,
+            &open_perms,
+            &privacy_guard,
+            &power_save,
+            &sep2,
+            &click_through,
+            &autostart,
+            &reset_pos,
+            &check_updates,
+            &sep3,
+            &quit,
+        ],
+    )?;
+    #[cfg(not(windows))]
     let menu = Menu::with_items(
         app,
         &[
@@ -205,6 +254,7 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
             &sep2,
             &click_through,
             &reset_pos,
+            &check_updates,
             &sep3,
             &quit,
         ],
@@ -223,6 +273,9 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
             mode_3d: mode_3d.clone(),
             fps_30,
             fps_60,
+            #[cfg(windows)]
+            autostart,
+            check_updates,
         });
     }
 
@@ -303,6 +356,25 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
             "render_mode_3d" => apply_render_mode_and_save(app, "3d"),
             "tray_fps_30" => apply_fps_cap_and_save(app, 30),
             "tray_fps_60" => apply_fps_cap_and_save(app, 60),
+            #[cfg(windows)]
+            "tray_autostart" => {
+                let next = !crate::win_autostart::is_autostart_enabled();
+                let _ = crate::win_autostart::set_windows_autostart(next);
+                sync_tray_checks(app);
+            }
+            "tray_check_updates" => {
+                if let Some(info) = crate::updater::get_cached_update_info() {
+                    if info.has_update {
+                        open_external_url(&info.release_url);
+                        return;
+                    }
+                }
+                let app_handle = app.clone();
+                tauri::async_runtime::spawn(async move {
+                    let _ = crate::updater::check_for_updates(app_handle.clone()).await;
+                    sync_tray_checks(&app_handle);
+                });
+            }
             "tray_reset_pos" => reset_pet_position(app),
             "tray_quit" => app.exit(0),
             _ => {}
@@ -310,4 +382,21 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
         .build(app)?;
 
     Ok(())
+}
+
+fn open_external_url(url: &str) {
+    if !url.starts_with("https://") {
+        return;
+    }
+    #[cfg(target_os = "macos")]
+    let _ = std::process::Command::new("open").arg(url).spawn();
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let _ = std::process::Command::new("cmd")
+            .args(["/C", "start", "", url])
+            .creation_flags(CREATE_NO_WINDOW)
+            .spawn();
+    }
 }
