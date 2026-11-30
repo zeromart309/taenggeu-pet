@@ -133,17 +133,49 @@ function damp(current: number, target: number, lambda: number, dt: number): numb
   return current + (target - current) * (1 - Math.exp(-lambda * dt));
 }
 
-function roundedPath(
+interface Point {
+  x: number;
+  y: number;
+}
+
+function roundedQuad(points: readonly Point[], radius: number): Path2D {
+  const path = new Path2D();
+  const [first, second, third, fourth] = points;
+  path.moveTo((first.x + second.x) / 2, (first.y + second.y) / 2);
+  for (const [corner, next] of [[second, third], [third, fourth], [fourth, first], [first, second]]) {
+    path.arcTo(corner.x, corner.y, next.x, next.y, radius);
+  }
+  path.closePath();
+  return path;
+}
+
+function fillShaded(
   ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  r: number,
+  path: Path2D,
+  color: string,
+  gradient: CanvasGradient,
+  stops: ReadonlyArray<readonly [number, string]>,
 ): void {
-  const rad = Math.min(r, w * 0.5, h * 0.5);
-  ctx.beginPath();
-  ctx.roundRect(x, y, w, h, rad);
+  ctx.fillStyle = color;
+  ctx.fill(path);
+  for (const [position, tint] of stops) gradient.addColorStop(position, tint);
+  ctx.fillStyle = gradient;
+  ctx.fill(path);
+}
+
+function contactShadow(
+  ctx: CanvasRenderingContext2D, x: number, y: number, rx: number, ry: number,
+): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(rx, ry);
+  const shadow = ctx.createRadialGradient(0, 0, 0.35, 0, 0, 1);
+  shadow.addColorStop(0, 'rgba(45, 33, 23, 0.33)');
+  shadow.addColorStop(0.65, 'rgba(45, 33, 23, 0.17)');
+  shadow.addColorStop(1, 'rgba(45, 33, 23, 0)');
+  ctx.fillStyle = shadow;
+  ctx.fillRect(-1, -1, 2, 2);
+  ctx.restore();
 }
 
 /**
@@ -408,111 +440,99 @@ export class Keyboard25D {
     const trayW = (this.totalWidthUnits + 0.55) * unitPx;
     const trayD = (this.totalRows * 0.72 + 0.55) * unitPx;
 
-    // 1. Soft contact shadow + beveled 2.5D keyboard tray
+    const halfWidth = (this.totalWidthUnits + 0.55) / 2;
+    const halfDepth = this.totalRows / 2 + 0.36;
+    const project = (nx: number, ny: number): Point => projectTrayPoint(trayCx, trayCy, unitPx, nx, ny, skew);
+    const corners = (x: number, y: number, w: number, d: number, elevation = 0): Point[] =>
+      [[x - w, y - d], [x + w, y - d], [x + w, y + d], [x - w, y + d]].map(([nx, ny]) => {
+        const point = project(nx, ny);
+        return { x: point.x, y: point.y - elevation };
+      });
+    const [backLeft, backRight, frontRight, frontLeft] = corners(0, 0, halfWidth, halfDepth);
+    const chassisHeight = unitPx * 0.44;
+    const footLeft = { x: frontLeft.x + unitPx * 0.17, y: frontLeft.y + chassisHeight };
+    const footRight = { x: frontRight.x - unitPx * 0.17, y: footLeft.y };
+
     ctx.save();
-    const topLeft = projectTrayPoint(trayCx, trayCy, unitPx, -(this.totalWidthUnits + 0.55) * 0.5, -(this.totalRows * 0.5 + 0.36), skew);
-    const topRight = projectTrayPoint(trayCx, trayCy, unitPx, (this.totalWidthUnits + 0.55) * 0.5, -(this.totalRows * 0.5 + 0.36), skew);
-    const botRight = projectTrayPoint(trayCx, trayCy, unitPx, (this.totalWidthUnits + 0.55) * 0.5, (this.totalRows * 0.5 + 0.36), skew);
-    const botLeft = projectTrayPoint(trayCx, trayCy, unitPx, -(this.totalWidthUnits + 0.55) * 0.5, (this.totalRows * 0.5 + 0.36), skew);
+    contactShadow(ctx, trayCx, trayCy + trayD * 0.28, trayW * 0.62, trayD * 0.73);
+    const wallStops = [[0, 'rgba(255,255,255,0.20)'], [1, 'rgba(40,30,25,0.35)']] as const;
+    for (const wall of [
+      [backLeft, frontLeft, footLeft, { x: backLeft.x + unitPx * 0.16, y: backLeft.y + chassisHeight * 0.7 }],
+      [frontRight, backRight, { x: backRight.x - unitPx * 0.16, y: backRight.y + chassisHeight * 0.7 }, footRight],
+      [frontLeft, frontRight, footRight, footLeft],
+    ]) {
+      fillShaded(ctx, roundedQuad(wall, unitPx * 0.19), colors.caseColor,
+        ctx.createLinearGradient(0, frontLeft.y - unitPx * 0.15, 0, footLeft.y), wallStops);
+    }
 
-    // Desk shadow
-    ctx.fillStyle = 'rgba(42, 30, 20, 0.14)';
-    ctx.beginPath();
-    ctx.ellipse(trayCx, trayCy + trayD * 0.12 + 8 * this.keyboardScale, trayW * 0.53, trayD * 0.56, 0, 0, Math.PI * 2);
-    ctx.fill();
+    const deck = roundedQuad([backLeft, backRight, frontRight, frontLeft], unitPx * 0.27);
+    fillShaded(ctx, deck, colors.caseColor, ctx.createLinearGradient(0, backLeft.y, 0, frontLeft.y), [
+      [0, 'rgba(255,255,255,0.48)'],
+      [0.18, 'rgba(255,255,255,0.10)'],
+      [0.91, 'rgba(50,35,26,0.10)'],
+      [1, 'rgba(255,255,255,0.29)'],
+    ]);
 
-    // Front extruded chassis thickness
-    const extrude = Math.max(5, unitPx * 0.42);
-    ctx.fillStyle = colors.bezelColor;
-    ctx.beginPath();
-    ctx.moveTo(botLeft.x, botLeft.y);
-    ctx.lineTo(botRight.x, botRight.y);
-    ctx.lineTo(botRight.x - 1, botRight.y + extrude);
-    ctx.lineTo(botLeft.x + 1, botLeft.y + extrude);
-    ctx.closePath();
-    ctx.fill();
+    const plate = roundedQuad(corners(0, 0, halfWidth - 0.18, halfDepth - 0.19), unitPx * 0.18);
+    const recess = ctx.createLinearGradient(0, backLeft.y, 0, frontLeft.y);
+    fillShaded(ctx, plate, colors.bezelColor, recess, [
+      [0, 'rgba(26,22,20,0.60)'],
+      [0.14, 'rgba(26,22,20,0.30)'],
+      [0.94, 'rgba(26,22,20,0.27)'],
+      [1, 'rgba(26,22,20,0.55)'],
+    ]);
 
-    // Top deck trapezoid
-    ctx.fillStyle = colors.caseColor;
-    ctx.strokeStyle = '#3b2a24';
-    ctx.lineWidth = Math.max(1.3, unitPx * 0.095);
-    ctx.lineJoin = 'round';
-    ctx.beginPath();
-    ctx.moveTo(topLeft.x, topLeft.y);
-    ctx.lineTo(topRight.x, topRight.y);
-    ctx.lineTo(botRight.x, botRight.y);
-    ctx.lineTo(botLeft.x, botLeft.y);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
+    for (const k of [...this.keys].reverse()) {
+      const center = project(k.nx, k.ny);
+      const halfCap = k.wUnits / 2;
+      const lift = unitPx * (0.24 - k.press * 0.15);
+      const skirtCorners = corners(k.nx, k.ny, halfCap - 0.055, 0.43);
+      skirtCorners[0].y -= lift * 0.73;
+      skirtCorners[1].y -= lift * 0.73;
+      const skirt = roundedQuad(skirtCorners, unitPx * 0.12);
+      const top = roundedQuad(corners(k.nx, k.ny, halfCap - 0.105, 0.36, lift), unitPx * 0.105);
+      const topY = center.y - lift - unitPx * 0.26;
+      const bottomY = center.y + unitPx * 0.31;
 
-    // Inner recessed bezel frame
-    const pad = unitPx * 0.22;
-    ctx.fillStyle = colors.bezelColor;
-    ctx.globalAlpha = 0.28;
-    roundedPath(
-      ctx,
-      Math.min(topLeft.x, botLeft.x) + pad,
-      topLeft.y + pad * 0.65,
-      Math.max(topRight.x, botRight.x) - Math.min(topLeft.x, botLeft.x) - pad * 2,
-      botLeft.y - topLeft.y - pad * 1.25,
-      unitPx * 0.24,
-    );
-    ctx.fill();
-    ctx.globalAlpha = 1;
+      ctx.fillStyle = 'rgba(27,21,19,0.24)';
+      ctx.fill(roundedQuad(corners(k.nx, k.ny + 0.035, halfCap - 0.023, 0.45), unitPx * 0.12));
+      fillShaded(ctx, skirt, k.accent ? colors.accentCapSide : colors.lightCapSide,
+        ctx.createLinearGradient(0, topY, 0, bottomY), [
+          [0, 'rgba(255,255,255,0.30)'],
+          [0.65, 'rgba(52,37,29,0)'],
+          [1, 'rgba(52,37,29,0.28)'],
+        ]);
+      fillShaded(ctx, top, k.accent ? colors.accentCap : colors.lightCap,
+        ctx.createLinearGradient(0, topY, 0, bottomY - lift), [
+          [0, 'rgba(255,255,255,0.48)'],
+          [0.14, 'rgba(255,255,255,0.16)'],
+          [0.68, 'rgba(255,255,255,0)'],
+          [1, 'rgba(68,49,28,0.09)'],
+        ]);
 
-    // 2. Keycaps drawn back-to-front (higher -Y first -> lower +Y last)
-    const sortedKeys = [...this.keys].sort((a, b) => a.ny - b.ny);
-    for (const k of sortedKeys) {
-      const proj = projectTrayPoint(trayCx, trayCy, unitPx, k.nx, k.ny, skew);
-      const kw = (k.wUnits * unitPx - unitPx * 0.12) * proj.scale;
-      const kh = unitPx * (0.58 - k.ny * 0.012) * proj.scale;
-      const lift = (1 - k.press) * unitPx * 0.14;
-      const x = proj.x - kw * 0.5;
-      const y = proj.y - kh * 0.5 - lift;
-      const sideDepth = Math.max(2, unitPx * 0.18 * (1 - k.press * 0.65));
+      if (k.press > 0) {
+        ctx.save();
+        ctx.clip(top);
+        ctx.translate(center.x, center.y - lift);
+        ctx.scale((halfCap - 0.06) * unitPx, unitPx * 0.38);
+        const glow = ctx.createRadialGradient(0, -0.14, 0, 0, 0, 1.2);
+        glow.addColorStop(0, '#ffe07d');
+        glow.addColorStop(1, 'rgba(255,224,125,0.06)');
+        ctx.globalAlpha *= k.press * 0.85;
+        ctx.fillStyle = glow;
+        ctx.fillRect(-1.2, -1.2, 2.4, 2.4);
+        ctx.restore();
+      }
 
-      // Keycap skirt
-      ctx.fillStyle = k.accent ? colors.accentCapSide : colors.lightCapSide;
-      roundedPath(ctx, x, y + sideDepth, kw, kh, unitPx * 0.14);
-      ctx.fill();
-
-      // Keycap top
-      ctx.fillStyle = k.accent ? colors.accentCap : colors.lightCap;
-      ctx.strokeStyle = 'rgba(59, 42, 36, 0.68)';
-      ctx.lineWidth = Math.max(0.65, unitPx * 0.055);
-      roundedPath(ctx, x, y, kw, kh, unitPx * 0.14);
-      ctx.fill();
-      ctx.stroke();
-
-      // Light catches the far edge of the tapered top surface.
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
-      roundedPath(ctx, x + kw * 0.1, y + kh * 0.09, kw * 0.8, kh * 0.09, kh * 0.045);
-      ctx.fill();
-
-      // Legend
       if (unitPx >= 8.5) {
+        ctx.save();
+        ctx.translate(center.x, center.y - lift);
+        ctx.rotate(Math.PI);
         ctx.fillStyle = k.accent ? colors.accentInk : colors.ink;
         ctx.font = `700 ${Math.max(6, Math.round(unitPx * (k.label.length > 2 ? 0.27 : 0.34)))}px -apple-system, BlinkMacSystemFont, sans-serif`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.save();
-        ctx.translate(proj.x, y + kh * 0.5);
-        ctx.rotate(Math.PI);
-        ctx.fillText(k.label, 0, 0, kw * 0.86);
-        ctx.restore();
-      }
-
-      // Active glow halo
-      if (k.press > 0.04) {
-        ctx.save();
-        ctx.globalAlpha = k.press * 0.85;
-        ctx.strokeStyle = '#ffe07d';
-        ctx.lineWidth = Math.max(1.5, unitPx * 0.11);
-        roundedPath(ctx, x - 1, y - 1, kw + 2, kh + 2, unitPx * 0.16);
-        ctx.stroke();
-        ctx.fillStyle = 'rgba(255, 224, 125, 0.28)';
-        ctx.fill();
+        ctx.fillText(k.label, 0, 0, (k.wUnits - 0.25) * unitPx);
         ctx.restore();
       }
     }
@@ -534,81 +554,153 @@ export class Keyboard25D {
     r: number,
     colors: ThemeColors,
   ): void {
+    contactShadow(ctx, mx + r * 0.06, my + r * 0.45, r * 1.18, r * 0.81);
     ctx.save();
     ctx.translate(mx, my);
+    ctx.scale(r, r);
 
-    // Contact shadow
-    ctx.fillStyle = 'rgba(42, 30, 20, 0.16)';
-    ctx.beginPath();
-    ctx.ellipse(0, r * 0.34, r * 1.04, r * 0.76, 0, 0, Math.PI * 2);
-    ctx.fill();
+    const pebble = new Path2D();
+    pebble.moveTo(0, -1);
+    pebble.bezierCurveTo(0.55, -1.01, 0.84, -0.70, 0.85, -0.11);
+    pebble.bezierCurveTo(0.88, 0.45, 0.63, 1, 0, 1);
+    pebble.bezierCurveTo(-0.63, 1, -0.88, 0.45, -0.85, -0.11);
+    pebble.bezierCurveTo(-0.84, -0.70, -0.55, -1.01, 0, -1);
+    pebble.closePath();
 
-    // Base chassis rim
-    ctx.fillStyle = colors.bezelColor;
-    ctx.beginPath();
-    ctx.ellipse(0, r * 0.16, r * 0.96, r * 0.78, 0, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.save();
+    ctx.translate(0, 0.075);
+    fillShaded(ctx, pebble, '#b9a78a', ctx.createLinearGradient(0, 0.37, 0, 1.03), [
+      [0, 'rgba(255,247,226,0.48)'],
+      [1, 'rgba(54,41,31,0.37)'],
+    ]);
+    ctx.restore();
 
-    // Smooth egg dome
-    const domeGrad = ctx.createRadialGradient(-r * 0.25, -r * 0.35, r * 0.12, 0, 0, r * 1.1);
-    domeGrad.addColorStop(0, '#ffffff');
-    domeGrad.addColorStop(0.5, colors.mouseDome);
-    domeGrad.addColorStop(1, colors.bezelColor);
-    ctx.fillStyle = domeGrad;
-    ctx.strokeStyle = '#3b2a24';
-    ctx.lineWidth = Math.max(1.2, r * 0.085);
-    ctx.beginPath();
-    ctx.ellipse(0, 0, r * 0.94, r * 0.82, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
+    const domeLight = ctx.createRadialGradient(-0.27, -0.42, 0.06, -0.16, -0.24, 1.32);
+    fillShaded(ctx, pebble, colors.mouseDome, domeLight, [
+      [0, 'rgba(255,255,255,0.56)'],
+      [0.55, 'rgba(255,255,255,0.08)'],
+      [0.81, 'rgba(69,54,44,0.10)'],
+      [1, 'rgba(69,54,44,0.35)'],
+    ]);
+    ctx.clip(pebble);
 
-    // The click end points toward the viewer.
-    const drawButton = (sideSign: -1 | 1, press: number) => {
-      ctx.save();
-      const bx = sideSign * r * 0.42;
-      const by = r * 0.31 + press * r * 0.08;
-      ctx.fillStyle = press > 0.1 ? colors.mouseAccent : colors.mouseDome;
-      ctx.strokeStyle = 'rgba(54, 38, 28, 0.22)';
-      ctx.lineWidth = Math.max(0.8, r * 0.05);
-      ctx.beginPath();
-      ctx.ellipse(bx, by, r * 0.34, r * 0.28, sideSign * -0.18, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      if (press > 0.06) {
-        ctx.fillStyle = `rgba(255, 224, 125, ${press * 0.5})`;
-        ctx.fill();
-      }
-      ctx.restore();
-    };
-    drawButton(1, this.leftBtn.press);
-    drawButton(-1, this.rightBtn.press);
-
-    // Center wheel well + spinning scroll wheel
-    ctx.fillStyle = colors.mouseWheelWell;
-    roundedPath(ctx, -r * 0.11, r * 0.14, r * 0.22, r * 0.34, r * 0.1);
-    ctx.fill();
-    ctx.fillStyle = '#f6d365';
-    roundedPath(ctx, -r * 0.08, r * 0.17, r * 0.16, r * 0.28, r * 0.08);
-    ctx.fill();
-    // Wheel spin notch
-    const notchOffset = Math.sin(this.wheelPhase) * r * 0.08;
-    ctx.fillStyle = '#d0a23b';
-    ctx.fillRect(-r * 0.06, r * 0.29 + notchOffset, r * 0.12, Math.max(1.5, r * 0.05));
-
-    // The five shell tips point toward the click end.
-    ctx.fillStyle = colors.mouseShell;
-    ctx.strokeStyle = '#3b2a24';
-    ctx.lineJoin = 'round';
-    ctx.lineWidth = Math.max(1, r * 0.045);
-    ctx.beginPath();
-    ctx.ellipse(0, 0, r * 0.94, r * 0.82, 0, Math.PI + 0.31, Math.PI * 2 - 0.31);
-    for (let i = 0; i <= 10; i++) {
-      const x = (1 - i / 5) * 0.895;
-      ctx.lineTo(x * r, (i % 2 === 0 ? -0.29 : -0.15) * r);
+    // The crack has five rounded tips, with the outer tips following the shoulders.
+    const crack = new Path2D();
+    crack.moveTo(-0.84, -0.57);
+    for (const [x, y, nextX, nextY] of [
+      [-0.74, -0.39, -0.52, -0.68],
+      [-0.52, -0.68, -0.41, -0.45],
+      [-0.41, -0.45, -0.19, -0.69],
+      [-0.19, -0.69, 0, -0.46],
+      [0, -0.46, 0.19, -0.69],
+      [0.19, -0.69, 0.41, -0.45],
+      [0.41, -0.45, 0.52, -0.68],
+      [0.52, -0.68, 0.74, -0.39],
+      [0.74, -0.39, 0.84, -0.57],
+    ]) {
+      crack.arcTo(x, y, nextX, nextY, 0.016);
     }
-    ctx.closePath();
-    ctx.fill();
+    crack.lineTo(0.84, -0.57);
+
+    const shell = new Path2D(crack);
+    shell.lineTo(1, -1.06);
+    shell.lineTo(-1, -1.06);
+    shell.closePath();
+    ctx.lineWidth = 0.7 / r;
+    ctx.strokeStyle = 'rgba(87,58,32,0.33)';
+    ctx.stroke(crack);
+    fillShaded(ctx, shell, colors.mouseShell, ctx.createRadialGradient(-0.27, -0.79, 0.08, 0, -0.68, 0.93), [
+      [0, 'rgba(255,255,255,0.47)'],
+      [0.57, 'rgba(255,255,255,0.13)'],
+      [1, 'rgba(102,64,21,0.24)'],
+    ]);
+    ctx.save();
+    ctx.clip(shell);
+    ctx.translate(0, -0.016);
+    ctx.strokeStyle = 'rgba(255,249,210,0.59)';
+    ctx.stroke(crack);
+    ctx.restore();
+
+    const seamSegments = [
+      [-1, this.rightBtn.press],
+      [1, this.leftBtn.press],
+    ] as const;
+    for (const [side, press] of seamSegments) {
+      const drop = press * 0.047;
+      ctx.save();
+      ctx.scale(side, 1);
+      const panelSeam = new Path2D();
+      panelSeam.moveTo(0, 0.085);
+      panelSeam.bezierCurveTo(0.30, 0.085, 0.62, 0.185 + drop, 0.83, 0.40 + drop);
+      const panel = new Path2D(panelSeam);
+      panel.lineTo(1, 1.12);
+      panel.lineTo(0, 1.12);
+      panel.closePath();
+      const panelShade = ctx.createLinearGradient(0, 0.09, 0, 1);
+      panelShade.addColorStop(0, `rgba(255,255,255,${0.29 - press * 0.20})`);
+      panelShade.addColorStop(0.76, 'rgba(255,255,255,0)');
+      panelShade.addColorStop(1, 'rgba(88,61,40,0.13)');
+      ctx.fillStyle = panelShade;
+      ctx.fill(panel);
+
+      if (press > 0) {
+        ctx.save();
+        ctx.clip(panel);
+        ctx.globalAlpha *= press * 0.47;
+        const glow = ctx.createRadialGradient(0.40, 0.41 + drop, 0.02, 0.40, 0.41 + drop, 0.58);
+        glow.addColorStop(0, colors.mouseAccent);
+        glow.addColorStop(1, 'rgba(246,211,101,0)');
+        ctx.fillStyle = glow;
+        ctx.fill(panel);
+        ctx.restore();
+      }
+      ctx.lineWidth = 0.018 + drop * 0.16;
+      ctx.strokeStyle = 'rgba(73,58,45,0.42)';
+      ctx.stroke(panelSeam);
+      ctx.restore();
+    }
+
+    ctx.lineWidth = 0.018;
+    ctx.strokeStyle = 'rgba(73,58,45,0.45)';
+    ctx.beginPath();
+    ctx.moveTo(0, 0.085);
+    ctx.lineTo(0, 1);
     ctx.stroke();
+
+    const well = new Path2D();
+    well.moveTo(0, 0.28);
+    well.bezierCurveTo(0.051, 0.33, 0.136, 0.43, 0.135, 0.57);
+    well.bezierCurveTo(0.136, 0.70, 0.076, 0.79, 0, 0.83);
+    well.bezierCurveTo(-0.076, 0.79, -0.136, 0.70, -0.135, 0.57);
+    well.bezierCurveTo(-0.136, 0.43, -0.051, 0.33, 0, 0.28);
+    well.closePath();
+    fillShaded(ctx, well, colors.mouseWheelWell, ctx.createLinearGradient(0, 0.28, 0.04, 0.83), [
+      [0, 'rgba(15,10,6,0.79)'],
+      [0.69, 'rgba(15,10,6,0.34)'],
+      [1, 'rgba(255,236,191,0.29)'],
+    ]);
+
+    const wheel = new Path2D();
+    wheel.roundRect(-0.078, 0.385, 0.156, 0.36, 0.078);
+    const yolkLight = ctx.createRadialGradient(-0.024, 0.46, 0.012, -0.018, 0.52, 0.24);
+    fillShaded(ctx, wheel, '#f6d365', yolkLight, [
+      [0, 'rgba(255,250,212,0.66)'],
+      [0.47, 'rgba(255,233,154,0.21)'],
+      [1, 'rgba(142,92,20,0.36)'],
+    ]);
+    ctx.clip(wheel);
+    for (let i = 0; i < 8; i++) {
+      const angle = i * Math.PI / 4 + this.wheelPhase;
+      const visibility = Math.cos(angle);
+      if (visibility <= 0) continue;
+      const y = 0.565 + Math.sin(angle) * 0.166;
+      ctx.beginPath();
+      ctx.moveTo(-0.062, y + 0.01);
+      ctx.quadraticCurveTo(0, y - 0.013, 0.062, y + 0.01);
+      ctx.lineWidth = 0.012;
+      ctx.strokeStyle = `rgba(151,101,29,${visibility * 0.26})`;
+      ctx.stroke();
+    }
 
     ctx.restore();
   }
