@@ -1,6 +1,18 @@
 export type KeyboardLayoutId = '65' | '75' | '108';
+export type RenderModeId = '2.5d' | '3d';
 export type CameraPresetId = 'classic-desk' | 'front-closeup' | 'top-down' | 'corner-peek';
-export type BodyVariantId = 'regular' | 'giant-30cm';
+export type BodyVariantId = 'regular';
+export type PostureId = 'standing' | 'sitting' | 'auto';
+export type SoundProfileId = 'cream' | 'walnut';
+export type ExpressionId =
+  | 'auto'
+  | 'idle'
+  | 'closed'
+  | 'happy'
+  | 'cozy'
+  | 'surprised'
+  | 'shy'
+  | 'grumpy';
 
 export type WorkshopSlotId =
   | 'body_finish'
@@ -8,8 +20,7 @@ export type WorkshopSlotId =
   | 'face'
   | 'headwear'
   | 'eyewear'
-  | 'keyboard'
-  | 'desk_decor';
+  | 'keyboard';
 
 export interface WorkshopSlotSelection {
   bodyFinish: string | null;
@@ -18,7 +29,6 @@ export interface WorkshopSlotSelection {
   headwear: string | null;
   eyewear: string | null;
   keyboard: string | null;
-  deskDecor: string | null;
 }
 
 export interface AppSettings {
@@ -26,14 +36,18 @@ export interface AppSettings {
   y: number | null;
   displayId: string | null;
   scale: number;
+  keyboardScale: number;
+  mouseScale: number;
   alwaysOnTop: boolean;
   clickThrough: boolean;
   globalInputEnabled: boolean;
   privacyPasswordGuard: boolean;
   powerSaveFullscreen: boolean;
   keyboardLayout: KeyboardLayoutId;
+  renderMode: RenderModeId;
   cameraPreset: CameraPresetId;
   bodyVariant: BodyVariantId;
+  posture: PostureId;
   activePreset: string;
   slots: WorkshopSlotSelection;
   tints: Record<string, Record<string, string>>;

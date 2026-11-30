@@ -42,8 +42,7 @@
               "face",
               "headwear",
               "eyewear",
-              "keyboard",
-              "desk_decor"
+              "keyboard"
             ]
           },
           "entry": { "type": "string", "minLength": 1 }

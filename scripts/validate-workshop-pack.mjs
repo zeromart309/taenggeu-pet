@@ -9,7 +9,6 @@ const VALID_SLOTS = new Set([
   'headwear',
   'eyewear',
   'keyboard',
-  'desk_decor',
 ]);
 
 const MAX_PACK_BYTES = 15 * 1024 * 1024;

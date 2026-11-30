@@ -1,0 +1,35 @@
+import type {
+  AppSettings,
+  CameraPresetId,
+  ExpressionId,
+  PetAnimationState,
+  PostureId,
+  SoundProfileId,
+} from '../state/types';
+
+export interface TaenggeuStage {
+  getDomElement(): HTMLCanvasElement;
+  resize(): void;
+  setCameraPreset(preset: CameraPresetId, force?: boolean): void;
+  resetCameraView(): void;
+  setAutoRotate(enabled: boolean): void;
+  setPrivacy(active: boolean): void;
+  setPowerSave(active: boolean): void;
+  setDragging(dragging: boolean, vx?: number, vy?: number): void;
+  setForcedPreview(state: PetAnimationState | null): void;
+  setPosture(posture: PostureId): void;
+  setDeskScale(keyboardScale: number, mouseScale: number): void;
+  setSoundProfile(profile: SoundProfileId): void;
+  setForcedExpression(expr: ExpressionId): void;
+  triggerKeyDown(vk: number, repeat?: boolean): void;
+  triggerKeyUp(vk: number): void;
+  triggerMouseMove(nx: number, ny: number): void;
+  triggerMouseDown(button?: string): void;
+  triggerMouseUp(button?: string): void;
+  triggerMouseWheel(delta: number): void;
+  triggerMouseClick(): void;
+  triggerDirectPet(): void;
+  applySettings(settings: AppSettings): Promise<void>;
+  applyTints(settings: AppSettings): void;
+  dispose(): void;
+}

@@ -1,8 +1,8 @@
 use crate::config::AppSettings;
 use crate::{
     apply_click_through_and_save, apply_global_input_and_save, apply_power_save_and_save,
-    apply_preset_and_save, apply_privacy_guard_and_save, open_workshop_window,
-    reset_pet_position, toggle_pet_visibility, AppState,
+    apply_preset_and_save, apply_privacy_guard_and_save, apply_render_mode_and_save,
+    open_workshop_window, reset_pet_position, toggle_pet_visibility, AppState,
 };
 use std::sync::{Mutex, OnceLock};
 use tauri::image::Image;
@@ -19,7 +19,8 @@ struct TrayHandles {
     power_save: CheckMenuItem<Wry>,
     preset_fresh: CheckMenuItem<Wry>,
     preset_baked: CheckMenuItem<Wry>,
-    preset_giant: CheckMenuItem<Wry>,
+    mode_25d: CheckMenuItem<Wry>,
+    mode_3d: CheckMenuItem<Wry>,
 }
 
 fn handles_store() -> &'static Mutex<Option<TrayHandles>> {
@@ -53,9 +54,8 @@ pub fn sync_tray_checks(app: &AppHandle) {
     let _ = h
         .preset_baked
         .set_checked(settings.active_preset == "baked-egg-official");
-    let _ = h
-        .preset_giant
-        .set_checked(settings.active_preset == "giant-30cm-taenggeu");
+    let _ = h.mode_25d.set_checked(settings.render_mode != "3d");
+    let _ = h.mode_3d.set_checked(settings.render_mode == "3d");
 }
 
 pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
@@ -130,19 +130,34 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
         s.active_preset == "baked-egg-official",
         None::<&str>,
     )?;
-    let preset_giant = CheckMenuItem::with_id(
-        app,
-        "preset_giant",
-        "30CM 巨大圆胖限定态 (#14)",
-        true,
-        s.active_preset == "giant-30cm-taenggeu",
-        None::<&str>,
-    )?;
     let preset_menu = Submenu::with_items(
         app,
         "快速切换外观预设",
         true,
-        &[&preset_fresh, &preset_baked, &preset_giant],
+        &[&preset_fresh, &preset_baked],
+    )?;
+
+    let mode_25d = CheckMenuItem::with_id(
+        app,
+        "render_mode_25d",
+        "2.5D 轻量平面（省电推荐）",
+        true,
+        s.render_mode != "3d",
+        None::<&str>,
+    )?;
+    let mode_3d = CheckMenuItem::with_id(
+        app,
+        "render_mode_3d",
+        "3D 立体模型",
+        true,
+        s.render_mode == "3d",
+        None::<&str>,
+    )?;
+    let render_mode_menu = Submenu::with_items(
+        app,
+        "画面模式",
+        true,
+        &[&mode_25d, &mode_3d],
     )?;
 
     let reset_pos = MenuItem::with_id(app, "tray_reset_pos", "重置桌面位置", true, None::<&str>)?;
@@ -158,6 +173,7 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
             &show_hide,
             &open_workshop,
             &preset_menu,
+            &render_mode_menu,
             &sep1,
             &global_input,
             &open_perms,
@@ -180,7 +196,8 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
             power_save: power_save.clone(),
             preset_fresh: preset_fresh.clone(),
             preset_baked: preset_baked.clone(),
-            preset_giant: preset_giant.clone(),
+            mode_25d: mode_25d.clone(),
+            mode_3d: mode_3d.clone(),
         });
     }
 
@@ -257,7 +274,8 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
             }
             "preset_fresh" => apply_preset_and_save(app, "classic-fresh-taenggeu"),
             "preset_baked" => apply_preset_and_save(app, "baked-egg-official"),
-            "preset_giant" => apply_preset_and_save(app, "giant-30cm-taenggeu"),
+            "render_mode_25d" => apply_render_mode_and_save(app, "2.5d"),
+            "render_mode_3d" => apply_render_mode_and_save(app, "3d"),
             "tray_reset_pos" => reset_pet_position(app),
             "tray_quit" => app.exit(0),
             _ => {}

@@ -1,5 +1,6 @@
 import '../style.css';
-import { TaenggeuScene } from '../engine/scene/TaenggeuScene';
+import { createStage } from '../engine/createStage';
+import type { TaenggeuStage } from '../engine/stage';
 import {
   getPermissionStatus,
   getSettings,
@@ -17,12 +18,30 @@ import type {
   CameraPresetId,
   PermissionStatus,
   PetAnimationState,
+  PostureId,
+  RenderModeId,
 } from '../state/types';
 
 const CAMERA_CYCLE: CameraPresetId[] = ['classic-desk', 'front-closeup', 'top-down', 'corner-peek'];
+const POSTURE_CYCLE: PostureId[] = ['standing', 'sitting', 'auto'];
+
+function nextPosture(cur: PostureId | undefined): PostureId {
+  const idx = POSTURE_CYCLE.indexOf(cur ?? 'standing');
+  return POSTURE_CYCLE[(idx + 1) % POSTURE_CYCLE.length];
+}
+
+function postureButtonText(posture: PostureId | undefined): string {
+  if (posture === 'sitting') return '姿态：坐姿';
+  if (posture === 'auto') return '姿态：自动';
+  return '姿态：站姿';
+}
+
+function renderModeButtonText(mode: RenderModeId | undefined): string {
+  return mode === '3d' ? '画面：3D' : '画面：2.5D';
+}
 
 async function bootstrap(): Promise<void> {
-  const canvas = document.getElementById('pet-canvas-3d') as HTMLCanvasElement;
+  const stageHost = document.getElementById('pet-stage-host') as HTMLDivElement;
   const webBar = document.getElementById('web-preview-bar') as HTMLDivElement;
   const permissionPill = document.getElementById('permission-pill') as HTMLDivElement;
   const btnGrant = document.getElementById('btn-grant-permission') as HTMLButtonElement;
@@ -35,10 +54,33 @@ async function bootstrap(): Promise<void> {
     webBar.classList.remove('hidden');
   }
 
-  const scene = new TaenggeuScene(document.body, { canvas, orbit: !isTauriRuntime });
-
   let settings = await getSettings();
+  let activeRenderMode: RenderModeId = settings.renderMode === '3d' ? '3d' : '2.5d';
+  let stageSeq = 0;
+  let scene: TaenggeuStage = await createStage(activeRenderMode, stageHost, {
+    orbit: !isTauriRuntime,
+  });
   await scene.applySettings(settings);
+  scene.setDeskScale(settings.keyboardScale, settings.mouseScale);
+
+  const ensureRenderMode = async (mode: RenderModeId): Promise<void> => {
+    const normalized: RenderModeId = mode === '3d' ? '3d' : '2.5d';
+    if (normalized === activeRenderMode) return;
+    const seq = ++stageSeq;
+    activeRenderMode = normalized;
+    scene.dispose();
+    stageHost.innerHTML = '';
+    const nextStage = await createStage(normalized, stageHost, {
+      orbit: !isTauriRuntime,
+    });
+    if (seq !== stageSeq) {
+      nextStage.dispose();
+      return;
+    }
+    scene = nextStage;
+    await scene.applySettings(settings);
+    scene.setDeskScale(settings.keyboardScale, settings.mouseScale);
+  };
 
   let dismissedPermission = false;
   const updatePermissionBanner = (status: PermissionStatus) => {
@@ -70,16 +112,74 @@ async function bootstrap(): Promise<void> {
       slots: { ...preset.slots },
       tints: {},
       keyboardLayout: settings.keyboardLayout,
+      renderMode: settings.renderMode,
       cameraPreset: settings.cameraPreset,
+      keyboardScale: settings.keyboardScale,
+      mouseScale: settings.mouseScale,
     });
     await scene.applySettings(settings);
+    scene.setDeskScale(settings.keyboardScale, settings.mouseScale);
   };
 
+  let syncWebPostureBtn = () => {};
+  let syncWebRenderBtn = () => {};
   if (!isTauriRuntime) {
     let previewPrivacy = false;
     let previewSleep = false;
+    const renderBtn = document.getElementById('web-render-btn') as HTMLButtonElement | null;
+    const postureBtn = document.getElementById('web-posture-btn') as HTMLButtonElement | null;
     const privBtn = document.getElementById('web-privacy-btn') as HTMLButtonElement;
     const sleepBtn = document.getElementById('web-sleep-btn') as HTMLButtonElement;
+    syncWebRenderBtn = () => {
+      if (!renderBtn) return;
+      const cur: RenderModeId = settings.renderMode === '3d' ? '3d' : '2.5d';
+      renderBtn.classList.toggle('active', cur === '3d');
+      renderBtn.textContent = renderModeButtonText(cur);
+    };
+    syncWebPostureBtn = () => {
+      if (!postureBtn) return;
+      const cur = settings.posture ?? 'standing';
+      postureBtn.classList.toggle('active', cur !== 'standing');
+      postureBtn.textContent = postureButtonText(cur);
+    };
+    syncWebRenderBtn();
+    syncWebPostureBtn();
+
+    renderBtn?.addEventListener('click', async () => {
+      const nextMode: RenderModeId = settings.renderMode === '3d' ? '2.5d' : '3d';
+      settings = await updateAppearance({
+        activePreset: settings.activePreset,
+        bodyVariant: settings.bodyVariant,
+        posture: settings.posture,
+        slots: settings.slots,
+        tints: settings.tints,
+        keyboardLayout: settings.keyboardLayout,
+        renderMode: nextMode,
+        cameraPreset: settings.cameraPreset,
+        keyboardScale: settings.keyboardScale,
+        mouseScale: settings.mouseScale,
+      });
+      syncWebRenderBtn();
+      await ensureRenderMode(nextMode);
+    });
+
+    postureBtn?.addEventListener('click', async () => {
+      const next = nextPosture(settings.posture);
+      settings = await updateAppearance({
+        activePreset: settings.activePreset,
+        bodyVariant: settings.bodyVariant,
+        posture: next,
+        slots: settings.slots,
+        tints: settings.tints,
+        keyboardLayout: settings.keyboardLayout,
+        renderMode: settings.renderMode,
+        cameraPreset: settings.cameraPreset,
+        keyboardScale: settings.keyboardScale,
+        mouseScale: settings.mouseScale,
+      });
+      syncWebPostureBtn();
+      scene.setPosture(next);
+    });
 
     document.querySelectorAll<HTMLButtonElement>('[data-web-preset]').forEach((btn) => {
       btn.addEventListener('click', () => void applyPresetById(btn.dataset.webPreset!));
@@ -96,21 +196,35 @@ async function bootstrap(): Promise<void> {
     });
   }
 
+  const pressedVks = new Set<number>();
+
   await subscribeRuntimeEvents({
     onSettings: async (next) => {
       settings = next;
+      await ensureRenderMode(next.renderMode ?? '2.5d');
       await scene.applySettings(settings);
+      scene.setDeskScale(settings.keyboardScale, settings.mouseScale);
+      syncWebRenderBtn();
+      syncWebPostureBtn();
       const perms = await getPermissionStatus();
       updatePermissionBanner(perms);
     },
     onPermissionStatus: (perms) => updatePermissionBanner(perms),
     onInput: (input) => {
       if (input.kind === 'keyDown') {
-        scene.triggerKeyDown(input.vk);
+        pressedVks.add(input.vk);
+        scene.triggerKeyDown(input.vk, input.repeat);
+      } else if (input.kind === 'keyUp') {
+        pressedVks.delete(input.vk);
+        scene.triggerKeyUp(input.vk);
       } else if (input.kind === 'mouseMove') {
         scene.triggerMouseMove(input.nx, input.ny);
       } else if (input.kind === 'mouseDown') {
-        scene.triggerMouseClick();
+        scene.triggerMouseDown(input.button);
+      } else if (input.kind === 'mouseUp') {
+        scene.triggerMouseUp(input.button);
+      } else if (input.kind === 'mouseWheel') {
+        scene.triggerMouseWheel(input.delta);
       } else if (input.kind === 'privacyTyping') {
         scene.setPrivacy(true);
       }
@@ -139,36 +253,75 @@ async function bootstrap(): Promise<void> {
     },
   });
 
+  if (!isTauriRuntime) {
+    window.addEventListener('keyup', (e) => {
+      const vk = e.keyCode || 0x41;
+      pressedVks.delete(vk);
+      scene.triggerKeyUp(vk);
+    });
+    window.addEventListener('blur', () => {
+      for (const vk of pressedVks) scene.triggerKeyUp(vk);
+      pressedVks.clear();
+      scene.triggerMouseUp('left');
+      scene.triggerMouseUp('right');
+    });
+    window.addEventListener('wheel', (e) => {
+      scene.triggerMouseWheel(e.deltaY);
+    }, { passive: true });
+  }
+
   // Direct local interaction: left click pets Taenggeu; in Tauri drag repositions window
   let dragStartPos: { x: number; y: number } | null = null;
-  canvas.addEventListener('pointerdown', (e) => {
+  let lastDragSample: { x: number; y: number; t: number } | null = null;
+  let dragVelocity = { vx: 0, vy: 0 };
+
+  stageHost.addEventListener('pointerdown', (e) => {
     menu.classList.add('hidden');
     if (e.button !== 0) return;
+    const now = performance.now();
     dragStartPos = { x: e.clientX, y: e.clientY };
+    lastDragSample = { x: e.clientX, y: e.clientY, t: now };
+    dragVelocity = { vx: 0, vy: 0 };
     scene.triggerDirectPet();
   });
 
-  canvas.addEventListener('pointermove', async (e) => {
+  stageHost.addEventListener('pointermove', async (e) => {
     if (!dragStartPos || !isTauriRuntime) return;
+    const now = performance.now();
+    if (lastDragSample) {
+      const dtSec = Math.max(0.008, (now - lastDragSample.t) / 1000);
+      dragVelocity = {
+        vx: (e.clientX - lastDragSample.x) / dtSec,
+        vy: (e.clientY - lastDragSample.y) / dtSec,
+      };
+    }
+    lastDragSample = { x: e.clientX, y: e.clientY, t: now };
     const dist = Math.hypot(e.clientX - dragStartPos.x, e.clientY - dragStartPos.y);
     if (dist > 5) {
+      const { vx, vy } = dragVelocity;
       dragStartPos = null;
-      canvas.classList.add('dragging');
-      scene.setDragging(true);
+      lastDragSample = null;
+      const domEl = scene.getDomElement();
+      domEl.classList.add('dragging');
+      scene.setDragging(true, vx, vy);
       const pos = await startWindowDrag();
-      canvas.classList.remove('dragging');
-      scene.setDragging(false);
+      domEl.classList.remove('dragging');
+      scene.setDragging(false, 0, 0);
       if (pos) {
         await saveWindowPosition(pos.x, pos.y);
       }
     }
   });
 
-  window.addEventListener('pointerup', () => {
+  window.addEventListener('pointerup', (e) => {
     dragStartPos = null;
+    lastDragSample = null;
+    if (!isTauriRuntime && (e.button === 0 || e.button === 2)) {
+      scene.triggerMouseUp(e.button === 2 ? 'right' : 'left');
+    }
   });
 
-  canvas.addEventListener('contextmenu', (e) => {
+  stageHost.addEventListener('contextmenu', (e) => {
     e.preventDefault();
     menu.style.left = `${Math.min(e.clientX, window.innerWidth - 205)}px`;
     menu.style.top = `${Math.min(e.clientY, window.innerHeight - 230)}px`;
@@ -189,8 +342,40 @@ async function bootstrap(): Promise<void> {
       menu.classList.add('hidden');
       if (action === 'open-workshop') {
         await openWorkshop();
+      } else if (action === 'toggle-render-mode') {
+        const nextMode: RenderModeId = settings.renderMode === '3d' ? '2.5d' : '3d';
+        settings = await updateAppearance({
+          activePreset: settings.activePreset,
+          bodyVariant: settings.bodyVariant,
+          posture: settings.posture,
+          slots: settings.slots,
+          tints: settings.tints,
+          keyboardLayout: settings.keyboardLayout,
+          renderMode: nextMode,
+          cameraPreset: settings.cameraPreset,
+          keyboardScale: settings.keyboardScale,
+          mouseScale: settings.mouseScale,
+        });
+        syncWebRenderBtn();
+        await ensureRenderMode(nextMode);
       } else if (action === 'toggle-click-through') {
         await setClickThrough(!settings.clickThrough);
+      } else if (action === 'toggle-posture') {
+        const next = nextPosture(settings.posture);
+        settings = await updateAppearance({
+          activePreset: settings.activePreset,
+          bodyVariant: settings.bodyVariant,
+          posture: next,
+          slots: settings.slots,
+          tints: settings.tints,
+          keyboardLayout: settings.keyboardLayout,
+          renderMode: settings.renderMode,
+          cameraPreset: settings.cameraPreset,
+          keyboardScale: settings.keyboardScale,
+          mouseScale: settings.mouseScale,
+        });
+        syncWebPostureBtn();
+        scene.setPosture(next);
       } else if (action === 'camera-next') {
         const idx = CAMERA_CYCLE.indexOf(settings.cameraPreset);
         const nextCam = CAMERA_CYCLE[(idx + 1) % CAMERA_CYCLE.length];
@@ -200,13 +385,15 @@ async function bootstrap(): Promise<void> {
           slots: settings.slots,
           tints: settings.tints,
           keyboardLayout: settings.keyboardLayout,
+          renderMode: settings.renderMode,
           cameraPreset: nextCam,
+          keyboardScale: settings.keyboardScale,
+          mouseScale: settings.mouseScale,
         });
         await scene.applySettings(settings);
+        scene.setDeskScale(settings.keyboardScale, settings.mouseScale);
       } else if (action === 'preset-baked') {
         await applyPresetById('baked-egg-official');
-      } else if (action === 'preset-giant') {
-        await applyPresetById('giant-30cm-taenggeu');
       } else if (action === 'preset-fresh') {
         await applyPresetById('classic-fresh-taenggeu');
       }

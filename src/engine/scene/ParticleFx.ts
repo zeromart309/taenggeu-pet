@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { PetStateSnapshot } from '../../state/petStateMachine';
 
-type Kind = 'heart' | 'sparkle' | 'sleep' | 'key';
+type Kind = 'heart' | 'sparkle' | 'sleep' | 'key' | 'anger';
 
 function texture(kind: Kind): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
@@ -17,6 +17,20 @@ function texture(kind: Kind): THREE.CanvasTexture {
     ctx.bezierCurveTo(8, -31, 25, -33, 33, -17);
     ctx.bezierCurveTo(44, 1, 9, 21, 0, 31);
     ctx.fill();
+  } else if (kind === 'anger') {
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 4; i++) {
+      ctx.beginPath();
+      ctx.moveTo(-31, -12);
+      ctx.quadraticCurveTo(-9, -10, -12, -31);
+      ctx.strokeStyle = '#691524';
+      ctx.lineWidth = 13;
+      ctx.stroke();
+      ctx.strokeStyle = '#ff5361';
+      ctx.lineWidth = 7;
+      ctx.stroke();
+      ctx.rotate(Math.PI / 2);
+    }
   } else if (kind === 'sleep') {
     ctx.fillStyle = '#9d90cf';
     ctx.font = 'bold 34px system-ui';
@@ -45,12 +59,13 @@ export class ParticleFx {
   readonly group = new THREE.Group();
   private readonly textures = {
     heart: texture('heart'), sparkle: texture('sparkle'), sleep: texture('sleep'), key: texture('key'),
+    anger: texture('anger'),
   };
   private readonly pool = Array.from({ length: 16 }, () => {
     const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ depthWrite: false, toneMapped: false }));
     sprite.visible = false;
     this.group.add(sprite);
-    return { sprite, kind: 'heart' as Kind, age: 0, life: 1, drift: 0, size: 0 };
+    return { sprite, kind: 'heart' as Kind, age: 0, life: 1, drift: 0, size: 0, orbitAngle: null as number | null };
   });
   private state: PetStateSnapshot['state'] = 'idle';
   private cooldown = 0;
@@ -61,10 +76,17 @@ export class ParticleFx {
     this.pendingKey = target;
   }
 
-  private spawn(kind: Kind, x: number, y: number, z: number, life: number, size: number): void {
-    const p = this.pool.find(({ sprite }) => !sprite.visible);
+  hasActiveParticles(): boolean {
+    return this.pendingKey !== undefined || this.pool.some(({ sprite }) => sprite.visible);
+  }
+
+  private spawn(kind: Kind, x: number, y: number, z: number, life: number, size: number, orbitAngle: number | null = null): void {
+    const p = this.pool.find(({ sprite }) => !sprite.visible)
+      ?? (kind === 'anger' || orbitAngle !== null
+        ? this.pool.find((entry) => entry.kind !== 'anger' && entry.orbitAngle === null)
+        : undefined);
     if (!p) return;
-    Object.assign(p, { kind, age: 0, life, size, drift: (Math.random() - 0.5) * .23 });
+    Object.assign(p, { kind, age: 0, life, size, orbitAngle, drift: (Math.random() - 0.5) * .23 });
     p.sprite.material.map = this.textures[kind];
     p.sprite.material.needsUpdate = true;
     p.sprite.material.opacity = 0;
@@ -80,10 +102,18 @@ export class ParticleFx {
     }
     this.cooldown -= dt;
     this.keyCooldown -= dt;
+    if (snap.justTriggeredSurprised) {
+      for (let i = 0; i < 6; i++) {
+        this.spawn('sparkle', crown.x, crown.y + .14, crown.z, .95, .19, i * Math.PI / 3);
+      }
+    }
+    if (snap.justTriggeredGrumpy) {
+      this.spawn('anger', crown.x + .19, crown.y + .14, crown.z + .25, 1.35, .29);
+    }
     if (this.cooldown <= 0 && snap.state === 'petting') {
       const x = crown.x + (Math.random() - .5) * .55;
       this.spawn('heart', x, crown.y - .03, crown.z + .21, 1.15, .18);
-      this.spawn('sparkle', -x, crown.y + .06, crown.z + .24, .80, .14);
+      this.spawn('sparkle', 2 * crown.x - x, crown.y + .06, crown.z + .24, .80, .14);
       this.cooldown = .32;
     }
     if (this.cooldown <= 0 && snap.state === 'sleep') {
@@ -100,14 +130,25 @@ export class ParticleFx {
       if (!p.sprite.visible) continue;
       p.age += dt;
       const progress = p.age / p.life;
-      if (progress >= 1 || (p.kind === 'key' && snap.state === 'privacy')) {
+      if (progress >= 1 || snap.state === 'privacy' || (p.kind === 'sleep' && snap.state !== 'sleep')
+          || ((p.kind === 'heart' || p.orbitAngle !== null) && snap.moodOverride === 'grumpy')) {
         p.sprite.visible = false;
         continue;
       }
       p.sprite.material.opacity = .9 * Math.min(1, progress * 9, (1 - progress) * 2.6);
       p.sprite.scale.setScalar(p.size * (.85 + progress * .32));
-      p.sprite.position.x += p.drift * dt;
-      p.sprite.position.y += (p.kind === 'sleep' ? .21 : .33) * dt;
+      if (p.orbitAngle !== null) {
+        const angle = p.orbitAngle + progress * 4;
+        const radius = .15 + progress * .45;
+        p.sprite.position.set(
+          crown.x + Math.cos(angle) * radius,
+          crown.y + .17 + Math.sin(angle) * radius * .55 + progress * .25,
+          crown.z + .3 + Math.sin(angle) * .1,
+        );
+      } else {
+        p.sprite.position.x += p.drift * dt;
+        p.sprite.position.y += (p.kind === 'sleep' || p.kind === 'anger' ? .21 : .33) * dt;
+      }
     }
   }
 

@@ -2,26 +2,28 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import freshGlbUrl from '../../../assets/models/taenggeu-fresh.glb?url';
-import giantGlbUrl from '../../../assets/models/taenggeu-giant-30cm.glb?url';
 import bakedGlbUrl from '../../../assets/models/taenggeu-baked-egg.glb?url';
 import bakedNakedGlbUrl from '../../../assets/models/taenggeu-baked-naked.glb?url';
 import shellPartUrl from '../../../assets/models/parts/yellow-jagged-shell.glb?url';
-import shellGiantPartUrl from '../../../assets/models/parts/yellow-jagged-shell-giant.glb?url';
 import capPartUrl from '../../../assets/models/parts/polka-dot-cap.glb?url';
-import capGiantPartUrl from '../../../assets/models/parts/polka-dot-cap-giant.glb?url';
 import glassesPartUrl from '../../../assets/models/parts/round-sunglasses.glb?url';
-import glassesGiantPartUrl from '../../../assets/models/parts/round-sunglasses-giant.glb?url';
 import saunaYangmeoriUrl from '../../../assets/models/parts/sauna-yangmeori.glb?url';
-import saunaYangmeoriGiantUrl from '../../../assets/models/parts/sauna-yangmeori-giant.glb?url';
-import moodLampUrl from '../../../assets/models/parts/mood-lamp.glb?url';
-import type { AppSettings, CameraPresetId, PetAnimationState } from '../../state/types';
+import type {
+  AppSettings,
+  CameraPresetId,
+  ExpressionId,
+  PetAnimationState,
+  PostureId,
+  SoundProfileId,
+} from '../../state/types';
+import type { TaenggeuStage } from '../stage';
 import { PetStateMachine } from '../../state/petStateMachine';
 import { BUILTIN_PARTS } from '../../workshop/catalog';
 import { SoundFx } from '../audio/soundFx';
 import { ParticleFx } from './ParticleFx';
 import { KeyboardStage } from './KeyboardStage';
 
-export class TaenggeuScene {
+export class TaenggeuScene implements TaenggeuStage {
   private readonly container: HTMLElement;
   private readonly scene = new THREE.Scene();
   private readonly camera: THREE.PerspectiveCamera;
@@ -30,14 +32,24 @@ export class TaenggeuScene {
   private readonly resizeObserver: ResizeObserver | null = null;
   private readonly isOrbitStage: boolean;
   private readonly loader = new GLTFLoader();
-  private readonly keyboard = new KeyboardStage();
+  private readonly keyboard = new KeyboardStage(() => this.fitStage());
   private readonly particles = new ParticleFx();
   private readonly sound = new SoundFx();
   private readonly crown = new THREE.Vector3(0, 1.18, -.18);
   private crownAnchor?: THREE.Object3D;
   private expressions: Array<THREE.Object3D | undefined> = [];
-  private gazeEyes: THREE.Object3D[] = [];
+  private eyePivots: Array<{ pivot: THREE.Group; baseY: number }> = [];
+  private eyeLookX = 0;
+  private eyeLookY = 0;
+  private bodyLookX = 0;
+  private bodyLookY = 0;
   private cheeks: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>[] = [];
+  private standFeet: THREE.Object3D[] = [];
+  private sitFeet: THREE.Object3D[] = [];
+  private sitDrop = 0.075;
+  private posture: PostureId = 'standing';
+  private postureBlend = 0;
+  private forcedExpression: ExpressionId = 'auto';
   private blush = 0;
   private latestSettings?: AppSettings;
   private cameraPreset?: CameraPresetId;
@@ -50,12 +62,12 @@ export class TaenggeuScene {
   private extraHeadwear: THREE.Object3D | null = null;
   private extraEyewear: THREE.Object3D | null = null;
   private extraShell: THREE.Object3D | null = null;
-  private extraDecor: THREE.Object3D | null = null;
 
-  private clock = new THREE.Clock();
   private rafId = 0;
-  private lastRenderMs = 0;
-  private targetFps = 60;
+  private globalPointer?: { x: number; y: number; time: number };
+  private windowDragging = false;
+  private localPointer?: { x: number; y: number; time: number };
+  private localVelocity = { x: 0, y: 0 };
   private loadSeq = 0;
   private currentSettingsKey = '';
 
@@ -75,6 +87,8 @@ export class TaenggeuScene {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.setSize(w, h, false);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.NeutralToneMapping;
+    this.renderer.toneMappingExposure = 1.15;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     if (!opts.canvas) {
@@ -96,15 +110,17 @@ export class TaenggeuScene {
       this.resizeObserver.observe(this.container);
     }
 
-    const hemi = new THREE.HemisphereLight(0xfffdf8, 0xd8cfc2, 1.45);
-    const key = new THREE.DirectionalLight(0xfff7ec, 1.35);
-    key.position.set(2.8, 4.8, 3.6);
+    const hemi = new THREE.HemisphereLight(0xffffff, 0xf3ede4, 2.1);
+    const key = new THREE.DirectionalLight(0xfffaf2, 1.85);
+    key.position.set(2.4, 4.4, 4.0);
     key.castShadow = true;
     key.shadow.mapSize.set(1024, 1024);
     key.shadow.bias = -0.0006;
-    const rim = new THREE.DirectionalLight(0xffe9c8, 0.5);
-    rim.position.set(-2.6, 2.5, -2.4);
-    this.scene.add(hemi, key, rim);
+    const fill = new THREE.DirectionalLight(0xfffdf9, 0.95);
+    fill.position.set(-2.6, 1.8, 3.8);
+    const rim = new THREE.DirectionalLight(0xfff1d8, 0.55);
+    rim.position.set(-2.4, 2.5, -2.4);
+    this.scene.add(hemi, key, fill, rim);
 
     const floor = new THREE.Mesh(
       new THREE.PlaneGeometry(10, 10),
@@ -119,16 +135,39 @@ export class TaenggeuScene {
     this.scene.add(this.keyboard.group, this.particles.group);
     this.renderer.domElement.addEventListener('pointermove', this.onLocalPointer);
     this.renderer.domElement.addEventListener('pointerleave', this.resetPointer);
+    this.renderer.domElement.addEventListener('pointerdown', this.onLocalMouseDown);
+    this.renderer.domElement.addEventListener('wheel', this.onLocalWheel, { passive: true });
 
     this.startLoop();
   }
 
   private readonly onLocalPointer = (event: PointerEvent) => {
+    const now = performance.now();
+    const previous = this.localPointer;
+    const dt = previous ? (now - previous.time) / 1000 : 0;
+    this.localPointer = { x: event.screenX, y: event.screenY, time: now };
+    this.localVelocity = previous && dt > 0 && dt < .15
+      ? { x: (event.screenX - previous.x) / dt, y: (event.screenY - previous.y) / dt }
+      : { x: 0, y: 0 };
+    if (this.globalPointer && now - this.globalPointer.time <= 250) return;
+    if (this.globalPointer) this.stateMachine.resetPointerTracking();
+    this.globalPointer = undefined;
+    if (this.windowDragging) this.setDragging(true, this.localVelocity.x, this.localVelocity.y);
     const bounds = this.renderer.domElement.getBoundingClientRect();
-    this.triggerMouseMove((event.clientX - bounds.left) / bounds.width, (event.clientY - bounds.top) / bounds.height);
+    this.updatePointer((event.clientX - bounds.left) / bounds.width, (event.clientY - bounds.top) / bounds.height);
   };
 
-  private readonly resetPointer = () => this.triggerMouseMove(.5, .5);
+  private readonly resetPointer = () => {
+    this.localPointer = undefined;
+    if (this.globalPointer && performance.now() - this.globalPointer.time <= 250) return;
+    this.stateMachine.resetPointerTracking();
+    this.updatePointer(.5, .5);
+    this.stateMachine.resetPointerTracking();
+  };
+
+  private readonly onLocalMouseDown = () => this.stateMachine.onActivity();
+
+  private readonly onLocalWheel = (event: WheelEvent) => this.triggerMouseWheel(event.deltaY);
 
   public getDomElement(): HTMLCanvasElement {
     return this.renderer.domElement;
@@ -212,55 +251,109 @@ export class TaenggeuScene {
 
   public setPowerSave(active: boolean): void {
     this.stateMachine.setPowerSave(active);
-    this.targetFps = active ? 12 : 60;
   }
 
-  public setDragging(dragging: boolean): void {
-    this.stateMachine.setDragging(dragging);
+  public setDragging(dragging: boolean, vx?: number, vy?: number): void {
+    this.windowDragging = dragging;
+    const recentPointer = this.localPointer && performance.now() - this.localPointer.time < 100;
+    this.stateMachine.setDragging(
+      dragging,
+      vx ?? (recentPointer ? this.localVelocity.x : 0),
+      vy ?? (recentPointer ? this.localVelocity.y : 0),
+    );
   }
 
   public setForcedPreview(state: PetAnimationState | null): void {
     this.stateMachine.setForcedPreview(state);
   }
 
-  public triggerKeyDown(vk: number): void {
+  public setPosture(posture: PostureId): void {
+    this.posture = posture;
+  }
+
+  public setDeskScale(keyboardScale: number, mouseScale: number): void {
+    this.keyboard.setDeskScale(keyboardScale, mouseScale);
+    this.fitStage();
+  }
+
+  public setSoundProfile(profile: SoundProfileId): void {
+    this.sound.setProfile(profile);
+  }
+
+  public setForcedExpression(expr: ExpressionId): void {
+    this.forcedExpression = expr;
+    this.stateMachine.setExpressionPreview(expr !== 'auto');
+  }
+
+  public triggerKeyDown(vk: number, repeat = false): void {
     if (this.stateMachine.isPrivacyActive()) return;
-    const res = this.keyboard.pressByVk(vk);
+    const res = this.keyboard.pressByVk(vk, repeat);
     this.stateMachine.onKeyDown(res.side);
     this.particles.keyDown(res.target);
     this.sound.play('key', res.side);
   }
 
+  public triggerKeyUp(vk: number): void {
+    this.keyboard.releaseByVk(vk);
+  }
+
   public triggerMouseMove(nx: number, ny: number): void {
+    const now = performance.now();
+    const previous = this.globalPointer;
+    if (!previous) this.stateMachine.resetPointerTracking();
+    this.globalPointer = { x: nx, y: ny, time: now };
+    const dt = previous ? (now - previous.time) / 1000 : 0;
+    if (this.windowDragging && previous && dt > 0 && dt < .15) {
+      this.setDragging(true, (nx - previous.x) * screen.width / dt, (ny - previous.y) * screen.height / dt);
+    }
+    this.updatePointer(nx, ny);
+  }
+
+  private updatePointer(nx: number, ny: number): void {
     this.stateMachine.onPointerMove(nx, ny);
     this.keyboard.pulseMouse(nx, ny, false);
   }
 
-  public triggerMouseClick(): void {
-    this.keyboard.pulseMouse(0.5, 0.5, true);
+  public triggerMouseDown(button = 'left'): void {
+    this.stateMachine.onActivity();
+    this.keyboard.mouseDown(button);
     this.sound.play('mouse');
   }
 
+  public triggerMouseUp(button = 'left'): void {
+    this.keyboard.mouseUp(button);
+  }
+
+  public triggerMouseWheel(delta: number): void {
+    this.stateMachine.onActivity();
+    this.keyboard.mouseWheel(delta);
+  }
+
+  public triggerMouseClick(): void {
+    this.triggerMouseDown('left');
+    this.triggerMouseUp('left');
+  }
+
   public triggerDirectPet(): void {
-    this.stateMachine.onDirectPet();
-    this.sound.play('pet');
+    if (this.stateMachine.onDirectPet()) this.sound.play('pet');
   }
 
   public async applySettings(settings: AppSettings): Promise<void> {
     this.latestSettings = settings;
+    this.posture = settings.posture ?? 'standing';
     this.setCameraPreset(settings.cameraPreset);
     if (this.keyboard.getLayout() !== settings.keyboardLayout) {
       this.keyboard.rebuild(settings.keyboardLayout);
-      this.fitStage();
     }
+    this.setDeskScale(settings.keyboardScale ?? 1, settings.mouseScale ?? 1);
 
     const kbSlot = settings.slots.keyboard;
     if (kbSlot === 'walnut-65') this.keyboard.setTheme('walnut-65');
     else if (kbSlot === 'dark-geek') this.keyboard.setTheme('dark-geek');
     else this.keyboard.setTheme('cream-65');
 
-    const { bodyFinish, shell, headwear, eyewear, deskDecor } = settings.slots;
-    const modelKey = JSON.stringify([settings.bodyVariant, bodyFinish, shell, headwear, eyewear, deskDecor]);
+    const { bodyFinish, shell, headwear, eyewear } = settings.slots;
+    const modelKey = JSON.stringify([bodyFinish, shell, headwear, eyewear]);
     if (modelKey === this.currentSettingsKey) {
       this.applyTints(settings);
       return;
@@ -277,13 +370,10 @@ export class TaenggeuScene {
       ? hasBakedFull
         ? bakedGlbUrl
         : bakedNakedGlbUrl
-      : settings.bodyVariant === 'giant-30cm'
-        ? giantGlbUrl
-        : freshGlbUrl;
-    const isGiantBase = baseUrl === giantGlbUrl;
+      : freshGlbUrl;
 
     try {
-      await this.loadModel(settings, seq, baseUrl, hasBakedFull, isBakedBase, isGiantBase);
+      await this.loadModel(settings, seq, baseUrl, hasBakedFull, isBakedBase);
     } catch (error) {
       if (seq !== this.loadSeq) return;
       this.currentSettingsKey = '';
@@ -293,7 +383,7 @@ export class TaenggeuScene {
 
   private async loadModel(
     settings: AppSettings, seq: number, baseUrl: string,
-    hasBakedFull: boolean, isBakedBase: boolean, isGiantBase: boolean,
+    hasBakedFull: boolean, isBakedBase: boolean,
   ): Promise<void> {
     const gltf = await this.loader.loadAsync(baseUrl);
     if (seq !== this.loadSeq) {
@@ -306,7 +396,7 @@ export class TaenggeuScene {
     // Normalize Blender export height (~1.4 units tall) onto stage comfortably
     const box = new THREE.Box3().setFromObject(root);
     const height = Math.max(box.max.y - box.min.y, 0.01);
-    const normScale = (isGiantBase ? 1.32 : 1.18) / height;
+    const normScale = 1.18 / height;
     root.scale.setScalar(normScale);
     root.position.y = -box.min.y * normScale;
 
@@ -315,12 +405,22 @@ export class TaenggeuScene {
     this.activeModelRoot = root;
     this.bodyGroup = root.getObjectByName('BodyGroup') ?? root;
     this.crownAnchor = root.getObjectByName('Anchor_HeadTop');
-    this.expressions = ['Idle', 'Closed', 'Happy'].map((state) => root.getObjectByName(`Expr_${state}`));
-    this.gazeEyes = [];
+    this.expressions = ['Idle', 'Closed', 'Happy', 'Cozy', 'Surprised', 'Shy', 'Grumpy'].map((state) =>
+      root.getObjectByName(`Expr_${state}`),
+    );
+    this.eyePivots = [];
     this.cheeks = [];
+    this.standFeet = [];
+    this.sitFeet = [];
+    this.sitDrop = typeof root.userData.sitDrop === 'number' ? root.userData.sitDrop : 0.084;
+    root.updateMatrixWorld(true);
     for (const side of ['Left', 'Right']) {
-      const eye = this.expressions[0]?.getObjectByName(`Eye${side}`);
-      if (eye) this.gazeEyes.push(eye);
+      this.wrapCenteredEyePivot(this.expressions[0]?.getObjectByName(`Eye${side}`));
+      this.wrapCenteredEyePivot(this.expressions[4]?.getObjectByName(`RoundEye${side}`));
+      const stand = root.getObjectByName(`Foot${side}`);
+      if (stand) this.standFeet.push(stand);
+      const sit = root.getObjectByName(`SitFoot${side}`);
+      if (sit) this.sitFeet.push(sit);
       const cheek = root.getObjectByName(`CheekBlush${side}`);
       if (!(cheek instanceof THREE.Mesh) || !(cheek.material instanceof THREE.MeshStandardMaterial)) continue;
       cheek.castShadow = false;
@@ -330,10 +430,6 @@ export class TaenggeuScene {
       this.cheeks.push(cheek);
     }
 
-    this.registerTint(root.getObjectByName('BodyMesh'), settings.slots.bodyFinish);
-    for (const side of ['Left', 'Right']) {
-      this.registerTint(root.getObjectByName(`Foot${side}`), settings.slots.bodyFinish);
-    }
     if (hasBakedFull) {
       this.registerTint(this.crownAnchor, settings.slots.headwear);
       this.registerTint(root.getObjectByName('Anchor_EyeBridge'), settings.slots.eyewear);
@@ -341,8 +437,29 @@ export class TaenggeuScene {
 
     // Handle modular workshop slots against base rig anchors
     this.applyTints(this.latestSettings ?? settings);
-    await this.syncModularParts(settings, seq, hasBakedFull, isBakedBase, isGiantBase);
+    await this.syncModularParts(settings, seq, hasBakedFull, isBakedBase);
     if (seq === this.loadSeq) this.applyTints(this.latestSettings ?? settings);
+  }
+
+  private wrapCenteredEyePivot(eye: THREE.Object3D | undefined): void {
+    const parent = eye?.parent;
+    if (!eye || !parent) return;
+    const center = new THREE.Box3().setFromObject(eye).getCenter(new THREE.Vector3());
+    parent.worldToLocal(center);
+    const pivot = new THREE.Group();
+    pivot.name = `${eye.name}_Pivot`;
+    pivot.position.copy(center);
+    parent.add(pivot);
+    eye.position.sub(center);
+    pivot.add(eye);
+    this.eyePivots.push({ pivot, baseY: center.y });
+  }
+
+  private mountAtAnchor(anchor: THREE.Object3D, part: THREE.Object3D): void {
+    part.position.set(0, 0, 0);
+    part.rotation.set(0, 0, 0);
+    part.scale.setScalar(1);
+    anchor.add(part);
   }
 
   private registerTint(root: THREE.Object3D | undefined, partId: string | null): void {
@@ -384,6 +501,20 @@ export class TaenggeuScene {
       if (child instanceof THREE.Mesh) {
         child.castShadow = true;
         child.receiveShadow = true;
+        const mats = Array.isArray(child.material) ? child.material : [child.material];
+        for (const mat of mats) {
+          if (!(mat instanceof THREE.MeshStandardMaterial)) continue;
+          // Reduce unlit-env sheen attenuation so matte white plush matches official doll brightness
+          if (mat instanceof THREE.MeshPhysicalMaterial && mat.sheen > 0) {
+            mat.sheen = 0.16;
+            mat.roughness = Math.min(mat.roughness, 0.86);
+          }
+          if (mat.name === 'fresh plush') {
+            mat.color.setHex(0xffffff);
+          } else if (mat.name === 'fresh shell plush') {
+            mat.color.setHex(0xfde8b4);
+          }
+        }
       }
     });
   }
@@ -393,7 +524,6 @@ export class TaenggeuScene {
     seq: number,
     hasBakedFull: boolean,
     isBakedBase: boolean,
-    isGiantBase: boolean,
   ): Promise<void> {
     if (!this.activeModelRoot) return;
     const root = this.activeModelRoot;
@@ -404,7 +534,7 @@ export class TaenggeuScene {
     const shellSlot = root.getObjectByName('Slot_Shell') ?? root;
 
     if (settings.slots.headwear === 'polka-dot-cap' && !hasBakedFull) {
-      const capGltf = await this.loader.loadAsync(isGiantBase ? capGiantPartUrl : capPartUrl);
+      const capGltf = await this.loader.loadAsync(capPartUrl);
       if (seq !== this.loadSeq) {
         this.disposeObjectTree(capGltf.scene);
         return;
@@ -412,11 +542,9 @@ export class TaenggeuScene {
       this.enableShadows(capGltf.scene);
       this.registerTint(capGltf.scene, settings.slots.headwear);
       this.extraHeadwear = capGltf.scene;
-      headAnchor.add(this.extraHeadwear);
+      this.mountAtAnchor(headAnchor, this.extraHeadwear);
     } else if (settings.slots.headwear === 'sauna-yangmeori') {
-      const towelGltf = await this.loader.loadAsync(
-        isGiantBase ? saunaYangmeoriGiantUrl : saunaYangmeoriUrl,
-      );
+      const towelGltf = await this.loader.loadAsync(saunaYangmeoriUrl);
       if (seq !== this.loadSeq) {
         this.disposeObjectTree(towelGltf.scene);
         return;
@@ -424,11 +552,11 @@ export class TaenggeuScene {
       this.enableShadows(towelGltf.scene);
       this.registerTint(towelGltf.scene, settings.slots.headwear);
       this.extraHeadwear = towelGltf.scene;
-      headAnchor.add(this.extraHeadwear);
+      this.mountAtAnchor(headAnchor, this.extraHeadwear);
     }
 
     if (settings.slots.eyewear === 'round-sunglasses' && !hasBakedFull) {
-      const gl = await this.loader.loadAsync(isGiantBase ? glassesGiantPartUrl : glassesPartUrl);
+      const gl = await this.loader.loadAsync(glassesPartUrl);
       if (seq !== this.loadSeq) {
         this.disposeObjectTree(gl.scene);
         return;
@@ -436,7 +564,7 @@ export class TaenggeuScene {
       this.enableShadows(gl.scene);
       this.registerTint(gl.scene, settings.slots.eyewear);
       this.extraEyewear = gl.scene;
-      eyeAnchor.add(this.extraEyewear);
+      this.mountAtAnchor(eyeAnchor, this.extraEyewear);
     }
 
     const matchesStockShell = isBakedBase
@@ -452,7 +580,7 @@ export class TaenggeuScene {
         settings.slots.shell === 'yellow-jagged-shell' ||
         settings.slots.shell === 'baked-caramel-shell'
       ) {
-        const sh = await this.loader.loadAsync(isGiantBase ? shellGiantPartUrl : shellPartUrl);
+        const sh = await this.loader.loadAsync(shellPartUrl);
         if (seq !== this.loadSeq) {
           this.disposeObjectTree(sh.scene);
           return;
@@ -467,20 +595,8 @@ export class TaenggeuScene {
         }
         this.registerTint(sh.scene, settings.slots.shell);
         this.extraShell = sh.scene;
-        shellSlot.add(this.extraShell);
+        this.mountAtAnchor(shellSlot, this.extraShell);
       }
-    }
-
-    if (settings.slots.deskDecor === 'mood-lamp') {
-      const lampGltf = await this.loader.loadAsync(moodLampUrl);
-      if (seq !== this.loadSeq) {
-        this.disposeObjectTree(lampGltf.scene);
-        return;
-      }
-      this.enableShadows(lampGltf.scene);
-      this.extraDecor = lampGltf.scene;
-      this.extraDecor.position.set(-1.35, 0, 0.45);
-      this.scene.add(this.extraDecor);
     }
   }
 
@@ -502,7 +618,7 @@ export class TaenggeuScene {
   }
 
   private disposeCurrentModel(): void {
-    for (const extra of [this.extraHeadwear, this.extraEyewear, this.extraShell, this.extraDecor]) {
+    for (const extra of [this.extraHeadwear, this.extraEyewear, this.extraShell]) {
       if (extra) {
         extra.parent?.remove(extra);
         this.disposeObjectTree(extra);
@@ -511,7 +627,6 @@ export class TaenggeuScene {
     this.extraHeadwear = null;
     this.extraEyewear = null;
     this.extraShell = null;
-    this.extraDecor = null;
 
     if (this.activeModelRoot) {
       this.characterSlot.remove(this.activeModelRoot);
@@ -521,57 +636,154 @@ export class TaenggeuScene {
     this.bodyGroup = null;
     this.crownAnchor = undefined;
     this.expressions = [];
-    this.gazeEyes = [];
+    this.eyePivots = [];
     this.cheeks = [];
+    this.standFeet = [];
+    this.sitFeet = [];
   }
 
   private startLoop(): void {
+    let lastTick = performance.now();
+    let lastRender = lastTick;
+    let nextRender = lastTick;
+    let targetFps = 60;
     const tick = (now: number) => {
       this.rafId = requestAnimationFrame(tick);
-      const minInterval = 1000 / this.targetFps;
-      if (now - this.lastRenderMs < minInterval * 0.85) return;
-      this.lastRenderMs = now;
-
-      const dt = Math.min(this.clock.getDelta(), 0.15);
-      const t = this.clock.elapsedTime;
-      const snap = this.stateMachine.step(dt);
-      this.keyboard.step(dt);
+      const elapsed = Math.max(0, (now - lastTick) / 1000);
+      lastTick = now;
+      const snap = this.stateMachine.step(elapsed);
       const isPrivacy = snap.state === 'privacy';
       const isSleep = snap.state === 'sleep';
-      const hotTyping = snap.state === 'typing' && snap.typingHeat > .6;
       const petting = snap.state === 'petting';
-      const expression = isPrivacy || isSleep ? 1 : petting || hotTyping ? 2 : snap.blinking ? 1 : 0;
-      for (const [index, group] of this.expressions.entries()) {
-        if (group) group.visible = index === expression;
+      const hotTyping = snap.state === 'typing' && snap.typingHeat > .6;
+      const posture = this.posture === 'auto' ? snap.recommendedPosture : this.posture;
+      const sitGoal = posture === 'sitting' ? 1 : 0;
+      const expression = this.forcedExpression !== 'auto'
+        ? this.forcedExpression
+        : isPrivacy || isSleep ? 'closed'
+        : snap.moodOverride ?? (snap.blinking ? 'closed' : petting || hotTyping ? 'cozy' : 'idle');
+      const blushGoal = { idle: 0, closed: 0, happy: .76, cozy: .64, surprised: .08, shy: .82, grumpy: .07 }[expression];
+      const interacting =
+        this.isOrbitStage || snap.state === 'typing' || petting || snap.dragging ||
+        snap.moodOverride === 'surprised' || snap.moodOverride === 'grumpy' || snap.idleSeconds < .45 ||
+        snap.blinkClose > .01 || Math.abs(this.eyeLookX - snap.gazeTargetX) > .015 ||
+        Math.abs(this.bodyLookX - snap.gazeTargetX) > .015 ||
+        Math.abs(this.postureBlend - sitGoal) > .01 || Math.abs(this.blush - blushGoal) > .025 ||
+        Math.abs(snap.dragTiltX) + Math.abs(snap.dragTiltZ) > .01;
+      const animatingParticles = this.particles.hasActiveParticles();
+      // Keep Workshop and active interactions at 60fps; gently sleep at 30fps (or 24fps in power-save) so Zzz/breathing never stutter
+      const fps = this.isOrbitStage || interacting
+        ? 60
+        : snap.powerSaveActive
+          ? 24
+          : isSleep
+            ? 30
+            : animatingParticles
+              ? 45
+              : 24;
+      targetFps = fps >= targetFps
+        ? fps
+        : THREE.MathUtils.damp(targetFps, fps, 6, elapsed);
+      const interval = 1000 / Math.max(24, targetFps);
+      const reaction = snap.justTriggeredSurprised || snap.justTriggeredGrumpy;
+      if (!reaction && interval > 18 && now + 1 < Math.min(nextRender, lastRender + interval)) return;
+
+      const dt = Math.min((now - lastRender) / 1000, .05);
+      const t = now / 1000;
+      nextRender = Math.max(now + 1, Math.min(nextRender, now) + interval);
+      lastRender = now;
+      this.keyboard.step(dt);
+      if (snap.justTriggeredSurprised) this.sound.play('surprised');
+      if (snap.justTriggeredGrumpy) this.sound.play('grumpy');
+
+      const expressionIndex = ['idle', 'closed', 'happy', 'cozy', 'surprised', 'shy', 'grumpy'].indexOf(expression);
+      const visibleExpression = this.expressions[expressionIndex] ?? this.expressions[0];
+      for (const group of this.expressions) {
+        if (group) group.visible = group === visibleExpression;
       }
-      this.blush = THREE.MathUtils.damp(this.blush, petting ? .72 : isPrivacy ? .52 : hotTyping ? .36 : 0, 9, dt);
+      this.blush = THREE.MathUtils.damp(this.blush, blushGoal, 9, dt);
       for (const cheek of this.cheeks) {
         cheek.visible = this.blush > .008;
         cheek.material.opacity = this.blush;
       }
 
-      if (this.bodyGroup) {
-        const tracksPointer = snap.state === 'idle' || snap.state === 'typing';
-        const gazeX = tracksPointer ? THREE.MathUtils.clamp(snap.pointerNX - .5, -.5, .5) : 0;
-        const gazeY = tracksPointer ? THREE.MathUtils.clamp(snap.pointerNY - .5, -.5, .5) : 0;
-        for (const eye of this.gazeEyes) {
-          eye.rotation.y = THREE.MathUtils.damp(eye.rotation.y, gazeX * .048, 12, dt);
-          eye.rotation.x = THREE.MathUtils.damp(eye.rotation.x, gazeY * .014, 12, dt);
+      this.postureBlend = THREE.MathUtils.damp(
+        this.postureBlend,
+        sitGoal,
+        10,
+        dt,
+      );
+      if (this.sitFeet.length) {
+        const standScale = Math.max(0.001, 1 - this.postureBlend);
+        const sitScale = Math.max(0.001, this.postureBlend);
+        for (const foot of this.standFeet) {
+          foot.visible = this.postureBlend < 0.96;
+          foot.scale.setScalar(standScale);
         }
-        const breath = Math.sin(t * (isSleep ? 1.5 : 2.8)) * (isSleep ? 0.025 : 0.016);
-        const bounceY = Math.sin(snap.petBounce * Math.PI) * (snap.state === 'petting' ? 0.14 : 0.03);
-        const leanX = isPrivacy ? 0.2 : snap.state === 'typing' ? 0.09 : isSleep ? 0.14 : 0;
-        const leanZ = snap.state === 'typing' ? snap.activeSide * -0.04 : Math.sin(t * 1.1) * 0.015;
+        for (const foot of this.sitFeet) {
+          foot.visible = this.postureBlend > 0.04;
+          foot.scale.setScalar(sitScale);
+        }
+      }
 
-        this.bodyGroup.position.y = bounceY;
+      if (this.bodyGroup) {
+        // Dual-layer damped gaze: eyes lead softly before the egg leans to follow
+        this.eyeLookX = THREE.MathUtils.damp(this.eyeLookX, snap.gazeTargetX, 15, dt);
+        this.eyeLookY = THREE.MathUtils.damp(this.eyeLookY, snap.gazeTargetY, 15, dt);
+        this.bodyLookX = THREE.MathUtils.damp(this.bodyLookX, snap.gazeTargetX, 6.8, dt);
+        this.bodyLookY = THREE.MathUtils.damp(this.bodyLookY, snap.gazeTargetY, 6.8, dt);
+
+        const blinkSquish = expression === 'idle' ? Math.max(snap.blinkClose * .84, snap.dozeClose * .36) : 0;
+        const eyeScaleY = Math.max(0.12, 1 - blinkSquish);
+        const eyeScaleX = 1 + blinkSquish * .10;
+        for (const { pivot, baseY } of this.eyePivots) {
+          pivot.rotation.y = this.eyeLookX * .12;
+          pivot.rotation.x = -this.eyeLookY * .09;
+          pivot.position.y = baseY + this.eyeLookY * .0038;
+          pivot.scale.set(eyeScaleX, eyeScaleY, 1);
+        }
+
+        // Organic dual-harmonic breathing so chest rise & settle feel alive without distorting egg shape
+        const breath =
+          Math.sin(t * (isSleep ? 1.45 : 2.5)) * (isSleep ? .011 : .008) +
+          Math.sin(t * 1.25 + .7) * .002;
+        const squash = snap.petBounce * (snap.state === 'petting' ? 0.02 : 0.01);
+        const leanX = isPrivacy ? 0.2 : snap.state === 'typing' ? 0.09 : isSleep ? 0.14 : 0;
+        const leanZ = snap.state === 'typing' ? snap.activeSide * -0.04 : Math.sin(t * 1.1) * 0.014;
+
+        const dizzy = snap.moodOverride === 'surprised';
+        const grumpy = snap.moodOverride === 'grumpy';
+        const wobble = dizzy ? Math.sin(t * 15) * .19 : grumpy ? Math.sin(t * 34) * .032 : 0;
+
         this.bodyGroup.scale.set(
-          1 + breath * 0.4 + snap.petBounce * 0.04 + (isPrivacy ? 0.03 : 0),
-          1 - breath - snap.petBounce * 0.04 - (isSleep ? 0.05 : isPrivacy ? 0.06 : 0),
-          1 + breath * 0.4 + snap.petBounce * 0.04 + (isPrivacy ? 0.03 : 0),
+          1 + breath * 0.35 + squash * 0.45,
+          1 - breath * 0.45 - squash * 0.55,
+          1 + breath * 0.35 + squash * 0.45,
         );
-        this.bodyGroup.rotation.x = THREE.MathUtils.damp(this.bodyGroup.rotation.x, leanX + gazeY * .09, 10, dt);
-        this.bodyGroup.rotation.y = THREE.MathUtils.damp(this.bodyGroup.rotation.y, gazeX * .13, 8, dt);
-        this.bodyGroup.rotation.z = THREE.MathUtils.damp(this.bodyGroup.rotation.z, leanZ - gazeX * .06, 10, dt);
+        this.bodyGroup.rotation.x = THREE.MathUtils.damp(
+          this.bodyGroup.rotation.x,
+          leanX - this.bodyLookY * .085 + snap.idleTiltX + snap.dragTiltX,
+          9,
+          dt,
+        );
+        this.bodyGroup.rotation.y = THREE.MathUtils.damp(
+          this.bodyGroup.rotation.y,
+          this.bodyLookX * .15 + snap.idleTiltY + wobble * .4,
+          7.5,
+          dt,
+        );
+        this.bodyGroup.rotation.z = THREE.MathUtils.damp(
+          this.bodyGroup.rotation.z,
+          leanZ - this.bodyLookX * .055 + snap.dragTiltZ + wobble,
+          dizzy || grumpy ? 24 : 9,
+          dt,
+        );
+
+        // Keep seated shell cleanly kissing Y=0 even while leaning forward/sideways
+        const sitTiltLift =
+          (Math.abs(this.bodyGroup.rotation.x) * .11 + Math.abs(this.bodyGroup.rotation.z) * .07) *
+          this.postureBlend;
+        this.bodyGroup.position.y = -this.sitDrop * this.postureBlend + sitTiltLift;
       }
 
       this.crownAnchor?.getWorldPosition(this.crown);
@@ -592,6 +804,8 @@ export class TaenggeuScene {
     this.controls?.dispose();
     this.renderer.domElement.removeEventListener('pointermove', this.onLocalPointer);
     this.renderer.domElement.removeEventListener('pointerleave', this.resetPointer);
+    this.renderer.domElement.removeEventListener('pointerdown', this.onLocalMouseDown);
+    this.renderer.domElement.removeEventListener('wheel', this.onLocalWheel);
     this.disposeCurrentModel();
     this.renderer.dispose();
   }

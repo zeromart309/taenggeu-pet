@@ -16,14 +16,13 @@
         "face",
         "headwear",
         "eyewear",
-        "keyboard",
-        "desk_decor"
+        "keyboard"
       ]
     },
     "displayName": { "type": "string", "minLength": 1, "maxLength": 48 },
     "bodyScaleTarget": {
       "type": "string",
-      "enum": ["regular", "giant-30cm", "any"]
+      "enum": ["regular", "any"]
     },
     "model": { "type": "string" },
     "anchor": {
@@ -35,9 +34,7 @@
         "Slot_Face",
         "Anchor_HeadTop",
         "Anchor_EyeBridge",
-        "Slot_Keyboard",
-        "Anchor_DeskLeft",
-        "Anchor_DeskRight"
+        "Slot_Keyboard"
       ]
     },
     "transform": {

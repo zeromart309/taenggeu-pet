@@ -8,9 +8,9 @@ dist-ssr/
 src-tauri/target/
 src-tauri/gen/schemas/
 
-# Reference clones (keep upstream reference repos untracked inside references/)
-references/kurocat/
-references/official-taenggeu/
+# Local reference assets/mirrors (kept untracked)
+references/*
+!references/README.md
 
 # OS & editor artifacts
 .DS_Store
@@ -26,3 +26,7 @@ Thumbs.db
 playwright-report/
 test-results/
 coverage/
+
+# Python bytecode
+__pycache__/
+*.py[cod]

@@ -1,5 +1,6 @@
 import '../style.css';
-import { TaenggeuScene } from '../engine/scene/TaenggeuScene';
+import { createStage } from '../engine/createStage';
+import type { TaenggeuStage } from '../engine/stage';
 import {
   exportWorkshopPresetBytes,
   getSettings,
@@ -9,6 +10,7 @@ import {
   updateAppearance,
 } from '../platform/bridge';
 import {
+  BUILTIN_EXPRESSIONS,
   BUILTIN_PARTS,
   BUILTIN_PRESETS,
   SLOT_LABELS,
@@ -18,8 +20,12 @@ import type {
   AppSettings,
   BodyVariantId,
   CameraPresetId,
+  ExpressionId,
   KeyboardLayoutId,
   PetAnimationState,
+  PostureId,
+  RenderModeId,
+  SoundProfileId,
   WorkshopSlotId,
   WorkshopSlotSelection,
 } from '../state/types';
@@ -30,30 +36,52 @@ interface CustomPreset {
   bodyVariant: BodyVariantId;
   slots: WorkshopSlotSelection;
   tints: Record<string, Record<string, string>>;
+  keyboardScale?: number;
+  mouseScale?: number;
 }
 
 const CUSTOM_PRESETS_KEY = 'taenggeu-workshop.custom-presets.v1';
 const THEME_KEY = 'taenggeu-workshop.theme.v1';
+const SOUND_PROFILE_KEY = 'taenggeu-sound-profile';
 const SIM_TYPING_VKS = [0x41, 0x4a, 0x53, 0x4b, 0x44, 0x4c, 0x46, 0x20];
+
+function clampDeskScale(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value)
+    ? Math.min(1.45, Math.max(0.65, Number(value.toFixed(2))))
+    : 1.0;
+}
 
 function slotToKey(slot: WorkshopSlotId): keyof WorkshopSlotSelection {
   switch (slot) {
     case 'body_finish':
       return 'bodyFinish';
-    case 'desk_decor':
-      return 'deskDecor';
     default:
       return slot;
   }
 }
 
+const DISALLOWED_TINT_PARTS = new Set(['fresh-ivory', 'baked-caramel']);
+
+function stripDisallowedTints(
+  tints: Record<string, Record<string, string>> | undefined,
+): Record<string, Record<string, string>> {
+  return Object.fromEntries(
+    Object.entries(tints ?? {})
+      .filter(([partId]) => !DISALLOWED_TINT_PARTS.has(partId))
+      .map(([partId, channels]) => [partId, { ...channels }]),
+  );
+}
+
 function cloneSettings(s: AppSettings): AppSettings {
   return {
     ...s,
+    bodyVariant: 'regular',
+    posture: s.posture ?? 'standing',
+    renderMode: s.renderMode === '3d' ? '3d' : '2.5d',
+    keyboardScale: clampDeskScale(s.keyboardScale),
+    mouseScale: clampDeskScale(s.mouseScale),
     slots: { ...s.slots },
-    tints: Object.fromEntries(
-      Object.entries(s.tints ?? {}).map(([partId, channels]) => [partId, { ...channels }]),
-    ),
+    tints: stripDisallowedTints(s.tints),
   };
 }
 
@@ -75,9 +103,13 @@ function appearanceFingerprint(s: AppSettings): string {
   return JSON.stringify({
     activePreset: s.activePreset,
     bodyVariant: s.bodyVariant,
+    posture: s.posture ?? 'standing',
+    keyboardScale: clampDeskScale(s.keyboardScale),
+    mouseScale: clampDeskScale(s.mouseScale),
     slots: s.slots,
     tints: sortedTints,
     keyboardLayout: s.keyboardLayout,
+    renderMode: s.renderMode === '3d' ? '3d' : '2.5d',
     cameraPreset: s.cameraPreset,
   });
 }
@@ -122,6 +154,14 @@ async function bootstrapWorkshop(): Promise<void> {
   const notice = document.getElementById('ws-pack-notice') as HTMLDivElement;
   const kbSelect = document.getElementById('ws-kb-layout') as HTMLSelectElement;
   const camSelect = document.getElementById('ws-cam-preset') as HTMLSelectElement;
+  const soundProfileSelect = document.getElementById('ws-sound-profile') as HTMLSelectElement;
+  const kbScaleInput = document.getElementById('ws-kb-scale') as HTMLInputElement;
+  const kbScaleVal = document.getElementById('ws-kb-scale-val') as HTMLSpanElement;
+  const kbScaleReset = document.getElementById('ws-kb-scale-reset') as HTMLButtonElement;
+  const mouseScaleInput = document.getElementById('ws-mouse-scale') as HTMLInputElement;
+  const mouseScaleVal = document.getElementById('ws-mouse-scale-val') as HTMLSpanElement;
+  const mouseScaleReset = document.getElementById('ws-mouse-scale-reset') as HTMLButtonElement;
+  const exprSelect = document.getElementById('ws-expr-select') as HTMLSelectElement;
   const stagePanel = document.querySelector('.ws-stage-panel') as HTMLDivElement;
   const dirtyPill = document.getElementById('ws-dirty-pill') as HTMLSpanElement;
   const revertBtn = document.getElementById('ws-revert-btn') as HTMLButtonElement;
@@ -136,13 +176,67 @@ async function bootstrapWorkshop(): Promise<void> {
   const savePresetInput = document.getElementById('ws-save-preset-input') as HTMLInputElement;
   const savePresetCancel = document.getElementById('ws-save-preset-cancel') as HTMLButtonElement;
 
-  const scene = new TaenggeuScene(canvasHost, { orbit: true });
   let savedSnapshot = cloneSettings(await getSettings());
   let draft = cloneSettings(savedSnapshot);
+  let activeRenderMode: RenderModeId = draft.renderMode;
+  let stageSeq = 0;
+  let scene: TaenggeuStage = await createStage(activeRenderMode, canvasHost, { orbit: true });
   let customPresets = loadCustomPresets();
   let activeSlot: WorkshopSlotId = 'body_finish';
+  let activeExprId: ExpressionId = 'auto';
   let autoRotate = false;
   let simTimerIds: number[] = [];
+
+  const syncRenderModeButtons = () => {
+    document.querySelectorAll<HTMLButtonElement>('[data-ws-render]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.wsRender === draft.renderMode);
+    });
+  };
+
+  const ensureRenderMode = async (mode: RenderModeId): Promise<void> => {
+    const normalized: RenderModeId = mode === '3d' ? '3d' : '2.5d';
+    if (normalized === activeRenderMode) return;
+    const seq = ++stageSeq;
+    activeRenderMode = normalized;
+    scene.dispose();
+    canvasHost.innerHTML = '';
+    const nextStage = await createStage(normalized, canvasHost, { orbit: true });
+    if (seq !== stageSeq) {
+      nextStage.dispose();
+      return;
+    }
+    scene = nextStage;
+    scene.setForcedExpression(activeExprId);
+    scene.setAutoRotate(autoRotate);
+    scene.setSoundProfile(soundProfileSelect.value === 'walnut' ? 'walnut' : 'cream');
+    await scene.applySettings(draft);
+    scene.setDeskScale(draft.keyboardScale, draft.mouseScale);
+  };
+
+  for (const expr of BUILTIN_EXPRESSIONS) {
+    const opt = document.createElement('option');
+    opt.value = expr.id;
+    opt.textContent = expr.label;
+    exprSelect.appendChild(opt);
+  }
+  exprSelect.value = activeExprId;
+
+  const setPreviewExpression = (expr: ExpressionId, notify = true) => {
+    activeExprId = expr;
+    exprSelect.value = expr;
+    scene.setForcedExpression(expr);
+    document.querySelectorAll<HTMLButtonElement>('[data-ws-expr]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.wsExpr === expr);
+    });
+    if (notify) {
+      const meta = BUILTIN_EXPRESSIONS.find((x) => x.id === expr);
+      setNotice(expr === 'auto' ? '表情已恢复自动联动' : `正在预览「${meta?.label ?? expr}」`);
+    }
+  };
+
+  exprSelect.addEventListener('change', () => {
+    setPreviewExpression(exprSelect.value as ExpressionId);
+  });
 
   const applyTheme = (dark: boolean) => {
     document.body.dataset.theme = dark ? 'dark' : 'light';
@@ -175,14 +269,14 @@ async function bootstrapWorkshop(): Promise<void> {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = `ws-choice-btn ${draft.activePreset === p.presetId ? 'active' : ''}`;
-      btn.innerHTML = `<div class="ws-choice-title">${escapeHtml(p.name)}</div><small class="ws-choice-desc">${escapeHtml(p.description)}</small>`;
+      btn.innerHTML = `<span class="ws-choice-title">${escapeHtml(p.name)}</span>${p.tag ? `<span class="ws-custom-tag">${escapeHtml(p.tag)}</span>` : ''}`;
       btn.addEventListener('click', () => {
         draft.activePreset = p.presetId;
         draft.bodyVariant = p.bodyVariant;
         draft.slots = { ...p.slots };
         draft.tints = {};
         void refreshStage();
-        setNotice(`已切换预设「${p.name}」`);
+        setNotice(`已切换「${p.name}」`);
       });
       presetList.appendChild(btn);
     }
@@ -193,22 +287,26 @@ async function bootstrapWorkshop(): Promise<void> {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'ws-custom-preset-apply';
-      btn.innerHTML = `<span class="ws-choice-title">${escapeHtml(cp.name)}</span><span class="ws-custom-tag">${cp.bodyVariant === 'giant-30cm' ? '30cm' : '8cm'} · 自制</span>`;
+      btn.innerHTML = `<span class="ws-choice-title">${escapeHtml(cp.name)}</span><span class="ws-custom-tag">自制</span>`;
       btn.addEventListener('click', () => {
         draft.activePreset = cp.presetId;
-        draft.bodyVariant = cp.bodyVariant;
+        draft.bodyVariant = 'regular';
         draft.slots = { ...cp.slots };
-        draft.tints = Object.fromEntries(
-          Object.entries(cp.tints ?? {}).map(([k, v]) => [k, { ...v }]),
-        );
+        draft.tints = stripDisallowedTints(cp.tints);
+        if (typeof cp.keyboardScale === 'number') {
+          draft.keyboardScale = clampDeskScale(cp.keyboardScale);
+        }
+        if (typeof cp.mouseScale === 'number') {
+          draft.mouseScale = clampDeskScale(cp.mouseScale);
+        }
         void refreshStage();
-        setNotice(`已加载自制方案「${cp.name}」`);
+        setNotice(`已加载皮肤「${cp.name}」`);
       });
       const del = document.createElement('button');
       del.type = 'button';
       del.className = 'ws-custom-preset-del';
-      del.title = `删除方案「${cp.name}」`;
-      del.setAttribute('aria-label', `删除方案 ${cp.name}`);
+      del.title = `删除「${cp.name}」`;
+      del.setAttribute('aria-label', `删除 ${cp.name}`);
       del.textContent = '×';
       del.addEventListener('click', () => {
         customPresets = customPresets.filter((item) => item.presetId !== cp.presetId);
@@ -216,11 +314,19 @@ async function bootstrapWorkshop(): Promise<void> {
         if (draft.activePreset === cp.presetId) draft.activePreset = 'custom';
         renderPresets();
         syncDirtyUi();
-        setNotice(`已移除本地方案「${cp.name}」`);
+        setNotice(`已移除「${cp.name}」`);
       });
       wrap.append(btn, del);
       presetList.appendChild(wrap);
     }
+  };
+
+  const focusSlot = (slot: WorkshopSlotId, scrollInspector = true) => {
+    activeSlot = slot;
+    renderSlotTabs();
+    renderSlotPanel();
+    renderOutfitSummary();
+    renderInspector(scrollInspector);
   };
 
   const renderSlotTabs = () => {
@@ -229,7 +335,7 @@ async function bootstrapWorkshop(): Promise<void> {
     for (const s of slotIds) {
       if (draft.slots[slotToKey(s)] !== null) nonEmpty++;
     }
-    equippedCount.textContent = `已配 ${nonEmpty}/${slotIds.length}`;
+    equippedCount.textContent = `${nonEmpty}/${slotIds.length}`;
 
     if (!slotTabs.children.length) {
       for (const slot of slotIds) {
@@ -239,11 +345,7 @@ async function bootstrapWorkshop(): Promise<void> {
         tab.className = 'ws-slot-tab';
         tab.dataset.slot = slot;
         tab.innerHTML = `<span>${SLOT_SHORT_LABELS[slot]}</span><span class="ws-slot-dot" aria-hidden="true"></span>`;
-        tab.addEventListener('click', () => {
-          activeSlot = slot;
-          renderSlotTabs();
-          renderSlotPanel();
-        });
+        tab.addEventListener('click', () => focusSlot(slot));
         slotTabs.appendChild(tab);
       }
     }
@@ -267,28 +369,6 @@ async function bootstrapWorkshop(): Promise<void> {
     title.className = 'ws-slot-panel-title';
     title.textContent = SLOT_LABELS[activeSlot];
     header.appendChild(title);
-
-    if (activeSlot === 'body_finish') {
-      const seg = document.createElement('div');
-      seg.className = 'ws-variant-seg';
-      for (const [id, label] of [
-        ['regular', '8cm 常规'],
-        ['giant-30cm', '30cm 圆胖'],
-      ] as const) {
-        const vBtn = document.createElement('button');
-        vBtn.type = 'button';
-        vBtn.className = `ws-seg-btn ${draft.bodyVariant === id ? 'active' : ''}`;
-        vBtn.textContent = label;
-        vBtn.addEventListener('click', () => {
-          if (draft.bodyVariant === id) return;
-          draft.bodyVariant = id;
-          draft.activePreset = 'custom';
-          void refreshStage();
-        });
-        seg.appendChild(vBtn);
-      }
-      header.appendChild(seg);
-    }
     slotPanel.appendChild(header);
 
     const list = document.createElement('div');
@@ -304,8 +384,7 @@ async function bootstrapWorkshop(): Promise<void> {
       noneCard.innerHTML = `
         <span class="ws-part-swatch ws-part-swatch-none" aria-hidden="true"></span>
         <span class="ws-part-meta">
-          <strong>卸下当前部件（无）</strong>
-          <small>留空该插槽以展示裸装或搭配其他饰品</small>
+          <strong>无 / 卸下</strong>
         </span>
       `;
       noneCard.addEventListener('click', () => {
@@ -327,7 +406,6 @@ async function bootstrapWorkshop(): Promise<void> {
         <span class="ws-part-swatch" style="background:${activeTint ?? '#e7e2d8'}" aria-hidden="true"></span>
         <span class="ws-part-meta">
           <strong>${escapeHtml(part.displayName)}</strong>
-          ${part.description ? `<small>${escapeHtml(part.description)}</small>` : ''}
         </span>
       `;
       card.addEventListener('click', () => {
@@ -339,6 +417,29 @@ async function bootstrapWorkshop(): Promise<void> {
     }
 
     slotPanel.appendChild(list);
+
+    if (activeSlot === 'face') {
+      const exprSec = document.createElement('div');
+      exprSec.className = 'ws-expr-section';
+      const exprHead = document.createElement('div');
+      exprHead.className = 'ws-expr-head';
+      exprHead.innerHTML = '<span>表情试戴</span><span>7 款</span>';
+      exprSec.appendChild(exprHead);
+
+      const exprGrid = document.createElement('div');
+      exprGrid.className = 'ws-expr-grid';
+      for (const expr of BUILTIN_EXPRESSIONS) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.dataset.wsExpr = expr.id;
+        btn.className = `ws-expr-btn ${activeExprId === expr.id ? 'active' : ''}`;
+        btn.innerHTML = `<strong>${escapeHtml(expr.label)}</strong><small>${escapeHtml(expr.tag)}</small>`;
+        btn.addEventListener('click', () => setPreviewExpression(expr.id));
+        exprGrid.appendChild(btn);
+      }
+      exprSec.appendChild(exprGrid);
+      slotPanel.appendChild(exprSec);
+    }
   };
 
   const renderOutfitSummary = () => {
@@ -350,12 +451,7 @@ async function bootstrapWorkshop(): Promise<void> {
       chip.type = 'button';
       chip.className = `ws-summary-chip ${slot === activeSlot ? 'is-current' : ''} ${part ? 'equipped' : 'empty'}`;
       chip.innerHTML = `<span class="ws-summary-k">${SLOT_SHORT_LABELS[slot]}</span><span class="ws-summary-v">${escapeHtml(part ? part.displayName : '无')}</span>`;
-      chip.addEventListener('click', () => {
-        activeSlot = slot;
-        renderSlotTabs();
-        renderSlotPanel();
-        renderOutfitSummary();
-      });
+      chip.addEventListener('click', () => focusSlot(slot));
       outfitSummary.appendChild(chip);
     }
   };
@@ -364,24 +460,76 @@ async function bootstrapWorkshop(): Promise<void> {
     resetAllTintsBtn.disabled = Object.keys(draft.tints).length === 0;
   };
 
-  const renderInspector = () => {
+  const syncFocusHighlightInPlace = (targetSlot: WorkshopSlotId) => {
+    if (activeSlot !== targetSlot) {
+      activeSlot = targetSlot;
+      renderSlotTabs();
+      renderSlotPanel();
+      renderOutfitSummary();
+    }
+    for (const el of Array.from(inspector.children)) {
+      if (!(el instanceof HTMLElement) || !el.classList.contains('ws-tint-card')) continue;
+      const isFocused = el.dataset.slot === targetSlot;
+      el.classList.toggle('is-focused', isFocused);
+      const badge = el.querySelector('.ws-tint-badge');
+      if (badge) badge.classList.toggle('hidden', !isFocused);
+    }
+  };
+
+  const renderInspector = (scrollFocused = false) => {
     inspector.innerHTML = '';
     const activeIds = Object.values(draft.slots).filter((v): v is string => Boolean(v));
-    const activeParts = BUILTIN_PARTS.filter((p) => activeIds.includes(p.partId));
+    const equippedParts = BUILTIN_PARTS.filter((p) => activeIds.includes(p.partId));
+    const activeSlotPartId = draft.slots[slotToKey(activeSlot)];
+    const activeSlotPart = activeSlotPartId
+      ? BUILTIN_PARTS.find((p) => p.partId === activeSlotPartId) ?? null
+      : null;
 
+    // Sort focused slot's part first so selecting a part on the left surfaces its palette immediately
+    const activeParts = [...equippedParts].sort((a, b) => {
+      if (a.slot === activeSlot && b.slot !== activeSlot) return -1;
+      if (b.slot === activeSlot && a.slot !== activeSlot) return 1;
+      return 0;
+    });
+
+    if (activeSlotPart && !activeSlotPart.tintChannels?.length && equippedParts.some((p) => p.tintChannels?.length)) {
+      const hint = document.createElement('div');
+      hint.className = 'ws-focus-hint';
+      hint.textContent = `当前选中「${activeSlotPart.displayName}」为固定配色；以下为当前方案中其余可调色部件`;
+      inspector.appendChild(hint);
+    } else if (!activeSlotPart && equippedParts.some((p) => p.tintChannels?.length)) {
+      const hint = document.createElement('div');
+      hint.className = 'ws-focus-hint';
+      hint.textContent = `「${SLOT_LABELS[activeSlot]}」当前未装备部件`;
+      inspector.appendChild(hint);
+    }
+
+    let firstFocusedCard: HTMLElement | null = null;
     for (const part of activeParts) {
       if (!part.tintChannels?.length) continue;
+      const isFocusedPart = part.slot === activeSlot;
       for (const ch of part.tintChannels) {
         const currentHex = (draft.tints[part.partId]?.[ch.id] ?? ch.defaultHex).toLowerCase();
         const card = document.createElement('div');
-        card.className = 'ws-tint-card';
+        card.className = `ws-tint-card ${isFocusedPart ? 'is-focused' : ''}`;
+        card.dataset.slot = part.slot;
+        card.dataset.partId = part.partId;
+        if (isFocusedPart && !firstFocusedCard) firstFocusedCard = card;
 
         const top = document.createElement('div');
         top.className = 'ws-tint-top';
 
+        const headRow = document.createElement('div');
+        headRow.className = 'ws-tint-head';
+
         const lbl = document.createElement('label');
         lbl.className = 'ws-tint-label';
         lbl.textContent = `${part.displayName} · ${ch.label}`;
+
+        const badge = document.createElement('span');
+        badge.className = `ws-tint-badge ${isFocusedPart ? '' : 'hidden'}`;
+        badge.textContent = '当前选中';
+        headRow.append(lbl, badge);
 
         const controls = document.createElement('div');
         controls.className = 'ws-tint-controls';
@@ -424,17 +572,19 @@ async function bootstrapWorkshop(): Promise<void> {
           for (const sw of swatchButtons) {
             sw.classList.toggle('active', sw.dataset.hex === normalized);
           }
+          syncFocusHighlightInPlace(part.slot);
           syncResetAllState();
           syncDirtyUi();
           renderSlotPanel();
           scene.applyTints(draft);
         };
 
+        card.addEventListener('pointerdown', () => syncFocusHighlightInPlace(part.slot));
         picker.addEventListener('input', () => applyChannelHex(picker.value));
         reset.addEventListener('click', () => applyChannelHex(ch.defaultHex));
 
         controls.append(hexCode, picker, reset);
-        top.append(lbl, controls);
+        top.append(headRow, controls);
         card.appendChild(top);
 
         if (ch.swatches?.length) {
@@ -462,22 +612,58 @@ async function bootstrapWorkshop(): Promise<void> {
     if (!inspector.children.length) {
       const empty = document.createElement('div');
       empty.className = 'ws-empty-state';
-      empty.textContent = '当前所选部件无额外染色通道，可切换蛋体、蛋壳或头饰解锁色板。';
+      empty.textContent = '当前部件暂无可调配色（支持蛋壳、头饰与眼镜染色）';
       inspector.appendChild(empty);
+    }
+    if (scrollFocused && firstFocusedCard) {
+      firstFocusedCard.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     }
     syncResetAllState();
   };
 
-  const refreshStage = () => {
+  const syncScaleControls = () => {
+    const kbScale = clampDeskScale(draft.keyboardScale);
+    const mouseScale = clampDeskScale(draft.mouseScale);
+    draft.keyboardScale = kbScale;
+    draft.mouseScale = mouseScale;
+    kbScaleInput.value = String(kbScale);
+    kbScaleVal.textContent = `${Math.round(kbScale * 100)}%`;
+    kbScaleReset.disabled = Math.abs(kbScale - 1) < 0.001;
+    mouseScaleInput.value = String(mouseScale);
+    mouseScaleVal.textContent = `${Math.round(mouseScale * 100)}%`;
+    mouseScaleReset.disabled = Math.abs(mouseScale - 1) < 0.001;
+    scene.setDeskScale(kbScale, mouseScale);
+  };
+
+  const syncSoundProfileSelect = () => {
+    const profile: SoundProfileId =
+      localStorage.getItem(SOUND_PROFILE_KEY) === 'walnut' ? 'walnut' : 'cream';
+    soundProfileSelect.value = profile;
+    scene.setSoundProfile(profile);
+  };
+  syncSoundProfileSelect();
+  window.addEventListener('storage', (e) => {
+    if (e.key === SOUND_PROFILE_KEY) syncSoundProfileSelect();
+  });
+
+  const refreshStage = async () => {
     kbSelect.value = draft.keyboardLayout;
     camSelect.value = draft.cameraPreset;
+    syncRenderModeButtons();
+    const currentPosture = draft.posture ?? 'standing';
+    document.querySelectorAll<HTMLButtonElement>('[data-ws-posture]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.wsPosture === currentPosture);
+    });
     renderPresets();
     renderSlotTabs();
     renderSlotPanel();
     renderOutfitSummary();
     renderInspector();
+    syncScaleControls();
     syncDirtyUi();
-    return scene.applySettings(draft);
+    await ensureRenderMode(draft.renderMode);
+    await scene.applySettings(draft);
+    scene.setDeskScale(draft.keyboardScale, draft.mouseScale);
   };
 
   const renderInstalledPacks = async () => {
@@ -485,8 +671,8 @@ async function bootstrapWorkshop(): Promise<void> {
     installedList.innerHTML = '';
     if (!packs.length) {
       installedList.textContent = isTauriRuntime
-        ? '尚未导入外部 .taengpack 创意包，点击顶部按钮可导入验证。'
-        : '网页预览模式下展示内置官方预设与工坊部件。';
+        ? '暂未导入 .taengpack'
+        : '网页预览模式';
       return;
     }
     for (const pack of packs) {
@@ -497,6 +683,37 @@ async function bootstrapWorkshop(): Promise<void> {
     }
   };
 
+  document.querySelectorAll<HTMLButtonElement>('[data-ws-render]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const mode: RenderModeId = btn.dataset.wsRender === '3d' ? '3d' : '2.5d';
+      draft.renderMode = mode;
+      syncRenderModeButtons();
+      syncDirtyUi();
+      await ensureRenderMode(mode);
+      setNotice(mode === '3d' ? '已切换「3D 立体」展台' : '已切换「2.5D 轻量」展台');
+    });
+  });
+
+  document.querySelectorAll<HTMLButtonElement>('[data-ws-posture]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const posture = btn.dataset.wsPosture as PostureId;
+      draft.posture = posture;
+      document
+        .querySelectorAll('[data-ws-posture]')
+        .forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      scene.setPosture(posture);
+      syncDirtyUi();
+      setNotice(
+        posture === 'sitting'
+          ? '已切回「坐姿」'
+          : posture === 'auto'
+            ? '已切换「自动随动」'
+            : '已切回「站姿」',
+      );
+    });
+  });
+
   document.querySelectorAll<HTMLButtonElement>('[data-ws-state]').forEach((btn) => {
     btn.addEventListener('click', () => {
       document
@@ -505,7 +722,10 @@ async function bootstrapWorkshop(): Promise<void> {
       btn.classList.add('active');
       const s = btn.dataset.wsState as PetAnimationState;
       scene.setForcedPreview(s === 'idle' ? null : s);
-      if (s === 'typing') scene.triggerKeyDown(0x41);
+      if (s === 'typing') {
+        scene.triggerKeyDown(0x41);
+        window.setTimeout(() => scene.triggerKeyUp(0x41), 110);
+      }
       if (s === 'petting') scene.triggerDirectPet();
     });
   });
@@ -514,6 +734,9 @@ async function bootstrapWorkshop(): Promise<void> {
   let canvasDownPos: { x: number; y: number } | null = null;
   canvasHost.addEventListener('pointerdown', (e) => {
     if (e.button === 0) canvasDownPos = { x: e.clientX, y: e.clientY };
+    if (e.button === 0 || e.button === 2) {
+      scene.triggerMouseDown(e.button === 2 ? 'right' : 'left');
+    }
   });
   canvasHost.addEventListener('pointerup', (e) => {
     if (!canvasDownPos || e.button !== 0) return;
@@ -521,7 +744,20 @@ async function bootstrapWorkshop(): Promise<void> {
     canvasDownPos = null;
     if (dist < 4) scene.triggerDirectPet();
   });
+  window.addEventListener('pointerup', (e) => {
+    if (e.button === 0 || e.button === 2) {
+      scene.triggerMouseUp(e.button === 2 ? 'right' : 'left');
+    }
+  });
+  canvasHost.addEventListener(
+    'wheel',
+    (e) => {
+      scene.triggerMouseWheel(e.deltaY);
+    },
+    { passive: true },
+  );
 
+  const pressedVks = new Set<number>();
   window.addEventListener('keydown', (event) => {
     if (
       event.ctrlKey ||
@@ -534,7 +770,20 @@ async function bootstrapWorkshop(): Promise<void> {
     ) {
       return;
     }
-    scene.triggerKeyDown(event.keyCode);
+    const vk = event.keyCode || 0x41;
+    pressedVks.add(vk);
+    scene.triggerKeyDown(vk, event.repeat);
+  });
+  window.addEventListener('keyup', (event) => {
+    const vk = event.keyCode || 0x41;
+    pressedVks.delete(vk);
+    scene.triggerKeyUp(vk);
+  });
+  window.addEventListener('blur', () => {
+    for (const vk of pressedVks) scene.triggerKeyUp(vk);
+    pressedVks.clear();
+    scene.triggerMouseUp('left');
+    scene.triggerMouseUp('right');
   });
 
   bgToggleBtn.addEventListener('click', () => {
@@ -550,7 +799,7 @@ async function bootstrapWorkshop(): Promise<void> {
 
   resetCamBtn.addEventListener('click', () => {
     scene.resetCameraView();
-    setNotice('已回正 3D 展台默认视角');
+    setNotice('已回正视角');
   });
 
   simTypeBtn.addEventListener('click', () => {
@@ -561,10 +810,11 @@ async function bootstrapWorkshop(): Promise<void> {
     document.querySelector('[data-ws-state="idle"]')?.classList.add('active');
     scene.setForcedPreview(null);
     SIM_TYPING_VKS.forEach((vk, idx) => {
-      const id = window.setTimeout(() => scene.triggerKeyDown(vk), idx * 80);
-      simTimerIds.push(id);
+      const downId = window.setTimeout(() => scene.triggerKeyDown(vk), idx * 80);
+      const upId = window.setTimeout(() => scene.triggerKeyUp(vk), idx * 80 + 110);
+      simTimerIds.push(downId, upId);
     });
-    setNotice('正在试播连续敲键动作、键帽下沉与气泡粒子反馈');
+    setNotice('正在试敲');
   });
 
   resetAllTintsBtn.addEventListener('click', () => {
@@ -573,13 +823,13 @@ async function bootstrapWorkshop(): Promise<void> {
     renderInspector();
     renderSlotPanel();
     syncDirtyUi();
-    setNotice('已恢复全部部件默认配色');
+    setNotice('已还原默认配色');
   });
 
   revertBtn.addEventListener('click', () => {
     draft = cloneSettings(savedSnapshot);
     void refreshStage();
-    setNotice('已还原到上次应用至桌面的配置');
+    setNotice('已还原桌面配置');
   });
 
   savePresetToggle.addEventListener('click', () => {
@@ -602,11 +852,11 @@ async function bootstrapWorkshop(): Promise<void> {
     const preset: CustomPreset = {
       presetId: `custom-${Date.now()}`,
       name,
-      bodyVariant: draft.bodyVariant,
+      bodyVariant: 'regular',
       slots: { ...draft.slots },
-      tints: Object.fromEntries(
-        Object.entries(draft.tints ?? {}).map(([k, v]) => [k, { ...v }]),
-      ),
+      tints: stripDisallowedTints(draft.tints),
+      keyboardScale: draft.keyboardScale,
+      mouseScale: draft.mouseScale,
     };
     customPresets = [preset, ...customPresets].slice(0, 12);
     saveCustomPresets(customPresets);
@@ -614,7 +864,7 @@ async function bootstrapWorkshop(): Promise<void> {
     savePresetForm.classList.add('hidden');
     renderPresets();
     syncDirtyUi();
-    setNotice(`已保存自制穿搭方案「${name}」`, 'success');
+    setNotice(`已保存皮肤方案「${name}」`, 'success');
   });
 
   kbSelect.addEventListener('change', () => {
@@ -627,24 +877,60 @@ async function bootstrapWorkshop(): Promise<void> {
     void refreshStage();
   });
 
+  soundProfileSelect.addEventListener('change', () => {
+    const profile: SoundProfileId = soundProfileSelect.value === 'walnut' ? 'walnut' : 'cream';
+    scene.setSoundProfile(profile);
+    scene.triggerKeyDown(0x41);
+    window.setTimeout(() => scene.triggerKeyUp(0x41), 95);
+    setNotice(
+      profile === 'walnut' ? '已切换「胡桃闷轴」' : '已切换「奶黄脆轴」',
+    );
+  });
+
+  kbScaleInput.addEventListener('input', () => {
+    draft.keyboardScale = clampDeskScale(parseFloat(kbScaleInput.value));
+    syncScaleControls();
+    syncDirtyUi();
+  });
+
+  kbScaleReset.addEventListener('click', () => {
+    draft.keyboardScale = 1.0;
+    syncScaleControls();
+    syncDirtyUi();
+    setNotice('键盘已还原 100%');
+  });
+
+  mouseScaleInput.addEventListener('input', () => {
+    draft.mouseScale = clampDeskScale(parseFloat(mouseScaleInput.value));
+    syncScaleControls();
+    syncDirtyUi();
+  });
+
+  mouseScaleReset.addEventListener('click', () => {
+    draft.mouseScale = 1.0;
+    syncScaleControls();
+    syncDirtyUi();
+    setNotice('鼠标已还原 100%');
+  });
+
   applyBtn.addEventListener('click', async () => {
     const updated = await updateAppearance({
       activePreset: draft.activePreset,
       bodyVariant: draft.bodyVariant,
+      posture: draft.posture ?? 'standing',
       slots: draft.slots,
       tints: draft.tints,
       keyboardLayout: draft.keyboardLayout,
+      renderMode: draft.renderMode,
       cameraPreset: draft.cameraPreset,
+      keyboardScale: draft.keyboardScale,
+      mouseScale: draft.mouseScale,
     });
     savedSnapshot = cloneSettings(updated);
     draft = cloneSettings(updated);
+    syncScaleControls();
     syncDirtyUi();
-    setNotice(
-      isTauriRuntime
-        ? '已应用到桌面悬浮泰蛋并保存到本地配置。'
-        : '已同步至网页预览主页面（支持多标签页实时联动）。',
-      'success',
-    );
+    setNotice(isTauriRuntime ? '已应用到桌面' : '已同步网页预览', 'success');
   });
 
   const importInput = document.getElementById('ws-import-input') as HTMLInputElement;
@@ -653,10 +939,50 @@ async function bootstrapWorkshop(): Promise<void> {
     const file = importInput.files?.[0];
     if (!file) return;
     try {
-      const buf = new Uint8Array(await file.arrayBuffer());
-      const res = await importWorkshopPackBytes(Array.from(buf));
-      setNotice(`已安全导入工坊包：${res.manifest.name} (v${res.manifest.version})`, 'success');
-      await renderInstalledPacks();
+      if (file.name.toLowerCase().endsWith('.json')) {
+        const parsed = JSON.parse(await file.text()) as Partial<CustomPreset> & {
+          slots?: Record<string, string | null>;
+        };
+        if (!parsed || typeof parsed !== 'object' || !parsed.slots || typeof parsed.name !== 'string') {
+          throw new Error('无效的皮肤方案 JSON 格式');
+        }
+        const s = parsed.slots;
+        const imported: CustomPreset = {
+          presetId: `skin-${Date.now()}`,
+          name: parsed.name.trim().slice(0, 24) || '导入皮肤',
+          bodyVariant: 'regular',
+          slots: {
+            bodyFinish: s.bodyFinish ?? s.body_finish ?? draft.slots.bodyFinish,
+            shell: s.shell ?? null,
+            face: s.face ?? draft.slots.face,
+            headwear: s.headwear ?? null,
+            eyewear: s.eyewear ?? null,
+            keyboard: s.keyboard ?? draft.slots.keyboard,
+          },
+          tints: stripDisallowedTints(parsed.tints),
+          ...(typeof parsed.keyboardScale === 'number'
+            ? { keyboardScale: clampDeskScale(parsed.keyboardScale) }
+            : {}),
+          ...(typeof parsed.mouseScale === 'number'
+            ? { mouseScale: clampDeskScale(parsed.mouseScale) }
+            : {}),
+        };
+        customPresets = [imported, ...customPresets].slice(0, 12);
+        saveCustomPresets(customPresets);
+        draft.activePreset = imported.presetId;
+        draft.bodyVariant = 'regular';
+        draft.slots = { ...imported.slots };
+        draft.tints = stripDisallowedTints(imported.tints);
+        if (typeof imported.keyboardScale === 'number') draft.keyboardScale = imported.keyboardScale;
+        if (typeof imported.mouseScale === 'number') draft.mouseScale = imported.mouseScale;
+        await refreshStage();
+        setNotice(`已导入皮肤方案「${imported.name}」`, 'success');
+      } else {
+        const buf = new Uint8Array(await file.arrayBuffer());
+        const res = await importWorkshopPackBytes(Array.from(buf));
+        setNotice(`已导入扩展包：${res.manifest.name} (v${res.manifest.version})`, 'success');
+        await renderInstalledPacks();
+      }
     } catch (err) {
       setNotice(String(err), 'error');
     }
@@ -664,34 +990,38 @@ async function bootstrapWorkshop(): Promise<void> {
   });
 
   document.getElementById('ws-export-btn')?.addEventListener('click', async () => {
+    const activeName =
+      customPresets.find((c) => c.presetId === draft.activePreset)?.name ??
+      BUILTIN_PRESETS.find((p) => p.presetId === draft.activePreset)?.name ??
+      '自定义皮肤方案';
     const presetPayload = JSON.stringify(
       {
-        presetId: `custom-${Date.now()}`,
-        name: '我的泰蛋穿搭方案',
-        bodyVariant: draft.bodyVariant,
+        presetId: `skin-${Date.now()}`,
+        name: activeName,
+        bodyVariant: 'regular',
         slots: draft.slots,
-        tints: draft.tints,
+        tints: stripDisallowedTints(draft.tints),
+        keyboardScale: draft.keyboardScale,
+        mouseScale: draft.mouseScale,
       },
       null,
       2,
     );
     const bytes = await exportWorkshopPresetBytes({
       presetJson: presetPayload,
-      packId: `taenggeu.custom-${Date.now()}`,
-      name: '我的泰蛋穿搭方案',
+      packId: `taenggeu.skin-${Date.now()}`,
+      name: activeName,
     });
     const blob = bytes
       ? new Blob([new Uint8Array(bytes)], { type: 'application/zip' })
       : new Blob([presetPayload], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = bytes ? 'taenggeu-outfit.taengpack' : 'taenggeu-outfit.preset.json';
+    a.download = bytes ? 'taenggeu-skin.taengpack' : 'taenggeu-skin.json';
     a.click();
     URL.revokeObjectURL(a.href);
     setNotice(
-      bytes
-        ? '已导出为 taenggeu-outfit.taengpack 分享包'
-        : '网页预览已导出为 taenggeu-outfit.preset.json 预设文件',
+      bytes ? '已导出皮肤包（taenggeu-skin.taengpack）' : '已导出皮肤方案（taenggeu-skin.json）',
       'success',
     );
   });

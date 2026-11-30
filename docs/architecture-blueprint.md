@@ -1,22 +1,22 @@
-# Taenggeu Pet 系统架构蓝图（对标 KuroCat 重构版）
+# Taenggeu Pet 系统架构蓝图
 
-本架构深度参考 `references/kurocat` 的已验证工程经验，同时剔除首期不需要的耦合模块（如 `obs`、`mcp`、`handoverLite` 多猫交接、`android`），并为**分块创意工坊**与**可选权限降级**设计更清晰的边界。
+本架构采用模块化 3D + Tauri v2 桌面宠物设计，严格拆分渲染、物理状态、窗口平台适配与工坊装配边界，并为**分块创意工坊**与**可选权限降级**提供清晰隔离。
 
 ---
 
-## 1. 对标 KuroCat 源码的核心借鉴与重构取舍
+## 1. 核心架构分层与模块职责
 
-通过拆解 `references/kurocat`（`v5.1.6`），整理如下架构对照：
+围绕高帧率透明桌宠与可定制皮肤工坊，整体拆分为以下核心模块：
 
-| 参考源（`references/kurocat`） | 可复用核心机制 | `taenggeu-pet` 重构改进 |
+| 模块路径 | 核心职责 | 设计要点 |
 | --- | --- | --- |
-| `src/catEngine3d.ts` & `keyboard3d.ts` | `Spring1D`/`Spring3D` 弹簧物理、`PawTrack3D` 双手追键、3D 键帽动画与气泡粒子 | 将 6600 行单文件拆分为 `TaenggeuRig`、`KeyboardStage3D`、`SpringPhysics`、`ParticleFX` 与 `SlotAssembler` |
-| `src/furShader3d.ts` & `catSkins.ts` | 自定义着色器 + 皮肤配置驱动外观 | 改为 **Taenggeu Toon / 烤蛋渐变 Shader** + 基于 JSON Schema 的分块插槽装配器 |
-| `src-tauri/src/lib.rs` & `macos_window.rs` | `clamp_pet_drag_position` 留白防丢失、`macos_screens_union` 多屏保护、窗口透明置顶与穿透 | 抽象 `PlatformAdapter` trait，优先打磨 macOS，Windows 同步保留边界接口 |
-| `src-tauri/src/input_hook.rs` & `mac_keycodes.rs` | 全局键鼠事件捕获与 macOS 键码映射 | 增加**运行时权限状态机与热切换**：允许不开权限进入 `LocalFallbackMode`，授权后无缝激活全局联动 |
-| `src-tauri/src/privacy.rs` | macOS `IsSecureEventInputEnabled` / `AXSecureTextField` 检测 | 独立为 `PrivacyGuardService`，触发时直接置顶覆盖 `PrivacyShield` 状态 |
-| `src-tauri/src/game_detect.rs` | 全屏/游戏进程检测降耗 | 独立为 `PowerWatchdog`，与动画循环帧率调度器解耦 |
-| `src-tauri/src/cats.rs` | 皮肤列表枚举与路径安全校验 | 扩展为完整 `WorkshopService`：支持 `.taengpack` 解压校验、面数/贴图门禁、跨包混搭预设存储 |
+| `src/engine/scene/TaenggeuScene.ts` & `KeyboardStage3D` | Three.js 场景、`Spring1D`/`Spring3D` 弹簧物理、双手追键、3D 键帽动画与气泡粒子 | 将场景渲染、骨骼挂点、弹簧物理、粒子系统与插槽装配解耦 |
+| `src/engine/shaders/` & `src/skins/` | Taenggeu Toon / 烤蛋渐变着色器与分块皮肤配置 | 通过 JSON Schema 驱动的分块插槽装配器统一管理材质与部件 |
+| `src-tauri/src/lib.rs` & `macos_window.rs` | 拖拽边界留白防丢失、多屏联合边界保护、窗口透明置顶与穿透 | 抽象 `PlatformAdapter` trait，优先打磨 macOS，Windows 同步保留边界接口 |
+| `src-tauri/src/input_hook.rs` & `mac_keycodes.rs` | 全局键鼠事件捕获与 macOS 键码映射 | 支持**运行时权限状态机与热切换**：未授权时进入 `LocalFallbackMode`，授权后无缝激活全局联动 |
+| `src-tauri/src/privacy.rs` | macOS `IsSecureEventInputEnabled` / `AXSecureTextField` 检测 | 独立 `PrivacyGuardService`，触发时自动进入 `PrivacyShield` 遮眼保护状态 |
+| `src-tauri/src/game_detect.rs` | 全屏/游戏进程检测降耗 | 独立 `PowerWatchdog`，与动画循环帧率调度器解耦 |
+| `src-tauri/src/workshop.rs` | 皮肤列表枚举与路径安全校验 | 完整 `WorkshopService`：支持 `.taengpack` 解压校验、面数/贴图门禁、跨包混搭预设存储 |
 
 ---
 

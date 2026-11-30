@@ -1,14 +1,33 @@
-import type { PetAnimationState } from '../state/types';
+import type { ExpressionId, PetAnimationState } from './types';
+
+type Mood = Exclude<ExpressionId, 'auto' | 'idle' | 'closed'>;
+type Reaction = 'surprised' | 'grumpy';
+type PointerDelta = { time: number; dx: number; dy: number; distance: number };
 
 export interface PetStateSnapshot {
   state: PetAnimationState;
   blinking: boolean;
+  blinkClose: number;
+  dozeClose: number;
+  gazeTargetX: number;
+  gazeTargetY: number;
   typingHeat: number;
   petBounce: number;
   activeSide: -1 | 1;
   pointerNX: number;
   pointerNY: number;
   powerSaveActive: boolean;
+  moodOverride: Mood | null;
+  justTriggeredSurprised: boolean;
+  justTriggeredGrumpy: boolean;
+  dragging: boolean;
+  dragTiltX: number;
+  dragTiltZ: number;
+  idleSeconds: number;
+  idleTiltX: number;
+  idleTiltY: number;
+  idleLookCozy: boolean;
+  recommendedPosture: 'standing' | 'sitting';
 }
 
 export class PetStateMachine {
@@ -16,6 +35,7 @@ export class PetStateMachine {
   private powerSaveActive = false;
   private dragging = false;
   private forcedPreview: PetAnimationState | null = null;
+  private expressionPreview = false;
   private typingUntil = 0;
   private pettingUntil = 0;
   private typingHeat = 0;
@@ -23,14 +43,33 @@ export class PetStateMachine {
   private activeSide: -1 | 1 = -1;
   private pointerNX = 0.5;
   private pointerNY = 0.5;
+  private cursorActiveAt = -Infinity;
+  private hasPointerSample = false;
+  private pointerDeltas: PointerDelta[] = [];
+  private shakeCooldownUntil = 0;
+  private taps: number[] = [];
+  private mood: Mood | null = null;
+  private moodUntil = 0;
+  private reaction: Reaction | null = null;
+  private dragTargetX = 0;
+  private dragTargetZ = 0;
+  private dragTiltX = 0;
+  private dragTiltZ = 0;
+  private nextBlink = 2.4 + Math.random() * 2.2;
+  private doubleBlinkQueued = false;
+  private nextSaccade = 2.8 + Math.random() * 2.0;
+  private saccadeTargetX = 0;
+  private saccadeTargetY = 0;
+  private nextIdleLook = 7 + Math.random() * 4;
+  private idleLookStart = -Infinity;
+  private idleLookSide = 1;
+  private lastInput = 0;
   private elapsed = 0;
 
   public setPrivacy(active: boolean): void {
+    if (active === this.privacyActive) return;
     this.privacyActive = active;
-    if (active) {
-      this.typingHeat = 0;
-      this.typingUntil = 0;
-    }
+    this.resetInteraction();
   }
 
   public isPrivacyActive(): boolean {
@@ -38,70 +77,253 @@ export class PetStateMachine {
   }
 
   public setPowerSave(active: boolean): void {
+    if (active === this.powerSaveActive) return;
     this.powerSaveActive = active;
+    this.resetInteraction();
   }
 
-  public setDragging(dragging: boolean): void {
+  public setDragging(dragging: boolean, vx = 0, vy = 0): void {
+    if (this.dragging !== dragging) this.resetPointerTracking();
     this.dragging = dragging;
+    this.dragTargetX = this.dragTargetZ = 0;
+    if (!dragging || this.interactionsBlocked()) return;
+
+    this.onActivity();
+    const maxTilt = .18;
+    this.dragTargetX = Math.max(-maxTilt, Math.min(maxTilt, vy * .00018));
+    this.dragTargetZ = Math.max(-maxTilt, Math.min(maxTilt, -vx * .00018));
+    if (Math.hypot(vx, vy) > 650 && !this.activeReaction()) {
+      this.setMood('shy', .8);
+    }
   }
 
   public setForcedPreview(state: PetAnimationState | null): void {
+    if (state === this.forcedPreview) return;
     this.forcedPreview = state;
-    if (state === 'privacy') {
-      this.typingHeat = 0;
-      this.typingUntil = 0;
-    }
-    if (state === 'petting') {
-      this.petBounce = 1.0;
-    }
+    this.resetInteraction();
+    if (state === 'petting') this.petBounce = 1;
+  }
+
+  public setExpressionPreview(active: boolean): void {
+    if (active === this.expressionPreview) return;
+    this.expressionPreview = active;
+    this.resetInteraction();
+  }
+
+  public onActivity(): void {
+    if (this.interactionsBlocked()) return;
+    if (this.elapsed - this.lastInput >= 42) this.resetPointerTracking();
+    this.lastInput = this.elapsed;
+    this.nextIdleLook = this.elapsed + 7 + Math.random() * 4;
+    this.idleLookStart = -Infinity;
   }
 
   public onKeyDown(side: -1 | 1): void {
+    if (this.interactionsBlocked()) return;
+    this.onActivity();
     this.activeSide = side;
     this.typingUntil = this.elapsed + 0.55;
     this.typingHeat = Math.min(1, this.typingHeat + 0.22);
   }
 
-  public onPointerMove(nx: number, ny: number): void {
-    this.pointerNX = nx;
-    this.pointerNY = ny;
+  public resetPointerTracking(): void {
+    this.hasPointerSample = false;
+    this.pointerDeltas = [];
   }
 
-  public onDirectPet(): void {
-    this.pettingUntil = this.elapsed + 0.85;
-    this.petBounce = 1.0;
+  public onPointerMove(nx: number, ny: number): void {
+    const dx = nx - this.pointerNX;
+    const dy = ny - this.pointerNY;
+    this.pointerNX = nx;
+    this.pointerNY = ny;
+    if (this.interactionsBlocked() || this.dragging || this.elapsed - this.lastInput >= 42) return;
+    if (this.hasPointerSample && dx === 0 && dy === 0) return;
+    this.cursorActiveAt = this.elapsed;
+    this.onActivity();
+    if (!this.hasPointerSample) {
+      this.hasPointerSample = true;
+      return;
+    }
+
+    const distance = Math.hypot(dx, dy);
+    if (distance < .007) return;
+    const cutoff = this.elapsed - .65;
+    this.pointerDeltas = this.pointerDeltas.filter((sample) => sample.time >= cutoff);
+    this.pointerDeltas.push({ time: this.elapsed, dx, dy, distance });
+    if (this.elapsed < this.shakeCooldownUntil || this.activeReaction()) return;
+
+    let travel = 0;
+    let reversals = 0;
+    let reverseTravel = 0;
+    let previous: PointerDelta | undefined;
+    for (const sample of this.pointerDeltas) {
+      travel += sample.distance;
+      if (previous && sample.dx * previous.dx + sample.dy * previous.dy < -.5 * sample.distance * previous.distance) {
+        reversals++;
+        reverseTravel += sample.distance;
+      }
+      previous = sample;
+    }
+    if (reversals >= 2 && travel >= .23 && reverseTravel >= .045) {
+      this.setMood('surprised', 2.5);
+      this.reaction = 'surprised';
+      this.shakeCooldownUntil = this.elapsed + 1.5;
+      this.pointerDeltas = [];
+    }
+  }
+
+  public onDirectPet(): boolean {
+    if (this.interactionsBlocked()) return false;
+    this.onActivity();
+    this.taps = this.taps.filter((time) => this.elapsed - time <= 2.6);
+    this.taps.push(this.elapsed);
+    if (this.mood === 'grumpy' && this.activeReaction()) return false;
+    if (this.taps.length >= 4) {
+      this.pettingUntil = this.petBounce = 0;
+      this.setMood('grumpy', 2.6);
+      this.reaction = 'grumpy';
+      this.taps = [];
+      return false;
+    }
+    if (this.activeReaction()) return false;
+
+    this.pettingUntil = this.elapsed + .85;
+    this.petBounce = 1;
+    const recentTaps = this.taps.filter((time) => this.elapsed - time <= 2.4).length;
+    this.setMood(recentTaps >= 2 ? 'happy' : 'cozy', .85);
+    return true;
+  }
+
+  private interactionsBlocked(): boolean {
+    return this.privacyActive || this.powerSaveActive || this.forcedPreview !== null || this.expressionPreview;
+  }
+
+  private activeReaction(): boolean {
+    return this.elapsed < this.moodUntil && (this.mood === 'grumpy' || this.mood === 'surprised');
+  }
+
+  private setMood(mood: Mood, duration: number): void {
+    this.mood = mood;
+    this.moodUntil = this.elapsed + duration;
+  }
+
+  private resetInteraction(): void {
+    this.mood = this.reaction = null;
+    this.taps = [];
+    this.resetPointerTracking();
+    this.typingUntil = this.typingHeat = this.pettingUntil = this.petBounce = 0;
+    this.onActivity();
   }
 
   public step(dt: number): PetStateSnapshot {
     this.elapsed += dt;
     this.typingHeat = Math.max(0, this.typingHeat - dt * 0.85);
     this.petBounce = Math.max(0, this.petBounce - dt * 2.8);
+    const dragging = this.dragging && !this.interactionsBlocked();
+    if (dragging) this.onActivity();
+    const dragDamping = 1 - Math.exp(-dt * 10);
+    this.dragTiltX += ((dragging ? this.dragTargetX : 0) - this.dragTiltX) * dragDamping;
+    this.dragTiltZ += ((dragging ? this.dragTargetZ : 0) - this.dragTiltZ) * dragDamping;
 
+    const idleSeconds = this.elapsed - this.lastInput;
     let state: PetAnimationState = 'idle';
     if (this.isPrivacyActive()) {
       state = 'privacy';
     } else if (this.forcedPreview) {
       state = this.forcedPreview;
-    } else if (this.dragging || this.elapsed < this.pettingUntil) {
+    } else if (this.powerSaveActive || (!this.expressionPreview && idleSeconds >= 42)) {
+      state = 'sleep';
+    } else if (!this.activeReaction() && this.elapsed < this.pettingUntil) {
       state = 'petting';
     } else if (this.elapsed < this.typingUntil) {
       state = 'typing';
-    } else if (this.powerSaveActive) {
-      state = 'sleep';
     }
 
-    const cycle = this.elapsed % 4.4;
-    const blinking = (state === 'idle' || state === 'typing') && cycle >= 4.24;
+    const naturallyIdle = state === 'idle' && !this.interactionsBlocked() && !dragging && !this.activeReaction();
+    if (naturallyIdle && this.elapsed >= this.nextIdleLook) {
+      this.idleLookStart = this.elapsed;
+      this.idleLookSide *= -1;
+      this.nextIdleLook = this.elapsed + 7 + Math.random() * 4;
+    }
+    const lookProgress = (this.elapsed - this.idleLookStart) / 1.9;
+    const look = naturallyIdle && lookProgress < 1 ? Math.sin(Math.PI * lookProgress) : 0;
+    const idleLookCozy = idleSeconds >= 18 || look > .6;
+    const moodOverride = this.interactionsBlocked() || state === 'sleep'
+      ? null
+      : this.elapsed < this.moodUntil ? this.mood : naturallyIdle && idleLookCozy ? 'cozy' : null;
+    const recommendedPosture = state === 'privacy' || state === 'sleep' || (naturallyIdle && idleSeconds > 12)
+      ? 'sitting'
+      : 'standing';
+    const reaction = this.reaction;
+    this.reaction = null;
+
+    // Smooth cursor tracking: active within 2.8s of pointer motion, tanh saturation + gentler upward limit
+    const tracksPointer = state === 'idle' || state === 'typing' || (state === 'petting' && !this.activeReaction());
+    const cursorFresh = this.elapsed - this.cursorActiveAt < 2.8;
+    let gazeTargetX = 0;
+    let gazeTargetY = 0;
+    if (tracksPointer && cursorFresh) {
+      const dx = Math.max(-1, Math.min(1, (this.pointerNX - 0.5) * 2));
+      const dyUp = Math.max(-1, Math.min(1, (0.5 - this.pointerNY) * 2));
+      gazeTargetX = Math.tanh(dx * 1.25);
+      gazeTargetY = Math.tanh(dyUp * (dyUp > 0 ? 0.72 : 1.0));
+    } else if (naturallyIdle && idleSeconds < 16) {
+      if (this.elapsed >= this.nextSaccade) {
+        const glance = Math.random() < 0.45 ? 0 : (Math.random() - 0.5) * 0.44;
+        this.saccadeTargetX = glance;
+        this.saccadeTargetY = glance === 0 ? 0 : (Math.random() - 0.45) * 0.22;
+        this.nextSaccade = this.elapsed + 2.4 + Math.random() * 2.2;
+      }
+      gazeTargetX = this.saccadeTargetX;
+      gazeTargetY = this.saccadeTargetY;
+    }
+
+    // Natural 155ms blink curve with occasional double-blink
+    const allowBlink = (state === 'idle' || state === 'typing') && !this.activeReaction();
+    if (!allowBlink && this.elapsed > this.nextBlink - 0.25) {
+      this.nextBlink = this.elapsed + 0.75;
+    }
+    let blinkClose = 0;
+    if (allowBlink && this.elapsed >= this.nextBlink) {
+      const bt = this.elapsed - this.nextBlink;
+      if (bt < 0.155) {
+        blinkClose = Math.sin((bt / 0.155) * Math.PI);
+      } else if (!this.doubleBlinkQueued && Math.random() < 0.2) {
+        this.doubleBlinkQueued = true;
+        this.nextBlink = this.elapsed + 0.11;
+      } else {
+        this.doubleBlinkQueued = false;
+        this.nextBlink = this.elapsed + 2.6 + Math.random() * 3.2;
+      }
+    }
+    const dozeClose = naturallyIdle && idleSeconds >= 12
+      ? Math.min(1, (idleSeconds - 12) / 6)
+      : 0;
 
     return {
       state,
-      blinking,
+      blinking: allowBlink && blinkClose > 0.56,
+      blinkClose,
+      dozeClose,
+      gazeTargetX,
+      gazeTargetY,
       typingHeat: this.typingHeat,
       petBounce: this.petBounce,
       activeSide: this.activeSide,
       pointerNX: this.pointerNX,
       pointerNY: this.pointerNY,
       powerSaveActive: this.powerSaveActive,
+      moodOverride,
+      justTriggeredSurprised: reaction === 'surprised',
+      justTriggeredGrumpy: reaction === 'grumpy',
+      dragging,
+      dragTiltX: this.dragTiltX,
+      dragTiltZ: this.dragTiltZ,
+      idleSeconds,
+      idleTiltX: -.05 * look,
+      idleTiltY: .15 * look * this.idleLookSide,
+      idleLookCozy: naturallyIdle && idleLookCozy,
+      recommendedPosture,
     };
   }
 }

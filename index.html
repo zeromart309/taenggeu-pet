@@ -6,14 +6,15 @@
     <title>TaenggeuPet</title>
   </head>
   <body>
-    <canvas id="pet-canvas-3d"></canvas>
+    <div id="pet-stage-host" class="pet-stage-host"></div>
 
     <div id="web-preview-bar" class="web-preview-bar hidden">
       <span class="web-badge">🌐 网页预览模式（直接敲键盘或点击可互动）</span>
       <div class="web-btn-group">
+        <button id="web-render-btn" type="button">画面：2.5D</button>
         <button data-web-preset="classic-fresh-taenggeu" type="button">Fresh 白蛋</button>
         <button data-web-preset="baked-egg-official" type="button">烤蛋 #1</button>
-        <button data-web-preset="giant-30cm-taenggeu" type="button">30cm 巨大版</button>
+        <button id="web-posture-btn" type="button">姿态：站姿</button>
         <button id="web-privacy-btn" type="button">测试捂眼</button>
         <button id="web-sleep-btn" type="button">测试节能</button>
         <button data-sound-toggle aria-pressed="false" type="button">音效：关</button>
@@ -33,8 +34,9 @@
       <div class="menu-header">🥚 TaenggeuPet 泰蛋</div>
       <button class="menu-item" data-action="preset-fresh" type="button">Fresh 常规白蛋</button>
       <button class="menu-item" data-action="preset-baked" type="button">Baked Egg 墨镜烤蛋 (#1)</button>
-      <button class="menu-item" data-action="preset-giant" type="button">30CM 巨大圆胖态 (#14)</button>
       <div class="menu-sep"></div>
+      <button class="menu-item" data-action="toggle-render-mode" type="button">切换 3D 立体 / 2.5D 轻量</button>
+      <button class="menu-item" data-action="toggle-posture" type="button">切换站姿 / 坐姿</button>
       <button class="menu-item" data-action="camera-next" type="button">切换视角机位</button>
       <button class="menu-item" data-action="open-workshop" type="button">打开泰蛋分块工坊...</button>
       <button class="menu-item" data-sound-toggle aria-pressed="false" type="button">音效：关</button>

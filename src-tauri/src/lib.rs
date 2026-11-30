@@ -5,7 +5,11 @@ mod platform;
 mod tray;
 mod workshop;
 
-use config::{load_settings, normalize_body_variant, normalize_camera_preset, normalize_keyboard_layout, save_settings, AppSettings, WorkshopSlotSelection};
+use config::{
+    clamp_desk_scale, load_settings, normalize_body_variant, normalize_camera_preset,
+    normalize_keyboard_layout, normalize_posture, normalize_render_mode, save_settings, AppSettings,
+    WorkshopSlotSelection,
+};
 use input::permission::PermissionStatus;
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -38,21 +42,37 @@ fn update_appearance(
     state: State<'_, AppState>,
     active_preset: String,
     body_variant: String,
+    posture: Option<String>,
     slots: WorkshopSlotSelection,
     tints: BTreeMap<String, BTreeMap<String, String>>,
     keyboard_layout: Option<String>,
+    render_mode: Option<String>,
     camera_preset: Option<String>,
+    keyboard_scale: Option<f64>,
+    mouse_scale: Option<f64>,
 ) -> Result<AppSettings, String> {
     let mut guard = state.settings.lock().map_err(|_| "settings lock poisoned")?;
     guard.active_preset = active_preset;
     guard.body_variant = normalize_body_variant(&body_variant);
+    if let Some(p) = posture {
+        guard.posture = normalize_posture(&p);
+    }
     guard.slots = slots;
     guard.tints = tints;
     if let Some(kb) = keyboard_layout {
         guard.keyboard_layout = normalize_keyboard_layout(&kb);
     }
+    if let Some(mode) = render_mode {
+        guard.render_mode = normalize_render_mode(&mode);
+    }
     if let Some(cam) = camera_preset {
         guard.camera_preset = normalize_camera_preset(&cam);
+    }
+    if let Some(ks) = keyboard_scale {
+        guard.keyboard_scale = clamp_desk_scale(ks);
+    }
+    if let Some(ms) = mouse_scale {
+        guard.mouse_scale = clamp_desk_scale(ms);
     }
     let snapshot = guard.clone();
     drop(guard);
@@ -174,6 +194,16 @@ pub fn apply_power_save_and_save(app: &AppHandle, enabled: bool) {
     }
 }
 
+pub fn apply_render_mode_and_save(app: &AppHandle, mode: &str) {
+    if let Ok(mut guard) = app.state::<AppState>().settings.lock() {
+        guard.render_mode = normalize_render_mode(mode);
+        let snapshot = guard.clone();
+        drop(guard);
+        let _ = save_settings(app, &snapshot);
+        emit_settings(app, &snapshot);
+    }
+}
+
 pub fn apply_preset_and_save(app: &AppHandle, preset_id: &str) {
     if let Ok(mut guard) = app.state::<AppState>().settings.lock() {
         guard.active_preset = preset_id.to_string();
@@ -187,12 +217,7 @@ pub fn apply_preset_and_save(app: &AppHandle, preset_id: &str) {
                     headwear: Some("polka-dot-cap".to_string()),
                     eyewear: Some("round-sunglasses".to_string()),
                     keyboard: Some("walnut-65".to_string()),
-                    desk_decor: None,
                 };
-            }
-            "giant-30cm-taenggeu" => {
-                guard.body_variant = "giant-30cm".to_string();
-                guard.slots = WorkshopSlotSelection::default();
             }
             _ => {
                 guard.body_variant = "regular".to_string();

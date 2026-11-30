@@ -24,14 +24,18 @@ export function defaultSettings(): AppSettings {
     y: null,
     displayId: null,
     scale: 1.0,
+    keyboardScale: 1.0,
+    mouseScale: 1.0,
     alwaysOnTop: true,
     clickThrough: false,
     globalInputEnabled: true,
     privacyPasswordGuard: true,
     powerSaveFullscreen: true,
     keyboardLayout: '65',
+    renderMode: '2.5d',
     cameraPreset: 'classic-desk',
     bodyVariant: 'regular',
+    posture: 'standing',
     activePreset: 'classic-fresh-taenggeu',
     slots: {
       bodyFinish: 'fresh-ivory',
@@ -40,18 +44,40 @@ export function defaultSettings(): AppSettings {
       headwear: null,
       eyewear: null,
       keyboard: 'cream-65',
-      deskDecor: null,
     },
     tints: {},
     fpsCap: 60,
   };
 }
 
+function clampDeskScale(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value)
+    ? Math.min(1.45, Math.max(0.65, value))
+    : 1.0;
+}
+
+function normalizePosture(value: unknown): AppSettings['posture'] {
+  return value === 'sitting' || value === 'auto' ? value : 'standing';
+}
+
+function normalizeRenderMode(value: unknown): AppSettings['renderMode'] {
+  return value === '3d' ? '3d' : '2.5d';
+}
+
 function loadBrowserSettings(): AppSettings {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return defaultSettings();
-    return { ...defaultSettings(), ...JSON.parse(raw) };
+    const parsed = { ...defaultSettings(), ...JSON.parse(raw) };
+    parsed.bodyVariant = 'regular';
+    parsed.keyboardScale = clampDeskScale(parsed.keyboardScale);
+    parsed.mouseScale = clampDeskScale(parsed.mouseScale);
+    parsed.posture = normalizePosture(parsed.posture);
+    parsed.renderMode = normalizeRenderMode(parsed.renderMode);
+    if (parsed.activePreset === 'giant-30cm-taenggeu') {
+      parsed.activePreset = 'classic-fresh-taenggeu';
+    }
+    return parsed;
   } catch {
     return defaultSettings();
   }
@@ -76,23 +102,45 @@ export async function getSettings(): Promise<AppSettings> {
 export async function updateAppearance(params: {
   activePreset: string;
   bodyVariant: AppSettings['bodyVariant'];
+  posture?: AppSettings['posture'];
   slots: AppSettings['slots'];
   tints: AppSettings['tints'];
   keyboardLayout?: AppSettings['keyboardLayout'];
+  renderMode?: AppSettings['renderMode'];
   cameraPreset?: AppSettings['cameraPreset'];
+  keyboardScale?: number;
+  mouseScale?: number;
 }): Promise<AppSettings> {
   if (isTauriRuntime) {
-    return invoke<AppSettings>('update_appearance', params);
+    return invoke<AppSettings>('update_appearance', {
+      ...params,
+      ...(params.keyboardScale !== undefined
+        ? { keyboardScale: clampDeskScale(params.keyboardScale) }
+        : {}),
+      ...(params.mouseScale !== undefined
+        ? { mouseScale: clampDeskScale(params.mouseScale) }
+        : {}),
+    });
   }
   const cur = loadBrowserSettings();
   const next: AppSettings = {
     ...cur,
     activePreset: params.activePreset,
     bodyVariant: params.bodyVariant,
+    posture: params.posture ? normalizePosture(params.posture) : cur.posture ?? 'standing',
     slots: params.slots,
     tints: params.tints,
     keyboardLayout: params.keyboardLayout ?? cur.keyboardLayout,
+    renderMode: params.renderMode ? normalizeRenderMode(params.renderMode) : cur.renderMode ?? '2.5d',
     cameraPreset: params.cameraPreset ?? cur.cameraPreset,
+    keyboardScale:
+      params.keyboardScale !== undefined
+        ? clampDeskScale(params.keyboardScale)
+        : cur.keyboardScale,
+    mouseScale:
+      params.mouseScale !== undefined
+        ? clampDeskScale(params.mouseScale)
+        : cur.mouseScale,
   };
   saveBrowserSettings(next);
   return next;
@@ -211,6 +259,7 @@ export async function subscribeRuntimeEvents(handlers: {
     handlers.onInput({ kind: 'mouseMove', nx, ny });
   };
   const onPointerDown = (e: PointerEvent) => {
+    if (e.button !== 0 && e.button !== 2) return;
     handlers.onInput({ kind: 'mouseDown', button: e.button === 2 ? 'right' : 'left' });
   };
 
