@@ -354,6 +354,25 @@ export class KeyboardStage {
     }
   }
 
+  clearInput(): void {
+    for (const key of this.keys) {
+      key.held = false;
+      key.dwell = key.press = 0;
+      key.mesh.position.y = BASE_Y;
+    }
+    this.fallbackKeys.clear();
+    for (const { mesh } of this.highlightPool) mesh.visible = false;
+    for (const button of [this.leftBtnState, this.rightBtnState]) {
+      button.held = false;
+      button.dwell = button.press = 0;
+    }
+    // Settle the mouse's wheel inertia while preserving its current orientation.
+    const wheel = this.mouse.getObjectByName('MouseWheel');
+    const wheelAngle = wheel?.rotation.x ?? 0;
+    this.cuteMouse.step(10, this.leftBtnState, this.rightBtnState);
+    if (wheel) wheel.rotation.x = wheelAngle;
+  }
+
   mouseDown(button = 'left'): void {
     const state = button === 'right' ? this.rightBtnState : this.leftBtnState;
     state.held = true;

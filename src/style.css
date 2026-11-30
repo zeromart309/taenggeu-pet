@@ -75,6 +75,18 @@ body.web-preview-mode {
   width: 100vw;
   height: 100vh;
   background: transparent;
+  transition: opacity 180ms ease-out;
+}
+
+.web-preview-mode .pet-stage-host canvas,
+.ws-canvas-host canvas {
+  scale: var(--pet-scale, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pet-stage-host {
+    transition: none;
+  }
 }
 
 .pet-stage-host canvas,
@@ -952,6 +964,7 @@ body.web-preview-mode {
 }
 
 .ws-canvas-host canvas {
+  opacity: var(--pet-opacity, 1);
   display: block;
   width: 100%;
   height: 100%;

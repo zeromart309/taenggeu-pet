@@ -34,6 +34,7 @@ export class Taenggeu25DScene implements TaenggeuStage {
   private readonly resizeObserver: ResizeObserver | null = null;
   private readonly isWorkshopStage: boolean;
   private readonly keyboard = new Keyboard25D();
+  private privacyRenderPending = false;
   private readonly particles = new ParticleFx25D();
   private readonly sound = new SoundFx();
   private readonly stateMachine = new PetStateMachine();
@@ -207,6 +208,7 @@ export class Taenggeu25DScene implements TaenggeuStage {
 
   public setPrivacy(active: boolean): void {
     this.stateMachine.setPrivacy(active);
+    if (active) this.clearPrivateInput();
     this.dirtyImmediateRender = true;
   }
 
@@ -227,7 +229,16 @@ export class Taenggeu25DScene implements TaenggeuStage {
 
   public setForcedPreview(state: PetAnimationState | null): void {
     this.stateMachine.setForcedPreview(state);
+    if (state === 'privacy') this.clearPrivateInput();
     this.dirtyImmediateRender = true;
+  }
+
+  private clearPrivateInput(): void {
+    this.keyboard.clearInput();
+    this.keyImpulse = 0;
+    const { x, y, scalePx } = this.crownPos;
+    this.particles.step(0, this.stateMachine.step(0), x, y, scalePx);
+    this.privacyRenderPending = true;
   }
 
   public setPosture(posture: PostureId): void {
@@ -289,11 +300,13 @@ export class Taenggeu25DScene implements TaenggeuStage {
   }
 
   private updatePointer(nx: number, ny: number): void {
+    if (this.stateMachine.isPrivacyActive()) return;
     this.stateMachine.onPointerMove(nx, ny);
     this.keyboard.pulseMouse(nx, ny);
   }
 
   public triggerMouseDown(button = 'left'): void {
+    if (this.stateMachine.isPrivacyActive()) return;
     this.stateMachine.onActivity();
     this.keyboard.mouseDown(button);
     this.sound.play('mouse');
@@ -305,6 +318,7 @@ export class Taenggeu25DScene implements TaenggeuStage {
   }
 
   public triggerMouseWheel(delta: number): void {
+    if (this.stateMachine.isPrivacyActive()) return;
     this.stateMachine.onActivity();
     this.keyboard.mouseWheel(delta);
     this.dirtyImmediateRender = true;
@@ -412,12 +426,15 @@ export class Taenggeu25DScene implements TaenggeuStage {
     let lastTick = performance.now();
     let lastRender = lastTick;
     let nextRender = lastTick;
+    let nextCappedRender = lastTick;
     let targetFps = 24;
 
     const tick = (now: number) => {
       this.rafId = requestAnimationFrame(tick);
       if (document.hidden) return;
 
+      const capInterval = 1000 / this.fpsCap;
+      if (!this.privacyRenderPending && now + 1 < nextCappedRender) return;
       const elapsed = Math.max(0, (now - lastTick) / 1000);
       lastTick = now;
       const snap = this.stateMachine.step(elapsed);
@@ -479,21 +496,22 @@ export class Taenggeu25DScene implements TaenggeuStage {
                 : 20,
       );
       targetFps = desiredFps >= targetFps ? desiredFps : damp(targetFps, desiredFps, 6, elapsed);
-      const interval = 1000 / Math.max(10, targetFps);
+      const interval = 1000 / Math.min(this.fpsCap, Math.max(10, targetFps));
       const reaction = snap.justTriggeredSurprised || snap.justTriggeredGrumpy;
       if (
-        !this.dirtyImmediateRender &&
+        !this.privacyRenderPending &&
         !reaction &&
-        interval > 18 &&
         now + 1 < Math.min(nextRender, lastRender + interval)
       ) {
         return;
       }
 
+      this.privacyRenderPending = false;
       this.dirtyImmediateRender = false;
       const dt = Math.min((now - lastRender) / 1000, 0.06);
       const t = now / 1000;
       nextRender = Math.max(now + 1, Math.min(nextRender, now) + interval);
+      nextCappedRender = Math.max(now + 1, Math.min(nextCappedRender, now) + capInterval);
       lastRender = now;
 
       this.keyboard.step(dt);
@@ -516,12 +534,8 @@ export class Taenggeu25DScene implements TaenggeuStage {
       const blinkSquish =
         expression === 'idle' ? Math.max(snap.blinkClose * 0.84, snap.dozeClose * 0.36) : 0;
 
-      const breath =
-        Math.sin(t * (isSleep ? 1.45 : 2.5)) * (isSleep ? 0.011 : 0.008) +
-        Math.sin(t * 1.25 + 0.7) * 0.002;
       const typing = snap.state === 'typing' ? this.keyImpulse : 0;
       this.keyImpulse *= Math.exp(-dt * 11);
-      const squash = snap.petBounce * (petting ? 0.022 : 0.01) + typing * 0.014;
       const leanX = isPrivacy ? 0.2 : snap.state === 'typing' ? 0.09 : isSleep ? 0.14 : 0;
       const leanZ = snap.state === 'typing' ? snap.activeSide * (0.028 + typing * 0.085) : Math.sin(t * 1.1) * 0.014;
       const dizzy = snap.moodOverride === 'surprised';
@@ -547,8 +561,8 @@ export class Taenggeu25DScene implements TaenggeuStage {
         eyeLookY: this.eyeLookY,
         bodyLookX: this.bodyLookX,
         bodyLookY: this.bodyLookY,
-        breath,
-        squash,
+        breath: 0,
+        squash: 0,
         leanX,
         leanZ,
         dragTiltX: snap.dragTiltX,

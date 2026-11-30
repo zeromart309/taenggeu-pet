@@ -181,6 +181,20 @@
             </select>
           </div>
           <div class="ws-field">
+            <label for="ws-fps-cap">帧率上限</label>
+            <select id="ws-fps-cap">
+              <option value="60">60 FPS</option>
+              <option value="30">30 FPS</option>
+            </select>
+          </div>
+          <div class="ws-range-field">
+            <div class="ws-range-head">
+              <label for="ws-opacity">窗口不透明度</label>
+              <span id="ws-opacity-val" class="ws-range-val">100%</span>
+            </div>
+            <input id="ws-opacity" class="ws-range" type="range" min="0.3" max="1" step="0.01" value="1" />
+          </div>
+          <div class="ws-field">
             <label for="ws-sound-profile">敲击音色</label>
             <select id="ws-sound-profile" data-sound-profile>
               <option value="cream">奶黄脆轴</option>
@@ -192,6 +206,13 @@
         <section class="ws-section">
           <div class="ws-section-head">
             <h3>尺寸缩放</h3>
+          </div>
+          <div class="ws-range-field">
+            <div class="ws-range-head">
+              <label for="ws-pet-scale">宠物缩放</label>
+              <span id="ws-pet-scale-val" class="ws-range-val">100%</span>
+            </div>
+            <input id="ws-pet-scale" class="ws-range" type="range" min="0.4" max="1.6" step="0.01" value="1" />
           </div>
           <div class="ws-range-field">
             <div class="ws-range-head">

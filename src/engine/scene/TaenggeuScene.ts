@@ -33,6 +33,7 @@ export class TaenggeuScene implements TaenggeuStage {
   private readonly isOrbitStage: boolean;
   private readonly loader = new GLTFLoader();
   private readonly keyboard = new KeyboardStage(() => this.fitStage());
+  private privacyRenderPending = false;
   private readonly particles = new ParticleFx();
   private readonly sound = new SoundFx();
   private readonly crown = new THREE.Vector3(0, 1.18, -.18);
@@ -247,6 +248,7 @@ export class TaenggeuScene implements TaenggeuStage {
 
   public setPrivacy(active: boolean): void {
     this.stateMachine.setPrivacy(active);
+    if (active) this.clearPrivateInput();
   }
 
   public setPowerSave(active: boolean): void {
@@ -265,6 +267,13 @@ export class TaenggeuScene implements TaenggeuStage {
 
   public setForcedPreview(state: PetAnimationState | null): void {
     this.stateMachine.setForcedPreview(state);
+    if (state === 'privacy') this.clearPrivateInput();
+  }
+
+  private clearPrivateInput(): void {
+    this.keyboard.clearInput();
+    this.particles.step(0, this.stateMachine.step(0), this.crown);
+    this.privacyRenderPending = true;
   }
 
   public setPosture(posture: PostureId): void {
@@ -310,11 +319,13 @@ export class TaenggeuScene implements TaenggeuStage {
   }
 
   private updatePointer(nx: number, ny: number): void {
+    if (this.stateMachine.isPrivacyActive()) return;
     this.stateMachine.onPointerMove(nx, ny);
     this.keyboard.pulseMouse(nx, ny, false);
   }
 
   public triggerMouseDown(button = 'left'): void {
+    if (this.stateMachine.isPrivacyActive()) return;
     this.stateMachine.onActivity();
     this.keyboard.mouseDown(button);
     this.sound.play('mouse');
@@ -325,6 +336,7 @@ export class TaenggeuScene implements TaenggeuStage {
   }
 
   public triggerMouseWheel(delta: number): void {
+    if (this.stateMachine.isPrivacyActive()) return;
     this.stateMachine.onActivity();
     this.keyboard.mouseWheel(delta);
   }
@@ -646,9 +658,12 @@ export class TaenggeuScene implements TaenggeuStage {
     let lastTick = performance.now();
     let lastRender = lastTick;
     let nextRender = lastTick;
+    let nextCappedRender = lastTick;
     let targetFps = 60;
     const tick = (now: number) => {
       this.rafId = requestAnimationFrame(tick);
+      const capInterval = 1000 / (this.latestSettings?.fpsCap ?? 60);
+      if (!this.privacyRenderPending && now + 1 < nextCappedRender) return;
       const elapsed = Math.max(0, (now - lastTick) / 1000);
       lastTick = now;
       const snap = this.stateMachine.step(elapsed);
@@ -658,9 +673,9 @@ export class TaenggeuScene implements TaenggeuStage {
       const hotTyping = snap.state === 'typing' && snap.typingHeat > .6;
       const posture = this.posture === 'auto' ? snap.recommendedPosture : this.posture;
       const sitGoal = posture === 'sitting' ? 1 : 0;
-      const expression = this.forcedExpression !== 'auto'
-        ? this.forcedExpression
-        : isPrivacy || isSleep ? 'closed'
+      const expression = isPrivacy ? 'closed'
+        : this.forcedExpression !== 'auto' ? this.forcedExpression
+        : isSleep ? 'closed'
         : snap.moodOverride ?? (snap.blinking ? 'closed' : petting || hotTyping ? 'cozy' : 'idle');
       const blushGoal = { idle: 0, closed: 0, happy: .76, cozy: .64, surprised: .08, shy: .82, grumpy: .07 }[expression];
       const interacting =
@@ -684,13 +699,15 @@ export class TaenggeuScene implements TaenggeuStage {
       targetFps = fps >= targetFps
         ? fps
         : THREE.MathUtils.damp(targetFps, fps, 6, elapsed);
-      const interval = 1000 / Math.max(24, targetFps);
+      const interval = 1000 / Math.min(this.latestSettings?.fpsCap ?? 60, Math.max(24, targetFps));
       const reaction = snap.justTriggeredSurprised || snap.justTriggeredGrumpy;
-      if (!reaction && interval > 18 && now + 1 < Math.min(nextRender, lastRender + interval)) return;
+      if (!this.privacyRenderPending && !reaction && now + 1 < Math.min(nextRender, lastRender + interval)) return;
+      this.privacyRenderPending = false;
 
       const dt = Math.min((now - lastRender) / 1000, .05);
       const t = now / 1000;
       nextRender = Math.max(now + 1, Math.min(nextRender, now) + interval);
+      nextCappedRender = Math.max(now + 1, Math.min(nextCappedRender, now) + capInterval);
       lastRender = now;
       this.keyboard.step(dt);
       if (snap.justTriggeredSurprised) this.sound.play('surprised');
@@ -743,11 +760,6 @@ export class TaenggeuScene implements TaenggeuStage {
           pivot.scale.set(eyeScaleX, eyeScaleY, 1);
         }
 
-        // Organic dual-harmonic breathing so chest rise & settle feel alive without distorting egg shape
-        const breath =
-          Math.sin(t * (isSleep ? 1.45 : 2.5)) * (isSleep ? .011 : .008) +
-          Math.sin(t * 1.25 + .7) * .002;
-        const squash = snap.petBounce * (snap.state === 'petting' ? 0.02 : 0.01);
         const leanX = isPrivacy ? 0.2 : snap.state === 'typing' ? 0.09 : isSleep ? 0.14 : 0;
         const leanZ = snap.state === 'typing' ? snap.activeSide * -0.04 : Math.sin(t * 1.1) * 0.014;
 
@@ -755,11 +767,6 @@ export class TaenggeuScene implements TaenggeuStage {
         const grumpy = snap.moodOverride === 'grumpy';
         const wobble = dizzy ? Math.sin(t * 15) * .19 : grumpy ? Math.sin(t * 34) * .032 : 0;
 
-        this.bodyGroup.scale.set(
-          1 + breath * 0.35 + squash * 0.45,
-          1 - breath * 0.45 - squash * 0.55,
-          1 + breath * 0.35 + squash * 0.45,
-        );
         this.bodyGroup.rotation.x = THREE.MathUtils.damp(
           this.bodyGroup.rotation.x,
           leanX - this.bodyLookY * .085 + snap.idleTiltX + snap.dragTiltX,

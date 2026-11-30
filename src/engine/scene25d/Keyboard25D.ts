@@ -320,6 +320,15 @@ export class Keyboard25D {
     }
   }
 
+  clearInput(): void {
+    for (const input of [...this.keys, this.leftBtn, this.rightBtn]) {
+      input.held = false;
+      input.dwell = input.press = 0;
+    }
+    this.fallbackKeys.clear();
+    this.wheelVelocity = this.wheelPhase = 0;
+  }
+
   mouseDown(button = 'left'): void {
     const state = button === 'right' ? this.rightBtn : this.leftBtn;
     state.held = true;

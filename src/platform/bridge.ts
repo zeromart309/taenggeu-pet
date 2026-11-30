@@ -24,6 +24,7 @@ export function defaultSettings(): AppSettings {
     y: null,
     displayId: null,
     scale: 1.0,
+    opacity: 1.0,
     keyboardScale: 1.0,
     mouseScale: 1.0,
     alwaysOnTop: true,
@@ -47,6 +48,31 @@ export function defaultSettings(): AppSettings {
     },
     tints: {},
     fpsCap: 60,
+  };
+}
+
+export function clampPetScale(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value)
+    ? Math.min(1.6, Math.max(0.4, value))
+    : 1.0;
+}
+
+export function clampOpacity(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value)
+    ? Math.min(1.0, Math.max(0.3, value))
+    : 1.0;
+}
+
+export function normalizeFpsCap(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value) && value <= 30 ? 30 : 60;
+}
+
+function normalizeStageSettings(settings: AppSettings): AppSettings {
+  return {
+    ...settings,
+    scale: clampPetScale(settings.scale),
+    opacity: clampOpacity(settings.opacity),
+    fpsCap: normalizeFpsCap(settings.fpsCap),
   };
 }
 
@@ -77,7 +103,7 @@ function loadBrowserSettings(): AppSettings {
     if (parsed.activePreset === 'giant-30cm-taenggeu') {
       parsed.activePreset = 'classic-fresh-taenggeu';
     }
-    return parsed;
+    return normalizeStageSettings(parsed);
   } catch {
     return defaultSettings();
   }
@@ -94,7 +120,7 @@ function saveBrowserSettings(settings: AppSettings): void {
 
 export async function getSettings(): Promise<AppSettings> {
   if (isTauriRuntime) {
-    return invoke<AppSettings>('get_settings');
+    return normalizeStageSettings(await invoke<AppSettings>('get_settings'));
   }
   return loadBrowserSettings();
 }
@@ -110,21 +136,33 @@ export async function updateAppearance(params: {
   cameraPreset?: AppSettings['cameraPreset'];
   keyboardScale?: number;
   mouseScale?: number;
+  scale?: number;
+  opacity?: number;
+  fpsCap?: number;
 }): Promise<AppSettings> {
+  const scale = params.scale === undefined ? undefined : clampPetScale(params.scale);
+  const opacity = params.opacity === undefined ? undefined : clampOpacity(params.opacity);
+  const fpsCap = params.fpsCap === undefined ? undefined : normalizeFpsCap(params.fpsCap);
   if (isTauriRuntime) {
-    return invoke<AppSettings>('update_appearance', {
+    return normalizeStageSettings(await invoke<AppSettings>('update_appearance', {
       ...params,
+      scale,
+      opacity,
+      fpsCap,
       ...(params.keyboardScale !== undefined
         ? { keyboardScale: clampDeskScale(params.keyboardScale) }
         : {}),
       ...(params.mouseScale !== undefined
         ? { mouseScale: clampDeskScale(params.mouseScale) }
         : {}),
-    });
+    }));
   }
   const cur = loadBrowserSettings();
   const next: AppSettings = {
     ...cur,
+    scale: scale ?? cur.scale,
+    opacity: opacity ?? cur.opacity,
+    fpsCap: fpsCap ?? cur.fpsCap,
     activePreset: params.activePreset,
     bodyVariant: params.bodyVariant,
     posture: params.posture ? normalizePosture(params.posture) : cur.posture ?? 'standing',
@@ -228,7 +266,9 @@ export async function subscribeRuntimeEvents(handlers: {
 }): Promise<() => void> {
   if (isTauriRuntime) {
     const unsubs: UnlistenFn[] = await Promise.all([
-      listen<AppSettings>('taeng-settings', (ev) => handlers.onSettings(ev.payload)),
+      listen<AppSettings>('taeng-settings', (ev) =>
+        handlers.onSettings(normalizeStageSettings(ev.payload)),
+      ),
       listen<PermissionStatus>('taeng-permission-status', (ev) =>
         handlers.onPermissionStatus(ev.payload),
       ),
@@ -245,7 +285,7 @@ export async function subscribeRuntimeEvents(handlers: {
   // Browser preview mode: sync across tabs & listen to browser keyboard/pointer directly
   const onMsg = (ev: MessageEvent) => {
     if (ev.data?.type === 'settings') {
-      handlers.onSettings(ev.data.payload);
+      handlers.onSettings(normalizeStageSettings(ev.data.payload));
     }
   };
   channel?.addEventListener('message', onMsg);

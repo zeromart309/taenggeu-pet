@@ -2,11 +2,14 @@ import '../style.css';
 import { createStage } from '../engine/createStage';
 import type { TaenggeuStage } from '../engine/stage';
 import {
+  clampOpacity,
+  clampPetScale,
   exportWorkshopPresetBytes,
   getSettings,
   importWorkshopPackBytes,
   isTauriRuntime,
   listWorkshopPacks,
+  normalizeFpsCap,
   updateAppearance,
 } from '../platform/bridge';
 import {
@@ -38,6 +41,9 @@ interface CustomPreset {
   tints: Record<string, Record<string, string>>;
   keyboardScale?: number;
   mouseScale?: number;
+  scale?: number;
+  opacity?: number;
+  fpsCap?: number;
 }
 
 const CUSTOM_PRESETS_KEY = 'taenggeu-workshop.custom-presets.v1';
@@ -102,6 +108,9 @@ function appearanceFingerprint(s: AppSettings): string {
     }, {});
   return JSON.stringify({
     activePreset: s.activePreset,
+    scale: s.scale,
+    opacity: s.opacity,
+    fpsCap: s.fpsCap,
     bodyVariant: s.bodyVariant,
     posture: s.posture ?? 'standing',
     keyboardScale: clampDeskScale(s.keyboardScale),
@@ -155,6 +164,11 @@ async function bootstrapWorkshop(): Promise<void> {
   const kbSelect = document.getElementById('ws-kb-layout') as HTMLSelectElement;
   const camSelect = document.getElementById('ws-cam-preset') as HTMLSelectElement;
   const soundProfileSelect = document.getElementById('ws-sound-profile') as HTMLSelectElement;
+  const petScaleInput = document.getElementById('ws-pet-scale') as HTMLInputElement;
+  const petScaleValue = document.getElementById('ws-pet-scale-val')!;
+  const opacityInput = document.getElementById('ws-opacity') as HTMLInputElement;
+  const opacityValue = document.getElementById('ws-opacity-val')!;
+  const fpsCapSelect = document.getElementById('ws-fps-cap') as HTMLSelectElement;
   const kbScaleInput = document.getElementById('ws-kb-scale') as HTMLInputElement;
   const kbScaleVal = document.getElementById('ws-kb-scale-val') as HTMLSpanElement;
   const kbScaleReset = document.getElementById('ws-kb-scale-reset') as HTMLButtonElement;
@@ -178,6 +192,7 @@ async function bootstrapWorkshop(): Promise<void> {
 
   let savedSnapshot = cloneSettings(await getSettings());
   let draft = cloneSettings(savedSnapshot);
+  let previewState: PetAnimationState | null = null;
   let activeRenderMode: RenderModeId = draft.renderMode;
   let stageSeq = 0;
   let scene: TaenggeuStage = await createStage(activeRenderMode, canvasHost, { orbit: true });
@@ -206,6 +221,7 @@ async function bootstrapWorkshop(): Promise<void> {
       return;
     }
     scene = nextStage;
+    scene.setForcedPreview(previewState);
     scene.setForcedExpression(activeExprId);
     scene.setAutoRotate(autoRotate);
     scene.setSoundProfile(soundProfileSelect.value === 'walnut' ? 'walnut' : 'cream');
@@ -293,6 +309,9 @@ async function bootstrapWorkshop(): Promise<void> {
         draft.bodyVariant = 'regular';
         draft.slots = { ...cp.slots };
         draft.tints = stripDisallowedTints(cp.tints);
+        draft.scale = cp.scale === undefined ? draft.scale : clampPetScale(cp.scale);
+        draft.opacity = cp.opacity === undefined ? draft.opacity : clampOpacity(cp.opacity);
+        draft.fpsCap = cp.fpsCap === undefined ? draft.fpsCap : normalizeFpsCap(cp.fpsCap);
         if (typeof cp.keyboardScale === 'number') {
           draft.keyboardScale = clampDeskScale(cp.keyboardScale);
         }
@@ -621,6 +640,16 @@ async function bootstrapWorkshop(): Promise<void> {
     syncResetAllState();
   };
 
+  const syncStageControls = () => {
+    petScaleInput.value = String(draft.scale);
+    petScaleValue.textContent = `${Math.round(draft.scale * 100)}%`;
+    opacityInput.value = String(draft.opacity);
+    opacityValue.textContent = `${Math.round(draft.opacity * 100)}%`;
+    fpsCapSelect.value = String(draft.fpsCap);
+    canvasHost.style.setProperty('--pet-scale', String(draft.scale));
+    canvasHost.style.setProperty('--pet-opacity', String(draft.opacity));
+  };
+
   const syncScaleControls = () => {
     const kbScale = clampDeskScale(draft.keyboardScale);
     const mouseScale = clampDeskScale(draft.mouseScale);
@@ -659,6 +688,7 @@ async function bootstrapWorkshop(): Promise<void> {
     renderSlotPanel();
     renderOutfitSummary();
     renderInspector();
+    syncStageControls();
     syncScaleControls();
     syncDirtyUi();
     await ensureRenderMode(draft.renderMode);
@@ -721,7 +751,13 @@ async function bootstrapWorkshop(): Promise<void> {
         .forEach((b) => b.classList.remove('active'));
       btn.classList.add('active');
       const s = btn.dataset.wsState as PetAnimationState;
-      scene.setForcedPreview(s === 'idle' ? null : s);
+      previewState = s === 'idle' ? null : s;
+      if (s === 'privacy') {
+        for (const id of simTimerIds) window.clearTimeout(id);
+        simTimerIds = [];
+        pressedVks.clear();
+      }
+      scene.setForcedPreview(previewState);
       if (s === 'typing') {
         scene.triggerKeyDown(0x41);
         window.setTimeout(() => scene.triggerKeyUp(0x41), 110);
@@ -760,6 +796,7 @@ async function bootstrapWorkshop(): Promise<void> {
   const pressedVks = new Set<number>();
   window.addEventListener('keydown', (event) => {
     if (
+      previewState === 'privacy' ||
       event.ctrlKey ||
       event.metaKey ||
       event.altKey ||
@@ -808,6 +845,7 @@ async function bootstrapWorkshop(): Promise<void> {
     // Clear forced non-typing state so typing heat & happy expression preview visibly
     document.querySelectorAll('[data-ws-state]').forEach((b) => b.classList.remove('active'));
     document.querySelector('[data-ws-state="idle"]')?.classList.add('active');
+    previewState = null;
     scene.setForcedPreview(null);
     SIM_TYPING_VKS.forEach((vk, idx) => {
       const downId = window.setTimeout(() => scene.triggerKeyDown(vk), idx * 80);
@@ -857,6 +895,9 @@ async function bootstrapWorkshop(): Promise<void> {
       tints: stripDisallowedTints(draft.tints),
       keyboardScale: draft.keyboardScale,
       mouseScale: draft.mouseScale,
+      scale: draft.scale,
+      opacity: draft.opacity,
+      fpsCap: draft.fpsCap,
     };
     customPresets = [preset, ...customPresets].slice(0, 12);
     saveCustomPresets(customPresets);
@@ -885,6 +926,24 @@ async function bootstrapWorkshop(): Promise<void> {
     setNotice(
       profile === 'walnut' ? '已切换「胡桃闷轴」' : '已切换「奶黄脆轴」',
     );
+  });
+
+  petScaleInput.addEventListener('input', () => {
+    draft.scale = clampPetScale(petScaleInput.valueAsNumber);
+    syncStageControls();
+    syncDirtyUi();
+  });
+
+  opacityInput.addEventListener('input', () => {
+    draft.opacity = clampOpacity(opacityInput.valueAsNumber);
+    syncStageControls();
+    syncDirtyUi();
+  });
+
+  fpsCapSelect.addEventListener('change', () => {
+    draft.fpsCap = normalizeFpsCap(Number(fpsCapSelect.value));
+    syncDirtyUi();
+    void scene.applySettings(draft);
   });
 
   kbScaleInput.addEventListener('input', () => {
@@ -925,9 +984,13 @@ async function bootstrapWorkshop(): Promise<void> {
       cameraPreset: draft.cameraPreset,
       keyboardScale: draft.keyboardScale,
       mouseScale: draft.mouseScale,
+      scale: draft.scale,
+      opacity: draft.opacity,
+      fpsCap: draft.fpsCap,
     });
     savedSnapshot = cloneSettings(updated);
     draft = cloneSettings(updated);
+    syncStageControls();
     syncScaleControls();
     syncDirtyUi();
     setNotice(isTauriRuntime ? '已应用到桌面' : '已同步网页预览', 'success');
@@ -960,6 +1023,9 @@ async function bootstrapWorkshop(): Promise<void> {
             keyboard: s.keyboard ?? draft.slots.keyboard,
           },
           tints: stripDisallowedTints(parsed.tints),
+          ...(typeof parsed.scale === 'number' ? { scale: clampPetScale(parsed.scale) } : {}),
+          ...(typeof parsed.opacity === 'number' ? { opacity: clampOpacity(parsed.opacity) } : {}),
+          ...(typeof parsed.fpsCap === 'number' ? { fpsCap: normalizeFpsCap(parsed.fpsCap) } : {}),
           ...(typeof parsed.keyboardScale === 'number'
             ? { keyboardScale: clampDeskScale(parsed.keyboardScale) }
             : {}),
@@ -973,6 +1039,9 @@ async function bootstrapWorkshop(): Promise<void> {
         draft.bodyVariant = 'regular';
         draft.slots = { ...imported.slots };
         draft.tints = stripDisallowedTints(imported.tints);
+        draft.scale = imported.scale ?? draft.scale;
+        draft.opacity = imported.opacity ?? draft.opacity;
+        draft.fpsCap = imported.fpsCap ?? draft.fpsCap;
         if (typeof imported.keyboardScale === 'number') draft.keyboardScale = imported.keyboardScale;
         if (typeof imported.mouseScale === 'number') draft.mouseScale = imported.mouseScale;
         await refreshStage();
@@ -1003,6 +1072,9 @@ async function bootstrapWorkshop(): Promise<void> {
         tints: stripDisallowedTints(draft.tints),
         keyboardScale: draft.keyboardScale,
         mouseScale: draft.mouseScale,
+        scale: draft.scale,
+        opacity: draft.opacity,
+        fpsCap: draft.fpsCap,
       },
       null,
       2,

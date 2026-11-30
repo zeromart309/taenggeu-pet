@@ -36,6 +36,7 @@ export interface AppSettings {
   y: number | null;
   displayId: string | null;
   scale: number;
+  opacity: number;
   keyboardScale: number;
   mouseScale: number;
   alwaysOnTop: boolean;

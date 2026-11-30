@@ -55,6 +55,14 @@ async function bootstrap(): Promise<void> {
   }
 
   let settings = await getSettings();
+  const syncStageHost = () => {
+    stageHost.style.opacity = String(settings.opacity);
+    if (!isTauriRuntime) stageHost.style.setProperty('--pet-scale', String(settings.scale));
+  };
+  syncStageHost();
+  const pressedVks = new Set<number>();
+  let privacyActive = false;
+  let forcedPreview: PetAnimationState | null = null;
   let activeRenderMode: RenderModeId = settings.renderMode === '3d' ? '3d' : '2.5d';
   let stageSeq = 0;
   let scene: TaenggeuStage = await createStage(activeRenderMode, stageHost, {
@@ -78,6 +86,8 @@ async function bootstrap(): Promise<void> {
       return;
     }
     scene = nextStage;
+    scene.setPrivacy(privacyActive);
+    scene.setForcedPreview(forcedPreview);
     await scene.applySettings(settings);
     scene.setDeskScale(settings.keyboardScale, settings.mouseScale);
   };
@@ -124,7 +134,6 @@ async function bootstrap(): Promise<void> {
   let syncWebPostureBtn = () => {};
   let syncWebRenderBtn = () => {};
   if (!isTauriRuntime) {
-    let previewPrivacy = false;
     let previewSleep = false;
     const renderBtn = document.getElementById('web-render-btn') as HTMLButtonElement | null;
     const postureBtn = document.getElementById('web-posture-btn') as HTMLButtonElement | null;
@@ -185,9 +194,8 @@ async function bootstrap(): Promise<void> {
       btn.addEventListener('click', () => void applyPresetById(btn.dataset.webPreset!));
     });
     privBtn?.addEventListener('click', () => {
-      previewPrivacy = !previewPrivacy;
-      privBtn.classList.toggle('active', previewPrivacy);
-      scene.setPrivacy(previewPrivacy);
+      setPrivacy(!privacyActive);
+      privBtn.classList.toggle('active', privacyActive);
     });
     sleepBtn?.addEventListener('click', () => {
       previewSleep = !previewSleep;
@@ -196,11 +204,16 @@ async function bootstrap(): Promise<void> {
     });
   }
 
-  const pressedVks = new Set<number>();
+  function setPrivacy(active: boolean): void {
+    privacyActive = active;
+    if (active) pressedVks.clear();
+    scene.setPrivacy(active);
+  }
 
   await subscribeRuntimeEvents({
     onSettings: async (next) => {
       settings = next;
+      syncStageHost();
       await ensureRenderMode(next.renderMode ?? '2.5d');
       await scene.applySettings(settings);
       scene.setDeskScale(settings.keyboardScale, settings.mouseScale);
@@ -212,6 +225,7 @@ async function bootstrap(): Promise<void> {
     onPermissionStatus: (perms) => updatePermissionBanner(perms),
     onInput: (input) => {
       if (input.kind === 'keyDown') {
+        if (privacyActive || forcedPreview === 'privacy') return;
         pressedVks.add(input.vk);
         scene.triggerKeyDown(input.vk, input.repeat);
       } else if (input.kind === 'keyUp') {
@@ -226,13 +240,13 @@ async function bootstrap(): Promise<void> {
       } else if (input.kind === 'mouseWheel') {
         scene.triggerMouseWheel(input.delta);
       } else if (input.kind === 'privacyTyping') {
-        scene.setPrivacy(true);
+        setPrivacy(true);
       }
     },
     onPrivacy: (active) => {
-      scene.setPrivacy(active);
+      setPrivacy(active);
       if (active) {
-        statusBadge.textContent = '🔒 密码防偷窥捂眼中';
+        statusBadge.textContent = '密码防偷窥捂眼中';
         statusBadge.classList.remove('hidden');
       } else {
         statusBadge.classList.add('hidden');
@@ -249,7 +263,9 @@ async function bootstrap(): Promise<void> {
     },
     onPreviewState: (stateName) => {
       const s = stateName as PetAnimationState;
-      scene.setForcedPreview(s === 'idle' ? null : s);
+      forcedPreview = s === 'idle' ? null : s;
+      if (forcedPreview === 'privacy') pressedVks.clear();
+      scene.setForcedPreview(forcedPreview);
     },
   });
 
