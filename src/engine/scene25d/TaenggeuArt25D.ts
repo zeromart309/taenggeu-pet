@@ -130,10 +130,10 @@ export function drawTaenggeu25D(
   const pivotY = u * (BODY_HALF_HEIGHT + 0.09 * p.postureBlend);
   const footY = groundY - u * (0.125 + p.postureBlend * 0.02);
 
-  drawContactShadow(ctx, anchorX, groundY, 1.04 * u, 0.16 * u, 0.24);
+  drawContactShadow(ctx, anchorX, groundY, 0.94 * u, 0.13 * u, 0.11);
   const footSeparation = u * (0.345 + p.postureBlend * 0.13);
   for (const side of [-1, 1] as const) {
-    drawContactShadow(ctx, anchorX + side * footSeparation, groundY, 0.33 * u, 0.075 * u, 0.26);
+    drawContactShadow(ctx, anchorX + side * footSeparation, groundY, 0.29 * u, 0.065 * u, 0.11);
   }
 
   const drawFeet = () => {
@@ -143,13 +143,13 @@ export function drawTaenggeu25D(
         fx, footY, 0.32 * u);
       foot.addColorStop(0, isBaked ? '#ffdbb9' : '#fffefd');
       foot.addColorStop(0.56, isBaked ? '#ecc29c' : '#f1eae0');
-      foot.addColorStop(1, isBaked ? '#c58960' : '#c8b9a6');
+      foot.addColorStop(1, isBaked ? '#d9ab83' : '#ddd2c5');
       ctx.save();
       fillEllipse(ctx, fx, footY, u * (0.305 - p.postureBlend * 0.015),
         u * (0.125 + p.postureBlend * 0.02), side * (0.06 + p.postureBlend * 0.16), foot);
       ctx.clip();
       drawContactShadow(ctx, fx - side * 0.08 * u, footY - 0.105 * u,
-        0.25 * u, 0.16 * u, 0.26);
+        0.25 * u, 0.16 * u, 0.09);
       ctx.restore();
     }
   };
@@ -172,14 +172,14 @@ export function drawTaenggeu25D(
   body.addColorStop(0, isBaked ? '#f5c69b' : '#ffffff');
   body.addColorStop(0.43, isBaked ? '#edb486' : '#fdfcf9');
   body.addColorStop(0.76, isBaked ? '#d9965d' : '#f2ede4');
-  body.addColorStop(1, isBaked ? '#c8824c' : '#eae3d8');
+  body.addColorStop(1, isBaked ? '#d3925d' : '#f0ebe3');
   ctx.fillStyle = body;
   ctx.fillRect(-u, -1.15 * u, 2 * u, 2.3 * u);
 
   // A broad reflected light lifts the shadow-side edge within the contour.
   const bounce = ctx.createLinearGradient(0.55 * u, -0.25 * u, 1.04 * u, -0.10 * u);
   bounce.addColorStop(0, 'rgba(255, 244, 222, 0)');
-  bounce.addColorStop(1, isBaked ? 'rgba(255, 219, 173, 0.28)' : 'rgba(255, 255, 255, 0.48)');
+  bounce.addColorStop(1, isBaked ? 'rgba(255, 219, 173, 0.20)' : 'rgba(255, 255, 255, 0.36)');
   ctx.fillStyle = bounce;
   ctx.fillRect(0, -1.15 * u, u, 2.3 * u);
 
@@ -452,21 +452,18 @@ function drawFrontEggshell25D(
   traceShellTopSeam(ctx, u);
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  ctx.strokeStyle = 'rgba(103, 61, 32, 0.07)';
-  ctx.lineWidth = 0.084 * u;
-  ctx.stroke();
-  ctx.strokeStyle = 'rgba(103, 61, 32, 0.15)';
-  ctx.lineWidth = 0.040 * u;
+  ctx.strokeStyle = 'rgba(103, 61, 32, 0.055)';
+  ctx.lineWidth = 0.044 * u;
   ctx.stroke();
   ctx.restore();
 
   ctx.save();
   const shell = ctx.createRadialGradient(-0.33 * u, 0.53 * u, 0.03 * u,
     -0.12 * u, 0.49 * u, 1.25 * u);
-  shell.addColorStop(0, shadeHex(shellColor, 1.07));
+  shell.addColorStop(0, shadeHex(shellColor, 1.05));
   shell.addColorStop(0.46, shellColor);
-  shell.addColorStop(0.78, shadeHex(shellColor, 0.88));
-  shell.addColorStop(1, shadeHex(shellColor, 0.74));
+  shell.addColorStop(0.78, shadeHex(shellColor, 0.93));
+  shell.addColorStop(1, shadeHex(shellColor, 0.85));
   ctx.fillStyle = shell;
 
   traceShellTopSeam(ctx, u);
@@ -484,7 +481,7 @@ function drawFrontEggshell25D(
   traceShellTopSeam(ctx, u);
   const lip = ctx.createLinearGradient(-0.9 * u, 0, 0.9 * u, 0);
   lip.addColorStop(0, 'rgba(255, 252, 238, 0.28)');
-  lip.addColorStop(0.4, 'rgba(255, 252, 238, 0.62)');
+  lip.addColorStop(0.4, 'rgba(255, 252, 238, 0.42)');
   lip.addColorStop(1, 'rgba(255, 252, 238, 0.21)');
   ctx.strokeStyle = lip;
   ctx.lineWidth = 0.031 * u;
@@ -505,7 +502,7 @@ function drawPolkaDotCap25D(
   cloth.addColorStop(0, shadeHex(capColor, 1.09));
   cloth.addColorStop(0.51, capColor);
   cloth.addColorStop(0.8, shadeHex(capColor, 0.90));
-  cloth.addColorStop(1, shadeHex(capColor, 0.78));
+  cloth.addColorStop(1, shadeHex(capColor, 0.86));
 
   const hood = new Path2D();
   const crown = eggSide.filter(({ y }) => y < 0.48)
@@ -529,10 +526,10 @@ function drawPolkaDotCap25D(
   // Face-side ambient shadow underneath the turned fabric edge.
   ctx.save();
   ctx.clip(opening);
-  ctx.strokeStyle = 'rgba(90, 53, 27, 0.09)';
+  ctx.strokeStyle = 'rgba(90, 53, 27, 0.04)';
   ctx.lineWidth = 0.112;
   ctx.stroke(opening);
-  ctx.strokeStyle = 'rgba(90, 53, 27, 0.14)';
+  ctx.strokeStyle = 'rgba(90, 53, 27, 0.06)';
   ctx.lineWidth = 0.051;
   ctx.stroke(opening);
   ctx.restore();
@@ -565,16 +562,16 @@ function drawPolkaDotCap25D(
   ctx.restore();
 
   // Two padded folds meet under a raised center knot.
-  drawContactShadow(ctx, center + 0.013, 0.613, 0.21, 0.071, 0.33);
+  drawContactShadow(ctx, center + 0.013, 0.613, 0.21, 0.071, 0.12);
   for (const side of [-1, 1] as const) {
     const x = center + side * 0.079;
     const loop = ctx.createRadialGradient(x - 0.025, 0.572, 0, x, 0.598, 0.115);
     loop.addColorStop(0, shadeHex(capColor, 1.10));
     loop.addColorStop(0.47, capColor);
-    loop.addColorStop(1, shadeHex(capColor, 0.73));
+    loop.addColorStop(1, shadeHex(capColor, 0.84));
     fillEllipse(ctx, x, 0.596, 0.114, 0.052, side * 0.30, loop);
   }
-  drawContactShadow(ctx, center + 0.012, 0.608, 0.092, 0.056, 0.28);
+  drawContactShadow(ctx, center + 0.012, 0.608, 0.092, 0.056, 0.10);
   const knot = ctx.createRadialGradient(center - 0.020, 0.571, 0, center, 0.593, 0.071);
   knot.addColorStop(0, shadeHex(capColor, 1.12));
   knot.addColorStop(0.47, capColor);
@@ -593,12 +590,12 @@ function drawYangmeori25D(
   ctx.save();
   ctx.translate(cx, cy);
   ctx.scale(u, u);
-  drawContactShadow(ctx, 0.02, 0.34, 0.89, 0.18, 0.25);
+  drawContactShadow(ctx, 0.02, 0.34, 0.89, 0.18, 0.10);
 
   const cloth = ctx.createRadialGradient(-0.24, -0.13, 0, 0, 0.10, 0.78);
   cloth.addColorStop(0, shadeHex(towelColor, 1.09));
   cloth.addColorStop(0.52, towelColor);
-  cloth.addColorStop(1, shadeHex(towelColor, 0.85));
+  cloth.addColorStop(1, shadeHex(towelColor, 0.90));
   ctx.fillStyle = cloth;
   ctx.beginPath();
   ctx.moveTo(-0.74, 0.18);
@@ -616,7 +613,7 @@ function drawYangmeori25D(
     fold.addColorStop(0, shadeHex(towelColor, 1.06));
     fold.addColorStop(0.38, towelColor);
     fold.addColorStop(0.76, shadeHex(towelColor, 0.94));
-    fold.addColorStop(1, shadeHex(towelColor, 0.85));
+    fold.addColorStop(1, shadeHex(towelColor, 0.90));
     ctx.beginPath();
     ctx.moveTo(-0.73, 0.24);
     ctx.bezierCurveTo(-0.54, 0.23, -0.24, 0.015, 0.08, 0.055);
@@ -634,12 +631,12 @@ function drawYangmeori25D(
     ctx.save();
     ctx.translate(side * 0.70, 0.27);
     ctx.rotate(side * 0.20);
-    drawContactShadow(ctx, -side * 0.026, 0.084, 0.242, 0.213, 0.29);
+    drawContactShadow(ctx, -side * 0.026, 0.084, 0.242, 0.213, 0.12);
     const roll = ctx.createRadialGradient(-0.055, -0.10, 0.015, 0.005, 0.002, 0.237);
     roll.addColorStop(0, shadeHex(towelColor, 1.10));
     roll.addColorStop(0.56, towelColor);
     roll.addColorStop(0.85, shadeHex(towelColor, 0.90));
-    roll.addColorStop(1, shadeHex(towelColor, 0.80));
+    roll.addColorStop(1, shadeHex(towelColor, 0.88));
     fillEllipse(ctx, 0, 0, 0.213, 0.225, 0, roll);
 
     const spiral = new Path2D();
@@ -648,10 +645,10 @@ function drawYangmeori25D(
     spiral.bezierCurveTo(0.062, -0.221, -0.116, -0.119, -0.087, -0.003);
     spiral.bezierCurveTo(-0.071, 0.086, 0.087, 0.070, 0.048, -0.027);
     ctx.lineWidth = 0.052;
-    ctx.strokeStyle = 'rgba(112, 85, 57, 0.12)';
+    ctx.strokeStyle = 'rgba(112, 85, 57, 0.07)';
     ctx.stroke(spiral);
     ctx.lineWidth = 0.024;
-    ctx.strokeStyle = 'rgba(112, 85, 57, 0.19)';
+    ctx.strokeStyle = 'rgba(112, 85, 57, 0.11)';
     ctx.stroke(spiral);
     ctx.translate(-0.012, -0.019);
     ctx.lineWidth = 0.028;
@@ -671,7 +668,7 @@ function drawRoundSunglasses25D(
   ctx.scale(u, u);
 
   for (const side of [-1, 1] as const) {
-    drawContactShadow(ctx, side * GLASSES_CENTER + 0.013, 0.06, 0.32, 0.30, 0.40);
+    drawContactShadow(ctx, side * GLASSES_CENTER + 0.013, 0.04, 0.28, 0.26, 0.12);
   }
 
   const acetate = ctx.createLinearGradient(-0.34, -0.23, 0.12, 0.24);

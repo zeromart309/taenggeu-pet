@@ -171,8 +171,8 @@ function contactShadow(
   ctx.translate(x, y);
   ctx.scale(rx, ry);
   const shadow = ctx.createRadialGradient(0, 0, 0.35, 0, 0, 1);
-  shadow.addColorStop(0, 'rgba(45, 33, 23, 0.33)');
-  shadow.addColorStop(0.65, 'rgba(45, 33, 23, 0.17)');
+  shadow.addColorStop(0, 'rgba(45, 33, 23, 0.13)');
+  shadow.addColorStop(0.65, 'rgba(45, 33, 23, 0.06)');
   shadow.addColorStop(1, 'rgba(45, 33, 23, 0)');
   ctx.fillStyle = shadow;
   ctx.fillRect(-1, -1, 2, 2);
@@ -187,11 +187,17 @@ const MOUSE_RADIUS_UNITS = 1.95;
 const MOUSE_GAP_FACTOR = 1.03;
 const MOUSE_TRAVEL_X = 0.18;
 const MOUSE_EDGE_CLEARANCE = 0.94;
-const MOUSE_SHADOW_LEFT = 1.12;
+const MOUSE_SHADOW_X = 0.06;
+const MOUSE_SHADOW_WIDTH = 1.04;
+const MOUSE_SHADOW_DEPTH = 0.68;
+const MOUSE_SHADOW_Y = 0.32;
+const MOUSE_TRAVEL_Y = 0.33;
+const MOUSE_BASE_THICKNESS = 0.032;
 const MOUSE_Y_ANCHOR = 0.55;
-const TRAY_SHADOW_WIDTH = 0.62;
-const TRAY_SHADOW_DEPTH = 0.73;
-const TRAY_SHADOW_Y = 0.28;
+const TRAY_SHADOW_WIDTH = 0.55;
+const TRAY_SHADOW_DEPTH = 0.58;
+const TRAY_SHADOW_Y = 0.20;
+const CHASSIS_HEIGHT = 0.16;
 const TRAY_DEPTH_PADDING = 0.36;
 const TRAY_PERSPECTIVE_DEPTH = 3.2;
 
@@ -443,16 +449,22 @@ export class Keyboard25D {
     const fullHalfDepth = fullRows / 2 + TRAY_DEPTH_PADDING;
     const fullScaledUnitPx = mouseUnitPx * FULL_LAYOUT_FACTOR * this.keyboardScale;
     const mouseR = mouseUnitPx * MOUSE_RADIUS_UNITS * this.mouseScale;
+    const mouseFrontExtent = MOUSE_TRAVEL_Y + Math.max(
+      1 + MOUSE_BASE_THICKNESS,
+      MOUSE_SHADOW_Y + MOUSE_SHADOW_DEPTH,
+    );
     const calcFrontDepth = (rows: number, scalePx: number) => Math.max(
       (rows * 0.72 + 0.55) * scalePx * (TRAY_SHADOW_Y + TRAY_SHADOW_DEPTH),
-      mouseR * 1.59 - Math.min(scalePx, mouseUnitPx * 1.15) * MOUSE_Y_ANCHOR,
+      ((rows / 2 + TRAY_DEPTH_PADDING) * 0.72 + CHASSIS_HEIGHT) * scalePx,
+      mouseR * mouseFrontExtent - Math.min(scalePx, mouseUnitPx * 1.15) * MOUSE_Y_ANCHOR,
     );
+    const mouseLeftExtent = MOUSE_SHADOW_WIDTH - MOUSE_SHADOW_X;
     const horizontalBounds = (width: number, depth: number) => {
       const frontEdge = width * (1 + depth / TRAY_PERSPECTIVE_DEPTH * skew);
       return {
         left: Math.max(
-          width + mouseR * (MOUSE_GAP_FACTOR + MOUSE_TRAVEL_X + MOUSE_SHADOW_LEFT),
-          frontEdge + mouseR * (MOUSE_EDGE_CLEARANCE + MOUSE_SHADOW_LEFT),
+          width + mouseR * (MOUSE_GAP_FACTOR + MOUSE_TRAVEL_X + mouseLeftExtent),
+          frontEdge + mouseR * (MOUSE_EDGE_CLEARANCE + mouseLeftExtent),
         ),
         right: Math.max(frontEdge, 2 * width * TRAY_SHADOW_WIDTH),
       };
@@ -509,65 +521,65 @@ export class Keyboard25D {
         return { x: point.x, y: point.y - elevation };
       });
     const [backLeft, backRight, frontRight, frontLeft] = corners(0, 0, halfWidth, halfDepth);
-    const chassisHeight = unitPx * 0.44;
+    const chassisHeight = unitPx * CHASSIS_HEIGHT;
     const footLeft = { x: frontLeft.x + unitPx * 0.17, y: frontLeft.y + chassisHeight };
     const footRight = { x: frontRight.x - unitPx * 0.17, y: footLeft.y };
 
     ctx.save();
     contactShadow(ctx, trayCx, trayCy + trayD * TRAY_SHADOW_Y, trayW * TRAY_SHADOW_WIDTH, trayD * TRAY_SHADOW_DEPTH);
-    const wallStops = [[0, 'rgba(255,255,255,0.20)'], [1, 'rgba(40,30,25,0.35)']] as const;
+    const wallStops = [[0, 'rgba(255,255,255,0.12)'], [1, 'rgba(40,30,25,0.18)']] as const;
     for (const wall of [
       [backLeft, frontLeft, footLeft, { x: backLeft.x + unitPx * 0.16, y: backLeft.y + chassisHeight * 0.7 }],
       [frontRight, backRight, { x: backRight.x - unitPx * 0.16, y: backRight.y + chassisHeight * 0.7 }, footRight],
       [frontLeft, frontRight, footRight, footLeft],
     ]) {
-      fillShaded(ctx, roundedQuad(wall, unitPx * 0.19), colors.caseColor,
+      fillShaded(ctx, roundedQuad(wall, unitPx * 0.04), colors.caseColor,
         ctx.createLinearGradient(0, frontLeft.y - unitPx * 0.15, 0, footLeft.y), wallStops);
     }
 
     const deck = roundedQuad([backLeft, backRight, frontRight, frontLeft], unitPx * 0.27);
     fillShaded(ctx, deck, colors.caseColor, ctx.createLinearGradient(0, backLeft.y, 0, frontLeft.y), [
-      [0, 'rgba(255,255,255,0.48)'],
+      [0, 'rgba(255,255,255,0.26)'],
       [0.18, 'rgba(255,255,255,0.10)'],
-      [0.91, 'rgba(50,35,26,0.10)'],
-      [1, 'rgba(255,255,255,0.29)'],
+      [0.91, 'rgba(50,35,26,0.05)'],
+      [1, 'rgba(255,255,255,0.14)'],
     ]);
 
     const plate = roundedQuad(corners(0, 0, halfWidth - 0.18, halfDepth - 0.19), unitPx * 0.18);
     const recess = ctx.createLinearGradient(0, backLeft.y, 0, frontLeft.y);
     fillShaded(ctx, plate, colors.bezelColor, recess, [
-      [0, 'rgba(26,22,20,0.60)'],
-      [0.14, 'rgba(26,22,20,0.30)'],
-      [0.94, 'rgba(26,22,20,0.27)'],
-      [1, 'rgba(26,22,20,0.55)'],
+      [0, 'rgba(26,22,20,0.22)'],
+      [0.14, 'rgba(26,22,20,0.11)'],
+      [0.94, 'rgba(26,22,20,0.11)'],
+      [1, 'rgba(26,22,20,0.18)'],
     ]);
 
     for (const k of [...this.keys].reverse()) {
       const center = project(k.nx, k.ny);
       const halfCap = k.wUnits / 2;
-      const lift = unitPx * (0.24 - k.press * 0.15);
+      const lift = unitPx * (0.10 - k.press * 0.065);
       const skirtCorners = corners(k.nx, k.ny, halfCap - 0.055, 0.43);
-      skirtCorners[0].y -= lift * 0.73;
-      skirtCorners[1].y -= lift * 0.73;
+      skirtCorners[0].y -= lift * 0.65;
+      skirtCorners[1].y -= lift * 0.65;
       const skirt = roundedQuad(skirtCorners, unitPx * 0.12);
       const top = roundedQuad(corners(k.nx, k.ny, halfCap - 0.105, 0.36, lift), unitPx * 0.105);
       const topY = center.y - lift - unitPx * 0.26;
       const bottomY = center.y + unitPx * 0.31;
 
-      ctx.fillStyle = 'rgba(27,21,19,0.24)';
-      ctx.fill(roundedQuad(corners(k.nx, k.ny + 0.035, halfCap - 0.023, 0.45), unitPx * 0.12));
+      ctx.fillStyle = 'rgba(27,21,19,0.08)';
+      ctx.fill(roundedQuad(corners(k.nx, k.ny + 0.02, halfCap - 0.04, 0.44), unitPx * 0.12));
       fillShaded(ctx, skirt, k.accent ? colors.accentCapSide : colors.lightCapSide,
         ctx.createLinearGradient(0, topY, 0, bottomY), [
-          [0, 'rgba(255,255,255,0.30)'],
+          [0, 'rgba(255,255,255,0.14)'],
           [0.65, 'rgba(52,37,29,0)'],
-          [1, 'rgba(52,37,29,0.28)'],
+          [1, 'rgba(52,37,29,0.13)'],
         ]);
       fillShaded(ctx, top, k.accent ? colors.accentCap : colors.lightCap,
         ctx.createLinearGradient(0, topY, 0, bottomY - lift), [
-          [0, 'rgba(255,255,255,0.48)'],
-          [0.14, 'rgba(255,255,255,0.16)'],
+          [0, 'rgba(255,255,255,0.22)'],
+          [0.14, 'rgba(255,255,255,0.05)'],
           [0.68, 'rgba(255,255,255,0)'],
-          [1, 'rgba(68,49,28,0.09)'],
+          [1, 'rgba(68,49,28,0.04)'],
         ]);
 
       if (k.press > 0) {
@@ -605,7 +617,7 @@ export class Keyboard25D {
     const mouseBaseX = project(-halfWidth, toTrayNy(mouseBaseY)).x - mouseR * MOUSE_GAP_FACTOR;
     const mouseX = Math.max(-1, Math.min(1, this.mouseOffsetX));
     const mouseY = Math.max(-1, Math.min(1, this.mouseOffsetY));
-    const my = mouseBaseY + mouseY * mouseR * 0.33;
+    const my = mouseBaseY + mouseY * mouseR * MOUSE_TRAVEL_Y;
     const mouseRowLeftX = project(-halfWidth, toTrayNy(my + mouseR * 0.35)).x;
     const mx = Math.min(
       mouseBaseX + mouseX * mouseR * MOUSE_TRAVEL_X,
@@ -622,7 +634,8 @@ export class Keyboard25D {
     r: number,
     colors: ThemeColors,
   ): void {
-    contactShadow(ctx, mx + r * 0.06, my + r * 0.45, r * 1.18, r * 0.81);
+    contactShadow(ctx, mx + r * MOUSE_SHADOW_X, my + r * MOUSE_SHADOW_Y,
+      r * MOUSE_SHADOW_WIDTH, r * MOUSE_SHADOW_DEPTH);
     ctx.save();
     ctx.translate(mx, my);
     ctx.scale(r, r);
@@ -636,19 +649,19 @@ export class Keyboard25D {
     pebble.closePath();
 
     ctx.save();
-    ctx.translate(0, 0.075);
+    ctx.translate(0, MOUSE_BASE_THICKNESS);
     fillShaded(ctx, pebble, '#b9a78a', ctx.createLinearGradient(0, 0.37, 0, 1.03), [
-      [0, 'rgba(255,247,226,0.48)'],
-      [1, 'rgba(54,41,31,0.37)'],
+      [0, 'rgba(255,247,226,0.20)'],
+      [1, 'rgba(54,41,31,0.15)'],
     ]);
     ctx.restore();
 
     const domeLight = ctx.createRadialGradient(-0.27, -0.42, 0.06, -0.16, -0.24, 1.32);
     fillShaded(ctx, pebble, colors.mouseDome, domeLight, [
-      [0, 'rgba(255,255,255,0.56)'],
-      [0.55, 'rgba(255,255,255,0.08)'],
-      [0.81, 'rgba(69,54,44,0.10)'],
-      [1, 'rgba(69,54,44,0.35)'],
+      [0, 'rgba(255,255,255,0.25)'],
+      [0.55, 'rgba(255,255,255,0.04)'],
+      [0.81, 'rgba(69,54,44,0.04)'],
+      [1, 'rgba(69,54,44,0.11)'],
     ]);
     ctx.clip(pebble);
 
@@ -675,17 +688,17 @@ export class Keyboard25D {
     shell.lineTo(-1, -1.06);
     shell.closePath();
     ctx.lineWidth = 0.7 / r;
-    ctx.strokeStyle = 'rgba(87,58,32,0.33)';
+    ctx.strokeStyle = 'rgba(87,58,32,0.18)';
     ctx.stroke(crack);
     fillShaded(ctx, shell, colors.mouseShell, ctx.createRadialGradient(-0.27, -0.79, 0.08, 0, -0.68, 0.93), [
-      [0, 'rgba(255,255,255,0.47)'],
-      [0.57, 'rgba(255,255,255,0.13)'],
-      [1, 'rgba(102,64,21,0.24)'],
+      [0, 'rgba(255,255,255,0.24)'],
+      [0.57, 'rgba(255,255,255,0.05)'],
+      [1, 'rgba(102,64,21,0.11)'],
     ]);
     ctx.save();
     ctx.clip(shell);
     ctx.translate(0, -0.016);
-    ctx.strokeStyle = 'rgba(255,249,210,0.59)';
+    ctx.strokeStyle = 'rgba(255,249,210,0.32)';
     ctx.stroke(crack);
     ctx.restore();
 
@@ -705,9 +718,9 @@ export class Keyboard25D {
       panel.lineTo(0, 1.12);
       panel.closePath();
       const panelShade = ctx.createLinearGradient(0, 0.09, 0, 1);
-      panelShade.addColorStop(0, `rgba(255,255,255,${0.29 - press * 0.20})`);
+      panelShade.addColorStop(0, `rgba(255,255,255,${0.16 - press * 0.10})`);
       panelShade.addColorStop(0.76, 'rgba(255,255,255,0)');
-      panelShade.addColorStop(1, 'rgba(88,61,40,0.13)');
+      panelShade.addColorStop(1, 'rgba(88,61,40,0.06)');
       ctx.fillStyle = panelShade;
       ctx.fill(panel);
 
@@ -723,13 +736,13 @@ export class Keyboard25D {
         ctx.restore();
       }
       ctx.lineWidth = 0.018 + drop * 0.16;
-      ctx.strokeStyle = 'rgba(73,58,45,0.42)';
+      ctx.strokeStyle = 'rgba(73,58,45,0.26)';
       ctx.stroke(panelSeam);
       ctx.restore();
     }
 
     ctx.lineWidth = 0.018;
-    ctx.strokeStyle = 'rgba(73,58,45,0.45)';
+    ctx.strokeStyle = 'rgba(73,58,45,0.28)';
     ctx.beginPath();
     ctx.moveTo(0, 0.085);
     ctx.lineTo(0, 1);
@@ -743,9 +756,9 @@ export class Keyboard25D {
     well.bezierCurveTo(-0.136, 0.43, -0.051, 0.33, 0, 0.28);
     well.closePath();
     fillShaded(ctx, well, colors.mouseWheelWell, ctx.createLinearGradient(0, 0.28, 0.04, 0.83), [
-      [0, 'rgba(15,10,6,0.79)'],
-      [0.69, 'rgba(15,10,6,0.34)'],
-      [1, 'rgba(255,236,191,0.29)'],
+      [0, 'rgba(60,40,24,0.40)'],
+      [0.69, 'rgba(60,40,24,0.18)'],
+      [1, 'rgba(255,236,191,0.15)'],
     ]);
 
     const wheel = new Path2D();

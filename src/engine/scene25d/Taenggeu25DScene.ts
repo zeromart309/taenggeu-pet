@@ -31,10 +31,10 @@ const PET_TOP_CLEARANCE = 1.15;
 const PET_GROUND_OFFSET = 1.03;
 
 const CAMERA_FRAMING = {
-  'classic-desk': { petX: 0.51, centerY: 0.51, radius: 0.236, deskGap: 0.025, skew: 0.08 },
-  'front-closeup': { petX: 0.50, centerY: 0.52, radius: 0.255, deskGap: 0.015, skew: 0.055 },
-  'top-down': { petX: 0.51, centerY: 0.50, radius: 0.20, deskGap: 0.13, skew: 0.045 },
-  'corner-peek': { petX: 0.55, centerY: 0.51, radius: 0.22, deskGap: 0.03, skew: 0.095 },
+  'classic-desk': { petX: 0.51, centerY: 0.51, radius: 0.236, deskGap: 0.025, skew: 0.032 },
+  'front-closeup': { petX: 0.50, centerY: 0.52, radius: 0.255, deskGap: 0.015, skew: 0.022 },
+  'top-down': { petX: 0.51, centerY: 0.50, radius: 0.20, deskGap: 0.13, skew: 0.018 },
+  'corner-peek': { petX: 0.55, centerY: 0.51, radius: 0.22, deskGap: 0.03, skew: 0.040 },
 } satisfies Record<CameraPresetId, {
   petX: number; centerY: number; radius: number; deskGap: number; skew: number;
 }>;
@@ -82,7 +82,7 @@ export class Taenggeu25DScene implements TaenggeuStage {
   // Current viewport logical layout cache (for particle key projections)
   private viewW = 360;
   private viewH = 360;
-  private stageLayout = { trayCx: 180, trayCy: 250, unitPx: 14, skew: 0.08 };
+  private stageLayout = { trayCx: 180, trayCy: 250, unitPx: 14, skew: 0.032 };
   private crownPos = { x: 180, y: 80, scalePx: 72 };
   private dirtyImmediateRender = true;
 
