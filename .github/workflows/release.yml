@@ -1,0 +1,185 @@
+name: Build Cross-Platform Release
+
+"on":
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      macos_only:
+        description: Only build macOS
+        type: boolean
+        default: false
+      windows_only:
+        description: Only build Windows
+        type: boolean
+        default: false
+      release_tag:
+        description: Optional version tag for artifact names (for example, v0.1.0)
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  PNPM_VERSION: '12.11.2'
+  NODE_VERSION: '24'
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'pnpm'
+      - name: Resolve artifact version
+        id: version
+        shell: bash
+        env:
+          REQUESTED_TAG: ${{ inputs.release_tag }}
+          MACOS_ONLY: ${{ inputs.macos_only }}
+          WINDOWS_ONLY: ${{ inputs.windows_only }}
+        run: |
+          if [[ "$MACOS_ONLY" == true && "$WINDOWS_ONLY" == true ]]; then
+            echo "::error::Choose at most one platform filter."
+            exit 1
+          fi
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            version="${GITHUB_REF_NAME#v}"
+          elif [[ -n "$REQUESTED_TAG" ]]; then
+            version="${REQUESTED_TAG#v}"
+          else
+            version="$(node -p "require('./src-tauri/tauri.conf.json').version")"
+          fi
+          if [[ ! "$version" =~ ^[0-9][0-9A-Za-z._+-]*$ ]]; then
+            echo "::error::The release version must start with a digit and be safe to use in a filename."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm build
+      - run: pnpm validate:pack skins/presets/official-starter
+
+  build-windows:
+    needs: verify
+    if: ${{ !inputs.macos_only }}
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'pnpm'
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - run: pnpm install --frozen-lockfile
+      - run: cargo check --locked --manifest-path src-tauri/Cargo.toml --target x86_64-pc-windows-msvc
+      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml --target x86_64-pc-windows-msvc
+      - run: pnpm tauri build --target x86_64-pc-windows-msvc --bundles nsis
+      - name: Rename and hash NSIS installer
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          $installers = @(Get-ChildItem 'src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*-setup.exe' -File)
+          if ($installers.Count -ne 1) {
+            throw "Expected one NSIS installer, found $($installers.Count)."
+          }
+          New-Item -ItemType Directory -Path release-assets | Out-Null
+          $name = "TaenggeuPet-${env:VERSION}-x64-setup.exe"
+          $asset = Join-Path release-assets $name
+          Copy-Item $installers[0].FullName $asset
+          $hash = (Get-FileHash $asset -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $name" | Set-Content -Path "$asset.sha256" -Encoding ascii
+      - uses: actions/upload-artifact@v4
+        with:
+          name: taenggeupet-windows-x64
+          path: release-assets/*
+          if-no-files-found: error
+
+  build-macos:
+    needs: verify
+    if: ${{ !inputs.windows_only }}
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'pnpm'
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - run: pnpm install --frozen-lockfile
+      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
+      - run: pnpm tauri build --target universal-apple-darwin --bundles app
+        env:
+          APPLE_SIGNING_IDENTITY: '-'
+      - name: Sign, package and verify macOS artifacts
+        shell: bash
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+          MACOS_SIGNING_CERT_P12_BASE64: ${{ secrets.MACOS_SIGNING_CERT_P12_BASE64 }}
+          MACOS_SIGNING_CERT_PASSWORD: ${{ secrets.MACOS_SIGNING_CERT_PASSWORD }}
+        run: |
+          bundle="src-tauri/target/universal-apple-darwin/release/bundle/macos"
+          app="$bundle/TaenggeuPet.app"
+          executable="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")"
+          lipo -verify_arch arm64 x86_64 "$app/Contents/MacOS/$executable"
+
+          scripts/macos-codesign.sh sign "$app"
+          requirement="$(scripts/macos-codesign.sh requirement "$app")"
+          staging="$(mktemp -d)"
+          trap 'rm -rf "$staging"' EXIT
+          ditto "$app" "$staging/TaenggeuPet.app"
+          ln -s /Applications "$staging/Applications"
+
+          mkdir release-assets
+          prefix="TaenggeuPet-$VERSION-macos-universal"
+          dmg="release-assets/$prefix.dmg"
+          archive="release-assets/$prefix.app.tar.gz"
+          hdiutil create -volname TaenggeuPet -srcfolder "$staging" -format UDZO "$dmg"
+          tar -czf "$archive" -C "$bundle" TaenggeuPet.app
+          scripts/macos-codesign.sh verify-artifact "$dmg" "$requirement"
+          scripts/macos-codesign.sh verify-artifact "$archive" "$requirement"
+          cd release-assets
+          for asset in "$prefix.dmg" "$prefix.app.tar.gz"; do
+            shasum -a 256 "$asset" > "$asset.sha256"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: taenggeupet-macos-universal
+          path: release-assets/*
+          if-no-files-found: error
+
+  release:
+    needs: [build-windows, build-macos]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: taenggeupet-*
+          path: release-assets
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          fail_on_unmatched_files: true
+          files: release-assets/*
