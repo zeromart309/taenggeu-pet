@@ -242,7 +242,9 @@ jobs:
           dmg="release-assets/$prefix.dmg"
           archive="release-assets/$prefix.app.tar.gz"
           hdiutil create -volname TaenggeuPet -srcfolder "$staging" -format UDZO "$dmg"
-          tar -czf "$archive" -C "$bundle" TaenggeuPet.app
+          # Tauri extracts the archive directly and cannot install AppleDouble entries.
+          COPYFILE_DISABLE=1 tar -czf "$archive" -C "$bundle" TaenggeuPet.app
+          tar -tzf "$archive" | awk '/(^|\/)\._/ { bad = 1 } END { exit bad }'
           scripts/macos-codesign.sh verify-artifact "$dmg" "$requirement"
           scripts/macos-codesign.sh verify-artifact "$archive" "$requirement"
           cd release-assets

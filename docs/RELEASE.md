@@ -20,7 +20,7 @@ mkdir -p release-assets
 bundle=src-tauri/target/universal-apple-darwin/release/bundle
 prefix=TaenggeuPet-0.1.0-macos-universal
 cp "$bundle"/dmg/*.dmg "release-assets/$prefix.dmg"
-tar -czf "release-assets/$prefix.app.tar.gz" -C "$bundle/macos" TaenggeuPet.app
+COPYFILE_DISABLE=1 tar -czf "release-assets/$prefix.app.tar.gz" -C "$bundle/macos" TaenggeuPet.app
 ```
 
 Tauri 将 `.app` 和 `.dmg` 分别写入 `src-tauri/target/[target/]release/bundle/macos/` 和 `bundle/dmg/`。上面的 `tar` 命令从 `.app` 生成更新页使用的归档，并保存到 `release-assets/`。归档应保留顶层 `TaenggeuPet.app`。
