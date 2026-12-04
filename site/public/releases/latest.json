@@ -9,21 +9,51 @@
       "browser_download_url": "https://taenggeu-pet.pages.dev/releases/v0.1.0/TaenggeuPet-0.1.0-macos-universal.app.tar.gz",
       "sha256": "d55fcf71757635708593679f9603fa6f45afc987ff85eba373203e05e8a65804",
       "size": 8894383,
-      "platform": "macos"
+      "platform": "macos",
+      "mirrors": [
+        {
+          "name": "GitHub",
+          "url": "https://github.com/zeromart309/taenggeu-pet-releases/releases/download/v0.1.0/TaenggeuPet-0.1.0-macos-universal.app.tar.gz"
+        },
+        {
+          "name": "ghfast.top",
+          "url": "https://ghfast.top/https://github.com/zeromart309/taenggeu-pet-releases/releases/download/v0.1.0/TaenggeuPet-0.1.0-macos-universal.app.tar.gz"
+        }
+      ]
     },
     {
       "name": "TaenggeuPet-0.1.0-macos-universal.dmg",
       "browser_download_url": "https://taenggeu-pet.pages.dev/releases/v0.1.0/TaenggeuPet-0.1.0-macos-universal.dmg",
       "sha256": "dcd3dbe15f4a5e9090876c524f6f16d0c37185365d06c872df5d5656a2fadedc",
       "size": 8970775,
-      "platform": "macos"
+      "platform": "macos",
+      "mirrors": [
+        {
+          "name": "GitHub",
+          "url": "https://github.com/zeromart309/taenggeu-pet-releases/releases/download/v0.1.0/TaenggeuPet-0.1.0-macos-universal.dmg"
+        },
+        {
+          "name": "ghfast.top",
+          "url": "https://ghfast.top/https://github.com/zeromart309/taenggeu-pet-releases/releases/download/v0.1.0/TaenggeuPet-0.1.0-macos-universal.dmg"
+        }
+      ]
     },
     {
       "name": "TaenggeuPet-0.1.0-x64-setup.exe",
       "browser_download_url": "https://taenggeu-pet.pages.dev/releases/v0.1.0/TaenggeuPet-0.1.0-x64-setup.exe",
       "sha256": "d87f247c9b520af9cb5fe16330b2ec0a303232c7412c6371acf85ef6a7dc5155",
       "size": 3872645,
-      "platform": "windows"
+      "platform": "windows",
+      "mirrors": [
+        {
+          "name": "GitHub",
+          "url": "https://github.com/zeromart309/taenggeu-pet-releases/releases/download/v0.1.0/TaenggeuPet-0.1.0-x64-setup.exe"
+        },
+        {
+          "name": "ghfast.top",
+          "url": "https://ghfast.top/https://github.com/zeromart309/taenggeu-pet-releases/releases/download/v0.1.0/TaenggeuPet-0.1.0-x64-setup.exe"
+        }
+      ]
     }
   ]
 }

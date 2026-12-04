@@ -273,10 +273,10 @@ const messages = {
     "ダウンロード元とミラー",
   ],
   primarySource: [
-    "主下载源为 Cloudflare R2。",
-    "Cloudflare R2 is the primary download source.",
-    "기본 다운로드 출처는 Cloudflare R2입니다.",
-    "主なダウンロード元は Cloudflare R2 です。",
+    "主下载源为 Cloudflare Pages。GitHub 为发行原链，ghfast.top 为第三方备用下载。",
+    "Cloudflare Pages is the primary source. GitHub links to the original release files. ghfast.top is a third-party fallback.",
+    "기본 다운로드는 Cloudflare Pages에서 제공됩니다. GitHub는 공식 릴리스 링크이며, ghfast.top은 타사 대체 다운로드입니다.",
+    "メインの配布元は Cloudflare Pages です。GitHub は公式リリースの直接リンク、ghfast.top は第三者による予備のダウンロード先です。",
   ],
   mirrorPending: [
     "暂无备用镜像",
