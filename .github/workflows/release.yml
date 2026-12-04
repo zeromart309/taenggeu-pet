@@ -190,7 +190,7 @@ jobs:
   build-macos:
     needs: verify
     if: ${{ !inputs.windows_only }}
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
