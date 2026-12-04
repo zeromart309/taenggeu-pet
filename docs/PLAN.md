@@ -55,7 +55,9 @@
 - [ ] Windows x64 便携版复用安装包的同一次编译，发布独立 ZIP、SHA-256 和运行说明。便携版可检查版本并手动下载新版。
 - [ ] 官网、GitHub Release 和应用共用中文与英文发布说明。校验版本号、Git Tag、安装包和清单一致。
 - [x] 优化 GitHub Actions 的 Rust 缓存及并行构建。[旧版基线](https://github.com/zeromart309/taenggeu-pet/actions/runs/47293903386) 用时 18 分 59 秒。[冷缓存](https://github.com/zeromart309/taenggeu-pet/actions/runs/47328262363) 10 分 06 秒，[热缓存](https://github.com/zeromart309/taenggeu-pet/actions/runs/47329797985) 3 分 53 秒，三个 Rust 缓存均命中。
-- [ ] 在 Windows 上验收从 v0.1.0 升级、取消 UAC、卸载和便携版普通权限启动。在 macOS 上验收正式签名更新和重启。
+- [x] 在本机用隔离包验证 macOS 签名更新、覆盖安装和重启。从 0.1.99 升级到 0.2.0 后，同证书签名的测试包保留了辅助功能与输入监控授权。
+- [ ] 验收 GitHub CI 的正式 macOS 签名产物，以及从 v0.1.0 ad-hoc 包迁移后的授权行为。
+- [ ] 在 Windows 上验收从 v0.1.0 升级、取消 UAC、卸载和便携版普通权限启动。
 
 #### 桌面设置与交互修复
 
