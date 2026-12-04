@@ -8,12 +8,13 @@ export class SoundFx {
   private noise?: AudioBuffer;
   private lastKey = -Infinity;
   private lastChime = -Infinity;
-  private enabled = localStorage.getItem(SOUND_KEY) === 'true';
+  private enabled: boolean;
   private profile: SoundProfileId =
     localStorage.getItem(PROFILE_KEY) === 'walnut' ? 'walnut' : 'cream';
   private readonly controls = [...document.querySelectorAll<HTMLButtonElement>('[data-sound-toggle]')];
 
-  constructor() {
+  constructor(private readonly usePreferences = false) {
+    this.enabled = !usePreferences && localStorage.getItem(SOUND_KEY) === 'true';
     for (const button of this.controls) button.addEventListener('click', this.toggle);
     window.addEventListener('pointerdown', this.unlock);
     window.addEventListener('keydown', this.unlock);
@@ -34,8 +35,13 @@ export class SoundFx {
     }
   }
 
+  public setEnabled(enabled: boolean): void {
+    this.enabled = enabled;
+    this.renderControls();
+  }
+
   private readonly sync = (event: StorageEvent) => {
-    if (event.key === SOUND_KEY) {
+    if (event.key === SOUND_KEY && !this.usePreferences) {
       this.enabled = event.newValue === 'true';
       this.renderControls();
     } else if (event.key === PROFILE_KEY) {

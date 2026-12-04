@@ -5,7 +5,8 @@ import eggProfile from './eggProfile.json';
 const GLASSES_CENTER = 0.30;
 const GLASSES_RADIUS = 0.264;
 const BODY_HALF_HEIGHT = 1.1394;
-const STANDING_FLOOR = 1.3206;
+const RADIUS_TO_UNIT = 0.78;
+export const PET_GROUND_OFFSET = 1.3206 * RADIUS_TO_UNIT;
 
 export interface ArtRenderParams {
   cx: number;
@@ -120,13 +121,13 @@ export function drawTaenggeu25D(
   p: ArtRenderParams,
 ): { crownX: number; crownY: number } {
   const r = p.radius;
-  const u = r * 0.78;
+  const u = r * RADIUS_TO_UNIT;
   const isBaked = p.slots.bodyFinish === 'baked-caramel';
   const rotZ = p.leanZ - p.bodyLookX * 0.06 + p.dragTiltZ + p.wobble + p.previewYaw * 0.14;
   const pitchY = p.leanX * 0.45 - p.bodyLookY * 0.09 + p.dragTiltX * 0.6 + p.previewPitch * 0.35;
 
   const anchorX = p.cx + p.bodyLookX * u * 0.07;
-  const groundY = p.cy + STANDING_FLOOR * u;
+  const groundY = p.cy + PET_GROUND_OFFSET * r;
   const pivotY = u * (BODY_HALF_HEIGHT + 0.09 * p.postureBlend);
   const footY = groundY - u * (0.125 + p.postureBlend * 0.02);
 

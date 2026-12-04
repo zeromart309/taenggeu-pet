@@ -107,12 +107,25 @@ pub fn configure_pet_window(window: &WebviewWindow, always_on_top: bool) {
             );
             behavior.insert(Behavior::FullScreenAuxiliary);
             native.setCollectionBehavior(behavior);
-            native.setLevel(if always_on_top {
-                NSStatusWindowLevel
-            } else {
-                NSNormalWindowLevel
-            });
+            set_pet_level(native, always_on_top);
         });
+    });
+}
+
+pub fn set_always_on_top(window: &WebviewWindow, always_on_top: bool) {
+    let win = window.clone();
+    let _ = window.run_on_main_thread(move || {
+        let _ = with_native_window(&win, |_, native| {
+            set_pet_level(native, always_on_top);
+        });
+    });
+}
+
+fn set_pet_level(native: &NSWindow, always_on_top: bool) {
+    native.setLevel(if always_on_top {
+        NSStatusWindowLevel
+    } else {
+        NSNormalWindowLevel
     });
 }
 

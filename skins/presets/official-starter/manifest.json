@@ -5,7 +5,7 @@
   "name": "官方泰蛋核心工坊包",
   "author": "TaenggeuPet",
   "version": "1.0.0",
-  "description": "包含官方常规 Fresh、#1 墨镜烤蛋波点帽与奶黄锯齿底壳分块资源",
+  "description": "包含常规水煮蛋和墨镜烤蛋预设，以及波点头巾帽与奶黄锯齿蛋壳等配件",
   "parts": [
     {
       "partId": "yellow-jagged-shell",

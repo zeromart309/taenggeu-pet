@@ -1,7 +1,7 @@
 {
   "partId": "round-sunglasses",
   "slot": "eyewear",
-  "displayName": "官方 #1 黑圆框墨镜",
+  "displayName": "黑圆框墨镜",
   "bodyScaleTarget": "regular",
   "model": "model.glb",
   "anchor": "Anchor_EyeBridge"

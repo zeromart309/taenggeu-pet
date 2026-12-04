@@ -4,7 +4,7 @@ use std::fs;
 use std::path::PathBuf;
 use tauri::{AppHandle, Manager};
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkshopSlotSelection {
     pub body_finish: Option<String>,
@@ -28,13 +28,16 @@ impl Default for WorkshopSlotSelection {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct AppSettings {
     pub x: Option<i32>,
     pub y: Option<i32>,
     pub display_id: Option<String>,
     pub scale: f64,
+    pub pet_scale: f64,
+    pub theme: String,
+    pub sound_enabled: bool,
     #[serde(default = "default_opacity")]
     pub opacity: f64,
     pub keyboard_scale: f64,
@@ -62,6 +65,9 @@ impl Default for AppSettings {
             y: None,
             display_id: None,
             scale: 1.0,
+            pet_scale: 1.0,
+            theme: "system".to_string(),
+            sound_enabled: false,
             opacity: default_opacity(),
             keyboard_scale: 1.0,
             mouse_scale: 1.0,
@@ -80,6 +86,91 @@ impl Default for AppSettings {
             tints: BTreeMap::new(),
             fps_cap: 60,
         }
+    }
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PreferencesPatch {
+    pub pet_scale: Option<f64>,
+    pub scale: Option<f64>,
+    pub keyboard_scale: Option<f64>,
+    pub mouse_scale: Option<f64>,
+    pub opacity: Option<f64>,
+    pub render_mode: Option<String>,
+    pub camera_preset: Option<String>,
+    pub keyboard_layout: Option<String>,
+    pub posture: Option<String>,
+    pub fps_cap: Option<u32>,
+    pub theme: Option<String>,
+    pub sound_enabled: Option<bool>,
+    pub always_on_top: Option<bool>,
+    pub click_through: Option<bool>,
+    pub global_input_enabled: Option<bool>,
+    pub privacy_password_guard: Option<bool>,
+    pub power_save_fullscreen: Option<bool>,
+}
+
+impl PreferencesPatch {
+    pub fn apply(self, settings: &mut AppSettings) {
+        if let Some(value) = self.pet_scale {
+            settings.pet_scale = clamp_desk_scale(value);
+        }
+        if let Some(value) = self.scale {
+            settings.scale = clamp_scale(value);
+        }
+        if let Some(value) = self.keyboard_scale {
+            settings.keyboard_scale = clamp_desk_scale(value);
+        }
+        if let Some(value) = self.mouse_scale {
+            settings.mouse_scale = clamp_desk_scale(value);
+        }
+        if let Some(value) = self.opacity {
+            settings.opacity = clamp_opacity(value);
+        }
+        if let Some(value) = self.render_mode {
+            settings.render_mode = normalize_render_mode(&value);
+        }
+        if let Some(value) = self.camera_preset {
+            settings.camera_preset = normalize_camera_preset(&value);
+        }
+        if let Some(value) = self.keyboard_layout {
+            settings.keyboard_layout = normalize_keyboard_layout(&value);
+        }
+        if let Some(value) = self.posture {
+            settings.posture = normalize_posture(&value);
+        }
+        if let Some(value) = self.fps_cap {
+            settings.fps_cap = clamp_fps_cap(value);
+        }
+        if let Some(value) = self.theme {
+            settings.theme = normalize_theme(&value);
+        }
+        if let Some(value) = self.sound_enabled {
+            settings.sound_enabled = value;
+        }
+        if let Some(value) = self.always_on_top {
+            settings.always_on_top = value;
+        }
+        if let Some(value) = self.click_through {
+            settings.click_through = value;
+        }
+        if let Some(value) = self.global_input_enabled {
+            settings.global_input_enabled = value;
+        }
+        if let Some(value) = self.privacy_password_guard {
+            settings.privacy_password_guard = value;
+        }
+        if let Some(value) = self.power_save_fullscreen {
+            settings.power_save_fullscreen = value;
+        }
+    }
+}
+
+fn normalize_theme(raw: &str) -> String {
+    match raw {
+        "light" | "dark" => raw.to_string(),
+        _ => "system".to_string(),
     }
 }
 
@@ -166,6 +257,8 @@ pub fn load_settings(app: &AppHandle) -> AppSettings {
         return AppSettings::default();
     };
     parsed.scale = clamp_scale(parsed.scale);
+    parsed.pet_scale = clamp_desk_scale(parsed.pet_scale);
+    parsed.theme = normalize_theme(&parsed.theme);
     parsed.opacity = clamp_opacity(parsed.opacity);
     parsed.keyboard_scale = clamp_desk_scale(parsed.keyboard_scale);
     parsed.mouse_scale = clamp_desk_scale(parsed.mouse_scale);
@@ -203,8 +296,43 @@ mod tests {
         let settings: AppSettings = serde_json::from_str(r#"{"fpsCap":75}"#).unwrap();
         assert_eq!(settings.scale, 1.0);
         assert_eq!(settings.opacity, 1.0);
+        assert_eq!(settings.pet_scale, 1.0);
+        assert_eq!(settings.theme, "system");
+        assert!(!settings.sound_enabled);
         assert_eq!(settings.fps_cap, 75);
         assert_eq!(AppSettings::default().fps_cap, 60);
+    }
+
+    #[test]
+    fn partial_preferences_normalize_and_preserve_other_settings() {
+        let mut settings = AppSettings {
+            scale: 0.8,
+            sound_enabled: true,
+            ..AppSettings::default()
+        };
+        let patch: PreferencesPatch = serde_json::from_value(serde_json::json!({
+            "petScale": 1.6,
+            "keyboardScale": 0.5,
+            "theme": "dark",
+            "soundEnabled": false,
+            "alwaysOnTop": false,
+            "globalInputEnabled": false,
+            "privacyPasswordGuard": false,
+            "powerSaveFullscreen": false
+        }))
+        .unwrap();
+        patch.apply(&mut settings);
+
+        assert_eq!(settings.pet_scale, 1.45);
+        assert_eq!(settings.scale, 0.8);
+        assert_eq!(settings.keyboard_scale, 0.65);
+        assert_eq!(settings.theme, "dark");
+        assert!(!settings.sound_enabled);
+        assert!(!settings.always_on_top);
+        assert!(!settings.global_input_enabled);
+        assert!(!settings.privacy_password_guard);
+        assert!(!settings.power_save_fullscreen);
+        assert_eq!(normalize_theme("unknown"), "system");
     }
 
     #[test]

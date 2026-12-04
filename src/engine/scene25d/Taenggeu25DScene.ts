@@ -12,7 +12,7 @@ import { SoundFx } from '../audio/soundFx';
 import type { TaenggeuStage } from '../stage';
 import { Keyboard25D } from './Keyboard25D';
 import { ParticleFx25D } from './ParticleFx25D';
-import { drawTaenggeu25D } from './TaenggeuArt25D';
+import { drawTaenggeu25D, PET_GROUND_OFFSET } from './TaenggeuArt25D';
 
 function damp(current: number, target: number, lambda: number, dt: number): number {
   return current + (target - current) * (1 - Math.exp(-lambda * dt));
@@ -28,7 +28,7 @@ const DEFAULT_SLOTS: WorkshopSlotSelection = {
 };
 
 const PET_TOP_CLEARANCE = 1.15;
-const PET_GROUND_OFFSET = 1.03;
+const PET_SIDE_CLEARANCE = 1.13;
 
 const CAMERA_FRAMING = {
   'classic-desk': { petX: 0.51, centerY: 0.51, radius: 0.236, deskGap: 0.025, skew: 0.032 },
@@ -50,10 +50,12 @@ export class Taenggeu25DScene implements TaenggeuStage {
   private readonly keyboard = new Keyboard25D();
   private privacyRenderPending = false;
   private readonly particles = new ParticleFx25D();
-  private readonly sound = new SoundFx();
+  private readonly sound: SoundFx;
+  private readonly useSoundPreferences: boolean;
   private readonly stateMachine = new PetStateMachine();
 
   private cameraPreset: CameraPresetId = 'classic-desk';
+  private petScale = 1;
   private posture: PostureId = 'standing';
   private postureBlend = 0;
   private forcedExpression: ExpressionId = 'auto';
@@ -86,8 +88,10 @@ export class Taenggeu25DScene implements TaenggeuStage {
   private crownPos = { x: 180, y: 80, scalePx: 72 };
   private dirtyImmediateRender = true;
 
-  constructor(container: HTMLElement, opts: { canvas?: HTMLCanvasElement; orbit?: boolean }) {
+  constructor(container: HTMLElement, opts: { canvas?: HTMLCanvasElement; orbit?: boolean; soundPreferences?: boolean }) {
     this.container = container;
+    this.useSoundPreferences = opts.soundPreferences ?? false;
+    this.sound = new SoundFx(this.useSoundPreferences);
     this.isWorkshopStage = Boolean(opts.orbit);
 
     const canvas = opts.canvas ?? document.createElement('canvas');
@@ -188,8 +192,8 @@ export class Taenggeu25DScene implements TaenggeuStage {
   }
 
   public resize(): void {
-    const w = Math.max(this.container.clientWidth, 120);
-    const h = Math.max(this.container.clientHeight, 120);
+    const w = Math.max(this.container.clientWidth, 1);
+    const h = Math.max(this.container.clientHeight, 1);
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     this.viewW = w;
     this.viewH = h;
@@ -351,7 +355,11 @@ export class Taenggeu25DScene implements TaenggeuStage {
   }
 
   public async applySettings(settings: AppSettings): Promise<void> {
+    if (this.useSoundPreferences) {
+      this.sound.setEnabled(settings.soundEnabled);
+    }
     this.posture = settings.posture ?? 'standing';
+    this.petScale = settings.petScale ?? 1;
     this.fpsCap = settings.fpsCap || 60;
     this.setCameraPreset(settings.cameraPreset);
     if (this.keyboard.getLayout() !== settings.keyboardLayout) {
@@ -382,35 +390,44 @@ export class Taenggeu25DScene implements TaenggeuStage {
     const framing = CAMERA_FRAMING[this.cameraPreset];
     const base = Math.min(this.viewW, this.viewH);
     const margin = base * 0.035;
-    const preferredRadius = base * framing.radius;
-    const preferredUnitPx = preferredRadius * UNIT_PER_PET_RADIUS;
+    const baseRadius = base * framing.radius;
+    const preferredRadius = baseRadius * this.petScale;
+    const preferredUnitPx = baseRadius * UNIT_PER_PET_RADIUS;
     const preferredDesk = this.keyboard.getDeskGeometry(preferredUnitPx, framing.skew);
     const preferredAssemblyHeight =
-      preferredRadius * (PET_TOP_CLEARANCE + PET_GROUND_OFFSET + framing.deskGap)
+      preferredRadius * (PET_TOP_CLEARANCE + PET_GROUND_OFFSET)
+      + baseRadius * framing.deskGap
       + preferredDesk.maxBackDepth
       + preferredDesk.maxFrontDepth;
     const fit = Math.min(
       1,
       (this.viewW - 2 * margin) / preferredDesk.maxWidth,
+      (this.viewW - 2 * margin) / (2 * preferredRadius * PET_SIDE_CLEARANCE),
       (this.viewH - 2 * margin) / preferredAssemblyHeight,
     );
     const petRadius = preferredRadius * fit;
     const mouseUnitPx = preferredUnitPx * fit;
     const desk = this.keyboard.getDeskGeometry(mouseUnitPx, framing.skew);
-    const petCx = this.viewW * framing.petX;
+    const horizontalExtent = petRadius * PET_SIDE_CLEARANCE;
+    const petCx = Math.max(
+      margin + horizontalExtent,
+      Math.min(this.viewW * framing.petX, this.viewW - margin - horizontalExtent),
+    );
     const trayCx = Math.max(
       margin + desk.left,
-      Math.min(petCx + margin, this.viewW - margin - desk.right),
+      Math.min(this.viewW * framing.petX + margin, this.viewW - margin - desk.right),
     );
-    const topExtent = petRadius * PET_TOP_CLEARANCE;
-    const deskOffsetFromPet = petRadius * (PET_GROUND_OFFSET + framing.deskGap) + desk.backDepth;
-    const bottomExtent = deskOffsetFromPet + desk.frontDepth;
-    const targetPetCy = this.viewH * framing.centerY - (bottomExtent - topExtent) * 0.5;
-    const petCy = Math.max(
-      margin + topExtent,
-      Math.min(targetPetCy, this.viewH - margin - bottomExtent),
+    const groundToTop = petRadius * (PET_TOP_CLEARANCE + PET_GROUND_OFFSET);
+    const groundToTray = baseRadius * fit * framing.deskGap + desk.backDepth;
+    const groundToBottom = groundToTray + desk.frontDepth;
+    const targetGround = this.viewH * framing.centerY
+      + (baseRadius * fit * (PET_TOP_CLEARANCE + PET_GROUND_OFFSET) - groundToBottom) * 0.5;
+    const ground = Math.max(
+      margin + groundToTop,
+      Math.min(targetGround, this.viewH - margin - groundToBottom),
     );
-    const trayCy = Math.min(this.viewH - margin - desk.frontDepth, petCy + deskOffsetFromPet);
+    const petCy = ground - petRadius * PET_GROUND_OFFSET;
+    const trayCy = ground + groundToTray;
 
     return { petCx, petCy, petRadius, trayCx, trayCy, unitPx: desk.unitPx, mouseUnitPx, skew: framing.skew };
   }

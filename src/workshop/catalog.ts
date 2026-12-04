@@ -71,13 +71,13 @@ export const BUILTIN_PARTS: BuiltinSlotPart[] = [
   {
     partId: 'fresh-ivory',
     slot: 'body_finish',
-    displayName: 'Fresh 象牙白',
+    displayName: '象牙白',
     previewHex: '#fbfaf6',
   },
   {
     partId: 'baked-caramel',
     slot: 'body_finish',
-    displayName: 'Baked Egg 焦糖',
+    displayName: '焦糖',
     previewHex: '#e7b98f',
   },
   {
@@ -209,8 +209,7 @@ export const BUILTIN_PARTS: BuiltinSlotPart[] = [
 export const BUILTIN_PRESETS: BuiltinPreset[] = [
   {
     presetId: 'classic-fresh-taenggeu',
-    name: 'Fresh 泰蛋',
-    tag: '原款',
+    name: '常规水煮蛋',
     bodyVariant: 'regular',
     slots: {
       bodyFinish: 'fresh-ivory',
@@ -223,8 +222,7 @@ export const BUILTIN_PRESETS: BuiltinPreset[] = [
   },
   {
     presetId: 'baked-egg-official',
-    name: 'Baked Egg 烤蛋',
-    tag: '官方 #1',
+    name: '墨镜烤蛋',
     bodyVariant: 'regular',
     slots: {
       bodyFinish: 'baked-caramel',

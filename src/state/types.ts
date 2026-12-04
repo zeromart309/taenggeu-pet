@@ -1,3 +1,4 @@
+export type ThemePreference = 'system' | 'light' | 'dark';
 export type KeyboardLayoutId = '65' | '75' | '108';
 export type RenderModeId = '2.5d' | '3d';
 export type CameraPresetId = 'classic-desk' | 'front-closeup' | 'top-down' | 'corner-peek';
@@ -36,6 +37,9 @@ export interface AppSettings {
   y: number | null;
   displayId: string | null;
   scale: number;
+  petScale: number;
+  theme: ThemePreference;
+  soundEnabled: boolean;
   opacity: number;
   keyboardScale: number;
   mouseScale: number;

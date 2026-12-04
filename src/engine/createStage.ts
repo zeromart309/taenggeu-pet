@@ -4,7 +4,7 @@ import type { TaenggeuStage } from './stage';
 export async function createStage(
   mode: RenderModeId,
   container: HTMLElement,
-  opts: { orbit?: boolean } = {},
+  opts: { orbit?: boolean; soundPreferences?: boolean } = {},
 ): Promise<TaenggeuStage> {
   if (mode === '3d') {
     const { TaenggeuScene } = await import('./scene/TaenggeuScene');

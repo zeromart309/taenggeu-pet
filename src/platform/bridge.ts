@@ -12,11 +12,8 @@ import type {
 export const isTauriRuntime =
   typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
+const SOUND_KEY = 'taenggeu-sound-enabled';
 const STORAGE_KEY = 'taenggeu-pet.preview-settings.v1';
-const channel =
-  !isTauriRuntime && typeof BroadcastChannel !== 'undefined'
-    ? new BroadcastChannel('taenggeu-preview-sync')
-    : null;
 
 export function defaultSettings(): AppSettings {
   return {
@@ -24,6 +21,9 @@ export function defaultSettings(): AppSettings {
     y: null,
     displayId: null,
     scale: 1.0,
+    petScale: 1.0,
+    theme: 'system',
+    soundEnabled: false,
     opacity: 1.0,
     keyboardScale: 1.0,
     mouseScale: 1.0,
@@ -71,6 +71,11 @@ function normalizeStageSettings(settings: AppSettings): AppSettings {
   return {
     ...settings,
     scale: clampPetScale(settings.scale),
+    petScale: clampDeskScale(settings.petScale),
+    keyboardScale: clampDeskScale(settings.keyboardScale),
+    mouseScale: clampDeskScale(settings.mouseScale),
+    theme: settings.theme === 'dark' || settings.theme === 'light' ? settings.theme : 'system',
+    soundEnabled: settings.soundEnabled === true,
     opacity: clampOpacity(settings.opacity),
     fpsCap: normalizeFpsCap(settings.fpsCap),
   };
@@ -93,11 +98,10 @@ function normalizeRenderMode(value: unknown): AppSettings['renderMode'] {
 function loadBrowserSettings(): AppSettings {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return defaultSettings();
-    const parsed = { ...defaultSettings(), ...JSON.parse(raw) };
+    const parsed = { ...defaultSettings(), ...(raw ? JSON.parse(raw) : {}) };
+    const legacySound = localStorage.getItem(SOUND_KEY);
+    if (legacySound !== null) parsed.soundEnabled = legacySound === 'true';
     parsed.bodyVariant = 'regular';
-    parsed.keyboardScale = clampDeskScale(parsed.keyboardScale);
-    parsed.mouseScale = clampDeskScale(parsed.mouseScale);
     parsed.posture = normalizePosture(parsed.posture);
     parsed.renderMode = normalizeRenderMode(parsed.renderMode);
     if (parsed.activePreset === 'giant-30cm-taenggeu') {
@@ -112,7 +116,6 @@ function loadBrowserSettings(): AppSettings {
 function saveBrowserSettings(settings: AppSettings): void {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
-    channel?.postMessage({ type: 'settings', payload: settings });
   } catch {
     // ignore quota issues in preview
   }
@@ -182,6 +185,33 @@ export async function updateAppearance(params: {
   };
   saveBrowserSettings(next);
   return next;
+}
+
+export type PreferencesPatch = Partial<Pick<AppSettings,
+  | 'petScale' | 'scale' | 'keyboardScale' | 'mouseScale' | 'opacity'
+  | 'renderMode' | 'cameraPreset' | 'keyboardLayout' | 'posture' | 'fpsCap'
+  | 'theme' | 'soundEnabled' | 'alwaysOnTop' | 'clickThrough' | 'globalInputEnabled'
+  | 'privacyPasswordGuard' | 'powerSaveFullscreen'
+>>;
+
+export async function updatePreferences(patch: PreferencesPatch): Promise<AppSettings> {
+  if (isTauriRuntime) {
+    return normalizeStageSettings(await invoke<AppSettings>('update_preferences', { patch }));
+  }
+  const next = normalizeStageSettings({ ...loadBrowserSettings(), ...patch });
+  if (patch.soundEnabled !== undefined) {
+    localStorage.setItem(SOUND_KEY, String(next.soundEnabled));
+  }
+  saveBrowserSettings(next);
+  return next;
+}
+
+export async function openSettings(): Promise<void> {
+  if (isTauriRuntime) {
+    await invoke('open_settings');
+    return;
+  }
+  window.open('/settings.html', '_blank', 'noopener');
 }
 
 export async function getPermissionStatus(): Promise<PermissionStatus> {
@@ -258,11 +288,11 @@ export async function exportWorkshopPresetBytes(params: {
 
 export async function subscribeRuntimeEvents(handlers: {
   onSettings: (s: AppSettings) => void;
-  onPermissionStatus: (p: PermissionStatus) => void;
-  onInput: (e: InputEvent) => void;
-  onPrivacy: (active: boolean) => void;
-  onPowerSave: (p: PowerSavePayload) => void;
-  onPreviewState: (s: string) => void;
+  onPermissionStatus?: (p: PermissionStatus) => void;
+  onInput?: (e: InputEvent) => void;
+  onPrivacy?: (active: boolean) => void;
+  onPowerSave?: (p: PowerSavePayload) => void;
+  onPreviewState?: (s: string) => void;
 }): Promise<() => void> {
   if (isTauriRuntime) {
     const unsubs: UnlistenFn[] = await Promise.all([
@@ -270,12 +300,12 @@ export async function subscribeRuntimeEvents(handlers: {
         handlers.onSettings(normalizeStageSettings(ev.payload)),
       ),
       listen<PermissionStatus>('taeng-permission-status', (ev) =>
-        handlers.onPermissionStatus(ev.payload),
+        handlers.onPermissionStatus?.(ev.payload),
       ),
-      listen<InputEvent>('taeng-input', (ev) => handlers.onInput(ev.payload)),
-      listen<boolean>('taeng-privacy', (ev) => handlers.onPrivacy(ev.payload)),
-      listen<PowerSavePayload>('taeng-power-save', (ev) => handlers.onPowerSave(ev.payload)),
-      listen<string>('taeng-preview-state', (ev) => handlers.onPreviewState(ev.payload)),
+      listen<InputEvent>('taeng-input', (ev) => handlers.onInput?.(ev.payload)),
+      listen<boolean>('taeng-privacy', (ev) => handlers.onPrivacy?.(ev.payload)),
+      listen<PowerSavePayload>('taeng-power-save', (ev) => handlers.onPowerSave?.(ev.payload)),
+      listen<string>('taeng-preview-state', (ev) => handlers.onPreviewState?.(ev.payload)),
     ]);
     return () => {
       for (const u of unsubs) u();
@@ -283,24 +313,25 @@ export async function subscribeRuntimeEvents(handlers: {
   }
 
   // Browser preview mode: sync across tabs & listen to browser keyboard/pointer directly
-  const onMsg = (ev: MessageEvent) => {
-    if (ev.data?.type === 'settings') {
-      handlers.onSettings(normalizeStageSettings(ev.data.payload));
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === STORAGE_KEY || event.key === SOUND_KEY || event.key === null) {
+      handlers.onSettings(loadBrowserSettings());
     }
   };
-  channel?.addEventListener('message', onMsg);
+  // Storage events cover cross-window updates, including the workshop sound toggle.
+  window.addEventListener('storage', onStorage);
 
   const onKeyDown = (e: KeyboardEvent) => {
-    handlers.onInput({ kind: 'keyDown', vk: e.keyCode || 0x41, repeat: e.repeat });
+    handlers.onInput?.({ kind: 'keyDown', vk: e.keyCode || 0x41, repeat: e.repeat });
   };
   const onPointerMove = (e: PointerEvent) => {
     const nx = e.clientX / Math.max(1, window.innerWidth);
     const ny = e.clientY / Math.max(1, window.innerHeight);
-    handlers.onInput({ kind: 'mouseMove', nx, ny });
+    handlers.onInput?.({ kind: 'mouseMove', nx, ny });
   };
   const onPointerDown = (e: PointerEvent) => {
     if (e.button !== 0 && e.button !== 2) return;
-    handlers.onInput({ kind: 'mouseDown', button: e.button === 2 ? 'right' : 'left' });
+    handlers.onInput?.({ kind: 'mouseDown', button: e.button === 2 ? 'right' : 'left' });
   };
 
   window.addEventListener('keydown', onKeyDown);
@@ -308,7 +339,7 @@ export async function subscribeRuntimeEvents(handlers: {
   window.addEventListener('pointerdown', onPointerDown);
 
   return () => {
-    channel?.removeEventListener('message', onMsg);
+    window.removeEventListener('storage', onStorage);
     window.removeEventListener('keydown', onKeyDown);
     window.removeEventListener('pointermove', onPointerMove);
     window.removeEventListener('pointerdown', onPointerDown);

@@ -8,16 +8,15 @@ mod win_autostart;
 mod workshop;
 
 use config::{
-    clamp_desk_scale, clamp_fps_cap, clamp_opacity, clamp_scale, load_settings,
-    normalize_body_variant, normalize_camera_preset, normalize_keyboard_layout, normalize_posture,
-    normalize_render_mode, save_settings, AppSettings, WorkshopSlotSelection,
+    load_settings, normalize_body_variant, save_settings, AppSettings, PreferencesPatch,
+    WorkshopSlotSelection,
 };
 use input::permission::PermissionStatus;
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use tauri::{
-    AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, Size, State, WebviewUrl,
+    AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, Size, State, Theme, WebviewUrl,
     WebviewWindowBuilder,
 };
 use workshop::InstalledWorkshopPack;
@@ -25,6 +24,7 @@ use workshop::InstalledWorkshopPack;
 pub struct AppState {
     pub settings: Arc<Mutex<AppSettings>>,
     pub paused: Arc<AtomicBool>,
+    settings_window: Mutex<()>,
 }
 
 fn emit_settings(app: &AppHandle, settings: &AppSettings) {
@@ -39,6 +39,62 @@ fn get_settings(state: State<'_, AppState>) -> AppSettings {
         .lock()
         .map(|s| s.clone())
         .unwrap_or_else(|_| AppSettings::default())
+}
+
+#[tauri::command]
+fn update_preferences(app: AppHandle, patch: PreferencesPatch) -> Result<AppSettings, String> {
+    apply_preferences(&app, patch)
+}
+
+fn apply_preferences(app: &AppHandle, patch: PreferencesPatch) -> Result<AppSettings, String> {
+    let state = app.state::<AppState>();
+    let mut guard = state
+        .settings
+        .lock()
+        .map_err(|_| "settings lock poisoned")?;
+    let mut snapshot = guard.clone();
+    patch.apply(&mut snapshot);
+    if snapshot == *guard {
+        return Ok(snapshot);
+    }
+    save_settings(app, &snapshot)?;
+    let previous = std::mem::replace(&mut *guard, snapshot.clone());
+    drop(guard);
+
+    resize_pet_window(app, &previous, &snapshot);
+    if snapshot.theme != previous.theme {
+        if let Some(win) = app.get_webview_window("settings") {
+            let _ = win.set_theme(settings_window_theme(&snapshot.theme));
+        }
+    }
+    if snapshot.always_on_top != previous.always_on_top {
+        if let Some(win) = app.get_webview_window("main") {
+            #[cfg(target_os = "macos")]
+            platform::macos_window::set_always_on_top(&win, snapshot.always_on_top);
+            #[cfg(not(target_os = "macos"))]
+            let _ = win.set_always_on_top(snapshot.always_on_top);
+        }
+    }
+    if snapshot.click_through != previous.click_through {
+        sync_click_through(app);
+    }
+    if snapshot.global_input_enabled != previous.global_input_enabled {
+        input::input_hook::set_global_input_enabled(snapshot.global_input_enabled);
+        let status = input::permission::probe_permission_status();
+        let _ = app.emit("taeng-permission-status", &status);
+    }
+    // The privacy and fullscreen watchers read the committed settings on each poll.
+    emit_settings(app, &snapshot);
+    Ok(snapshot)
+}
+
+fn resize_pet_window(app: &AppHandle, previous: &AppSettings, settings: &AppSettings) {
+    let (width, height) = platform::window_dimensions(&settings.keyboard_layout, settings.scale);
+    if (width, height) != platform::window_dimensions(&previous.keyboard_layout, previous.scale) {
+        if let Some(win) = app.get_webview_window("main") {
+            let _ = win.set_size(Size::Logical(LogicalSize { width, height }));
+        }
+    }
 }
 
 #[tauri::command]
@@ -66,46 +122,26 @@ fn update_appearance(
     let mut snapshot = guard.clone();
     snapshot.active_preset = active_preset;
     snapshot.body_variant = normalize_body_variant(&body_variant);
-    if let Some(p) = posture {
-        snapshot.posture = normalize_posture(&p);
-    }
     snapshot.slots = slots;
     snapshot.tints = tints;
-    if let Some(kb) = keyboard_layout {
-        snapshot.keyboard_layout = normalize_keyboard_layout(&kb);
+    PreferencesPatch {
+        posture,
+        keyboard_layout,
+        render_mode,
+        camera_preset,
+        keyboard_scale,
+        mouse_scale,
+        scale,
+        opacity,
+        fps_cap,
+        ..PreferencesPatch::default()
     }
-    if let Some(mode) = render_mode {
-        snapshot.render_mode = normalize_render_mode(&mode);
-    }
-    if let Some(cam) = camera_preset {
-        snapshot.camera_preset = normalize_camera_preset(&cam);
-    }
-    if let Some(ks) = keyboard_scale {
-        snapshot.keyboard_scale = clamp_desk_scale(ks);
-    }
-    if let Some(ms) = mouse_scale {
-        snapshot.mouse_scale = clamp_desk_scale(ms);
-    }
-    if let Some(scale) = scale {
-        snapshot.scale = clamp_scale(scale);
-    }
-    if let Some(opacity) = opacity {
-        snapshot.opacity = clamp_opacity(opacity);
-    }
-    if let Some(fps_cap) = fps_cap {
-        snapshot.fps_cap = clamp_fps_cap(fps_cap);
-    }
+    .apply(&mut snapshot);
     save_settings(&app, &snapshot)?;
-    *guard = snapshot.clone();
+    let previous = std::mem::replace(&mut *guard, snapshot.clone());
     drop(guard);
 
-    if let Some(win) = app.get_webview_window("main") {
-        let (w, h) = platform::window_dimensions(&snapshot.keyboard_layout, snapshot.scale);
-        let _ = win.set_size(Size::Logical(LogicalSize {
-            width: w,
-            height: h,
-        }));
-    }
+    resize_pet_window(&app, &previous, &snapshot);
     emit_settings(&app, &snapshot);
     Ok(snapshot)
 }
@@ -138,6 +174,11 @@ fn get_permission_status() -> PermissionStatus {
 #[tauri::command]
 fn request_input_permission(target: String) -> PermissionStatus {
     input::permission::request_or_open_settings(&target)
+}
+
+#[tauri::command]
+async fn open_settings(app: AppHandle) -> Result<(), String> {
+    open_settings_window(&app)
 }
 
 #[tauri::command]
@@ -185,14 +226,13 @@ fn set_windows_autostart(app: AppHandle, enabled: bool) -> Result<bool, String> 
 }
 
 pub fn apply_click_through_and_save(app: &AppHandle, enabled: bool) {
-    if let Ok(mut guard) = app.state::<AppState>().settings.lock() {
-        guard.click_through = enabled;
-        let _ = save_settings(app, &guard);
-        let snapshot = guard.clone();
-        drop(guard);
-        sync_click_through(app);
-        emit_settings(app, &snapshot);
-    }
+    let _ = apply_preferences(
+        app,
+        PreferencesPatch {
+            click_through: Some(enabled),
+            ..PreferencesPatch::default()
+        },
+    );
 }
 
 pub(crate) fn sync_click_through(app: &AppHandle) {
@@ -215,60 +255,53 @@ pub(crate) fn sync_click_through(app: &AppHandle) {
 }
 
 pub fn apply_fps_cap_and_save(app: &AppHandle, fps_cap: u32) {
-    if let Ok(mut guard) = app.state::<AppState>().settings.lock() {
-        let mut snapshot = guard.clone();
-        snapshot.fps_cap = clamp_fps_cap(fps_cap);
-        if save_settings(app, &snapshot).is_ok() {
-            *guard = snapshot.clone();
-        } else {
-            snapshot = guard.clone();
-        }
-        drop(guard);
-        emit_settings(app, &snapshot);
-    }
+    let _ = apply_preferences(
+        app,
+        PreferencesPatch {
+            fps_cap: Some(fps_cap),
+            ..PreferencesPatch::default()
+        },
+    );
 }
 
 pub fn apply_global_input_and_save(app: &AppHandle, enabled: bool) {
-    input::input_hook::set_global_input_enabled(enabled);
-    if let Ok(mut guard) = app.state::<AppState>().settings.lock() {
-        guard.global_input_enabled = enabled;
-        let _ = save_settings(app, &guard);
-        let snapshot = guard.clone();
-        drop(guard);
-        emit_settings(app, &snapshot);
-    }
-    let status = input::permission::probe_permission_status();
-    let _ = app.emit("taeng-permission-status", &status);
+    let _ = apply_preferences(
+        app,
+        PreferencesPatch {
+            global_input_enabled: Some(enabled),
+            ..PreferencesPatch::default()
+        },
+    );
 }
 
 pub fn apply_privacy_guard_and_save(app: &AppHandle, enabled: bool) {
-    if let Ok(mut guard) = app.state::<AppState>().settings.lock() {
-        guard.privacy_password_guard = enabled;
-        let _ = save_settings(app, &guard);
-        let snapshot = guard.clone();
-        drop(guard);
-        emit_settings(app, &snapshot);
-    }
+    let _ = apply_preferences(
+        app,
+        PreferencesPatch {
+            privacy_password_guard: Some(enabled),
+            ..PreferencesPatch::default()
+        },
+    );
 }
 
 pub fn apply_power_save_and_save(app: &AppHandle, enabled: bool) {
-    if let Ok(mut guard) = app.state::<AppState>().settings.lock() {
-        guard.power_save_fullscreen = enabled;
-        let _ = save_settings(app, &guard);
-        let snapshot = guard.clone();
-        drop(guard);
-        emit_settings(app, &snapshot);
-    }
+    let _ = apply_preferences(
+        app,
+        PreferencesPatch {
+            power_save_fullscreen: Some(enabled),
+            ..PreferencesPatch::default()
+        },
+    );
 }
 
 pub fn apply_render_mode_and_save(app: &AppHandle, mode: &str) {
-    if let Ok(mut guard) = app.state::<AppState>().settings.lock() {
-        guard.render_mode = normalize_render_mode(mode);
-        let _ = save_settings(app, &guard);
-        let snapshot = guard.clone();
-        drop(guard);
-        emit_settings(app, &snapshot);
-    }
+    let _ = apply_preferences(
+        app,
+        PreferencesPatch {
+            render_mode: Some(mode.to_string()),
+            ..PreferencesPatch::default()
+        },
+    );
 }
 
 pub fn apply_preset_and_save(app: &AppHandle, preset_id: &str) {
@@ -337,6 +370,44 @@ pub fn reset_pet_position(app: &AppHandle) {
     }
 }
 
+// Call from outside the event loop because WebView2 window creation can block it.
+fn settings_window_theme(theme: &str) -> Option<Theme> {
+    match theme {
+        "light" => Some(Theme::Light),
+        "dark" => Some(Theme::Dark),
+        _ => None,
+    }
+}
+
+pub(crate) fn open_settings_window(app: &AppHandle) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    let _guard = state
+        .settings_window
+        .lock()
+        .map_err(|_| "settings window lock poisoned")?;
+
+    if let Some(win) = app.get_webview_window("settings") {
+        win.unminimize().map_err(|e| e.to_string())?;
+        win.show().map_err(|e| e.to_string())?;
+        return win.set_focus().map_err(|e| e.to_string());
+    }
+
+    let theme = state
+        .settings
+        .lock()
+        .map_err(|_| "settings lock poisoned")
+        .map(|settings| settings_window_theme(&settings.theme))?;
+    WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("settings.html".into()))
+        .title("TaenggeuPet · 设置")
+        .theme(theme)
+        .inner_size(860.0, 680.0)
+        .min_inner_size(420.0, 420.0)
+        .resizable(true)
+        .build()
+        .map_err(|e| format!("open settings window: {e}"))?;
+    Ok(())
+}
+
 pub fn open_workshop_window(app: &AppHandle) -> Result<(), String> {
     if let Some(win) = app.get_webview_window("workshop") {
         let _ = win.show();
@@ -364,6 +435,7 @@ pub fn run() {
             app.manage(AppState {
                 settings: settings_arc.clone(),
                 paused: paused_arc.clone(),
+                settings_window: Mutex::new(()),
             });
 
             if let Some(win) = app.get_webview_window("main") {
@@ -403,6 +475,8 @@ pub fn run() {
                         );
                     }
                 }
+                #[cfg(not(any(target_os = "macos", windows)))]
+                let _ = win.set_always_on_top(initial_settings.always_on_top);
             }
 
             tray::setup_tray(handle)?;
@@ -424,12 +498,14 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             get_settings,
             update_appearance,
+            update_preferences,
             save_window_position,
             set_click_through,
             set_global_input_enabled,
             get_permission_status,
             request_input_permission,
             open_workshop,
+            open_settings,
             list_workshop_packs,
             import_workshop_pack_bytes,
             export_workshop_preset_bytes,

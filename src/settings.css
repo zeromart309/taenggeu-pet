@@ -1,0 +1,173 @@
+@import './settings-theme.css';
+
+* {
+  box-sizing: border-box;
+}
+
+.settings-body {
+  margin: 0;
+  background: var(--desktop-bg);
+  color: var(--desktop-text);
+  font: 14px/1.5 -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif;
+  accent-color: var(--desktop-accent);
+  scrollbar-color: var(--desktop-switch) var(--desktop-bg);
+}
+
+.settings-body ::selection {
+  background: var(--desktop-emphasis);
+  color: var(--desktop-text);
+}
+
+.settings-shell {
+  max-width: 880px;
+  margin: 0 auto;
+  padding: clamp(18px, 4vw, 34px);
+}
+
+.settings-header {
+  margin-bottom: 24px;
+}
+
+.settings-header h1 {
+  margin: 0 0 2px;
+  font-size: 27px;
+  letter-spacing: -0.03em;
+}
+
+.settings-header p {
+  margin: 0;
+  color: var(--desktop-muted);
+  font-size: 13px;
+}
+
+.settings-header .settings-error {
+  margin-top: 8px;
+  color: var(--desktop-error);
+}
+
+.settings-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 22px 18px;
+  align-items: start;
+}
+
+.settings-section h2 {
+  margin: 0 0 7px 2px;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--desktop-muted);
+}
+
+.settings-panel {
+  padding: 2px 14px;
+  border: 1px solid var(--desktop-border);
+  border-radius: 12px;
+  background: var(--desktop-panel);
+}
+
+.settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 9px 0;
+  min-height: 43px;
+}
+
+.settings-row + .settings-row,
+.settings-permissions {
+  border-top: 1px solid var(--desktop-border);
+}
+
+.settings-row small {
+  display: block;
+  color: var(--desktop-muted);
+  font-size: 12px;
+  margin-top: 2px;
+}
+
+.settings-range {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.settings-value {
+  color: var(--desktop-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.settings-range input {
+  width: 100%;
+  min-height: 20px;
+  margin: 0;
+  cursor: pointer;
+}
+
+.settings-row :is(select, button) {
+  padding: 4px 8px;
+  border: 1px solid var(--desktop-control-border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--desktop-text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.settings-row select {
+  min-width: 91px;
+  max-width: 55%;
+}
+
+.settings-row button:hover,
+.settings-row select:hover {
+  background: var(--desktop-hover);
+}
+
+.settings-body :is(button, select, input):focus-visible {
+  outline: 2px solid var(--desktop-focus);
+  outline-offset: 2px;
+}
+
+.settings-toggle {
+  cursor: pointer;
+}
+
+.settings-toggle input {
+  appearance: none;
+  display: grid;
+  align-items: center;
+  flex: none;
+  width: 36px;
+  height: 21px;
+  margin: 0;
+  padding: 3px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--desktop-switch);
+  cursor: pointer;
+}
+
+.settings-toggle input::before {
+  content: '';
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: #fffaf1;
+}
+
+.settings-toggle input:checked {
+  background: var(--desktop-accent);
+  justify-items: end;
+}
+
+.settings-toggle input:checked::before {
+  background: var(--desktop-switch-knob);
+}
+
+@media (max-width: 575px) {
+  .settings-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

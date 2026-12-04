@@ -1,0 +1,55 @@
+:root[data-theme] {
+  --desktop-bg: #f4eee3;
+  --desktop-panel: #fffaf1;
+  --desktop-text: #30241b;
+  --desktop-muted: #6e5848;
+  --desktop-border: #dfd1be;
+  --desktop-control-border: #a8957f;
+  --desktop-hover: #f0e4d1;
+  --desktop-accent: #895019;
+  --desktop-emphasis: #f5e3bf;
+  --desktop-focus: #8b4e15;
+  --desktop-error: #a83224;
+  --desktop-switch: #83715f;
+  --desktop-switch-knob: #fffaf1;
+  --desktop-shadow: rgba(57, 36, 19, 0.23);
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  --desktop-bg: #221b17;
+  --desktop-panel: #30251e;
+  --desktop-text: #f9eddf;
+  --desktop-muted: #d1b9a2;
+  --desktop-border: #534132;
+  --desktop-control-border: #977b65;
+  --desktop-hover: #453529;
+  --desktop-accent: #f2c27c;
+  --desktop-emphasis: #4c3722;
+  --desktop-focus: #f2c27c;
+  --desktop-error: #ffad9c;
+  --desktop-switch: #7d6654;
+  --desktop-switch-knob: #30251e;
+  --desktop-shadow: rgba(0, 0, 0, 0.48);
+  color-scheme: dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='system'] {
+    --desktop-bg: #221b17;
+    --desktop-panel: #30251e;
+    --desktop-text: #f9eddf;
+    --desktop-muted: #d1b9a2;
+    --desktop-border: #534132;
+    --desktop-control-border: #977b65;
+    --desktop-hover: #453529;
+    --desktop-accent: #f2c27c;
+    --desktop-emphasis: #4c3722;
+    --desktop-focus: #f2c27c;
+    --desktop-error: #ffad9c;
+    --desktop-switch: #7d6654;
+    --desktop-switch-knob: #30251e;
+    --desktop-shadow: rgba(0, 0, 0, 0.48);
+    color-scheme: dark;
+  }
+}

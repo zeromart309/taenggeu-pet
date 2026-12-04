@@ -2,8 +2,8 @@ use crate::config::AppSettings;
 use crate::{
     apply_click_through_and_save, apply_fps_cap_and_save, apply_global_input_and_save,
     apply_power_save_and_save, apply_preset_and_save, apply_privacy_guard_and_save,
-    apply_render_mode_and_save, open_workshop_window, reset_pet_position, toggle_pet_visibility,
-    AppState,
+    apply_render_mode_and_save, open_settings_window, open_workshop_window, reset_pet_position,
+    toggle_pet_visibility, AppState,
 };
 use std::sync::{Mutex, OnceLock};
 use tauri::image::Image;
@@ -91,6 +91,7 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
         .unwrap_or_else(|_| AppSettings::default());
 
     let show_hide = MenuItem::with_id(app, "tray_show_hide", "隐藏泰蛋", true, None::<&str>)?;
+    let open_settings = MenuItem::with_id(app, "tray_open_settings", "设置…", true, None::<&str>)?;
     let open_workshop = MenuItem::with_id(
         app,
         "tray_open_workshop",
@@ -141,7 +142,7 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
     let preset_fresh = CheckMenuItem::with_id(
         app,
         "preset_fresh",
-        "Fresh 常规白蛋（默认）",
+        "常规水煮蛋",
         true,
         s.active_preset == "classic-fresh-taenggeu",
         None::<&str>,
@@ -149,7 +150,7 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
     let preset_baked = CheckMenuItem::with_id(
         app,
         "preset_baked",
-        "Baked Egg 墨镜烤蛋 (#1)",
+        "墨镜烤蛋",
         true,
         s.active_preset == "baked-egg-official",
         None::<&str>,
@@ -219,6 +220,7 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
         app,
         &[
             &show_hide,
+            &open_settings,
             &open_workshop,
             &preset_menu,
             &render_mode_menu,
@@ -242,6 +244,7 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
         app,
         &[
             &show_hide,
+            &open_settings,
             &open_workshop,
             &preset_menu,
             &render_mode_menu,
@@ -308,6 +311,12 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
         })
         .on_menu_event(|app, event| match event.id().as_ref() {
             "tray_show_hide" => toggle_pet_visibility(app),
+            "tray_open_settings" => {
+                let app = app.clone();
+                tauri::async_runtime::spawn_blocking(move || {
+                    let _ = open_settings_window(&app);
+                });
+            }
             "tray_open_workshop" => {
                 let _ = open_workshop_window(app);
             }

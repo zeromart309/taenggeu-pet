@@ -35,7 +35,8 @@ export class TaenggeuScene implements TaenggeuStage {
   private readonly keyboard = new KeyboardStage(() => this.fitStage());
   private privacyRenderPending = false;
   private readonly particles = new ParticleFx();
-  private readonly sound = new SoundFx();
+  private readonly sound: SoundFx;
+  private readonly useSoundPreferences: boolean;
   private readonly crown = new THREE.Vector3(0, 1.18, -.18);
   private crownAnchor?: THREE.Object3D;
   private expressions: Array<THREE.Object3D | undefined> = [];
@@ -58,6 +59,7 @@ export class TaenggeuScene implements TaenggeuStage {
 
   private readonly characterSlot = new THREE.Group();
   private readonly characterBounds = new THREE.Box3();
+  private readonly fittedCharacterBounds = new THREE.Box3();
   private activeModelRoot: THREE.Object3D | null = null;
   private bodyGroup: THREE.Object3D | null = null;
 
@@ -73,11 +75,13 @@ export class TaenggeuScene implements TaenggeuStage {
   private loadSeq = 0;
   private currentSettingsKey = '';
 
-  constructor(container: HTMLElement, opts: { canvas?: HTMLCanvasElement; orbit?: boolean }) {
+  constructor(container: HTMLElement, opts: { canvas?: HTMLCanvasElement; orbit?: boolean; soundPreferences?: boolean }) {
     this.container = container;
+    this.useSoundPreferences = opts.soundPreferences ?? false;
+    this.sound = new SoundFx(this.useSoundPreferences);
     this.isOrbitStage = Boolean(opts.orbit);
-    const w = Math.max(container.clientWidth, 320);
-    const h = Math.max(container.clientHeight, 320);
+    const w = Math.max(container.clientWidth, 1);
+    const h = Math.max(container.clientHeight, 1);
     this.camera = new THREE.PerspectiveCamera(32, w / h, 0.1, 40);
 
     this.renderer = new THREE.WebGLRenderer({
@@ -223,7 +227,12 @@ export class TaenggeuScene implements TaenggeuStage {
     const deskBounds = this.keyboard.getFramingBounds();
     const point = new THREE.Vector3();
     let extent = 1;
-    for (const bounds of [deskBounds, this.characterBounds]) {
+    const fittedCharacterBounds = this.fittedCharacterBounds.copy(this.characterBounds);
+    if (!fittedCharacterBounds.isEmpty()) {
+      fittedCharacterBounds.min.multiplyScalar(this.characterSlot.scale.x).add(this.characterSlot.position);
+      fittedCharacterBounds.max.multiplyScalar(this.characterSlot.scale.x).add(this.characterSlot.position);
+    }
+    for (const bounds of [deskBounds, fittedCharacterBounds]) {
       if (bounds.isEmpty()) continue;
       for (const x of [bounds.min.x, bounds.max.x]) {
         for (const y of [bounds.min.y, bounds.max.y]) {
@@ -239,8 +248,8 @@ export class TaenggeuScene implements TaenggeuStage {
   }
 
   public resize(): void {
-    const w = Math.max(this.container.clientWidth, 100);
-    const h = Math.max(this.container.clientHeight, 100);
+    const w = Math.max(this.container.clientWidth, 1);
+    const h = Math.max(this.container.clientHeight, 1);
     this.camera.aspect = w / h;
     this.fitStage();
     this.renderer.setSize(w, h, false);
@@ -352,7 +361,11 @@ export class TaenggeuScene implements TaenggeuStage {
 
   public async applySettings(settings: AppSettings): Promise<void> {
     this.latestSettings = settings;
+    if (this.useSoundPreferences) {
+      this.sound.setEnabled(settings.soundEnabled);
+    }
     this.posture = settings.posture ?? 'standing';
+    this.characterSlot.scale.setScalar(settings.petScale ?? 1);
     this.setCameraPreset(settings.cameraPreset);
     if (this.keyboard.getLayout() !== settings.keyboardLayout) {
       this.keyboard.rebuild(settings.keyboardLayout);
@@ -448,19 +461,36 @@ export class TaenggeuScene implements TaenggeuStage {
     }
 
     // Keep the fitted bounds independent of the current animation pose.
-    this.characterBounds.setFromObject(this.characterSlot);
+    this.captureCharacterBounds();
     this.applyTints(this.latestSettings ?? settings);
     this.fitStage();
     await this.syncModularParts(settings, seq, hasBakedFull, isBakedBase);
     if (seq === this.loadSeq) {
       this.characterSlot.updateWorldMatrix(true, true);
+      const accessoryBounds = new THREE.Box3();
       for (const part of [this.extraShell, this.extraHeadwear, this.extraEyewear]) {
-        if (part) this.characterBounds.expandByObject(part);
+        if (part) accessoryBounds.expandByObject(part);
       }
-      this.characterBounds.max.y += 0.08;
+      if (!accessoryBounds.isEmpty()) {
+        const { position, scale } = this.characterSlot;
+        accessoryBounds.min.sub(position).divideScalar(scale.x);
+        accessoryBounds.max.sub(position).divideScalar(scale.x);
+        accessoryBounds.max.y += 0.08;
+        this.characterBounds.union(accessoryBounds);
+      }
       this.applyTints(this.latestSettings ?? settings);
       this.fitStage();
     }
+  }
+
+  private captureCharacterBounds(): void {
+    // Cache the model in slot units so subsequent size changes need no scene traversal.
+    this.characterBounds.setFromObject(this.characterSlot);
+    const { position, scale } = this.characterSlot;
+    if (this.characterBounds.isEmpty()) return;
+    this.characterBounds.min.sub(position).divideScalar(scale.x);
+    this.characterBounds.max.sub(position).divideScalar(scale.x);
+    this.characterBounds.max.y += 0.08;
   }
 
   private wrapCenteredEyePivot(eye: THREE.Object3D | undefined): void {
@@ -825,5 +855,8 @@ export class TaenggeuScene implements TaenggeuStage {
     this.renderer.domElement.removeEventListener('wheel', this.onLocalWheel);
     this.disposeCurrentModel();
     this.renderer.dispose();
+    if (this.renderer.domElement.parentElement === this.container) {
+      this.renderer.domElement.remove();
+    }
   }
 }

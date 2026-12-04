@@ -5,16 +5,19 @@ import {
   getPermissionStatus,
   getSettings,
   isTauriRuntime,
+  openSettings,
   openWorkshop,
   requestInputPermission,
   saveWindowPosition,
-  setClickThrough,
   startWindowDrag,
   subscribeRuntimeEvents,
   updateAppearance,
+  updatePreferences,
+  type PreferencesPatch,
 } from '../platform/bridge';
 import { BUILTIN_PRESETS } from '../workshop/catalog';
 import type {
+  AppSettings,
   CameraPresetId,
   PermissionStatus,
   PetAnimationState,
@@ -48,6 +51,25 @@ async function bootstrap(): Promise<void> {
   const btnDismiss = document.getElementById('btn-dismiss-permission') as HTMLButtonElement;
   const statusBadge = document.getElementById('status-badge') as HTMLDivElement;
   const menu = document.getElementById('context-menu') as HTMLDivElement;
+  const actionError = document.getElementById('action-error')!;
+  const soundButtons = document.querySelectorAll<HTMLButtonElement>('[data-pet-sound]');
+  const clickThroughButton = menu.querySelector<HTMLButtonElement>('[data-action="toggle-click-through"]')!;
+  if (!isTauriRuntime) clickThroughButton.hidden = true;
+  const menuItems = [...menu.querySelectorAll<HTMLButtonElement>('button:not([hidden])')];
+  for (const button of menuItems) {
+    button.setAttribute('role', button.hasAttribute('data-pet-sound') ? 'menuitemcheckbox' : 'menuitem');
+    button.tabIndex = -1;
+  }
+  const runAction = async (action: () => Promise<void>) => {
+    actionError.hidden = true;
+    try {
+      await action();
+    } catch (error) {
+      console.error(error);
+      actionError.textContent = '操作失败，请重试。';
+      actionError.hidden = false;
+    }
+  };
 
   if (!isTauriRuntime) {
     document.body.classList.add('web-preview-mode');
@@ -57,39 +79,54 @@ async function bootstrap(): Promise<void> {
   let settings = await getSettings();
   const syncStageHost = () => {
     stageHost.style.opacity = String(settings.opacity);
-    if (!isTauriRuntime) stageHost.style.setProperty('--pet-scale', String(settings.scale));
+    document.documentElement.dataset.theme = settings.theme;
+    if (!isTauriRuntime) stageHost.style.setProperty('--preview-size', `${settings.scale * 62.5}%`);
+    clickThroughButton.textContent = settings.clickThrough ? '关闭鼠标穿透' : '开启鼠标穿透';
+    for (const button of soundButtons) {
+      const menuToggle = menu.contains(button);
+      button.setAttribute(menuToggle ? 'aria-checked' : 'aria-pressed', String(settings.soundEnabled));
+      button.textContent = settings.soundEnabled ? '音效：开' : '音效：关';
+    }
   };
   syncStageHost();
   const pressedVks = new Set<number>();
   let privacyActive = false;
+  let powerSaveActive = false;
   let forcedPreview: PetAnimationState | null = null;
   let activeRenderMode: RenderModeId = settings.renderMode === '3d' ? '3d' : '2.5d';
   let stageSeq = 0;
-  let scene: TaenggeuStage = await createStage(activeRenderMode, stageHost, {
-    orbit: !isTauriRuntime,
-  });
+  const stageOptions = { orbit: !isTauriRuntime, soundPreferences: true };
+  let scene: TaenggeuStage = await createStage(activeRenderMode, stageHost, stageOptions);
   await scene.applySettings(settings);
-  scene.setDeskScale(settings.keyboardScale, settings.mouseScale);
 
-  const ensureRenderMode = async (mode: RenderModeId): Promise<void> => {
+  let mountedMode = activeRenderMode;
+  let stageChange: Promise<void> = Promise.resolve();
+  const ensureRenderMode = (mode: RenderModeId): Promise<void> => {
     const normalized: RenderModeId = mode === '3d' ? '3d' : '2.5d';
-    if (normalized === activeRenderMode) return;
+    if (normalized === activeRenderMode) return stageChange;
     const seq = ++stageSeq;
     activeRenderMode = normalized;
-    scene.dispose();
-    stageHost.innerHTML = '';
-    const nextStage = await createStage(normalized, stageHost, {
-      orbit: !isTauriRuntime,
+    stageChange = (async () => {
+      // Keep the current canvas until the replacement is available.
+      const nextStage = await createStage(normalized, stageHost, stageOptions);
+      if (seq !== stageSeq) {
+        nextStage.dispose();
+        return;
+      }
+      scene.dispose();
+      scene = nextStage;
+      mountedMode = normalized;
+      scene.setPrivacy(privacyActive);
+      scene.setPowerSave(powerSaveActive);
+      scene.setForcedPreview(forcedPreview);
+    })().catch((error) => {
+      if (seq === stageSeq) {
+        activeRenderMode = mountedMode;
+        stageChange = Promise.resolve();
+      }
+      throw error;
     });
-    if (seq !== stageSeq) {
-      nextStage.dispose();
-      return;
-    }
-    scene = nextStage;
-    scene.setPrivacy(privacyActive);
-    scene.setForcedPreview(forcedPreview);
-    await scene.applySettings(settings);
-    scene.setDeskScale(settings.keyboardScale, settings.mouseScale);
+    return stageChange;
   };
 
   let dismissedPermission = false;
@@ -101,12 +138,12 @@ async function bootstrap(): Promise<void> {
     }
   };
 
-  const initialPerms = await getPermissionStatus();
-  updatePermissionBanner(initialPerms);
+  let currentPerms = await getPermissionStatus();
+  updatePermissionBanner(currentPerms);
 
   btnGrant.addEventListener('click', async () => {
-    const updated = await requestInputPermission('input_monitoring');
-    updatePermissionBanner(updated);
+    currentPerms = await requestInputPermission('input_monitoring');
+    updatePermissionBanner(currentPerms);
   });
 
   btnDismiss.addEventListener('click', () => {
@@ -116,25 +153,43 @@ async function bootstrap(): Promise<void> {
 
   const applyPresetById = async (presetId: string) => {
     const preset = BUILTIN_PRESETS.find((p) => p.presetId === presetId) ?? BUILTIN_PRESETS[0];
-    settings = await updateAppearance({
+    const revision = eventRevision;
+    const next = await updateAppearance({
       activePreset: preset.presetId,
       bodyVariant: preset.bodyVariant,
       slots: { ...preset.slots },
       tints: {},
-      keyboardLayout: settings.keyboardLayout,
-      renderMode: settings.renderMode,
-      cameraPreset: settings.cameraPreset,
-      keyboardScale: settings.keyboardScale,
-      mouseScale: settings.mouseScale,
     });
-    await scene.applySettings(settings);
-    scene.setDeskScale(settings.keyboardScale, settings.mouseScale);
+    if (revision === eventRevision) await applySettings(next);
   };
 
   let syncWebPostureBtn = () => {};
   let syncWebRenderBtn = () => {};
+  let appliedSettings = settings;
+  let eventRevision = 0;
+  const applySettings = async (next: AppSettings) => {
+    settings = next;
+    syncStageHost();
+    syncWebPostureBtn();
+    syncWebRenderBtn();
+    updatePermissionBanner(currentPerms);
+    await ensureRenderMode(next.renderMode);
+    if (settings !== next || appliedSettings === next) return;
+    appliedSettings = next;
+    await scene.applySettings(next);
+  };
+
+  const applyPreferences = async (patch: PreferencesPatch) => {
+    const revision = eventRevision;
+    const next = await updatePreferences(patch);
+    if (revision === eventRevision) await applySettings(next);
+  };
+  const toggleRenderMode = () => applyPreferences({
+    renderMode: settings.renderMode === '3d' ? '2.5d' : '3d',
+  });
+  const togglePosture = () => applyPreferences({ posture: nextPosture(settings.posture) });
+
   if (!isTauriRuntime) {
-    let previewSleep = false;
     const renderBtn = document.getElementById('web-render-btn') as HTMLButtonElement | null;
     const postureBtn = document.getElementById('web-posture-btn') as HTMLButtonElement | null;
     const privBtn = document.getElementById('web-privacy-btn') as HTMLButtonElement;
@@ -154,53 +209,20 @@ async function bootstrap(): Promise<void> {
     syncWebRenderBtn();
     syncWebPostureBtn();
 
-    renderBtn?.addEventListener('click', async () => {
-      const nextMode: RenderModeId = settings.renderMode === '3d' ? '2.5d' : '3d';
-      settings = await updateAppearance({
-        activePreset: settings.activePreset,
-        bodyVariant: settings.bodyVariant,
-        posture: settings.posture,
-        slots: settings.slots,
-        tints: settings.tints,
-        keyboardLayout: settings.keyboardLayout,
-        renderMode: nextMode,
-        cameraPreset: settings.cameraPreset,
-        keyboardScale: settings.keyboardScale,
-        mouseScale: settings.mouseScale,
-      });
-      syncWebRenderBtn();
-      await ensureRenderMode(nextMode);
-    });
-
-    postureBtn?.addEventListener('click', async () => {
-      const next = nextPosture(settings.posture);
-      settings = await updateAppearance({
-        activePreset: settings.activePreset,
-        bodyVariant: settings.bodyVariant,
-        posture: next,
-        slots: settings.slots,
-        tints: settings.tints,
-        keyboardLayout: settings.keyboardLayout,
-        renderMode: settings.renderMode,
-        cameraPreset: settings.cameraPreset,
-        keyboardScale: settings.keyboardScale,
-        mouseScale: settings.mouseScale,
-      });
-      syncWebPostureBtn();
-      scene.setPosture(next);
-    });
+    renderBtn?.addEventListener('click', () => void runAction(toggleRenderMode));
+    postureBtn?.addEventListener('click', () => void runAction(togglePosture));
 
     document.querySelectorAll<HTMLButtonElement>('[data-web-preset]').forEach((btn) => {
-      btn.addEventListener('click', () => void applyPresetById(btn.dataset.webPreset!));
+      btn.addEventListener('click', () => void runAction(() => applyPresetById(btn.dataset.webPreset!)));
     });
     privBtn?.addEventListener('click', () => {
       setPrivacy(!privacyActive);
       privBtn.classList.toggle('active', privacyActive);
     });
     sleepBtn?.addEventListener('click', () => {
-      previewSleep = !previewSleep;
-      sleepBtn.classList.toggle('active', previewSleep);
-      scene.setPowerSave(previewSleep);
+      powerSaveActive = !powerSaveActive;
+      sleepBtn.classList.toggle('active', powerSaveActive);
+      scene.setPowerSave(powerSaveActive);
     });
   }
 
@@ -211,21 +233,17 @@ async function bootstrap(): Promise<void> {
   }
 
   await subscribeRuntimeEvents({
-    onSettings: async (next) => {
-      settings = next;
-      syncStageHost();
-      await ensureRenderMode(next.renderMode ?? '2.5d');
-      await scene.applySettings(settings);
-      scene.setDeskScale(settings.keyboardScale, settings.mouseScale);
-      syncWebRenderBtn();
-      syncWebPostureBtn();
-      const perms = await getPermissionStatus();
+    onSettings: (next) => {
+      eventRevision++;
+      void runAction(() => applySettings(next));
+    },
+    onPermissionStatus: (perms) => {
+      currentPerms = perms;
       updatePermissionBanner(perms);
     },
-    onPermissionStatus: (perms) => updatePermissionBanner(perms),
     onInput: (input) => {
       if (input.kind === 'keyDown') {
-        if (privacyActive || forcedPreview === 'privacy') return;
+        if (privacyActive || forcedPreview === 'privacy' || !menu.classList.contains('hidden')) return;
         pressedVks.add(input.vk);
         scene.triggerKeyDown(input.vk, input.repeat);
       } else if (input.kind === 'keyUp') {
@@ -253,7 +271,8 @@ async function bootstrap(): Promise<void> {
       }
     },
     onPowerSave: (payload) => {
-      scene.setPowerSave(payload.active);
+      powerSaveActive = payload.active;
+      scene.setPowerSave(powerSaveActive);
       if (payload.active) {
         statusBadge.textContent = `💤 全屏节能中 (${payload.reason ?? 'Fullscreen'})`;
         statusBadge.classList.remove('hidden');
@@ -282,7 +301,7 @@ async function bootstrap(): Promise<void> {
       scene.triggerMouseUp('right');
     });
     window.addEventListener('wheel', (e) => {
-      scene.triggerMouseWheel(e.deltaY);
+      if (!menu.contains(e.target as Node)) scene.triggerMouseWheel(e.deltaY);
     }, { passive: true });
   }
 
@@ -292,7 +311,6 @@ async function bootstrap(): Promise<void> {
   let dragVelocity = { vx: 0, vy: 0 };
 
   stageHost.addEventListener('pointerdown', (e) => {
-    menu.classList.add('hidden');
     if (e.button !== 0) return;
     const now = performance.now();
     dragStartPos = { x: e.clientX, y: e.clientY };
@@ -337,86 +355,97 @@ async function bootstrap(): Promise<void> {
     }
   });
 
-  stageHost.addEventListener('contextmenu', (e) => {
-    e.preventDefault();
-    menu.style.left = `${Math.min(e.clientX, window.innerWidth - 205)}px`;
-    menu.style.top = `${Math.min(e.clientY, window.innerHeight - 230)}px`;
+  const margin = 8;
+  let menuAnchor = { x: 0, y: 0 };
+  const positionMenu = () => {
+    const { width, height } = menu.getBoundingClientRect();
+    menu.style.left = `${Math.max(margin, Math.min(menuAnchor.x, window.innerWidth - width - margin))}px`;
+    menu.style.top = `${Math.max(margin, Math.min(menuAnchor.y, window.innerHeight - height - margin))}px`;
+  };
+  const showMenu = (x: number, y: number) => {
+    menuAnchor = { x, y };
     menu.classList.remove('hidden');
-  });
+    stageHost.setAttribute('aria-expanded', 'true');
+    menu.scrollTop = 0;
+    positionMenu();
+    menuItems[0].focus({ preventScroll: true });
+  };
+  const closeMenu = (restoreFocus = false) => {
+    if (menu.classList.contains('hidden')) return;
+    menu.classList.add('hidden');
+    stageHost.setAttribute('aria-expanded', 'false');
+    if (restoreFocus) stageHost.focus({ preventScroll: true });
+  };
 
-  window.addEventListener('click', (e) => {
-    if (!menu.contains(e.target as Node)) {
-      menu.classList.add('hidden');
+  window.addEventListener('contextmenu', (e) => {
+    if (e.defaultPrevented || webBar.contains(e.target as Node) || permissionPill.contains(e.target as Node)) return;
+    e.preventDefault();
+    showMenu(e.clientX, e.clientY);
+  });
+  menu.addEventListener('contextmenu', (e) => e.preventDefault());
+  stageHost.addEventListener('keydown', (e) => {
+    if (e.key !== 'ContextMenu' && !(e.shiftKey && e.key === 'F10')) return;
+    e.preventDefault();
+    const { left, top } = stageHost.getBoundingClientRect();
+    showMenu(left + margin, top + margin);
+  });
+  window.addEventListener('pointerdown', (e) => {
+    if (!menu.contains(e.target as Node)) closeMenu();
+  });
+  window.addEventListener('blur', () => closeMenu(true));
+  window.addEventListener('keydown', (e) => {
+    if (menu.classList.contains('hidden')) return;
+    if (e.key === 'Escape' || e.key === 'Tab') {
+      if (e.key === 'Escape') e.preventDefault();
+      closeMenu(true);
+      return;
     }
+    const index = menuItems.indexOf(document.activeElement as HTMLButtonElement);
+    const count = menuItems.length;
+    const next = {
+      ArrowDown: (index + 1) % count,
+      ArrowUp: (index + count - 1) % count,
+      Home: 0,
+      End: count - 1,
+    }[e.key];
+    if (next === undefined) return;
+    e.preventDefault();
+    menuItems[next].focus();
   });
 
-  menu.querySelector('[data-sound-toggle]')?.addEventListener('click', () => menu.classList.add('hidden'));
-
-  menu.querySelectorAll<HTMLButtonElement>('[data-action]').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      const action = btn.dataset.action;
-      menu.classList.add('hidden');
-      if (action === 'open-workshop') {
-        await openWorkshop();
-      } else if (action === 'toggle-render-mode') {
-        const nextMode: RenderModeId = settings.renderMode === '3d' ? '2.5d' : '3d';
-        settings = await updateAppearance({
-          activePreset: settings.activePreset,
-          bodyVariant: settings.bodyVariant,
-          posture: settings.posture,
-          slots: settings.slots,
-          tints: settings.tints,
-          keyboardLayout: settings.keyboardLayout,
-          renderMode: nextMode,
-          cameraPreset: settings.cameraPreset,
-          keyboardScale: settings.keyboardScale,
-          mouseScale: settings.mouseScale,
-        });
-        syncWebRenderBtn();
-        await ensureRenderMode(nextMode);
-      } else if (action === 'toggle-click-through') {
-        await setClickThrough(!settings.clickThrough);
-      } else if (action === 'toggle-posture') {
-        const next = nextPosture(settings.posture);
-        settings = await updateAppearance({
-          activePreset: settings.activePreset,
-          bodyVariant: settings.bodyVariant,
-          posture: next,
-          slots: settings.slots,
-          tints: settings.tints,
-          keyboardLayout: settings.keyboardLayout,
-          renderMode: settings.renderMode,
-          cameraPreset: settings.cameraPreset,
-          keyboardScale: settings.keyboardScale,
-          mouseScale: settings.mouseScale,
-        });
-        syncWebPostureBtn();
-        scene.setPosture(next);
-      } else if (action === 'camera-next') {
-        const idx = CAMERA_CYCLE.indexOf(settings.cameraPreset);
-        const nextCam = CAMERA_CYCLE[(idx + 1) % CAMERA_CYCLE.length];
-        settings = await updateAppearance({
-          activePreset: settings.activePreset,
-          bodyVariant: settings.bodyVariant,
-          slots: settings.slots,
-          tints: settings.tints,
-          keyboardLayout: settings.keyboardLayout,
-          renderMode: settings.renderMode,
-          cameraPreset: nextCam,
-          keyboardScale: settings.keyboardScale,
-          mouseScale: settings.mouseScale,
-        });
-        await scene.applySettings(settings);
-        scene.setDeskScale(settings.keyboardScale, settings.mouseScale);
-      } else if (action === 'preset-baked') {
-        await applyPresetById('baked-egg-official');
-      } else if (action === 'preset-fresh') {
-        await applyPresetById('classic-fresh-taenggeu');
-      }
+  for (const button of soundButtons) {
+    button.addEventListener('click', () => {
+      if (menu.contains(button)) closeMenu(true);
+      void runAction(() => applyPreferences({ soundEnabled: !settings.soundEnabled }));
     });
-  });
+  }
 
-  window.addEventListener('resize', () => scene.resize());
+  const actions: Record<string, () => Promise<void>> = {
+    'open-settings': openSettings,
+    'open-workshop': openWorkshop,
+    'toggle-render-mode': toggleRenderMode,
+    'toggle-posture': togglePosture,
+    'toggle-click-through': () => applyPreferences({ clickThrough: !settings.clickThrough }),
+    'camera-next': () => {
+      const index = CAMERA_CYCLE.indexOf(settings.cameraPreset);
+      return applyPreferences({ cameraPreset: CAMERA_CYCLE[(index + 1) % CAMERA_CYCLE.length] });
+    },
+    'preset-baked': () => applyPresetById('baked-egg-official'),
+    'preset-fresh': () => applyPresetById('classic-fresh-taenggeu'),
+  };
+  for (const button of menuItems) {
+    const action = actions[button.dataset.action ?? ''];
+    if (!action) continue;
+    button.addEventListener('click', () => {
+      closeMenu(true);
+      void runAction(action);
+    });
+  }
+
+  window.addEventListener('resize', () => {
+    scene.resize();
+    if (!menu.classList.contains('hidden')) positionMenu();
+  });
 }
 
 void bootstrap();
