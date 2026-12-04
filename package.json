@@ -12,10 +12,15 @@
     "validate:pack": "node scripts/validate-workshop-pack.mjs",
     "tauri": "tauri",
     "tauri:dev": "tauri dev",
-    "tauri:build": "tauri build"
+    "tauri:build": "tauri build",
+    "dev:site": "vite --config vite.site.config.ts --port 1421",
+    "build:site": "tsc --noEmit && tsc --project site/tsconfig.json && vite build --config vite.site.config.ts",
+    "preview:site": "vite preview --config vite.site.config.ts --port 4173",
+    "release:manifest": "node scripts/generate-release-manifest.mjs",
+    "tauri:build:unsigned": "APPLE_SIGNING_IDENTITY='-' pnpm tauri build --bundles app,dmg"
   },
   "dependencies": {
-    "@tauri-apps/api": "^2.2.0",
+    "@tauri-apps/api": "2.13.0",
     "three": "^0.175.0"
   },
   "devDependencies": {

@@ -1,8 +1,6 @@
-name: Build Cross-Platform Release
+name: Build Cross-Platform Installers
 
 "on":
-  push:
-    tags: ['v*']
   workflow_dispatch:
     inputs:
       macos_only:
@@ -50,9 +48,7 @@ jobs:
             echo "::error::Choose at most one platform filter."
             exit 1
           fi
-          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
-            version="${GITHUB_REF_NAME#v}"
-          elif [[ -n "$REQUESTED_TAG" ]]; then
+          if [[ -n "$REQUESTED_TAG" ]]; then
             version="${REQUESTED_TAG#v}"
           else
             version="$(node -p "require('./src-tauri/tauri.conf.json').version")"
@@ -139,7 +135,11 @@ jobs:
           bundle="src-tauri/target/universal-apple-darwin/release/bundle/macos"
           app="$bundle/TaenggeuPet.app"
           executable="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")"
-          lipo -verify_arch arm64 x86_64 "$app/Contents/MacOS/$executable"
+          archs="$(lipo -archs "$app/Contents/MacOS/$executable")"
+          if [[ " $archs " != *" arm64 "* || " $archs " != *" x86_64 "* ]]; then
+            echo "::error::Expected a Universal executable, found $archs."
+            exit 1
+          fi
 
           scripts/macos-codesign.sh sign "$app"
           requirement="$(scripts/macos-codesign.sh requirement "$app")"
@@ -165,21 +165,3 @@ jobs:
           name: taenggeupet-macos-universal
           path: release-assets/*
           if-no-files-found: error
-
-  release:
-    needs: [build-windows, build-macos]
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: taenggeupet-*
-          path: release-assets
-          merge-multiple: true
-      - uses: softprops/action-gh-release@v2
-        with:
-          draft: true
-          fail_on_unmatched_files: true
-          files: release-assets/*

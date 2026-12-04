@@ -9,9 +9,8 @@ use std::{
 };
 use tauri::{AppHandle, Emitter, Url};
 
-pub const DEFAULT_RELEASE_API: &str =
-    "https://api.github.com/repos/simon1uo/taenggeu-pet/releases/latest";
-pub const RELEASE_PAGE_URL: &str = "https://github.com/simon1uo/taenggeu-pet/releases/latest";
+pub const DEFAULT_RELEASE_API: &str = "https://taenggeu-pet.pages.dev/releases/latest.json";
+pub const RELEASE_PAGE_URL: &str = "https://taenggeu-pet.pages.dev/download.html";
 const PROGRESS_EVENT: &str = "taeng-update-progress";
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -796,6 +795,45 @@ mod tests {
             assert_eq!(info.asset_size, Some(42));
             assert_eq!(info.asset_sha256.as_deref(), Some(digest.as_str()));
             assert_eq!(info.install_kind, "windows-nsis");
+        }
+    }
+
+    #[test]
+    fn reads_pages_release_with_r2_assets_and_mirrors() {
+        let digest = "ab".repeat(32);
+        let prefix = "https://taenggeu-pet.pages.dev/api/download?file=";
+        let dmg = "TaenggeuPet-0.1.0-macos-universal.dmg";
+        let archive = "TaenggeuPet-0.1.0-macos-universal.app.tar.gz";
+        let installer = "TaenggeuPet-0.1.0-x64-setup.exe";
+        let assets = [dmg, archive, installer].map(|name| {
+            serde_json::json!({
+                "name": name,
+                "browser_download_url": format!("{prefix}{name}"),
+                "sha256": digest,
+                "size": 42,
+                "mirrors": [{"name": "国内镜像", "url": format!("https://example.com/{name}")}]
+            })
+        });
+        let metadata = serde_json::json!({
+            "version": "0.1.0",
+            "releaseUrl": RELEASE_PAGE_URL,
+            "notes": "First standalone release",
+            "publishedAt": "2026-12-04T00:00:00.000Z",
+            "assets": assets,
+            "mirrors": [{"name": "国内镜像", "baseUrl": "https://example.com", "assets": []}]
+        });
+        for (kind, filename) in [("macos-app", archive), ("windows-nsis", installer)] {
+            let release = serde_json::from_value(metadata.clone()).unwrap();
+            let info = release_info(release, "0.0.9".into(), kind).unwrap();
+            assert!(info.has_update);
+            assert_eq!(info.latest_version, "0.1.0");
+            assert_eq!(info.release_url, RELEASE_PAGE_URL);
+            assert_eq!(info.notes_summary, "First standalone release");
+            assert_eq!(info.asset_name.as_deref(), Some(filename));
+            assert_eq!(info.download_url, Some(format!("{prefix}{filename}")));
+            assert_eq!(info.asset_sha256.as_deref(), Some(digest.as_str()));
+            assert_eq!(info.asset_size, Some(42));
+            assert_eq!(info.install_kind, kind);
         }
     }
 

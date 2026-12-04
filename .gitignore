@@ -30,3 +30,7 @@ coverage/
 # Python bytecode
 __pycache__/
 *.py[cod]
+
+# Standalone website and release artifacts
+dist-site/
+release-assets/

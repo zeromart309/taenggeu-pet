@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="下载 TaenggeuPet macOS 与 Windows 安装包，查看首次启动和校验说明。">
+  <link rel="icon" href="/studio-egg.svg" type="image/svg+xml">
+  <title>下载与发布 · TaenggeuPet</title>
+</head>
+<body>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="/index.html">
+        <img src="/studio-egg.svg" width="36" height="36" alt="">
+        <span><small>TAENG-GEU STUDIO</small><strong>TaenggeuPet</strong></span>
+      </a>
+      <nav class="site-nav" aria-label="网站导航">
+        <a href="/index.html">首页</a>
+        <a href="/download.html" aria-current="page">下载发布 (v0.1.0)</a>
+        <a href="/workshop.html">在线皮肤工坊</a>
+      </nav>
+      <a class="pill primary header-cta" href="/download.html">下载桌面版</a>
+    </div>
+  </header>
+  <main class="shell release-main" id="release">
+    <section class="release-intro" aria-labelledby="release-title">
+      <div class="release-meta">
+        <span id="release-version">v0.1.0</span>
+        <span id="release-channel">首发版</span>
+        <time id="release-date" hidden></time>
+      </div>
+      <h1 id="release-title">把泰蛋带到桌面。</h1>
+      <p id="release-notes" aria-live="polite">正在读取发布信息…</p>
+    </section>
+
+    <section class="system-card" aria-labelledby="system-title">
+      <div>
+        <h2 id="system-title">选择桌面系统</h2>
+        <p id="system-detail">支持 macOS 13+ 和 Windows 10 / 11 x64。</p>
+      </div>
+      <a id="system-action" class="pill primary" href="#platforms">查看安装包</a>
+    </section>
+    <section id="platforms" class="platform-grid" aria-label="各平台安装包">
+      <article class="platform-card" id="macos">
+        <h2>macOS</h2><p>13+ · Apple Silicon 和 Intel Universal</p>
+        <div id="macos-dmg" class="asset-row"></div>
+        <div id="macos-tar" class="asset-row"></div>
+      </article>
+      <article class="platform-card" id="windows">
+        <h2>Windows</h2><p>Windows 10 / 11 · x64</p>
+        <div id="windows-exe" class="asset-row"></div>
+        <p class="smartscreen">若 SmartScreen 提示未知发布者，请先核对来源与 SHA-256，再选择「更多信息 → 仍要运行」。</p>
+      </article>
+    </section>
+
+    <details class="mirrors">
+      <summary>下载来源与镜像</summary>
+      <p>主下载源为 Cloudflare R2。</p>
+      <ul id="mirrors"><li>CNB / AtomGit 镜像预留</li></ul>
+    </details>
+
+    <section class="launch-guide" aria-labelledby="launch-title">
+      <h2 id="launch-title">macOS 首次启动</h2>
+      <ol>
+        <li><strong>安装到「应用程序」</strong><p>打开 .dmg，把 TaenggeuPet 拖入 Applications 文件夹。</p></li>
+        <li>
+          <strong>在「隐私与安全性」中选择「仍要打开」</strong>
+          <p>首发版采用临时签名（Ad-hoc），未经 Apple 公证。若首次尝试打开时被拦截，请核对安装包来源与下方 SHA-256，然后前往「系统设置 → 隐私与安全性 → 仍要打开」。</p>
+          <p>也可以在 Finder 中右键应用并选择「打开」（若系统提供此选项），或在终端运行以下命令移除该应用的隔离属性。</p>
+          <div class="command-row">
+            <code id="xattr-command">xattr -cr /Applications/TaenggeuPet.app</code>
+            <button class="pill" id="copy-command" type="button">一键复制命令</button>
+          </div>
+        </li>
+        <li>
+          <strong>按需授权桌面联动</strong>
+          <p>在「系统设置 → 隐私与安全性」中，为全局键鼠联动开启「输入监控」，为识别密码框并自动捂眼开启「辅助功能」。更新临时签名版后需重新勾选权限。</p>
+        </li>
+      </ol>
+      <a class="text-link" href="https://support.apple.com/zh-cn/102445">Apple 官方首次启动说明 ↗</a>
+    </section>
+
+    <section id="verify" class="verify">
+      <h2>SHA-256 校验</h2>
+      <p>复制安装包旁的 SHA-256，在 macOS 运行 <code>shasum -a 256</code>，在 PowerShell 运行 <code>Get-FileHash -Algorithm SHA256</code>。把下载文件的路径加在命令后面，核对输出与清单中的值是否一致。</p>
+    </section>
+  </main>
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <strong>TaenggeuPet v0.1.0</strong>
+      <nav aria-label="页脚导航">
+        <a href="/download.html">下载发布</a>
+        <a href="/workshop.html">在线皮肤工坊</a>
+        <a href="/download.html#verify">SHA-256 校验</a>
+      </nav>
+    </div>
+  </footer>
+  <script type="module" src="/src/downloadMain.ts"></script>
+</body>
+</html>

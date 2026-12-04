@@ -1257,3 +1257,55 @@ body.web-preview-mode {
     overflow: visible;
   }
 }
+
+.ws-site-nav:not([hidden]) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font-size: 12px;
+}
+
+.ws-site-nav a {
+  color: var(--ws-text);
+  text-decoration: none;
+  padding: 6px 8px;
+  border-radius: 999px;
+}
+
+.ws-site-nav a:hover,
+.ws-site-nav a[aria-current='page'] {
+  background: var(--ws-accent-soft);
+}
+
+.ws-site-nav .ws-site-download {
+  background: #f6d365;
+  color: #2b2523;
+  font-weight: 700;
+}
+
+[data-site-portal='true'] .ws-topbar {
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding-block: 8px;
+}
+
+[data-site-portal='true'] .workshop-layout {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+@media (max-width: 780px) {
+  [data-site-portal='true'] .ws-topbar {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+  }
+
+  [data-site-portal='true'] .ws-title span {
+    display: inline;
+  }
+
+  [data-site-portal='true'] .ws-topbar .ws-actions {
+    flex-wrap: wrap;
+  }
+}

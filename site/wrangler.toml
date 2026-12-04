@@ -1,0 +1,7 @@
+name = "taenggeu-pet"
+pages_build_output_dir = "../dist-site"
+compatibility_date = "2026-12-01"
+
+# [[r2_buckets]]
+# binding = "RELEASES_BUCKET"
+# bucket_name = "taenggeu-pet-releases"

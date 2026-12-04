@@ -4,7 +4,7 @@
 
 ---
 
-## 1. 当前阶段成果与进度总结（v0.4 Milestone）
+## 1. 当前阶段成果与进度总结
 
 | 模块 | 当前状态 | 关键交付与代码落点 |
 | --- | --- | --- |
@@ -17,7 +17,7 @@
 
 ## 2. 分阶段任务清单（Milestone Checklist）
 
-### 已完成（v0.4 收尾）
+### 已完成
 - [x] 建立仓库规范、Schema 校验（`workshop/schemas/` + `scripts/validate-workshop-pack.mjs`）与任务协作规范（[AGENTS.md](../AGENTS.md)）
 - [x] 完成 Blender 5.2.1 LTS 校准模型与 2.5D 同源轮廓（`eggProfile.json`）、7 款表情及蛋形鼠标
 - [x] 修复 2.5D/3D「捂眼」及全部相态的蛋形压扁变形问题，保持官方轮廓零形变
@@ -33,7 +33,15 @@
 #### P3：跨平台、打包签名与自动更新
 - [x] **P3-1 Windows 跨平台底层补全**：已实现 [windows_display.rs](../src-tauri/src/platform/windows_display.rs)、[win_autostart.rs](../src-tauri/src/win_autostart.rs)、以及 [input_hook.rs](../src-tauri/src/input/input_hook.rs) / [privacy.rs](../src-tauri/src/guards/privacy.rs) / [game_detect.rs](../src-tauri/src/guards/game_detect.rs) 的 `#[cfg(windows)]` 分支与接线（待 Windows Runner/真机编译运行验收）
 - [x] **P3-2 应用内检查更新与校验**：已实现并接入 [updater.rs](../src-tauri/src/updater.rs)（语义化版本比较、HTTPS + SHA-256 校验下载、后台静默巡检与托盘「检查更新」入口）
-- [x] **P3-3 签名脚本与 CI 发布流水线**：已新增 [scripts/macos-codesign.sh](../scripts/macos-codesign.sh)（跨版本保留辅助功能权限）与 [.github/workflows/release.yml](../.github/workflows/release.yml)（macOS Universal + Windows x64 构建打包发布流）
+- [x] **P3-3 签名脚本与 CI 打包**：保留 [macOS 签名脚本](../scripts/macos-codesign.sh)，[GitHub Actions 工作流](../.github/workflows/release.yml)用于手动构建和收集 macOS Universal 与 Windows x64 artifacts。
+
+#### TaenggeuPet v0.1.0 独立首发与网站
+
+- [x] 独立站点包含 2.5D 互动首页、下载页和在线皮肤工坊，使用 `pnpm build:site` 输出至 `dist-site/`。
+- [x] 应用默认从 Cloudflare Pages 的 `/releases/latest.json` 检查更新，与 `/download.html` 共用 [清单生成脚本](../scripts/generate-release-manifest.mjs)的输出。公开安装包从 Cloudflare R2 获取，GitHub Releases 已从默认更新链路移除。
+- [x] 编写 [发布手册](RELEASE.md)，覆盖 macOS ad-hoc 签名、Windows x64 NSIS、R2 上传及 Pages 部署。
+- [ ] 完成 `taenggeu-pet.pages.dev` 生产部署与 `RELEASES_BUCKET` 绑定，并在 macOS 和 Windows 验收首次安装、权限和升级校验。
+- [ ] 评估 CNB、AtomGit 或 OSS 镜像，验证国内下载和 `TAENGGEU_UPDATE_URL` 镜像更新。
 
 #### 后续规划（P1 / P2）
 - [ ] **P1**：内置 MCP Server + AI 编程伴侣联动、OBS 原生 Alpha 透明直播源（`/obs.html`）

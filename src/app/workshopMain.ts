@@ -180,6 +180,10 @@ async function bootstrapWorkshop(): Promise<void> {
   const dirtyPill = document.getElementById('ws-dirty-pill') as HTMLSpanElement;
   const revertBtn = document.getElementById('ws-revert-btn') as HTMLButtonElement;
   const applyBtn = document.getElementById('ws-apply-btn') as HTMLButtonElement;
+  if (document.body.dataset.sitePortal === 'true') {
+    document.getElementById('ws-site-nav')?.removeAttribute('hidden');
+    applyBtn.textContent = '保存网页方案';
+  }
   const bgToggleBtn = document.getElementById('ws-bg-toggle') as HTMLButtonElement;
   const bgLabel = document.getElementById('ws-bg-label') as HTMLSpanElement;
   const autoRotateBtn = document.getElementById('ws-autorotate-btn') as HTMLButtonElement;

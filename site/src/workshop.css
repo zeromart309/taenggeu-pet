@@ -1,0 +1,16 @@
+@media (min-width: 781px) {
+  [data-site-portal='true'] .ws-stage-panel {
+    grid-area: 2 / 2;
+  }
+
+  [data-site-portal='true'] .ws-sidebar-left {
+    grid-area: 2 / 1;
+  }
+}
+
+@media (max-width: 780px) {
+  [data-site-portal='true'] .workshop-layout {
+    width: 100%;
+    grid-template-rows: auto 420px auto auto;
+  }
+}
