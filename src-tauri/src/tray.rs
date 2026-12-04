@@ -72,14 +72,13 @@ pub fn sync_tray_checks(app: &AppHandle) {
     let _ = h
         .autostart
         .set_checked(crate::win_autostart::is_autostart_enabled());
-    if let Some(info) = crate::updater::get_cached_update_info() {
-        let label = if info.has_update {
-            format!("发现新版本 v{}（点击打开）", info.latest_version)
-        } else {
-            format!("检查更新（当前已是 v{}）", info.current_version)
-        };
-        let _ = h.check_updates.set_text(label);
-    }
+    let update_label = crate::updater::get_cached_update_info()
+        .filter(|info| info.has_update)
+        .map_or_else(
+            || "检查更新".to_string(),
+            |info| format!("查看新版本 v{}", info.latest_version),
+        );
+    let _ = h.check_updates.set_text(update_label);
 }
 
 pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
@@ -91,18 +90,18 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
         .unwrap_or_else(|_| AppSettings::default());
 
     let show_hide = MenuItem::with_id(app, "tray_show_hide", "隐藏泰蛋", true, None::<&str>)?;
-    let open_settings = MenuItem::with_id(app, "tray_open_settings", "设置…", true, None::<&str>)?;
+    let open_settings = MenuItem::with_id(app, "tray_open_settings", "设置", true, None::<&str>)?;
     let open_workshop = MenuItem::with_id(
         app,
         "tray_open_workshop",
-        "打开泰蛋分块工坊...",
+        "皮肤工坊",
         true,
         None::<&str>,
     )?;
     let click_through = CheckMenuItem::with_id(
         app,
         "tray_click_through",
-        "鼠标穿透窗口",
+        "鼠标穿透",
         true,
         s.click_through,
         None::<&str>,
@@ -110,7 +109,7 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
     let global_input = CheckMenuItem::with_id(
         app,
         "tray_global_input",
-        "全局键鼠联动",
+        "全局输入联动",
         true,
         s.global_input_enabled,
         None::<&str>,
@@ -118,7 +117,7 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
     let privacy_guard = CheckMenuItem::with_id(
         app,
         "tray_privacy_guard",
-        "密码框防偷窥捂眼",
+        "密码防护",
         true,
         s.privacy_password_guard,
         None::<&str>,
@@ -126,7 +125,7 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
     let power_save = CheckMenuItem::with_id(
         app,
         "tray_power_save",
-        "全屏/游戏智能降耗",
+        "全屏节能",
         true,
         s.power_save_fullscreen,
         None::<&str>,
@@ -134,7 +133,7 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
     let open_perms = MenuItem::with_id(
         app,
         "tray_open_permissions",
-        "检查/打开 macOS 输入权限...",
+        "输入权限…",
         true,
         None::<&str>,
     )?;
@@ -157,7 +156,7 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
     )?;
     let preset_menu = Submenu::with_items(
         app,
-        "快速切换外观预设",
+        "皮肤",
         true,
         &[&preset_fresh, &preset_baked],
     )?;
@@ -165,7 +164,7 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
     let mode_25d = CheckMenuItem::with_id(
         app,
         "render_mode_25d",
-        "2.5D 轻量平面（省电推荐）",
+        "2.5D 轻量",
         true,
         s.render_mode != "3d",
         None::<&str>,
@@ -173,17 +172,17 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
     let mode_3d = CheckMenuItem::with_id(
         app,
         "render_mode_3d",
-        "3D 立体模型",
+        "3D 立体",
         true,
         s.render_mode == "3d",
         None::<&str>,
     )?;
-    let render_mode_menu = Submenu::with_items(app, "画面模式", true, &[&mode_25d, &mode_3d])?;
+    let render_mode_menu = Submenu::with_items(app, "渲染模式", true, &[&mode_25d, &mode_3d])?;
 
     let fps_30 = CheckMenuItem::with_id(
         app,
         "tray_fps_30",
-        "30 fps",
+        "30 FPS",
         true,
         s.fps_cap == 30,
         None::<&str>,
@@ -191,7 +190,7 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
     let fps_60 = CheckMenuItem::with_id(
         app,
         "tray_fps_60",
-        "60 fps",
+        "60 FPS",
         true,
         s.fps_cap == 60,
         None::<&str>,
@@ -202,13 +201,13 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
     let autostart = CheckMenuItem::with_id(
         app,
         "tray_autostart",
-        "开机自动启动",
+        "开机启动",
         true,
         crate::win_autostart::is_autostart_enabled(),
         None::<&str>,
     )?;
-    let check_updates = MenuItem::with_id(app, "tray_check_updates", "检查更新...", true, None::<&str>)?;
-    let reset_pos = MenuItem::with_id(app, "tray_reset_pos", "重置桌面位置", true, None::<&str>)?;
+    let check_updates = MenuItem::with_id(app, "tray_check_updates", "检查更新", true, None::<&str>)?;
+    let reset_pos = MenuItem::with_id(app, "tray_reset_pos", "重置位置", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "tray_quit", "退出泰蛋", true, None::<&str>)?;
 
     let sep1 = PredefinedMenuItem::separator(app)?;

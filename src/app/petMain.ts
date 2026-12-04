@@ -1,6 +1,6 @@
 import '../style.css';
 import { LogicalPosition } from '@tauri-apps/api/dpi';
-import type { Menu } from '@tauri-apps/api/menu';
+import type { CheckMenuItem, Menu } from '@tauri-apps/api/menu';
 import { createStage } from '../engine/createStage';
 import type { TaenggeuStage } from '../engine/stage';
 import {
@@ -374,7 +374,7 @@ async function bootstrap(): Promise<void> {
     if (restoreFocus) stageHost.focus({ preventScroll: true });
   };
 
-  let nativeMenu: Promise<Menu> | undefined;
+  let nativeMenu: Promise<{ menu: Menu; clickThrough: CheckMenuItem }> | undefined;
   let nativePopupRequest = 0;
   const openContextMenu = (x: number, y: number) => {
     if (!isTauriRuntime) {
@@ -383,28 +383,33 @@ async function bootstrap(): Promise<void> {
     }
     const request = ++nativePopupRequest;
     void runAction(async () => {
-      nativeMenu ??= import('@tauri-apps/api/menu').then(({ Menu }) => Menu.new({
-        items: [
-          { text: '设置…', action: () => void runAction(openSettings) },
-          {
-            text: '切换皮肤',
-            items: BUILTIN_PRESETS.map((preset) => ({
-              text: preset.name,
-              action: () => void runAction(() => applyPresetById(preset.presetId)),
-            })),
-          },
-          { text: '皮肤工坊…', action: () => void runAction(openWorkshop) },
-          { item: 'Separator' },
-          {
-            text: '切换鼠标穿透',
-            action: () => void runAction(() => applyPreferences({ clickThrough: !settings.clickThrough })),
-          },
-        ],
-      })).catch((error) => {
+      nativeMenu ??= import('@tauri-apps/api/menu').then(async ({ CheckMenuItem, Menu }) => {
+        const clickThrough = await CheckMenuItem.new({
+          text: '鼠标穿透',
+          action: () => void runAction(() => applyPreferences({ clickThrough: !settings.clickThrough })),
+        });
+        const menu = await Menu.new({
+          items: [
+            { text: '设置', action: () => void runAction(openSettings) },
+            {
+              text: '皮肤',
+              items: BUILTIN_PRESETS.map((preset) => ({
+                text: preset.name,
+                action: () => void runAction(() => applyPresetById(preset.presetId)),
+              })),
+            },
+            { text: '皮肤工坊', action: () => void runAction(openWorkshop) },
+            { item: 'Separator' },
+            clickThrough,
+          ],
+        });
+        return { menu, clickThrough };
+      }).catch((error) => {
         nativeMenu = undefined;
         throw error;
       });
-      const menu = await nativeMenu;
+      const { menu, clickThrough } = await nativeMenu;
+      await clickThrough.setChecked(settings.clickThrough);
       if (request === nativePopupRequest) await menu.popup(new LogicalPosition(x, y));
     });
   };

@@ -217,7 +217,7 @@ async function bootstrap(): Promise<void> {
   } else {
     document.getElementById('window-title')!.textContent = '音效';
   }
-  addToggle('window-controls', 'soundEnabled', '互动音效', '为按键、鼠标点击和摸摸播放音效。');
+  addToggle('window-controls', 'soundEnabled', '音效', '为按键、鼠标点击和摸摸播放音效。');
 
   await subscribeRuntimeEvents({
     onSettings: (settings) => {
