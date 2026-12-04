@@ -333,6 +333,15 @@ fn reset_pet_position(app: AppHandle) -> Result<(), String> {
 
 #[tauri::command]
 fn open_release_page() -> Result<(), String> {
+    open_project_page(updater::RELEASE_PAGE_URL)
+}
+
+#[tauri::command]
+fn open_official_website() -> Result<(), String> {
+    open_project_page("https://taenggeu-pet.pages.dev/")
+}
+
+fn open_project_page(url: &str) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     let program = "open";
     #[cfg(windows)]
@@ -340,7 +349,7 @@ fn open_release_page() -> Result<(), String> {
     #[cfg(not(any(target_os = "macos", windows)))]
     let program = "xdg-open";
     std::process::Command::new(program)
-        .arg(updater::RELEASE_PAGE_URL)
+        .arg(url)
         .spawn()
         .map(|_| ())
         .map_err(|error| error.to_string())
@@ -486,6 +495,7 @@ pub fn run() {
             save_window_position,
             reset_pet_position,
             open_release_page,
+            open_official_website,
             set_click_through,
             set_global_input_enabled,
             get_permission_status,

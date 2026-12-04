@@ -263,6 +263,10 @@ export function openReleasePage(): Promise<void> {
   return invoke('open_release_page');
 }
 
+export function openOfficialWebsite(): Promise<void> {
+  return invoke('open_official_website');
+}
+
 export async function requestInputPermission(target: string): Promise<PermissionStatus> {
   if (isTauriRuntime) {
     return invoke<PermissionStatus>('request_input_permission', { target });

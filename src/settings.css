@@ -144,6 +144,19 @@
   border-top: 1px solid var(--desktop-border);
 }
 
+.settings-version {
+  color: var(--desktop-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.settings-link {
+  min-width: 0;
+  color: inherit;
+  text-align: right;
+  text-underline-offset: .18em;
+  overflow-wrap: anywhere;
+}
+
 .settings-row small {
   display: block;
   color: var(--desktop-muted);

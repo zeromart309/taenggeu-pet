@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "settings",
-  "description": "Settings window event access",
+  "description": "Settings window event and application version access",
   "windows": ["settings"],
-  "permissions": ["core:event:default"]
+  "permissions": ["core:event:default", "core:app:allow-version"]
 }

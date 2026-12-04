@@ -1,4 +1,6 @@
 import '../settings.css';
+import { getVersion } from '@tauri-apps/api/app';
+import { version as buildVersion } from '../../package.json';
 import { applyTranslations, LANGUAGE_NAMES, LANGUAGES, resolveLanguage } from '../i18n';
 import { createDesktopTranslator } from '../i18n/desktop';
 import {
@@ -9,6 +11,7 @@ import {
   getSettings,
   getWindowsAutostart,
   isTauriRuntime,
+  openOfficialWebsite,
   openReleasePage,
   requestInputPermission,
   resetPetPosition,
@@ -253,6 +256,23 @@ async function loadAutostart(): Promise<void> {
   }
 }
 
+async function bindAbout(): Promise<void> {
+  if (isTauriRuntime) {
+    const links = [
+      ['official-website', openOfficialWebsite, 'websiteError'],
+      ['release-website', openReleasePage, 'releaseError'],
+    ] as const;
+    for (const [id, open, errorKey] of links) {
+      document.getElementById(id)!.addEventListener('click', (event) => {
+        event.preventDefault();
+        void open().catch((error) => showError(errorKey, error));
+      });
+    }
+  }
+  const version = isTauriRuntime ? await getVersion() : buildVersion;
+  document.getElementById('app-version')!.textContent = `v${version}`;
+}
+
 function bindMaintenance(): void {
   document.getElementById('maintenance-section')!.hidden = false;
   const reset = document.querySelector<HTMLButtonElement>('#reset-position')!;
@@ -302,6 +322,7 @@ async function refreshPermissions(): Promise<void> {
 }
 
 async function bootstrap(): Promise<void> {
+  void bindAbout().catch(console.error);
   bindTabs();
   addRange('scale', 40, 160);
   addRange('petScale', 65, 145);
