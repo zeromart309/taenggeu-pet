@@ -1,3 +1,7 @@
+import type { LanguagePreference } from '../i18n';
+
+export type { LanguagePreference } from '../i18n';
+
 export type ThemePreference = 'system' | 'light' | 'dark';
 export type KeyboardLayoutId = '65' | '75' | '108';
 export type RenderModeId = '2.5d' | '3d';
@@ -39,6 +43,7 @@ export interface AppSettings {
   scale: number;
   petScale: number;
   theme: ThemePreference;
+  language: LanguagePreference;
   soundEnabled: boolean;
   opacity: number;
   keyboardScale: number;

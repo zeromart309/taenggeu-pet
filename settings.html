@@ -4,66 +4,89 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" href="./src-tauri/icons/32x32.png" type="image/png" sizes="32x32" />
-    <title>泰蛋设置</title>
+    <title data-i18n="settings">泰蛋设置</title>
   </head>
   <body class="settings-body">
     <main class="settings-shell">
       <header class="settings-header">
-        <h1>泰蛋设置</h1>
-        <p>调整泰蛋在桌面上的外观和互动方式。</p>
+        <h1 id="settings-title" data-i18n="settings">泰蛋设置</h1>
         <p id="settings-error" class="settings-error" role="alert" hidden></p>
       </header>
-      <div id="settings-controls" class="settings-grid" inert>
-        <section class="settings-section" aria-labelledby="size-title">
-          <h2 id="size-title">大小与透明度</h2>
-          <div class="settings-panel" id="size-controls"></div>
-        </section>
-        <section class="settings-section" aria-labelledby="appearance-title">
-          <h2 id="appearance-title">外观</h2>
-          <div class="settings-panel" id="appearance-controls"></div>
-          <h2 id="skin-title" class="settings-skin-title">皮肤</h2>
-          <div class="settings-panel">
-            <div class="settings-row">
-              <label for="skin-preset">当前皮肤</label>
-              <select id="skin-preset">
-                <option value="" disabled>自定义皮肤</option>
-              </select>
-            </div>
-          </div>
-        </section>
-        <section class="settings-section" aria-labelledby="window-title">
-          <h2 id="window-title">窗口与音效</h2>
-          <div class="settings-panel" id="window-controls"></div>
-        </section>
-        <section class="settings-section" id="privacy-section" aria-labelledby="privacy-title" hidden>
-          <h2 id="privacy-title">输入与隐私</h2>
-          <div class="settings-panel" id="privacy-controls">
-            <div class="settings-permissions" id="permission-actions" hidden>
+      <div id="settings-controls" inert>
+        <div class="settings-tabs" role="tablist" aria-labelledby="settings-title">
+          <button id="tab-appearance" type="button" role="tab" aria-controls="panel-appearance" aria-selected="true" tabindex="0" data-i18n="appearance">外观</button>
+          <button id="tab-interaction" type="button" role="tab" aria-controls="panel-interaction" aria-selected="false" tabindex="-1" data-i18n="interaction">互动</button>
+          <button id="tab-systemTab" type="button" role="tab" aria-controls="panel-systemTab" aria-selected="false" tabindex="-1" data-i18n="systemTab">系统</button>
+        </div>
+        <div id="panel-appearance" class="settings-grid settings-appearance" role="tabpanel" aria-labelledby="tab-appearance" tabindex="0">
+          <section class="settings-section settings-skin" aria-labelledby="section-skin">
+            <h2 id="section-skin" data-i18n="skin">皮肤</h2>
+            <div class="settings-panel">
               <div class="settings-row">
-                <div>输入监控<small id="input-monitoring-status"></small></div>
-                <button type="button" data-permission="input_monitoring">前往授权</button>
-              </div>
-              <div class="settings-row">
-                <div>辅助功能<small id="accessibility-status"></small></div>
-                <button type="button" data-permission="accessibility">打开设置</button>
+                <label for="skin-preset" data-i18n="currentSkin">当前皮肤</label>
+                <select id="skin-preset">
+                  <option value="" disabled data-i18n="customSkin">自定义皮肤</option>
+                </select>
               </div>
             </div>
-          </div>
-        </section>
-        <section class="settings-section" id="maintenance-section" aria-labelledby="maintenance-title" hidden>
-          <h2 id="maintenance-title">维护</h2>
-          <div class="settings-panel" id="maintenance-controls">
-            <div class="settings-row">
-              <span>桌面位置</span>
-              <button id="reset-position" type="button">重置位置</button>
+          </section>
+          <section class="settings-section settings-size" aria-labelledby="section-size">
+            <h2 id="section-size" data-i18n="size">大小与透明度</h2>
+            <div class="settings-panel" id="size-controls"></div>
+          </section>
+          <section class="settings-section settings-style" aria-labelledby="section-style">
+            <h2 id="section-style" data-i18n="style">主题与视角</h2>
+            <div class="settings-panel" id="appearance-controls"></div>
+          </section>
+        </div>
+        <div id="panel-interaction" class="settings-grid" role="tabpanel" aria-labelledby="tab-interaction" tabindex="0" hidden>
+          <p class="settings-help" id="interaction-help" data-i18n="interactionHelp">直接点击泰蛋可互动，按住可拖动。</p>
+          <section class="settings-section" aria-labelledby="section-sound">
+            <h2 id="section-sound" data-i18n="sound">音效</h2>
+            <div class="settings-panel" id="sound-controls"></div>
+          </section>
+          <section class="settings-section" aria-labelledby="section-input">
+            <h2 id="section-input" data-i18n="input">输入与隐私</h2>
+            <div class="settings-panel" id="privacy-controls"></div>
+          </section>
+        </div>
+        <div id="panel-systemTab" class="settings-grid" role="tabpanel" aria-labelledby="tab-systemTab" tabindex="0" hidden>
+          <section class="settings-section" aria-labelledby="section-general">
+            <h2 id="section-general" data-i18n="general">通用</h2>
+            <div class="settings-panel" id="general-controls"></div>
+          </section>
+          <section class="settings-section" aria-labelledby="section-display">
+            <h2 id="section-display" data-i18n="display">显示与性能</h2>
+            <div class="settings-panel" id="display-controls"></div>
+          </section>
+          <section class="settings-section" id="permissions-section" hidden aria-labelledby="section-permissions">
+            <h2 id="section-permissions" data-i18n="permissions">系统权限</h2>
+            <div class="settings-panel" id="permission-actions">
+              <div class="settings-row">
+                <div><span data-i18n="inputMonitoring">输入监控</span><small id="input-monitoring-status"></small></div>
+                <button type="button" data-permission="input_monitoring" data-i18n="grant">前往授权</button>
+              </div>
+              <div class="settings-row">
+                <div><span data-i18n="accessibility">辅助功能</span><small id="accessibility-status"></small></div>
+                <button type="button" data-permission="accessibility" data-i18n="openSystem">打开设置</button>
+              </div>
             </div>
-            <div class="settings-row">
-              <div>应用更新<small id="update-status" role="status"></small></div>
-              <button id="check-update" type="button">检查更新</button>
-              <button id="open-release" type="button" hidden>查看新版本</button>
+          </section>
+          <section class="settings-section" id="maintenance-section" hidden aria-labelledby="section-maintenance">
+            <h2 id="section-maintenance" data-i18n="maintenance">维护</h2>
+            <div class="settings-panel" id="maintenance-controls">
+              <div class="settings-row">
+                <span data-i18n="desktopPosition">桌面位置</span>
+                <button id="reset-position" type="button" data-i18n="resetPosition">重置位置</button>
+              </div>
+              <div class="settings-row settings-update">
+                <div><span data-i18n="updates">应用更新</span><small id="update-status" role="status"></small></div>
+                <button id="check-update" type="button" data-i18n="checkUpdates">检查更新</button>
+                <button id="open-release" type="button" hidden data-i18n="viewRelease">查看新版本</button>
+              </div>
             </div>
-          </div>
-        </section>
+          </section>
+        </div>
       </div>
     </main>
     <script type="module" src="/src/app/settingsMain.ts"></script>

@@ -4,46 +4,46 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" href="./src-tauri/icons/32x32.png" type="image/png" sizes="32x32" />
-    <title>泰蛋</title>
+    <title data-i18n="pet">泰蛋</title>
   </head>
   <body>
-    <div id="pet-stage-host" class="pet-stage-host" tabindex="0" aria-label="泰蛋桌面宠物" aria-haspopup="menu" aria-controls="context-menu" aria-expanded="false"></div>
+    <div id="pet-stage-host" class="pet-stage-host" tabindex="0" aria-label="泰蛋桌面宠物" data-i18n-aria-label="petLabel" aria-haspopup="menu" aria-controls="context-menu" aria-expanded="false"></div>
 
     <div id="web-preview-bar" class="web-preview-bar hidden">
-      <span class="web-badge">🌐 网页预览模式（直接敲键盘或点击可互动）</span>
+      <span class="web-badge" data-i18n="webPreview">🌐 网页预览模式（直接敲键盘或点击可互动）</span>
       <div class="web-btn-group">
         <button id="web-render-btn" type="button">画面：2.5D</button>
-        <button data-web-preset="classic-fresh-taenggeu" type="button">常规水煮蛋</button>
-        <button data-web-preset="baked-egg-official" type="button">墨镜烤蛋</button>
+        <button data-web-preset="classic-fresh-taenggeu" type="button" data-i18n="classic-fresh-taenggeu">常规水煮蛋</button>
+        <button data-web-preset="baked-egg-official" type="button" data-i18n="baked-egg-official">墨镜烤蛋</button>
         <button id="web-posture-btn" type="button">姿态：站姿</button>
-        <button id="web-privacy-btn" type="button">测试捂眼</button>
-        <button id="web-sleep-btn" type="button">测试节能</button>
-        <button data-pet-sound aria-pressed="false" type="button">音效：关</button>
-        <a href="/workshop.html" target="_blank" rel="noopener">皮肤工坊</a>
+        <button id="web-privacy-btn" type="button" data-i18n="testPrivacy">测试捂眼</button>
+        <button id="web-sleep-btn" type="button" data-i18n="testSleep">测试节能</button>
+        <button data-pet-sound aria-pressed="false" type="button" data-i18n="soundOff">音效：关</button>
+        <a href="/workshop.html" target="_blank" rel="noopener" data-i18n="workshop">皮肤工坊</a>
       </div>
     </div>
 
     <div id="permission-pill" class="floating-pill hidden" role="status" aria-live="polite">
-      <span id="permission-pill-text">未开启输入监控权限，当前仅支持本地点击互动</span>
-      <button id="btn-grant-permission" type="button">前往授权</button>
-      <button id="btn-dismiss-permission" type="button" title="忽略">×</button>
+      <span id="permission-pill-text" data-i18n="permissionBanner">未开启输入监控权限，当前仅支持本地点击互动</span>
+      <button id="btn-grant-permission" type="button" data-i18n="grant">前往授权</button>
+      <button id="btn-dismiss-permission" type="button" title="忽略" data-i18n-title="dismiss" aria-label="忽略" data-i18n-aria-label="dismiss">×</button>
     </div>
 
     <div id="status-badge" class="status-badge hidden" aria-live="polite"></div>
 
-    <div id="context-menu" class="context-menu hidden" role="menu" aria-label="泰蛋快捷菜单">
-      <div class="menu-header" aria-hidden="true">泰蛋</div>
-      <button class="menu-item menu-settings" data-action="open-settings" type="button">设置</button>
+    <div id="context-menu" class="context-menu hidden" role="menu" aria-label="泰蛋快捷菜单" data-i18n-aria-label="menuLabel">
+      <div class="menu-header" aria-hidden="true" data-i18n="pet">泰蛋</div>
+      <button class="menu-item menu-settings" data-action="open-settings" type="button" data-i18n="openSettings">设置</button>
       <div class="menu-sep" role="separator"></div>
-      <button class="menu-item" data-action="preset-fresh" type="button">常规水煮蛋</button>
-      <button class="menu-item" data-action="preset-baked" type="button">墨镜烤蛋</button>
+      <button class="menu-item" data-action="preset-fresh" type="button" data-i18n="classic-fresh-taenggeu">常规水煮蛋</button>
+      <button class="menu-item" data-action="preset-baked" type="button" data-i18n="baked-egg-official">墨镜烤蛋</button>
       <div class="menu-sep" role="separator"></div>
-      <button class="menu-item" data-action="toggle-render-mode" type="button">切换 3D 立体 / 2.5D 轻量</button>
-      <button class="menu-item" data-action="toggle-posture" type="button">切换站姿 / 坐姿</button>
-      <button class="menu-item" data-action="camera-next" type="button">切换视角机位</button>
-      <button class="menu-item" data-action="open-workshop" type="button">皮肤工坊</button>
-      <button class="menu-item" data-pet-sound aria-checked="false" type="button">音效：关</button>
-      <button class="menu-item" data-action="toggle-click-through" type="button">开启鼠标穿透</button>
+      <button class="menu-item" data-action="toggle-render-mode" type="button" data-i18n="switchRenderer">切换 3D 立体 / 2.5D 轻量</button>
+      <button class="menu-item" data-action="toggle-posture" type="button" data-i18n="switchPosture">切换姿态</button>
+      <button class="menu-item" data-action="camera-next" type="button" data-i18n="switchCamera">切换视角机位</button>
+      <button class="menu-item" data-action="open-workshop" type="button" data-i18n="workshop">皮肤工坊</button>
+      <button class="menu-item" data-pet-sound aria-checked="false" type="button" data-i18n="soundOff">音效：关</button>
+      <button class="menu-item" data-action="toggle-click-through" type="button" data-i18n="enableClickThrough">开启鼠标穿透</button>
     </div>
 
     <div id="action-error" class="desktop-action-error" role="alert" hidden></div>

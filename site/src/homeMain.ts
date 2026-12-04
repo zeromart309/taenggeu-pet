@@ -4,14 +4,12 @@ import type { TaenggeuStage } from '../../src/engine/stage';
 import { defaultSettings } from '../../src/platform/bridge';
 import type { AppSettings, RenderModeId } from '../../src/state/types';
 import { BUILTIN_PRESETS } from '../../src/workshop/catalog';
+import { initSiteLanguage, t } from './i18n';
 import { desktopPlatform } from './platform';
 
 const platform = desktopPlatform();
 const download = document.querySelector<HTMLAnchorElement>('#hero-download')!;
-if (platform) {
-  download.textContent = platform === 'macos' ? '下载 macOS 版' : '下载 Windows 版';
-  download.href = `/download.html#${platform}`;
-}
+if (platform) download.href = `/download.html#${platform}`;
 
 const host = document.querySelector<HTMLElement>('#hero-stage')!;
 const status = document.querySelector<HTMLElement>('#stage-status')!;
@@ -25,6 +23,28 @@ const keys = new Set<number>();
 let preview: { scene: TaenggeuStage; layer: HTMLElement; mode: RenderModeId } | undefined;
 let switching = false;
 let demoTimer: number | undefined;
+let statusMessage: { id: string; mode?: RenderModeId } | undefined;
+
+function modeLabel(mode: RenderModeId) {
+  return mode === '3d' ? '3D' : '2.5D';
+}
+
+function renderStatus() {
+  status.textContent = statusMessage
+    ? t(statusMessage.id, { mode: statusMessage.mode ? modeLabel(statusMessage.mode) : '' })
+    : '';
+}
+
+function setStatus(id?: string, mode?: RenderModeId) {
+  statusMessage = id ? { id, mode } : undefined;
+  renderStatus();
+}
+
+function labelPreview() {
+  if (preview) {
+    preview.scene.getDomElement().setAttribute('aria-label', t('canvas', { mode: modeLabel(preview.mode) }));
+  }
+}
 
 function previewSettings(mode: RenderModeId): AppSettings {
   const selected = BUILTIN_PRESETS.find(({ presetId }) => presetId === preset.value)!;
@@ -48,7 +68,7 @@ async function switchMode(mode: RenderModeId) {
   switching = true;
   controls.disabled = true;
   modeButtons.forEach((button) => button.setAttribute('aria-disabled', 'true'));
-  status.textContent = mode === '3d' ? '正在加载 3D…' : '正在加载 2.5D…';
+  setStatus('loadingMode', mode);
 
   const layer = document.createElement('div');
   layer.style.visibility = 'hidden';
@@ -56,7 +76,6 @@ async function switchMode(mode: RenderModeId) {
   let scene: TaenggeuStage | undefined;
   try {
     scene = await createStage(mode, layer, { orbit: mode === '3d' });
-    scene.getDomElement().setAttribute('aria-label', `泰蛋 ${mode === '3d' ? '3D' : '2.5D'} 预览`);
     await scene.applySettings(previewSettings(mode));
     releaseKeys();
     window.clearTimeout(demoTimer);
@@ -65,11 +84,12 @@ async function switchMode(mode: RenderModeId) {
     preview?.layer.remove();
     preview = { scene, layer, mode };
     layer.style.visibility = '';
-    status.textContent = '';
+    labelPreview();
+    setStatus();
   } catch {
     scene?.dispose();
     layer.remove();
-    status.textContent = mode === '3d' ? '3D 暂时无法加载，可切换到 2.5D。' : '2.5D 暂时无法加载，请重试。';
+    setStatus(mode === '3d' ? 'failed3D' : 'failed25D');
   } finally {
     switching = false;
     controls.disabled = !preview;
@@ -87,11 +107,11 @@ modeButtons.forEach((button) => {
 controls.addEventListener('change', async () => {
   const active = preview;
   if (!active || switching) return;
-  status.textContent = '';
+  setStatus();
   try {
     await active.scene.applySettings(previewSettings(active.mode));
   } catch {
-    if (preview === active && !switching) status.textContent = '预设加载失败，请重试。';
+    if (preview === active && !switching) setStatus('failedPreset');
   }
 });
 
@@ -125,4 +145,9 @@ document.querySelector('#demo-type')!.addEventListener('click', () => {
   }, 140);
 });
 
+initSiteLanguage(() => {
+  if (platform) download.textContent = t('downloadPlatform', { platform: platform === 'macos' ? 'macOS' : 'Windows' });
+  renderStatus();
+  labelPreview();
+});
 void switchMode('2.5d');

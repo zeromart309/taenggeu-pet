@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="泰蛋是你的桌面打字伴侣。在线试玩 2.5D 和 3D。">
+  <meta name="description" content="泰蛋是你的桌面打字伴侣。在线试玩 2.5D 和 3D。" data-i18n-content="homeDescription">
   <link rel="icon" href="../src-tauri/icons/32x32.png" type="image/png" sizes="32x32">
-  <title>泰蛋桌面打字伴侣</title>
+  <title data-i18n="homeTitle">泰蛋桌面打字伴侣</title>
 </head>
 <body class="home-page">
   <header class="site-header">
@@ -14,38 +14,39 @@
         <img src="../src-tauri/icons/128x128.png" width="36" height="36" alt="">
         <strong>TaenggeuPet</strong>
       </a>
+      <select class="site-language" id="site-language" aria-label="语言"></select>
     </div>
   </header>
   <main class="shell">
     <section class="hero">
       <div class="hero-copy">
-        <h1>泰蛋，<br>桌面打字伴侣</h1>
+        <h1><span data-i18n="heroName">泰蛋，</span><br><span data-i18n="heroTagline">桌面打字伴侣</span></h1>
         <div class="hero-actions">
-          <a id="hero-download" class="pill primary" href="/download.html">下载桌面版</a>
-          <a class="text-link" href="/workshop.html">皮肤工坊</a>
+          <a id="hero-download" class="pill primary" href="/download.html" data-i18n="desktop">下载桌面版</a>
+          <a class="text-link" href="/workshop.html" data-i18n="workshop">皮肤工坊</a>
         </div>
       </div>
-      <figure class="stage-card" aria-label="泰蛋互动预览">
-        <div class="render-options" role="group" aria-label="预览模式">
+      <figure class="stage-card" aria-label="泰蛋互动预览" data-i18n-aria-label="preview">
+        <div class="render-options" role="group" aria-label="预览模式" data-i18n-aria-label="previewMode">
           <button type="button" data-mode="2.5d" aria-pressed="true">2.5D</button>
           <button type="button" data-mode="3d" aria-pressed="false">3D</button>
         </div>
         <div id="hero-stage" class="hero-stage"></div>
-        <fieldset id="stage-controls" class="stage-controls" aria-label="展台控制" disabled>
-          <select id="demo-preset" aria-label="泰蛋预设">
-            <option value="classic-fresh-taenggeu">常规水煮蛋</option>
-            <option value="baked-egg-official">墨镜烤蛋</option>
+        <fieldset id="stage-controls" class="stage-controls" aria-label="展台控制" data-i18n-aria-label="stageControls" disabled>
+          <select id="demo-preset" aria-label="泰蛋预设" data-i18n-aria-label="preset">
+            <option value="classic-fresh-taenggeu" data-i18n="classic">常规水煮蛋</option>
+            <option value="baked-egg-official" data-i18n="baked">墨镜烤蛋</option>
           </select>
-          <select id="demo-keyboard" aria-label="键盘主题">
-            <option value="cream-65">奶油白</option>
-            <option value="walnut-65">暖木</option>
-            <option value="dark-geek">黑金</option>
+          <select id="demo-keyboard" aria-label="键盘主题" data-i18n-aria-label="keyboard">
+            <option value="cream-65" data-i18n="cream">奶油白</option>
+            <option value="walnut-65" data-i18n="walnut">暖木</option>
+            <option value="dark-geek" data-i18n="dark">黑金</option>
           </select>
-          <select id="demo-posture" aria-label="泰蛋姿势">
-            <option value="standing">站姿</option>
-            <option value="sitting">坐姿</option>
+          <select id="demo-posture" aria-label="泰蛋姿势" data-i18n-aria-label="posture">
+            <option value="standing" data-i18n="standing">站姿</option>
+            <option value="sitting" data-i18n="sitting">坐姿</option>
           </select>
-          <button id="demo-type" class="pill primary" type="button">试敲</button>
+          <button id="demo-type" class="pill primary" type="button" data-i18n="tryTyping">试敲</button>
         </fieldset>
         <p id="stage-status" class="stage-status" aria-live="polite">正在加载互动展台…</p>
       </figure>

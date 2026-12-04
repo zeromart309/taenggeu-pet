@@ -10,7 +10,7 @@
   font-family: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
   color: var(--ink);
   background: var(--paper);
-  scroll-padding-top: 110px;
+  scroll-padding-top: var(--site-scroll-padding, 110px);
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -37,6 +37,16 @@ button, select, summary { cursor: pointer; }
   gap: 20px;
 }
 .header-inner { min-height: 76px; }
+.site-language {
+  min-height: 38px;
+  max-width: 100%;
+  padding: .3rem .55rem;
+  border: var(--border);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--ink);
+  font-size: .86rem;
+}
 .brand { display: inline-flex; gap: 10px; align-items: center; text-decoration: none; }
 .brand img { flex-shrink: 0; }
 .brand small, .brand strong { display: block; line-height: 1.25; }
@@ -77,7 +87,11 @@ h1 {
   font-size: clamp(2.5rem, 5.7vw, 5rem);
   line-height: 1.13;
   letter-spacing: -.035em;
+  overflow-wrap: anywhere;
 }
+:lang(en) h1 { font-family: Georgia, serif; }
+:lang(ko) h1 { font-family: "Noto Serif CJK KR", "Batang", serif; }
+:lang(ja) h1 { font-family: "Hiragino Mincho ProN", "Yu Mincho", serif; }
 .home-page .site-header { position: static; }
 .hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-top: 24px; }
 
@@ -155,11 +169,14 @@ h3 { font-size: 1.05rem; }
 .verify { margin-top: 32px; }
 .verify p { max-width: 72ch; }
 
-@media (max-width: 720px) {
-  .shell { width: calc(100% - 32px); }
+@media (max-width: 860px) {
   .header-inner { flex-wrap: wrap; gap: 4px 10px; padding-block: 9px 5px; }
   .site-nav { order: 1; width: 100%; justify-content: space-between; gap: 8px; }
   .header-cta { padding: .45rem .75rem; font-size: .78rem; }
+}
+
+@media (max-width: 720px) {
+  .shell { width: calc(100% - 32px); }
   .hero, .platform-grid { grid-template-columns: minmax(0, 1fr); }
   .hero-actions { margin-top: 16px; }
   .home-page .header-inner { min-height: 60px; }

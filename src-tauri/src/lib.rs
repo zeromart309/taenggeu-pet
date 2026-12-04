@@ -1,6 +1,9 @@
 mod config;
 mod guards;
 mod input;
+mod locale;
+#[cfg(target_os = "macos")]
+mod macos_menu;
 mod platform;
 mod tray;
 mod updater;
@@ -12,6 +15,7 @@ use config::{
     WorkshopSlotSelection,
 };
 use input::permission::PermissionStatus;
+use locale::{current_locale, DesktopLabels};
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -25,6 +29,25 @@ pub struct AppState {
     pub settings: Arc<Mutex<AppSettings>>,
     pub paused: Arc<AtomicBool>,
     settings_window: Mutex<()>,
+}
+
+fn sync_native_language(app: &AppHandle) {
+    let locale = current_locale(app);
+    let labels = DesktopLabels::for_locale(locale);
+    for (id, title) in [
+        ("main", labels.brand),
+        ("settings", labels.settings_title),
+        ("workshop", labels.workshop_title),
+    ] {
+        if let Some(window) = app.get_webview_window(id) {
+            let _ = window.set_title(title);
+        }
+    }
+    tray::sync_tray_language(app, &labels);
+    #[cfg(target_os = "macos")]
+    if let Ok(menu) = macos_menu::localized_menu(app, locale, labels.brand) {
+        let _ = app.set_menu(menu);
+    }
 }
 
 fn emit_settings(app: &AppHandle, settings: &AppSettings) {
@@ -64,6 +87,10 @@ fn apply_preferences(app: &AppHandle, patch: PreferencesPatch) -> Result<AppSett
     resize_pet_window(app, &previous, &snapshot);
     if snapshot.theme != previous.theme {
         app.set_theme(preferred_theme(&snapshot.theme));
+    }
+    if snapshot.language != previous.language {
+        let handle = app.clone();
+        let _ = app.run_on_main_thread(move || sync_native_language(&handle));
     }
     if snapshot.always_on_top != previous.always_on_top {
         if let Some(win) = app.get_webview_window("main") {
@@ -346,14 +373,17 @@ pub(crate) fn open_settings_window(app: &AppHandle) -> Result<(), String> {
         .lock()
         .map_err(|_| "settings lock poisoned")
         .map(|settings| preferred_theme(&settings.theme))?;
-    WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("settings.html".into()))
-        .title("泰蛋设置")
-        .theme(theme)
-        .inner_size(860.0, 680.0)
-        .min_inner_size(420.0, 420.0)
-        .resizable(true)
-        .build()
-        .map_err(|e| format!("open settings window: {e}"))?;
+    let labels = DesktopLabels::for_locale(current_locale(app));
+    let window =
+        WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("settings.html".into()))
+            .title(labels.settings_title)
+            .theme(theme)
+            .inner_size(860.0, 680.0)
+            .min_inner_size(420.0, 420.0)
+            .resizable(true)
+            .build()
+            .map_err(|e| format!("open settings window: {e}"))?;
+    let _ = window.set_title(DesktopLabels::for_locale(current_locale(app)).settings_title);
     Ok(())
 }
 
@@ -363,13 +393,16 @@ pub fn open_workshop_window(app: &AppHandle) -> Result<(), String> {
         let _ = win.set_focus();
         return Ok(());
     }
-    WebviewWindowBuilder::new(app, "workshop", WebviewUrl::App("workshop.html".into()))
-        .title("泰蛋皮肤工坊")
-        .inner_size(980.0, 660.0)
-        .min_inner_size(820.0, 560.0)
-        .resizable(true)
-        .build()
-        .map_err(|e| format!("open workshop window: {e}"))?;
+    let labels = DesktopLabels::for_locale(current_locale(app));
+    let window =
+        WebviewWindowBuilder::new(app, "workshop", WebviewUrl::App("workshop.html".into()))
+            .title(labels.workshop_title)
+            .inner_size(980.0, 660.0)
+            .min_inner_size(820.0, 560.0)
+            .resizable(true)
+            .build()
+            .map_err(|e| format!("open workshop window: {e}"))?;
+    let _ = window.set_title(DesktopLabels::for_locale(current_locale(app)).workshop_title);
     Ok(())
 }
 
@@ -430,6 +463,7 @@ pub fn run() {
             }
 
             tray::setup_tray(handle)?;
+            sync_native_language(handle);
             input::input_hook::start(handle.clone(), initial_settings.global_input_enabled);
             guards::privacy::start_password_privacy_watcher(
                 handle.clone(),

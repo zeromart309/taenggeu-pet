@@ -1,3 +1,4 @@
+import { normalizeLanguagePreference } from '../i18n';
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
@@ -24,6 +25,7 @@ export function defaultSettings(): AppSettings {
     scale: 1.0,
     petScale: 1.0,
     theme: 'system',
+    language: 'system',
     soundEnabled: false,
     opacity: 1.0,
     keyboardScale: 1.0,
@@ -76,6 +78,7 @@ function normalizeStageSettings(settings: AppSettings): AppSettings {
     keyboardScale: clampDeskScale(settings.keyboardScale),
     mouseScale: clampDeskScale(settings.mouseScale),
     theme: settings.theme === 'dark' || settings.theme === 'light' ? settings.theme : 'system',
+    language: normalizeLanguagePreference(settings.language),
     soundEnabled: settings.soundEnabled === true,
     opacity: clampOpacity(settings.opacity),
     fpsCap: normalizeFpsCap(settings.fpsCap),
@@ -191,7 +194,7 @@ export async function updateAppearance(params: {
 export type PreferencesPatch = Partial<Pick<AppSettings,
   | 'petScale' | 'scale' | 'keyboardScale' | 'mouseScale' | 'opacity'
   | 'renderMode' | 'cameraPreset' | 'keyboardLayout' | 'posture' | 'fpsCap'
-  | 'theme' | 'soundEnabled' | 'alwaysOnTop' | 'clickThrough' | 'globalInputEnabled'
+  | 'theme' | 'language' | 'soundEnabled' | 'alwaysOnTop' | 'clickThrough' | 'globalInputEnabled'
   | 'privacyPasswordGuard' | 'powerSaveFullscreen'
 >>;
 

@@ -25,7 +25,7 @@
 }
 
 .settings-header {
-  margin-bottom: 24px;
+  margin-bottom: 16px;
 }
 
 .settings-header h1 {
@@ -52,15 +52,76 @@
   align-items: start;
 }
 
+.settings-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  margin-bottom: 20px;
+  padding: 4px;
+  border: 1px solid var(--desktop-border);
+  border-radius: 12px;
+  background: var(--desktop-panel);
+}
+
+.settings-tabs button {
+  min-height: 36px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--desktop-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.settings-tabs button:hover {
+  background: var(--desktop-hover);
+}
+
+.settings-tabs button[aria-selected='true'] {
+  background: var(--desktop-emphasis);
+  color: var(--desktop-accent);
+  font-weight: 650;
+}
+
+.settings-grid[hidden] {
+  display: none;
+}
+
+.settings-grid:focus-visible {
+  outline: 2px solid var(--desktop-focus);
+  outline-offset: 4px;
+}
+
+.settings-appearance {
+  grid-template-areas: 'skin size' 'style size';
+  grid-template-rows: auto 1fr;
+}
+
+.settings-skin {
+  grid-area: skin;
+}
+
+.settings-size {
+  grid-area: size;
+}
+
+.settings-style {
+  grid-area: style;
+}
+
+.settings-help {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--desktop-muted);
+  font-size: 13px;
+}
+
 .settings-section h2 {
   margin: 0 0 7px 2px;
   font-size: 13px;
   font-weight: 650;
   color: var(--desktop-muted);
-}
-
-.settings-section .settings-skin-title {
-  margin-top: 18px;
 }
 
 .settings-panel {
@@ -79,8 +140,7 @@
   min-height: 43px;
 }
 
-.settings-row + .settings-row,
-.settings-permissions {
+.settings-row + .settings-row {
   border-top: 1px solid var(--desktop-border);
 }
 
@@ -120,8 +180,17 @@
 }
 
 .settings-row select {
-  min-width: 91px;
+  min-width: min(91px, 55%);
   max-width: 55%;
+}
+
+.settings-update {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+#open-release {
+  grid-column: 2;
 }
 
 .settings-row button:hover,
@@ -173,5 +242,10 @@
 @media (max-width: 575px) {
   .settings-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .settings-appearance {
+    grid-template-areas: 'skin' 'size' 'style';
+    grid-template-rows: auto;
   }
 }

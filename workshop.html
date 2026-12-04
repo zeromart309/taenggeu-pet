@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" href="./src-tauri/icons/32x32.png" type="image/png" sizes="32x32" />
-    <title>泰蛋皮肤工坊</title>
+    <title data-i18n="title">泰蛋皮肤工坊</title>
   </head>
   <body class="workshop-body" data-theme="light">
     <div id="workshop-app" class="workshop-layout">
@@ -12,26 +12,26 @@
         <div class="ws-brand">
           <img class="ws-logo" src="./src-tauri/icons/128x128.png" width="32" height="32" alt="" />
           <div class="ws-title">
-            <strong>泰蛋皮肤工坊</strong>
+            <strong data-i18n="title">泰蛋皮肤工坊</strong>
           </div>
         </div>
 
         <div class="ws-actions">
           <span id="ws-dirty-pill" class="ws-dirty-pill hidden" role="status" aria-live="polite">
             <span class="ws-dirty-dot" aria-hidden="true"></span>
-            未保存
+            <span data-i18n="dirty">未保存</span>
           </span>
-          <button id="ws-revert-btn" class="ws-btn ws-btn-ghost hidden" type="button" title="还原为桌面当前配置">
-            还原
+          <button id="ws-revert-btn" class="ws-btn ws-btn-ghost hidden" type="button" title="还原为桌面当前配置" data-i18n-title="revertHint">
+            <span data-i18n="reset">还原</span>
           </button>
-          <button data-sound-toggle aria-pressed="false" class="ws-btn" type="button" title="切换敲击与互动音效">
+          <button data-sound-toggle aria-pressed="false" class="ws-btn" type="button" title="切换敲击与互动音效" data-i18n-title="soundHint">
             <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M2.5 6.2H5.2L8.8 3.2V12.8L5.2 9.8H2.5V6.2Z" />
               <path d="M11.3 5.5C12.2 6.4 12.2 9.6 11.3 10.5" />
             </svg>
             <span data-sound-label>音效：关</span>
           </button>
-          <button id="ws-bg-toggle" aria-pressed="false" class="ws-btn" type="button" title="切换工坊与展台深浅主题">
+          <button id="ws-bg-toggle" aria-pressed="false" class="ws-btn" type="button" title="切换工坊与展台深浅主题" data-i18n-title="themeHint">
             <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <circle cx="8" cy="8" r="3" />
               <path d="M8 1.8V3.1M8 12.9V14.2M1.8 8H3.1M12.9 8H14.2M3.6 3.6L4.5 4.5M11.5 11.5L12.4 12.4M12.4 3.6L11.5 4.5M4.5 11.5L3.6 12.4" />
@@ -39,131 +39,131 @@
             <span id="ws-bg-label">深色展台</span>
           </button>
           <span class="ws-divider" aria-hidden="true"></span>
-          <button id="ws-import-btn" class="ws-btn" type="button">导入皮肤</button>
+          <button id="ws-import-btn" class="ws-btn" type="button" data-i18n="import">导入皮肤</button>
           <input id="ws-import-input" type="file" accept=".json,.taengpack,.zip" hidden />
-          <button id="ws-export-btn" class="ws-btn" type="button">导出皮肤</button>
-          <button id="ws-apply-btn" class="ws-btn primary" type="button">应用到桌面</button>
+          <button id="ws-export-btn" class="ws-btn" type="button" data-i18n="export">导出皮肤</button>
+          <button id="ws-apply-btn" class="ws-btn primary" type="button" data-i18n="apply">应用到桌面</button>
         </div>
       </header>
 
-      <aside class="ws-sidebar-left" aria-label="皮肤方案与部件搭配">
+      <aside class="ws-sidebar-left" aria-label="皮肤方案与部件搭配" data-i18n-aria-label="outfitPanel">
         <section class="ws-section">
           <div class="ws-section-head">
-            <h3>皮肤方案</h3>
-            <button id="ws-save-preset-toggle" class="ws-inline-action" type="button">存为方案</button>
+            <h3 data-i18n="presets">皮肤方案</h3>
+            <button id="ws-save-preset-toggle" class="ws-inline-action" type="button" data-i18n="saveAs">存为方案</button>
           </div>
           <form id="ws-save-preset-form" class="ws-save-form hidden">
             <input
               id="ws-save-preset-input"
               type="text"
               maxlength="24"
-              placeholder="皮肤方案名称"
-              aria-label="皮肤方案名称"
+              placeholder="皮肤方案名称" data-i18n-placeholder="presetName"
+              aria-label="皮肤方案名称" data-i18n-aria-label="presetName"
             />
-            <button class="ws-btn primary ws-btn-sm" type="submit">保存</button>
-            <button id="ws-save-preset-cancel" class="ws-btn ws-btn-sm" type="button">取消</button>
+            <button class="ws-btn primary ws-btn-sm" type="submit" data-i18n="save">保存</button>
+            <button id="ws-save-preset-cancel" class="ws-btn ws-btn-sm" type="button" data-i18n="cancel">取消</button>
           </form>
           <div id="ws-preset-list" class="ws-pill-grid"></div>
         </section>
 
         <section class="ws-section ws-slot-section">
           <div class="ws-section-head">
-            <h3>皮肤部件</h3>
+            <h3 data-i18n="parts">皮肤部件</h3>
             <span id="ws-equipped-count" class="ws-meta-badge">4/6</span>
           </div>
-          <div id="ws-slot-tabs" class="ws-slot-tabs" role="tablist" aria-label="部件插槽切换"></div>
+          <div id="ws-slot-tabs" class="ws-slot-tabs" role="tablist" aria-label="部件插槽切换" data-i18n-aria-label="slots"></div>
           <div id="ws-slot-panel" class="ws-slot-panel" role="tabpanel"></div>
           <div class="ws-summary-block">
-            <div class="ws-summary-title">皮肤构成</div>
+            <div class="ws-summary-title" data-i18n="outfit">皮肤构成</div>
             <div id="ws-outfit-summary" class="ws-outfit-summary"></div>
           </div>
         </section>
       </aside>
 
-      <main class="ws-stage-panel" aria-label="泰蛋展台">
+      <main class="ws-stage-panel" aria-label="泰蛋展台" data-i18n-aria-label="stage">
         <div class="ws-stage-controls">
-          <div class="ws-control-pill" id="ws-render-btns" role="group" aria-label="渲染模式">
-            <button data-ws-render="2.5d" class="active" type="button" title="超轻量化 2.5D 平面视图">2.5D</button>
-            <button data-ws-render="3d" type="button" title="3D 模型展台">3D</button>
+          <div class="ws-control-pill" id="ws-render-btns" role="group" aria-label="渲染模式" data-i18n-aria-label="renderMode">
+            <button data-ws-render="2.5d" class="active" type="button" title="超轻量化 2.5D 平面视图" data-i18n-title="hint25d">2.5D</button>
+            <button data-ws-render="3d" type="button" title="3D 模型展台" data-i18n-title="hint3d">3D</button>
           </div>
-          <div class="ws-control-pill" id="ws-state-btns" role="group" aria-label="动作状态试播">
-            <button data-ws-state="idle" class="active" type="button">待机</button>
-            <button data-ws-state="typing" type="button">打字</button>
-            <button data-ws-state="petting" type="button">摸头</button>
-            <button data-ws-state="privacy" type="button">捂眼</button>
-            <button data-ws-state="sleep" type="button">打盹</button>
+          <div class="ws-control-pill" id="ws-state-btns" role="group" aria-label="动作状态试播" data-i18n-aria-label="statePreview">
+            <button data-ws-state="idle" class="active" type="button" data-i18n="state.idle">待机</button>
+            <button data-ws-state="typing" type="button" data-i18n="state.typing">打字</button>
+            <button data-ws-state="petting" type="button" data-i18n="state.petting">摸头</button>
+            <button data-ws-state="privacy" type="button" data-i18n="state.privacy">捂眼</button>
+            <button data-ws-state="sleep" type="button" data-i18n="state.sleep">打盹</button>
           </div>
-          <div class="ws-control-pill" id="ws-posture-btns" role="group" aria-label="姿态切换">
-            <button data-ws-posture="standing" class="active" type="button">站姿</button>
-            <button data-ws-posture="sitting" type="button">坐姿</button>
-            <button data-ws-posture="auto" type="button">自动</button>
+          <div class="ws-control-pill" id="ws-posture-btns" role="group" aria-label="姿态切换" data-i18n-aria-label="posture">
+            <button data-ws-posture="standing" class="active" type="button" data-i18n="posture.standing">站姿</button>
+            <button data-ws-posture="sitting" type="button" data-i18n="posture.sitting">坐姿</button>
+            <button data-ws-posture="auto" type="button" data-i18n="posture.auto">自动</button>
           </div>
-          <div class="ws-control-pill ws-expr-pill" role="group" aria-label="表情切换">
-            <label for="ws-expr-select" class="ws-pill-label">表情</label>
-            <select id="ws-expr-select" class="ws-pill-select" aria-label="切换泰蛋表情"></select>
+          <div class="ws-control-pill ws-expr-pill" role="group" aria-label="表情切换" data-i18n-aria-label="expressionSelect">
+            <label for="ws-expr-select" class="ws-pill-label" data-i18n="slot.face">表情</label>
+            <select id="ws-expr-select" class="ws-pill-select" aria-label="切换泰蛋表情" data-i18n-aria-label="expressionHint"></select>
           </div>
-          <div class="ws-control-pill" role="group" aria-label="舞台控制">
-            <button id="ws-sim-type-btn" type="button" title="试播连续敲键">
+          <div class="ws-control-pill" role="group" aria-label="舞台控制" data-i18n-aria-label="stageControls">
+            <button id="ws-sim-type-btn" type="button" title="试播连续敲键" data-i18n-title="typingHint">
               <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <rect x="1.8" y="4" width="12.4" height="8" rx="1.6" />
                 <path d="M4.3 6.8H5.3M7.5 6.8H8.5M10.7 6.8H11.7M5 9.6H11" />
               </svg>
-              试敲
+              <span data-i18n="tryTyping">试敲</span>
             </button>
-            <button id="ws-autorotate-btn" aria-pressed="false" type="button" title="自动旋转展台">
+            <button id="ws-autorotate-btn" aria-pressed="false" type="button" title="自动旋转展台" data-i18n-title="rotateHint">
               <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M13.2 8A5.2 5.2 0 1 1 11.4 4.1" />
                 <path d="M12.2 2.4V4.8H9.8" />
               </svg>
-              旋转
+              <span data-i18n="rotate">旋转</span>
             </button>
-            <button id="ws-reset-cam-btn" type="button" title="回正视角">
+            <button id="ws-reset-cam-btn" type="button" title="回正视角" data-i18n-title="resetCameraHint">
               <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M2.5 5.5V2.8H5.2M10.8 2.8H13.5V5.5M13.5 10.5V13.2H10.8M5.2 13.2H2.5V10.5" />
                 <circle cx="8" cy="8" r="1.6" />
               </svg>
-              回正
+              <span data-i18n="resetCamera">回正</span>
             </button>
           </div>
         </div>
         <div id="ws-canvas-host" class="ws-canvas-host"></div>
-        <div id="ws-pack-notice" class="ws-notice" role="status" aria-live="polite">
+        <div id="ws-pack-notice" class="ws-notice" role="status" aria-live="polite" data-i18n="stageHint">
           拖拽旋转 · 点击泰蛋互动
         </div>
       </main>
 
-      <aside class="ws-sidebar-right" aria-label="配色与舞台设置">
+      <aside class="ws-sidebar-right" aria-label="配色与舞台设置" data-i18n-aria-label="tintStage">
         <section class="ws-section">
           <div class="ws-section-head">
-            <h3>配色定制</h3>
-            <button id="ws-reset-all-tints" class="ws-inline-action" type="button" disabled>还原</button>
+            <h3 data-i18n="tint">配色定制</h3>
+            <button id="ws-reset-all-tints" class="ws-inline-action" type="button" disabled data-i18n="reset">还原</button>
           </div>
           <div id="ws-inspector" class="ws-inspector"></div>
         </section>
 
         <section class="ws-section">
           <div class="ws-section-head">
-            <h3>舞台设置</h3>
+            <h3 data-i18n="stageSettings">舞台设置</h3>
           </div>
           <div class="ws-field">
-            <label for="ws-kb-layout">键盘布局</label>
+            <label for="ws-kb-layout" data-i18n="keyboardLayout">键盘布局</label>
             <select id="ws-kb-layout">
-              <option value="65">65% 紧凑</option>
-              <option value="75">75% 实用</option>
-              <option value="108">108 全尺寸</option>
+              <option value="65" data-i18n="layout65">65% 紧凑</option>
+              <option value="75" data-i18n="layout75">75% 实用</option>
+              <option value="108" data-i18n="layout108">108 全尺寸</option>
             </select>
           </div>
           <div class="ws-field">
-            <label for="ws-cam-preset">默认机位</label>
+            <label for="ws-cam-preset" data-i18n="camera">默认机位</label>
             <select id="ws-cam-preset">
-              <option value="classic-desk">经典桌面</option>
-              <option value="front-closeup">正面特写</option>
-              <option value="top-down">俯视视角</option>
-              <option value="corner-peek">角落探头</option>
+              <option value="classic-desk" data-i18n="cameraClassic">经典桌面</option>
+              <option value="front-closeup" data-i18n="cameraFront">正面特写</option>
+              <option value="top-down" data-i18n="cameraTop">俯视视角</option>
+              <option value="corner-peek" data-i18n="cameraCorner">角落探头</option>
             </select>
           </div>
           <div class="ws-field">
-            <label for="ws-fps-cap">帧率上限</label>
+            <label for="ws-fps-cap" data-i18n="fps">帧率上限</label>
             <select id="ws-fps-cap">
               <option value="60">60 FPS</option>
               <option value="30">30 FPS</option>
@@ -171,47 +171,47 @@
           </div>
           <div class="ws-range-field">
             <div class="ws-range-head">
-              <label for="ws-opacity">窗口不透明度</label>
+              <label for="ws-opacity" data-i18n="opacity">窗口不透明度</label>
               <span id="ws-opacity-val" class="ws-range-val">100%</span>
             </div>
             <input id="ws-opacity" class="ws-range" type="range" min="0.3" max="1" step="0.01" value="1" />
           </div>
           <div class="ws-field">
-            <label for="ws-sound-profile">敲击音色</label>
+            <label for="ws-sound-profile" data-i18n="soundProfile">敲击音色</label>
             <select id="ws-sound-profile" data-sound-profile>
-              <option value="cream">奶黄脆轴</option>
-              <option value="walnut">胡桃闷轴</option>
+              <option value="cream" data-i18n="profile.cream">奶黄脆轴</option>
+              <option value="walnut" data-i18n="profile.walnut">胡桃闷轴</option>
             </select>
           </div>
         </section>
 
         <section class="ws-section">
           <div class="ws-section-head">
-            <h3>尺寸缩放</h3>
+            <h3 data-i18n="scales">尺寸缩放</h3>
           </div>
           <div class="ws-range-field">
             <div class="ws-range-head">
-              <label for="ws-pet-scale">宠物缩放</label>
+              <label for="ws-pet-scale" data-i18n="petScale">宠物缩放</label>
               <span id="ws-pet-scale-val" class="ws-range-val">100%</span>
             </div>
             <input id="ws-pet-scale" class="ws-range" type="range" min="0.4" max="1.6" step="0.01" value="1" />
           </div>
           <div class="ws-range-field">
             <div class="ws-range-head">
-              <label for="ws-kb-scale">键盘</label>
+              <label for="ws-kb-scale" data-i18n="slot.keyboard">键盘</label>
               <div class="ws-range-meta">
                 <span id="ws-kb-scale-val" class="ws-range-val">100%</span>
-                <button id="ws-kb-scale-reset" class="ws-inline-action" type="button" disabled>100%</button>
+                <button id="ws-kb-scale-reset" aria-label="将键盘缩放还原为 100%" data-i18n-aria-label="keyboardReset" class="ws-inline-action" type="button" disabled>100%</button>
               </div>
             </div>
             <input id="ws-kb-scale" class="ws-range" type="range" min="0.65" max="1.45" step="0.05" value="1" />
           </div>
           <div class="ws-range-field">
             <div class="ws-range-head">
-              <label for="ws-mouse-scale">鼠标</label>
+              <label for="ws-mouse-scale" data-i18n="mouse">鼠标</label>
               <div class="ws-range-meta">
                 <span id="ws-mouse-scale-val" class="ws-range-val">100%</span>
-                <button id="ws-mouse-scale-reset" class="ws-inline-action" type="button" disabled>100%</button>
+                <button id="ws-mouse-scale-reset" aria-label="将鼠标缩放还原为 100%" data-i18n-aria-label="mouseReset" class="ws-inline-action" type="button" disabled>100%</button>
               </div>
             </div>
             <input id="ws-mouse-scale" class="ws-range" type="range" min="0.65" max="1.45" step="0.05" value="1" />
@@ -220,7 +220,7 @@
 
         <section class="ws-section">
           <div class="ws-section-head">
-            <h3>扩展包</h3>
+            <h3 data-i18n="packs">扩展包</h3>
           </div>
           <div id="ws-installed-packs" class="ws-installed-packs"></div>
         </section>

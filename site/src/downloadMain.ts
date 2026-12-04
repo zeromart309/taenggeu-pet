@@ -1,4 +1,5 @@
 import './site.css';
+import { initSiteLanguage, language, t } from './i18n';
 import { desktopPlatform } from './platform';
 
 interface Mirror {
@@ -29,10 +30,12 @@ interface Release {
 }
 
 const installers = [
-  { id: 'macos-dmg', suffix: '-macos-universal.dmg', label: 'DMG 安装包', pending: '安装包即将上传 / 可先本机打包测试' },
-  { id: 'macos-tar', suffix: '-macos-universal.app.tar.gz', label: 'APP.TAR.GZ 归档', pending: '归档即将上传' },
-  { id: 'windows-exe', suffix: '-x64-setup.exe', label: 'EXE 安装包', pending: '即将发布 / 可从源码构建' },
+  { id: 'macos-dmg', suffix: '-macos-universal.dmg', label: 'dmg', pending: 'dmgPending' },
+  { id: 'macos-tar', suffix: '-macos-universal.app.tar.gz', label: 'tar', pending: 'tarPending' },
+  { id: 'windows-exe', suffix: '-x64-setup.exe', label: 'exe', pending: 'exePending' },
 ];
+const platform = desktopPlatform();
+let loadedRelease: { release: Release; unavailable: boolean } | undefined;
 
 function element(id: string) {
   return document.getElementById(id)!;
@@ -69,8 +72,7 @@ function copyFromSelection(value: string): boolean {
   }
 }
 
-function copyOnClick(button: HTMLElement, value: string) {
-  const original = button.textContent;
+function copyOnClick(button: HTMLElement, value: string, label: string) {
   let reset: number | undefined;
   button.addEventListener('click', async () => {
     window.clearTimeout(reset);
@@ -81,15 +83,17 @@ function copyOnClick(button: HTMLElement, value: string) {
     } catch {
       copied = copyFromSelection(value);
     }
-    button.textContent = copied ? '已复制' : '请手动复制';
-    reset = window.setTimeout(() => { button.textContent = original; }, 2200);
+    window.clearTimeout(reset);
+    button.textContent = t(copied ? 'copied' : 'copyFailed');
+    reset = window.setTimeout(() => { button.textContent = t(label); }, 2200);
   });
 }
 
 function renderAsset(installer: typeof installers[number], asset?: Asset) {
   const row = element(installer.id);
   const title = document.createElement('h3');
-  title.textContent = installer.label;
+  const label = t(installer.label);
+  title.textContent = label;
   const details = document.createElement('div');
   details.className = 'asset-details';
   const href = downloadUrl(asset?.browser_download_url);
@@ -97,18 +101,20 @@ function renderAsset(installer: typeof installers[number], asset?: Asset) {
     const link = document.createElement('a');
     link.className = 'pill';
     link.href = href;
-    link.textContent = '下载';
-    link.setAttribute('aria-label', `下载 ${installer.label}`);
+    link.textContent = t('download');
+    link.setAttribute('aria-label', t('downloadAsset', { asset: label }));
     details.append(link);
     if (typeof asset?.size === 'number' && Number.isFinite(asset.size) && asset.size > 0) {
       const size = document.createElement('span');
-      size.textContent = `${(asset.size / 1_000_000).toFixed(1)} MB`;
+      size.textContent = new Intl.NumberFormat(language, {
+        style: 'unit', unit: 'megabyte', minimumFractionDigits: 1, maximumFractionDigits: 1,
+      }).format(asset.size / 1_000_000);
       details.append(size);
     }
   } else {
     const pending = document.createElement('span');
     pending.className = 'pending';
-    pending.textContent = installer.pending;
+    pending.textContent = t(installer.pending);
     details.append(pending);
   }
   row.replaceChildren(title, details);
@@ -121,9 +127,9 @@ function renderAsset(installer: typeof installers[number], asset?: Asset) {
     const copy = document.createElement('button');
     copy.type = 'button';
     copy.className = 'pill';
-    copy.textContent = '复制 SHA-256';
-    copy.setAttribute('aria-label', `复制 ${installer.label} 的 SHA-256`);
-    copyOnClick(copy, digest);
+    copy.textContent = t('copySha');
+    copy.setAttribute('aria-label', t('copyAssetSha', { asset: label }));
+    copyOnClick(copy, digest, 'copySha');
     checksum.append(code, copy);
     row.append(checksum);
   }
@@ -132,6 +138,7 @@ function renderAsset(installer: typeof installers[number], asset?: Asset) {
 
 function renderMirrors(release: Release, assets: Asset[]) {
   const list = element('mirrors');
+  list.replaceChildren();
   const sources: { mirrors?: Release['mirrors']; name?: string }[] = [release, ...assets];
   for (const { mirrors, name } of sources) {
     if (!Array.isArray(mirrors)) continue;
@@ -147,7 +154,11 @@ function renderMirrors(release: Release, assets: Asset[]) {
       list.append(item);
     }
   }
-  if (list.children.length > 1) list.firstElementChild?.remove();
+  if (!list.children.length) {
+    const item = document.createElement('li');
+    item.textContent = t('mirrorPending');
+    list.append(item);
+  }
 }
 
 function renderRelease(release: Release, unavailable = false) {
@@ -155,31 +166,33 @@ function renderRelease(release: Release, unavailable = false) {
     ? release.assets.filter((asset) => typeof asset?.name === 'string') : [];
   const version = release.tag_name || release.version || '0.1.0';
   element('release-version').textContent = version.startsWith('v') ? version : `v${version}`;
-  element('release-channel').textContent = release.channel || '首发版';
+  element('release-channel').textContent = release.channel && release.channel !== '首发版'
+    ? release.channel : t('firstRelease');
   const time = document.querySelector<HTMLTimeElement>('#release-date')!;
   const date = release.publishedAt ?? release.published_at ?? release.release_date ?? release.date;
   if (date && /^\d{4}-\d{2}-\d{2}/.test(date) && !Number.isNaN(Date.parse(date))) {
     time.dateTime = date;
-    time.textContent = date.slice(0, 10);
+    time.textContent = new Intl.DateTimeFormat(language, {
+      dateStyle: 'medium', timeZone: 'UTC',
+    }).format(new Date(date.slice(0, 10)));
     time.hidden = false;
   }
   element('release-notes').textContent = release.notes || release.body ||
-    (unavailable ? '暂时无法读取发布信息，请稍后刷新页面。' : 'TaenggeuPet 独立首发版');
+    t(unavailable ? 'releaseUnavailable' : 'releaseDefault');
   const urls = installers.map((installer) => renderAsset(installer,
     assets.find(({ name }) => name.toLowerCase().endsWith(installer.suffix))));
   renderMirrors(release, assets);
 
-  const platform = desktopPlatform();
   if (!platform) return;
   const label = platform === 'macos' ? 'macOS' : 'Windows';
   const preferred = platform === 'macos' ? urls[0] ?? urls[1] : urls[2];
   const action = document.querySelector<HTMLAnchorElement>('#system-action')!;
-  element('system-title').textContent = `为你的 ${label} 下载`;
+  element('system-title').textContent = t('recommend', { platform: label });
   element('system-detail').textContent = preferred
-    ? (platform === 'macos' ? 'macOS 13+ · Apple Silicon 和 Intel Universal' : 'Windows 10 / 11 · x64')
-    : '安装包即将上传。你可以先体验在线皮肤工坊。';
+    ? (platform === 'macos' ? t('macDetail') : 'Windows 10 / 11 · x64')
+    : t('preferredPending');
   action.href = preferred ?? `#${platform}`;
-  action.textContent = preferred ? `下载 ${label} 版` : `查看 ${label} 安装包`;
+  action.textContent = t(preferred ? 'downloadPlatform' : 'viewPlatform', { platform: label });
 }
 
 async function getRelease(path: string): Promise<Release> {
@@ -195,8 +208,19 @@ async function getRelease(path: string): Promise<Release> {
 async function loadRelease() {
   const bundled = await getRelease('/releases/latest.json').catch(() => undefined);
   const release = bundled ?? await getRelease('/api/latest').catch(() => undefined);
-  renderRelease(release ?? {}, !release);
+  loadedRelease = { release: release ?? {}, unavailable: !release };
+  renderRelease(loadedRelease.release, loadedRelease.unavailable);
 }
 
-copyOnClick(element('copy-command'), element('xattr-command').textContent!);
+initSiteLanguage(() => {
+  element('release-nav').textContent = t('releaseNav', { version: 'v0.1.0' });
+  if (loadedRelease) renderRelease(loadedRelease.release, loadedRelease.unavailable);
+});
+copyOnClick(element('copy-command'), element('xattr-command').textContent!, 'copyCommand');
+
+const header = document.querySelector<HTMLElement>('.site-header')!;
+new ResizeObserver(() => {
+  document.documentElement.style.setProperty('--site-scroll-padding', `${header.offsetHeight + 12}px`);
+}).observe(header);
+
 void loadRelease();

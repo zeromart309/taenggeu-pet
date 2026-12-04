@@ -1,4 +1,6 @@
 import '../settings.css';
+import { applyTranslations, LANGUAGE_NAMES, LANGUAGES, resolveLanguage } from '../i18n';
+import { createDesktopTranslator } from '../i18n/desktop';
 import {
   applyBuiltinPreset,
   checkForUpdates,
@@ -31,16 +33,70 @@ let saved = defaults;
 let pending: PreferencesPatch = {};
 let inFlight: PreferencesPatch | null = null;
 let settingsRevision = 0;
+let language = resolveLanguage(defaults.language);
+let translate = createDesktopTranslator(language);
+let errorKey = '';
+let permissions: PermissionStatus | undefined;
+let updateMessage: { key: string; version?: string } | undefined;
+
+function bindTabs(): void {
+  const tabs = [...controls.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+  const select = (selected: HTMLButtonElement) => {
+    for (const tab of tabs) {
+      const active = tab === selected;
+      tab.tabIndex = active ? 0 : -1;
+      tab.setAttribute('aria-selected', String(active));
+      document.getElementById(tab.getAttribute('aria-controls')!)!.hidden = !active;
+    }
+  };
+  tabs.forEach((tab, index) => {
+    tab.addEventListener('click', () => select(tab));
+    tab.addEventListener('keydown', (event) => {
+      const next = {
+        ArrowLeft: (index + tabs.length - 1) % tabs.length,
+        ArrowRight: (index + 1) % tabs.length,
+        Home: 0,
+        End: tabs.length - 1,
+      }[event.key];
+      if (next === undefined) return;
+      event.preventDefault();
+      select(tabs[next]);
+      tabs[next].focus();
+    });
+  });
+}
 
 function render(): void {
   const settings = { ...saved, ...inFlight, ...pending };
+  const nextLanguage = resolveLanguage(settings.language);
+  if (document.documentElement.lang !== nextLanguage || language !== nextLanguage) {
+    language = nextLanguage;
+    translate = createDesktopTranslator(language);
+    translatePage();
+  }
   document.documentElement.dataset.theme = settings.theme;
   for (const update of renderControls) update(settings);
 }
 
-function showError(message: string, error: unknown): void {
+function translatePage(): void {
+  document.documentElement.lang = language;
+  applyTranslations(document, translate);
+  if (errorKey) errorMessage.textContent = translate(errorKey);
+  if (permissions) translatePermissionStatus(permissions);
+  renderUpdateStatus();
+}
+
+function renderUpdateStatus(): void {
+  const status = document.getElementById('update-status')!;
+  status.textContent = updateMessage
+    ? translate(updateMessage.key, { version: updateMessage.version ?? '' })
+    : '';
+}
+
+function showError(key: string, error: unknown): void {
   console.error(error);
-  errorMessage.textContent = message;
+  errorKey = key;
+  errorMessage.textContent = translate(key);
   errorMessage.hidden = false;
 }
 
@@ -53,7 +109,7 @@ async function savePending(): Promise<void> {
     const next = await updatePreferences(inFlight);
     if (revision === settingsRevision) saved = next;
   } catch (error) {
-    showError('修改未保存，请重试。', error);
+    showError('saveError', error);
   } finally {
     inFlight = null;
     render();
@@ -68,12 +124,12 @@ function change<K extends SettingKey>(key: K, value: AppSettings[K]): void {
   void savePending();
 }
 
-function addRange(key: ScaleKey, name: string, min: number, max: number): void {
+function addRange(key: ScaleKey, min: number, max: number): void {
   const row = document.createElement('div');
   row.className = 'settings-row settings-range';
   const label = document.createElement('label');
   label.htmlFor = key;
-  label.textContent = name;
+  label.dataset.i18n = key;
   const value = document.createElement('span');
   value.className = 'settings-value';
   value.setAttribute('aria-hidden', 'true');
@@ -84,11 +140,11 @@ function addRange(key: ScaleKey, name: string, min: number, max: number): void {
   input.max = String(max);
   const reset = document.createElement('button');
   reset.type = 'button';
-  reset.textContent = '重置';
-  reset.setAttribute('aria-label', `重置${name}`);
+  reset.dataset.i18n = 'reset';
   input.addEventListener('input', () => change(key, input.valueAsNumber / 100));
   reset.addEventListener('click', () => change(key, defaults[key]));
   renderControls.push((settings) => {
+    reset.setAttribute('aria-label', translate('resetSetting', { setting: translate(key) }));
     const percent = Math.round(settings[key] * 100);
     input.value = String(percent);
     value.textContent = `${percent}%`;
@@ -99,23 +155,27 @@ function addRange(key: ScaleKey, name: string, min: number, max: number): void {
 }
 
 function addSelect<K extends SettingKey>(
-  key: K, name: string, options: Array<[AppSettings[K], string]>,
+  panel: string, key: K, options: ReadonlyArray<readonly [AppSettings[K], string, boolean?]>,
 ): void {
   const row = document.createElement('div');
   row.className = 'settings-row';
   const label = document.createElement('label');
   label.htmlFor = key;
-  label.textContent = name;
+  label.dataset.i18n = key;
   const select = document.createElement('select');
   select.id = key;
-  for (const [value, text] of options) select.add(new Option(text, String(value)));
+  for (const [value, text, fixed] of options) {
+    const option = new Option(text, String(value));
+    if (!fixed) option.dataset.i18n = text;
+    select.add(option);
+  }
   select.addEventListener('change', () => {
     const value = options[select.selectedIndex]?.[0];
     if (value !== undefined) change(key, value);
   });
   renderControls.push((settings) => { select.value = String(settings[key]); });
   row.append(label, select);
-  document.getElementById('appearance-controls')!.append(row);
+  document.getElementById(panel)!.append(row);
 }
 
 function addToggle(panel: string, key: ToggleKey, name: string, description: string): void {
@@ -125,9 +185,9 @@ function addToggle(panel: string, key: ToggleKey, name: string, description: str
   const title = document.createElement('span');
   const hint = document.createElement('small');
   hint.id = `${key}-hint`;
-  hint.textContent = description;
+  hint.dataset.i18n = description;
   title.id = `${key}-label`;
-  title.textContent = name;
+  title.dataset.i18n = name;
   copy.append(title, hint);
   const input = document.createElement('input');
   input.id = key;
@@ -138,19 +198,23 @@ function addToggle(panel: string, key: ToggleKey, name: string, description: str
   input.addEventListener('change', () => change(key, input.checked));
   renderControls.push((settings) => { input.checked = settings[key]; });
   row.append(copy, input);
-  const target = document.getElementById(panel)!;
-  target.insertBefore(row, target.querySelector('.settings-permissions'));
+  document.getElementById(panel)!.append(row);
 }
 
 function renderPermissions(status: PermissionStatus): void {
-  document.getElementById('permission-actions')!.hidden = status.platform !== 'macos';
+  permissions = status;
+  document.getElementById('permissions-section')!.hidden = status.platform !== 'macos';
   if (status.platform === 'windows') void loadAutostart();
+  translatePermissionStatus(status);
+}
+
+function translatePermissionStatus(status: PermissionStatus): void {
   const permissions = [
     ['input-monitoring-status', status.inputMonitoring],
     ['accessibility-status', status.accessibility],
   ] as const;
   for (const [id, granted] of permissions) {
-    document.getElementById(id)!.textContent = granted ? '已授权' : '未授权';
+    document.getElementById(id)!.textContent = translate(granted ? 'granted' : 'notGranted');
   }
 }
 
@@ -162,7 +226,8 @@ async function loadAutostart(): Promise<void> {
     const row = document.createElement('label');
     row.className = 'settings-row settings-toggle';
     const label = document.createElement('span');
-    label.textContent = '开机启动';
+    label.textContent = translate('autostart');
+    label.dataset.i18n = 'autostart';
     const input = document.createElement('input');
     input.type = 'checkbox';
     input.setAttribute('role', 'switch');
@@ -174,16 +239,17 @@ async function loadAutostart(): Promise<void> {
         input.checked = await setWindowsAutostart(enabled);
       } catch (error) {
         input.checked = !enabled;
-        showError('无法修改开机启动，请重试。', error);
+        showError('autostartError', error);
       } finally {
         input.disabled = false;
       }
     });
     row.append(label, input);
-    document.getElementById('maintenance-controls')!.prepend(row);
+    document.getElementById('general-controls')!.append(row);
+    label.textContent = translate('autostart');
   } catch (error) {
     autostartLoaded = false;
-    showError('无法读取开机启动状态。', error);
+    showError('autostartReadError', error);
   }
 }
 
@@ -192,13 +258,12 @@ function bindMaintenance(): void {
   const reset = document.querySelector<HTMLButtonElement>('#reset-position')!;
   const check = document.querySelector<HTMLButtonElement>('#check-update')!;
   const release = document.querySelector<HTMLButtonElement>('#open-release')!;
-  const status = document.getElementById('update-status')!;
   reset.addEventListener('click', async () => {
     reset.disabled = true;
     try {
       await resetPetPosition();
     } catch (error) {
-      showError('无法重置位置，请重试。', error);
+      showError('resetPositionError', error);
     } finally {
       reset.disabled = false;
     }
@@ -206,21 +271,25 @@ function bindMaintenance(): void {
   check.addEventListener('click', async () => {
     check.disabled = true;
     release.hidden = true;
-    status.textContent = '正在检查…';
+    updateMessage = { key: 'checking' };
+    renderUpdateStatus();
     try {
       const update = await checkForUpdates();
-      status.textContent = update.hasUpdate
-        ? `发现 v${update.latestVersion}` : `当前已是最新版本 v${update.currentVersion}`;
+      updateMessage = update.hasUpdate
+        ? { key: 'updateAvailable', version: update.latestVersion }
+        : { key: 'upToDate', version: update.currentVersion };
+      renderUpdateStatus();
       release.hidden = !update.hasUpdate;
     } catch (error) {
-      status.textContent = '无法检查更新，请稍后重试。';
+      updateMessage = { key: 'updateError' };
+      renderUpdateStatus();
       console.error(error);
     } finally {
       check.disabled = false;
     }
   });
   release.addEventListener('click', () => {
-    void openReleasePage().catch((error) => showError('无法打开下载页，请重试。', error));
+    void openReleasePage().catch((error) => showError('releaseError', error));
   });
 }
 
@@ -228,29 +297,38 @@ async function refreshPermissions(): Promise<void> {
   try {
     renderPermissions(await getPermissionStatus());
   } catch (error) {
-    showError('无法读取输入权限，请重新打开设置。', error);
+    showError('permissionsReadError', error);
   }
 }
 
 async function bootstrap(): Promise<void> {
-  addRange('petScale', '泰蛋大小', 65, 145);
-  addRange('keyboardScale', '键盘大小', 65, 145);
-  addRange('mouseScale', '鼠标大小', 65, 145);
-  addRange('scale', '窗口整体大小', 40, 160);
-  addRange('opacity', '不透明度', 30, 100);
+  bindTabs();
+  addRange('scale', 40, 160);
+  addRange('petScale', 65, 145);
+  addRange('keyboardScale', 65, 145);
+  addRange('mouseScale', 65, 145);
+  addRange('opacity', 30, 100);
 
-  addSelect('theme', '界面主题', [['system', '跟随系统'], ['light', '浅色'], ['dark', '深色']]);
-  addSelect('renderMode', '渲染模式', [['2.5d', '2.5D 轻量'], ['3d', '3D 立体']]);
-  addSelect('cameraPreset', '视角', [
-    ['classic-desk', '经典桌面'], ['front-closeup', '正面特写'],
-    ['top-down', '俯视'], ['corner-peek', '侧角'],
+  addSelect('general-controls', 'language', [
+    ['system', 'followSystem'],
+    ...LANGUAGES.map((locale) => [locale, LANGUAGE_NAMES[locale], true] as const),
   ]);
-  addSelect('posture', '姿态', [['standing', '站姿'], ['sitting', '坐姿'], ['auto', '自动']]);
-  addSelect('keyboardLayout', '键盘布局', [['65', '65% 紧凑'], ['75', '75% 实用'], ['108', '108 全尺寸']]);
-  addSelect('fpsCap', '帧率上限', [[30, '30 FPS'], [60, '60 FPS']]);
+  addSelect('appearance-controls', 'theme', [['system', 'followSystem'], ['light', 'light'], ['dark', 'dark']]);
+  addSelect('display-controls', 'renderMode', [['2.5d', 'renderLite'], ['3d', 'render3d']]);
+  addSelect('appearance-controls', 'cameraPreset', [
+    ['classic-desk', 'classicDesk'], ['front-closeup', 'frontCloseup'],
+    ['top-down', 'topDown'], ['corner-peek', 'cornerPeek'],
+  ]);
+  addSelect('appearance-controls', 'posture', [['standing', 'standing'], ['sitting', 'sitting'], ['auto', 'auto']]);
+  addSelect('privacy-controls', 'keyboardLayout', [['65', 'layout65'], ['75', 'layout75'], ['108', 'layout108']]);
+  addSelect('display-controls', 'fpsCap', [[30, '30 FPS', true], [60, '60 FPS', true]]);
 
   const skin = document.querySelector<HTMLSelectElement>('#skin-preset')!;
-  for (const preset of BUILTIN_PRESETS) skin.add(new Option(preset.name, preset.presetId));
+  for (const preset of BUILTIN_PRESETS) {
+    const option = new Option('', preset.presetId);
+    option.dataset.i18n = preset.presetId;
+    skin.add(option);
+  }
   renderControls.push((settings) => {
     skin.value = BUILTIN_PRESETS.some(({ presetId }) => presetId === settings.activePreset)
       ? settings.activePreset : '';
@@ -265,7 +343,7 @@ async function bootstrap(): Promise<void> {
       const next = await applyBuiltinPreset(preset);
       if (revision === settingsRevision) saved = next;
     } catch (error) {
-      showError('无法切换皮肤，请重试。', error);
+      showError('skinError', error);
     } finally {
       skin.disabled = false;
       render();
@@ -274,28 +352,29 @@ async function bootstrap(): Promise<void> {
 
   if (isTauriRuntime) {
     bindMaintenance();
-    addToggle('window-controls', 'alwaysOnTop', '窗口置顶', '让泰蛋保持在其他窗口上方。');
-    addToggle('window-controls', 'clickThrough', '鼠标穿透', '让点击传到下方窗口，可从托盘菜单关闭。');
-    addToggle('window-controls', 'powerSaveFullscreen', '全屏节能', '其他应用全屏时降低渲染频率。');
-    document.getElementById('privacy-section')!.hidden = false;
-    addToggle('privacy-controls', 'globalInputEnabled', '全局输入联动', '在其他应用中打字或点击时，泰蛋也会回应。');
-    addToggle('privacy-controls', 'privacyPasswordGuard', '密码防护', '识别到密码输入时，泰蛋捂眼并暂停输入联动。');
+    addToggle('general-controls', 'alwaysOnTop', 'alwaysOnTop', 'alwaysOnTopHint');
+    addToggle('privacy-controls', 'clickThrough', 'clickThrough', 'clickThroughHint');
+    addToggle('display-controls', 'powerSaveFullscreen', 'powerSaveFullscreen', 'powerSaveFullscreenHint');
+    addToggle('privacy-controls', 'globalInputEnabled', 'globalInputEnabled', 'globalInputEnabledHint');
+    addToggle('privacy-controls', 'privacyPasswordGuard', 'privacyPasswordGuard', 'privacyPasswordGuardHint');
     for (const button of document.querySelectorAll<HTMLButtonElement>('[data-permission]')) {
       button.addEventListener('click', async () => {
         try {
           renderPermissions(await requestInputPermission(button.dataset.permission!));
         } catch (error) {
-          showError('无法打开系统权限设置，请重试。', error);
+          showError('permissionOpenError', error);
         }
       });
     }
     window.addEventListener('focus', () => void refreshPermissions());
     void refreshPermissions();
   } else {
-    document.getElementById('window-title')!.textContent = '音效';
+    document.getElementById('interaction-help')!.dataset.i18n = 'previewInteractionHelp';
   }
-  addToggle('window-controls', 'soundEnabled', '音效', '为按键、鼠标点击和摸摸播放音效。');
+  addToggle('sound-controls', 'soundEnabled', 'sound', 'soundEnabledHint');
 
+  translatePage();
+  window.addEventListener('languagechange', render);
   await subscribeRuntimeEvents({
     onSettings: (settings) => {
       settingsRevision++;
@@ -311,4 +390,4 @@ async function bootstrap(): Promise<void> {
   controls.removeAttribute('inert');
 }
 
-void bootstrap().catch((error) => showError('无法读取设置，请重新打开此窗口。', error));
+void bootstrap().catch((error) => showError('settingsReadError', error));

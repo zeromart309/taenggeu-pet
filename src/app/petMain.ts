@@ -1,4 +1,7 @@
 import '../style.css';
+import { applyTranslations, normalizeLanguagePreference, resolveLanguage, type Language } from '../i18n';
+import { createDesktopTranslator } from '../i18n/desktop';
+import type { Resource } from '@tauri-apps/api/core';
 import { LogicalPosition } from '@tauri-apps/api/dpi';
 import type { CheckMenuItem, Menu } from '@tauri-apps/api/menu';
 import { createStage } from '../engine/createStage';
@@ -24,6 +27,7 @@ import type {
   PermissionStatus,
   PetAnimationState,
   PostureId,
+  PowerSavePayload,
   RenderModeId,
 } from '../state/types';
 
@@ -33,16 +37,6 @@ const POSTURE_CYCLE: PostureId[] = ['standing', 'sitting', 'auto'];
 function nextPosture(cur: PostureId | undefined): PostureId {
   const idx = POSTURE_CYCLE.indexOf(cur ?? 'standing');
   return POSTURE_CYCLE[(idx + 1) % POSTURE_CYCLE.length];
-}
-
-function postureButtonText(posture: PostureId | undefined): string {
-  if (posture === 'sitting') return '姿态：坐姿';
-  if (posture === 'auto') return '姿态：自动';
-  return '姿态：站姿';
-}
-
-function renderModeButtonText(mode: RenderModeId | undefined): string {
-  return mode === '3d' ? '画面：3D' : '画面：2.5D';
 }
 
 async function bootstrap(): Promise<void> {
@@ -62,13 +56,22 @@ async function bootstrap(): Promise<void> {
     button.setAttribute('role', button.hasAttribute('data-pet-sound') ? 'menuitemcheckbox' : 'menuitem');
     button.tabIndex = -1;
   }
+  let language = resolveLanguage('system');
+  let translate = createDesktopTranslator(language);
+  const applyLocale = () => {
+    document.documentElement.lang = language;
+    applyTranslations(document, translate);
+    if (!actionError.hidden) actionError.textContent = translate('actionError');
+  };
+  applyLocale();
+
   const runAction = async (action: () => Promise<void>) => {
     actionError.hidden = true;
     try {
       await action();
     } catch (error) {
       console.error(error);
-      actionError.textContent = '操作失败，请重试。';
+      actionError.textContent = translate('actionError');
       actionError.hidden = false;
     }
   };
@@ -80,14 +83,20 @@ async function bootstrap(): Promise<void> {
 
   let settings = await getSettings();
   const syncStageHost = () => {
+    const nextLanguage = resolveLanguage(settings.language);
+    if (nextLanguage !== language) {
+      language = nextLanguage;
+      translate = createDesktopTranslator(language);
+      applyLocale();
+    }
     stageHost.style.opacity = String(settings.opacity);
     document.documentElement.dataset.theme = settings.theme;
     if (!isTauriRuntime) stageHost.style.setProperty('--preview-size', `${settings.scale * 62.5}%`);
-    clickThroughButton.textContent = settings.clickThrough ? '关闭鼠标穿透' : '开启鼠标穿透';
+    clickThroughButton.textContent = translate(settings.clickThrough ? 'disableClickThrough' : 'enableClickThrough');
     for (const button of soundButtons) {
       const menuToggle = menu.contains(button);
       button.setAttribute(menuToggle ? 'aria-checked' : 'aria-pressed', String(settings.soundEnabled));
-      button.textContent = settings.soundEnabled ? '音效：开' : '音效：关';
+      button.textContent = translate(settings.soundEnabled ? 'soundOn' : 'soundOff');
     }
   };
   syncStageHost();
@@ -143,10 +152,10 @@ async function bootstrap(): Promise<void> {
   let currentPerms = await getPermissionStatus();
   updatePermissionBanner(currentPerms);
 
-  btnGrant.addEventListener('click', async () => {
+  btnGrant.addEventListener('click', () => void runAction(async () => {
     currentPerms = await requestInputPermission('input_monitoring');
     updatePermissionBanner(currentPerms);
-  });
+  }));
 
   btnDismiss.addEventListener('click', () => {
     dismissedPermission = true;
@@ -163,12 +172,28 @@ async function bootstrap(): Promise<void> {
   let syncWebPostureBtn = () => {};
   let syncWebRenderBtn = () => {};
   let appliedSettings = settings;
+  let privacyStatus = false;
+  let powerSaveStatus: PowerSavePayload | undefined;
+  const syncStatus = () => {
+    const reason = powerSaveStatus?.reason;
+    statusBadge.textContent = privacyStatus
+      ? translate('privacyActive')
+      : reason && reason !== 'fullscreen'
+        ? translate('powerSaveApp', { app: reason })
+        : translate('powerSaveActive');
+    statusBadge.classList.toggle('hidden', !privacyStatus && !powerSaveStatus?.active);
+  };
   let eventRevision = 0;
-  const applySettings = async (next: AppSettings) => {
-    settings = next;
+  const syncPresentation = () => {
     syncStageHost();
     syncWebPostureBtn();
     syncWebRenderBtn();
+    syncStatus();
+  };
+  const applySettings = async (next: AppSettings) => {
+    settings = next;
+    syncPresentation();
+    if (!menu.classList.contains('hidden')) positionMenu();
     updatePermissionBanner(currentPerms);
     await ensureRenderMode(next.renderMode);
     if (settings !== next || appliedSettings === next) return;
@@ -195,13 +220,13 @@ async function bootstrap(): Promise<void> {
       if (!renderBtn) return;
       const cur: RenderModeId = settings.renderMode === '3d' ? '3d' : '2.5d';
       renderBtn.classList.toggle('active', cur === '3d');
-      renderBtn.textContent = renderModeButtonText(cur);
+      renderBtn.textContent = translate('renderLabel', { mode: cur === '3d' ? '3D' : '2.5D' });
     };
     syncWebPostureBtn = () => {
       if (!postureBtn) return;
       const cur = settings.posture ?? 'standing';
       postureBtn.classList.toggle('active', cur !== 'standing');
-      postureBtn.textContent = postureButtonText(cur);
+      postureBtn.textContent = translate('postureLabel', { posture: translate(cur) });
     };
     syncWebRenderBtn();
     syncWebPostureBtn();
@@ -260,22 +285,14 @@ async function bootstrap(): Promise<void> {
     },
     onPrivacy: (active) => {
       setPrivacy(active);
-      if (active) {
-        statusBadge.textContent = '密码防偷窥捂眼中';
-        statusBadge.classList.remove('hidden');
-      } else {
-        statusBadge.classList.add('hidden');
-      }
+      privacyStatus = active;
+      syncStatus();
     },
     onPowerSave: (payload) => {
       powerSaveActive = payload.active;
       scene.setPowerSave(powerSaveActive);
-      if (payload.active) {
-        statusBadge.textContent = `💤 全屏节能中 (${payload.reason ?? 'Fullscreen'})`;
-        statusBadge.classList.remove('hidden');
-      } else {
-        statusBadge.classList.add('hidden');
-      }
+      powerSaveStatus = payload;
+      syncStatus();
     },
     onPreviewState: (stateName) => {
       const s = stateName as PetAnimationState;
@@ -374,45 +391,94 @@ async function bootstrap(): Promise<void> {
     if (restoreFocus) stageHost.focus({ preventScroll: true });
   };
 
-  let nativeMenu: Promise<{ menu: Menu; clickThrough: CheckMenuItem }> | undefined;
+  type NativeMenu = {
+    language: Language;
+    menu: Menu;
+    clickThrough: CheckMenuItem;
+    resources: Resource[];
+  };
+  let nativeMenu: NativeMenu | undefined;
   let nativePopupRequest = 0;
+  let nativePopup = Promise.resolve();
+
+  const releaseResources = async (resources: Resource[]) => {
+    // Release parents first, then each separately allocated menu item/channel.
+    for (const resource of resources.reverse()) {
+      try {
+        await resource.close();
+      } catch (error) {
+        console.error(error);
+      }
+    }
+  };
+
+  const createNativeMenu = async (locale: Language): Promise<NativeMenu> => {
+    const { CheckMenuItem, Menu, MenuItem, Submenu } = await import('@tauri-apps/api/menu');
+    const label = createDesktopTranslator(locale);
+    const resources: Resource[] = [];
+    const track = <T extends Resource>(resource: T): T => {
+      resources.push(resource);
+      return resource;
+    };
+    const item = async (key: string, action: () => Promise<void>) =>
+      track(await MenuItem.new({ text: label(key), action: () => void runAction(action) }));
+
+    try {
+      const settingsItem = await item('openSettings', openSettings);
+      const presetItems = [];
+      for (const { presetId } of BUILTIN_PRESETS) {
+        presetItems.push(await item(presetId, () => applyPresetById(presetId)));
+      }
+      const skins = track(await Submenu.new({ text: label('skin'), items: presetItems }));
+      const workshop = await item('workshop', openWorkshop);
+      const clickThrough = track(await CheckMenuItem.new({
+        text: label('clickThrough'),
+        action: () => void runAction(toggleClickThrough),
+      }));
+      const menu = track(await Menu.new({
+        items: [settingsItem, skins, workshop, { item: 'Separator' }, clickThrough],
+      }));
+      return { language: locale, menu, clickThrough, resources };
+    } catch (error) {
+      await releaseResources(resources);
+      throw error;
+    }
+  };
+
   const openContextMenu = (x: number, y: number) => {
     if (!isTauriRuntime) {
       showMenu(x, y);
       return;
     }
     const request = ++nativePopupRequest;
-    void runAction(async () => {
-      nativeMenu ??= import('@tauri-apps/api/menu').then(async ({ CheckMenuItem, Menu }) => {
-        const clickThrough = await CheckMenuItem.new({
-          text: '鼠标穿透',
-          action: () => void runAction(() => applyPreferences({ clickThrough: !settings.clickThrough })),
-        });
-        const menu = await Menu.new({
-          items: [
-            { text: '设置', action: () => void runAction(openSettings) },
-            {
-              text: '皮肤',
-              items: BUILTIN_PRESETS.map((preset) => ({
-                text: preset.name,
-                action: () => void runAction(() => applyPresetById(preset.presetId)),
-              })),
-            },
-            { text: '皮肤工坊', action: () => void runAction(openWorkshop) },
-            { item: 'Separator' },
-            clickThrough,
-          ],
-        });
-        return { menu, clickThrough };
-      }).catch((error) => {
+    nativePopup = nativePopup.then(async () => {
+      const locale = language;
+      if (request !== nativePopupRequest) return;
+      if (nativeMenu?.language !== locale) {
+        if (nativeMenu) await releaseResources(nativeMenu.resources);
         nativeMenu = undefined;
-        throw error;
-      });
-      const { menu, clickThrough } = await nativeMenu;
-      await clickThrough.setChecked(settings.clickThrough);
-      if (request === nativePopupRequest) await menu.popup(new LogicalPosition(x, y));
+        nativeMenu = await createNativeMenu(locale);
+      }
+      await nativeMenu.clickThrough.setChecked(settings.clickThrough);
+      if (request !== nativePopupRequest) return;
+      if (locale !== language) {
+        openContextMenu(x, y);
+        return;
+      }
+      await nativeMenu.menu.popup(new LogicalPosition(x, y));
+    }).catch((error) => {
+      if (request === nativePopupRequest) {
+        console.error(error);
+        actionError.textContent = translate('actionError');
+        actionError.hidden = false;
+      }
     });
   };
+
+  window.addEventListener('languagechange', () => {
+    syncPresentation();
+    if (!menu.classList.contains('hidden')) positionMenu();
+  });
 
   window.addEventListener('contextmenu', (e) => {
     if (e.defaultPrevented || webBar.contains(e.target as Node) || permissionPill.contains(e.target as Node)) return;
@@ -450,10 +516,23 @@ async function bootstrap(): Promise<void> {
     menuItems[next].focus();
   });
 
+  function toggleSound() {
+    return applyPreferences({ soundEnabled: !settings.soundEnabled });
+  }
+
+  function toggleClickThrough() {
+    return applyPreferences({ clickThrough: !settings.clickThrough });
+  }
+
+  function nextCamera() {
+    const index = CAMERA_CYCLE.indexOf(settings.cameraPreset);
+    return applyPreferences({ cameraPreset: CAMERA_CYCLE[(index + 1) % CAMERA_CYCLE.length] });
+  }
+
   for (const button of soundButtons) {
     button.addEventListener('click', () => {
       if (menu.contains(button)) closeMenu(true);
-      void runAction(() => applyPreferences({ soundEnabled: !settings.soundEnabled }));
+      void runAction(toggleSound);
     });
   }
 
@@ -462,11 +541,8 @@ async function bootstrap(): Promise<void> {
     'open-workshop': openWorkshop,
     'toggle-render-mode': toggleRenderMode,
     'toggle-posture': togglePosture,
-    'toggle-click-through': () => applyPreferences({ clickThrough: !settings.clickThrough }),
-    'camera-next': () => {
-      const index = CAMERA_CYCLE.indexOf(settings.cameraPreset);
-      return applyPreferences({ cameraPreset: CAMERA_CYCLE[(index + 1) % CAMERA_CYCLE.length] });
-    },
+    'toggle-click-through': toggleClickThrough,
+    'camera-next': nextCamera,
     'preset-baked': () => applyPresetById('baked-egg-official'),
     'preset-fresh': () => applyPresetById('classic-fresh-taenggeu'),
   };
@@ -485,4 +561,10 @@ async function bootstrap(): Promise<void> {
   });
 }
 
-void bootstrap();
+void bootstrap().catch((error) => {
+  console.error(error);
+  const alert = document.getElementById('action-error')!;
+  const language = resolveLanguage(normalizeLanguagePreference(document.documentElement.lang));
+  alert.textContent = createDesktopTranslator(language)('actionError');
+  alert.hidden = false;
+});

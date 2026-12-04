@@ -1,4 +1,5 @@
-use serde::{Deserialize, Serialize};
+use crate::locale::{normalize_language, SYSTEM};
+use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::PathBuf;
@@ -37,6 +38,8 @@ pub struct AppSettings {
     pub scale: f64,
     pub pet_scale: f64,
     pub theme: String,
+    #[serde(deserialize_with = "deserialize_language")]
+    pub language: String,
     pub sound_enabled: bool,
     #[serde(default = "default_opacity")]
     pub opacity: f64,
@@ -67,6 +70,7 @@ impl Default for AppSettings {
             scale: 1.0,
             pet_scale: 1.0,
             theme: "system".to_string(),
+            language: SYSTEM.to_string(),
             sound_enabled: false,
             opacity: default_opacity(),
             keyboard_scale: 1.0,
@@ -103,6 +107,7 @@ pub struct PreferencesPatch {
     pub posture: Option<String>,
     pub fps_cap: Option<u32>,
     pub theme: Option<String>,
+    pub language: Option<String>,
     pub sound_enabled: Option<bool>,
     pub always_on_top: Option<bool>,
     pub click_through: Option<bool>,
@@ -146,6 +151,9 @@ impl PreferencesPatch {
         if let Some(value) = self.theme {
             settings.theme = normalize_theme(&value);
         }
+        if let Some(value) = self.language {
+            settings.language = normalize_language(&value).to_string();
+        }
         if let Some(value) = self.sound_enabled {
             settings.sound_enabled = value;
         }
@@ -165,6 +173,11 @@ impl PreferencesPatch {
             settings.power_save_fullscreen = value;
         }
     }
+}
+
+fn deserialize_language<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
+    let raw = serde_json::Value::deserialize(deserializer)?;
+    Ok(normalize_language(raw.as_str().unwrap_or(SYSTEM)).to_string())
 }
 
 fn normalize_theme(raw: &str) -> String {
@@ -298,6 +311,7 @@ mod tests {
         assert_eq!(settings.opacity, 1.0);
         assert_eq!(settings.pet_scale, 1.0);
         assert_eq!(settings.theme, "system");
+        assert_eq!(settings.language, "system");
         assert!(!settings.sound_enabled);
         assert_eq!(settings.fps_cap, 75);
         assert_eq!(AppSettings::default().fps_cap, 60);
@@ -333,6 +347,46 @@ mod tests {
         assert!(!settings.privacy_password_guard);
         assert!(!settings.power_save_fullscreen);
         assert_eq!(normalize_theme("unknown"), "system");
+    }
+
+    #[test]
+    fn language_preferences_round_trip_and_normalize() {
+        for (language, expected) in [
+            ("system", "system"),
+            ("zh-CN", "zh-CN"),
+            ("en", "en"),
+            ("ko", "ko"),
+            ("ja", "ja"),
+            ("en-US", "system"),
+            ("KO", "system"),
+            ("", "system"),
+        ] {
+            let mut settings: AppSettings = serde_json::from_value(serde_json::json!({
+                "language": language, "fpsCap": 75
+            }))
+            .unwrap();
+            assert_eq!(settings.language, expected);
+            assert_eq!(
+                serde_json::to_value(&settings).unwrap()["language"],
+                expected
+            );
+
+            let patch: PreferencesPatch = serde_json::from_value(serde_json::json!({
+                "language": language
+            }))
+            .unwrap();
+            settings.language = "ja".into();
+            patch.apply(&mut settings);
+            assert_eq!(settings.language, expected);
+            assert_eq!(settings.fps_cap, 75);
+            PreferencesPatch::default().apply(&mut settings);
+            assert_eq!(settings.language, expected);
+        }
+
+        let settings: AppSettings =
+            serde_json::from_str(r#"{"language":null,"fpsCap":75}"#).unwrap();
+        assert_eq!(settings.language, "system");
+        assert_eq!(settings.fps_cap, 75);
     }
 
     #[test]
