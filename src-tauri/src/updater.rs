@@ -420,16 +420,19 @@ try {
     run(command, "Fetching update").map(|_| ())
 }
 
+#[cfg(target_os = "windows")]
 fn file_sha256(path: &Path) -> Result<String, String> {
-    #[cfg(target_os = "windows")]
-    let command = {
-        let mut command = powershell(
-            "$ErrorActionPreference = 'Stop'; (Get-FileHash -LiteralPath $env:TAENG_HASH_PATH -Algorithm SHA256).Hash",
-        );
-        command.env("TAENG_HASH_PATH", path);
-        command
-    };
-    #[cfg(not(target_os = "windows"))]
+    use sha2::{Digest, Sha256};
+
+    let mut file = fs::File::open(path).map_err(|err| format!("Opening update: {err}"))?;
+    let mut hasher = Sha256::new();
+    std::io::copy(&mut file, &mut hasher)
+        .map_err(|err| format!("Calculating update SHA-256: {err}"))?;
+    Ok(format!("{:x}", hasher.finalize()))
+}
+
+#[cfg(not(target_os = "windows"))]
+fn file_sha256(path: &Path) -> Result<String, String> {
     let command = {
         let mut command = if cfg!(target_os = "macos") {
             let mut shasum = Command::new("shasum");
