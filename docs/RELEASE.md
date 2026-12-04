@@ -2,6 +2,10 @@
 
 TaenggeuPet 从 `v0.1.0` 开始独立编号和分发。旧 `taenggeu`、`taenggeu-web`、`taenggeu-releases` 的版本、站点和安装包属于各自仓库。本仓库的 GitHub Actions 工作流用于手动构建和收集 artifacts。公开下载页和更新清单位于 Cloudflare Pages，安装包位于 Cloudflare R2。
 
+- 官网固定为 `https://taenggeu-pet.pages.dev/`，公开下载页为同域的 `/download`。已发出的 `/download.html` 由 Pages 重定向到 `/download`。
+- 桌面端与下载页共用 `/releases/latest.json`。带部署 ID 的 Pages 地址用于预览验收，应用与清单始终引用正式域名。
+- 安装包保存在私有桶 `taenggeu-pet-releases`，通过官网同域的 `/api/download?file=…` 分发。正式发布后保留原文件和 SHA-256，修订安装包时递增版本号。
+
 ## 1. 构建并整理安装包
 
 在仓库根目录安装锁定依赖。确认 `package.json`、`src-tauri/tauri.conf.json` 和 `src-tauri/Cargo.toml` 的版本一致。每次构建使用空的 `release-assets/` 暂存目录，避免把旧版安装包收进新版清单。
@@ -32,7 +36,9 @@ pnpm tauri build --target x86_64-pc-windows-msvc --bundles nsis
 ```sh
 node scripts/generate-release-manifest.mjs \
   --version 0.1.0 --dir release-assets \
+  --out release-assets/latest.json \
   --base-url 'https://taenggeu-pet.pages.dev/api/download?file=' \
+  --release-url 'https://taenggeu-pet.pages.dev/download' \
   --notes 'TaenggeuPet 首个独立版本' --write-checksums
 ```
 
@@ -43,8 +49,8 @@ node scripts/generate-release-manifest.mjs \
 1. 在 Cloudflare R2 创建 Standard 存储桶。Standard 每月包含 10 GB-month 免费存储，R2 互联网出站流量免费，请求次数按免费额度和费率分别计算。[R2 定价](https://developers.cloudflare.com/r2/pricing/)
 2. 先把三个安装包上传到桶根目录。代理模式下，R2 object key 必须与清单中的 `name` 完全一致，例如 `TaenggeuPet-0.1.0-macos-universal.dmg`。保留已发布版本的对象供旧链接和回滚使用。
 3. 在 Workers & Pages 选择 `taenggeu-pet`，在 Settings → Bindings 添加 R2 bucket binding `RELEASES_BUCKET`，指向该安装包桶。为预览部署测试时配置对应的 Preview binding。[Pages Functions bindings](https://developers.cloudflare.com/pages/functions/bindings/)
-4. 在仓库根目录运行 `pnpm build:site`，确认 `dist-site/` 包含 `download.html` 和 `releases/latest.json`。对于 Direct Upload 项目，从 `site/` 运行 `npx wrangler pages deploy ../dist-site --project-name taenggeu-pet`，让 Wrangler 同时收录 `site/functions/` 的下载路由。[部署 Pages Functions](https://developers.cloudflare.com/pages/functions/get-started/)
-5. 检查 `https://taenggeu-pet.pages.dev/releases/latest.json` 和 `https://taenggeu-pet.pages.dev/download.html`。逐个下载清单中的链接，比较实际大小和 SHA-256。再从「泰蛋设置 → 维护」执行「检查更新」，用较低版本验证安装包选择及下载校验，用同版验证已是最新版本的提示。
+4. 在仓库根目录运行 `pnpm build:site`，把暂存清单复制到 `dist-site/releases/latest.json`。从 `site/` 使用 Wrangler Direct Upload 部署预览分支，逐个通过预览域名下的代理路由下载，核对实际大小和 SHA-256。验证后，将同一份清单同步到 `site/public/releases/latest.json` 并提交，使后续官网重建继续提供已发布版本。[部署 Pages Functions](https://developers.cloudflare.com/pages/functions/get-started/)
+5. 从 `site/` 运行 `npx wrangler pages deploy ../dist-site --project-name taenggeu-pet --branch main` 发布正式清单。检查 `https://taenggeu-pet.pages.dev/releases/latest.json` 和 `https://taenggeu-pet.pages.dev/download`，复核正式下载链接。再从泰蛋设置的「系统」执行「检查更新」，用较低版本验证安装包选择及下载校验，用同版验证已是最新版本的提示。
 
 ## 4. 增加中国大陆镜像
 
