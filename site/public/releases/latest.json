@@ -1,7 +1,29 @@
 {
-  "tag_name": "v0.1.0",
-  "release_url": "https://taenggeu-pet.pages.dev/download.html",
-  "channel": "首发版",
-  "notes": "TaenggeuPet 独立首发，带来 2.5D / 3D 桌面泰蛋、真实键鼠互动，以及支持 .taengpack 的六槽位皮肤工坊。",
-  "assets": []
+  "version": "0.1.0",
+  "releaseUrl": "https://taenggeu-pet.pages.dev/download",
+  "notes": "泰蛋独立首发，支持四种语言、2.5D／3D 桌面宠物与皮肤工坊。",
+  "publishedAt": "2026-12-04T08:27:17.251Z",
+  "assets": [
+    {
+      "name": "TaenggeuPet-0.1.0-macos-universal.app.tar.gz",
+      "browser_download_url": "https://taenggeu-pet.pages.dev/releases/v0.1.0/TaenggeuPet-0.1.0-macos-universal.app.tar.gz",
+      "sha256": "d55fcf71757635708593679f9603fa6f45afc987ff85eba373203e05e8a65804",
+      "size": 8894383,
+      "platform": "macos"
+    },
+    {
+      "name": "TaenggeuPet-0.1.0-macos-universal.dmg",
+      "browser_download_url": "https://taenggeu-pet.pages.dev/releases/v0.1.0/TaenggeuPet-0.1.0-macos-universal.dmg",
+      "sha256": "dcd3dbe15f4a5e9090876c524f6f16d0c37185365d06c872df5d5656a2fadedc",
+      "size": 8970775,
+      "platform": "macos"
+    },
+    {
+      "name": "TaenggeuPet-0.1.0-x64-setup.exe",
+      "browser_download_url": "https://taenggeu-pet.pages.dev/releases/v0.1.0/TaenggeuPet-0.1.0-x64-setup.exe",
+      "sha256": "d87f247c9b520af9cb5fe16330b2ec0a303232c7412c6371acf85ef6a7dc5155",
+      "size": 3872645,
+      "platform": "windows"
+    }
+  ]
 }

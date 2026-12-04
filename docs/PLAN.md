@@ -41,8 +41,10 @@
 - [x] 应用默认从 Cloudflare Pages 的 `/releases/latest.json` 检查更新，与下载页共用 [清单生成脚本](../scripts/generate-release-manifest.mjs)的输出。
 - [x] 编写 [发布手册](RELEASE.md)，覆盖 macOS ad-hoc 签名、Windows x64 NSIS、Pages 静态首发与后续公开发行仓。
 - [x] 官网生产部署至 [taenggeu-pet.pages.dev](https://taenggeu-pet.pages.dev/)，首页、下载页、在线工坊及清单接口已验证。
-- [ ] 将 macOS 和 Windows 安装包及清单一起发布到 Pages，并验收首次安装、权限和升级校验。
-- [ ] 在独立 GitHub 公开发行仓发布同版附件，并配置 CNB 国内镜像。
+- [x] 在 Pages 同时发布 macOS Universal、Windows x64 安装包和 v0.1.0 更新清单，逐包验证线上 SHA-256。
+- [x] 在独立 [GitHub 公开发行仓](https://github.com/zeromart309/taenggeu-pet-releases/releases/tag/v0.1.0) 发布相同附件。
+- [ ] 配置 CNB 国内镜像并验证匿名下载。
+- [ ] 在干净的 macOS 和 Windows 环境验收首次安装、权限与升级。
 - [ ] 评估 CNB、AtomGit 或 OSS 镜像，验证国内下载和 `TAENGGEU_UPDATE_URL` 镜像更新。
 
 #### 桌面设置与交互修复
