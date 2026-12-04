@@ -38,10 +38,11 @@
 #### TaenggeuPet v0.1.0 独立首发与网站
 
 - [x] 独立站点包含 2.5D 互动首页、下载页和在线皮肤工坊，使用 `pnpm build:site` 输出至 `dist-site/`。
-- [x] 应用默认从 Cloudflare Pages 的 `/releases/latest.json` 检查更新，与 `/download.html` 共用 [清单生成脚本](../scripts/generate-release-manifest.mjs)的输出。公开安装包从 Cloudflare R2 获取，GitHub Releases 已从默认更新链路移除。
-- [x] 编写 [发布手册](RELEASE.md)，覆盖 macOS ad-hoc 签名、Windows x64 NSIS、R2 上传及 Pages 部署。
+- [x] 应用默认从 Cloudflare Pages 的 `/releases/latest.json` 检查更新，与下载页共用 [清单生成脚本](../scripts/generate-release-manifest.mjs)的输出。
+- [x] 编写 [发布手册](RELEASE.md)，覆盖 macOS ad-hoc 签名、Windows x64 NSIS、Pages 静态首发与后续公开发行仓。
 - [x] 官网生产部署至 [taenggeu-pet.pages.dev](https://taenggeu-pet.pages.dev/)，首页、下载页、在线工坊及清单接口已验证。
-- [ ] 上传安装包至 R2，绑定 `RELEASES_BUCKET` 并发布安装包清单，再在 macOS 和 Windows 验收首次安装、权限和升级校验。
+- [ ] 将 macOS 和 Windows 安装包及清单一起发布到 Pages，并验收首次安装、权限和升级校验。
+- [ ] 在独立 GitHub 公开发行仓发布同版附件，并配置 CNB 国内镜像。
 - [ ] 评估 CNB、AtomGit 或 OSS 镜像，验证国内下载和 `TAENGGEU_UPDATE_URL` 镜像更新。
 
 #### 桌面设置与交互修复

@@ -1,10 +1,10 @@
 # TaenggeuPet v0.1.0+ 发布手册
 
-TaenggeuPet 从 `v0.1.0` 开始独立编号和分发。旧 `taenggeu`、`taenggeu-web`、`taenggeu-releases` 的版本、站点和安装包属于各自仓库。本仓库的 GitHub Actions 工作流用于手动构建和收集 artifacts。公开下载页和更新清单位于 Cloudflare Pages，安装包位于 Cloudflare R2。
+TaenggeuPet 从 `v0.1.0` 开始独立编号和分发。旧 `taenggeu`、`taenggeu-web`、`taenggeu-releases` 的版本、站点和安装包属于各自仓库。首发在 Cloudflare Pages 同时发布 macOS Universal 和 Windows x64。后续使用 GitHub 私有源码仓构建，公开发行仓分发安装包，CNB 作为国内下载镜像。
 
 - 官网固定为 `https://taenggeu-pet.pages.dev/`，公开下载页为同域的 `/download`。已发出的 `/download.html` 由 Pages 重定向到 `/download`。
 - 桌面端与下载页共用 `/releases/latest.json`。带部署 ID 的 Pages 地址用于预览验收，应用与清单始终引用正式域名。
-- 安装包保存在私有桶 `taenggeu-pet-releases`，通过官网同域的 `/api/download?file=…` 分发。正式发布后保留原文件和 SHA-256，修订安装包时递增版本号。
+- Pages 首发安装包通过 `/releases/v0.1.0/` 静态分发。正式发布后保留原文件和 SHA-256，修订安装包时递增版本号。
 
 ## 1. 构建并整理安装包
 
@@ -37,22 +37,23 @@ pnpm tauri build --target x86_64-pc-windows-msvc --bundles nsis
 node scripts/generate-release-manifest.mjs \
   --version 0.1.0 --dir release-assets \
   --out release-assets/latest.json \
-  --base-url 'https://taenggeu-pet.pages.dev/api/download?file=' \
+  --base-url 'https://taenggeu-pet.pages.dev/releases/v0.1.0/' \
   --release-url 'https://taenggeu-pet.pages.dev/download' \
   --notes 'TaenggeuPet 首个独立版本' --write-checksums
 ```
 
 默认输出到 `site/public/releases/latest.json`。清单记录版本、发布时间和每个安装包的 HTTPS 地址、字节大小与 SHA-256。Pages 下载代理要求安装包采用上一节的文件名，并与清单版本一致。长版更新说明可用 `--notes-file` 读取 UTF-8 文本。省略 `--base-url` 会生成网站可用的相对链接，桌面更新需要上面这种绝对 HTTPS 地址。使用自定义 R2 下载域名时，可以传版本目录前缀，例如 `https://downloads.example.com/v0.1.0/`，并将对象上传到对应路径。
 
-## 3. 上传 R2 并发布 Pages
+## 3. 发布 Pages
 
-1. 在 Cloudflare R2 创建 Standard 存储桶。Standard 每月包含 10 GB-month 免费存储，R2 互联网出站流量免费，请求次数按免费额度和费率分别计算。[R2 定价](https://developers.cloudflare.com/r2/pricing/)
-2. 先把三个安装包上传到桶根目录。代理模式下，R2 object key 必须与清单中的 `name` 完全一致，例如 `TaenggeuPet-0.1.0-macos-universal.dmg`。保留已发布版本的对象供旧链接和回滚使用。
-3. 在 Workers & Pages 选择 `taenggeu-pet`，在 Settings → Bindings 添加 R2 bucket binding `RELEASES_BUCKET`，指向该安装包桶。为预览部署测试时配置对应的 Preview binding。[Pages Functions bindings](https://developers.cloudflare.com/pages/functions/bindings/)
-4. 在仓库根目录运行 `pnpm build:site`，把暂存清单复制到 `dist-site/releases/latest.json`。从 `site/` 使用 Wrangler Direct Upload 部署预览分支，逐个通过预览域名下的代理路由下载，核对实际大小和 SHA-256。验证后，将同一份清单同步到 `site/public/releases/latest.json` 并提交，使后续官网重建继续提供已发布版本。[部署 Pages Functions](https://developers.cloudflare.com/pages/functions/get-started/)
-5. 从 `site/` 运行 `npx wrangler pages deploy ../dist-site --project-name taenggeu-pet --branch main` 发布正式清单。检查 `https://taenggeu-pet.pages.dev/releases/latest.json` 和 `https://taenggeu-pet.pages.dev/download`，复核正式下载链接。再从泰蛋设置的「系统」执行「检查更新」，用较低版本验证安装包选择及下载校验，用同版验证已是最新版本的提示。
+1. 备齐 macOS DMG、macOS 更新归档和 Windows x64 NSIS 包。Pages 静态资源单文件上限为 25 MiB。[Pages 限额](https://developers.cloudflare.com/pages/platform/limits/)
+2. 运行 `pnpm build:site`。把三份安装包和各自的 `.sha256` 文件复制到 `dist-site/releases/v0.1.0/`，把暂存清单复制到 `dist-site/releases/latest.json`。从 `site/` 用 Wrangler Direct Upload 部署预览分支，按相同路径从预览域名下载文件，核对实际大小和 SHA-256。[部署 Pages Functions](https://developers.cloudflare.com/pages/functions/get-started/)
+3. 从 `site/` 运行 `npx wrangler pages deploy ../dist-site --project-name taenggeu-pet --branch main` 发布。复核正式下载页、更新清单和三个下载链接。在泰蛋设置的「系统」用较低版本验证安装包选择及下载校验，用同版验证已是最新版本的提示。
+4. 保留首发文件和清单。以后每次重建官网，都把这些已发布的静态安装包重新加入 `dist-site/releases/v0.1.0/`，以保留旧版下载地址。清单切换到 GitHub Release 前，每次部署都带上当前已发布清单。
 
-## 4. 增加中国大陆镜像
+## 4. GitHub Releases 与中国大陆镜像
+
+从私有源码仓构建。在单独的公开发行仓用同一版本号创建 GitHub Release，公开仓只保存发布说明和安装附件。确认匿名下载成功后，把正式清单的安装包地址切到 GitHub Release 地址。桌面更新检查继续访问官网的 `/releases/latest.json`。
 
 将同一批安装包上传到 CNB、AtomGit 或 OSS，保持文件名和 SHA-256 一致。生成清单时增加 `--mirror-base-url 'https://mirror.example.com/taenggeu-pet/v0.1.0/' --mirror-name '国内镜像'`，即可在清单和各安装包中提供镜像信息。多个前缀可重复传入或使用逗号分隔。生成后先验证镜像 URL 和文件哈希，再部署 Pages。
 
@@ -65,4 +66,4 @@ node scripts/generate-release-manifest.mjs \
 - 先测试拒绝权限时的行为，再在「隐私与安全性」授权辅助功能与输入监控并重新启动应用。验证键鼠反馈、隐私态和设置中的更新入口。替换 ad-hoc 签名的构建后复测权限，必要时移除旧授权并重新添加。
 - 在干净的 Windows x64 环境运行 NSIS，验证首次安装、覆盖安装与卸载，并记录 Windows 安全提示。
 
-发布失败时可在 Pages 回滚到前一部署，并保留其清单所引用的 R2 对象。
+发布失败时可在 Pages 回滚到前一部署，并保留其清单所引用的安装包。
