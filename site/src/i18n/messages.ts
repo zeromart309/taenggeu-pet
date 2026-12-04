@@ -404,6 +404,12 @@ const messages = {
     "압축 파일 제공 예정",
     "アーカイブは近日公開予定",
   ],
+  portable: [
+    "Windows x64 免安装版 · 需要 WebView2",
+    "Windows x64 portable · Requires WebView2",
+    "Windows x64 포터블 · WebView2 필요",
+    "Windows x64 ポータブル版 · WebView2 が必要",
+  ],
   exePending: [
     "即将发布 / 可从源码构建",
     "Coming soon. You can build from source now.",

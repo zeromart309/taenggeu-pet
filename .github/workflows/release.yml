@@ -29,39 +29,82 @@ jobs:
       version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-        with:
-          version: ${{ env.PNPM_VERSION }}
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
-          cache: 'pnpm'
-      - name: Resolve artifact version
+      - name: Verify release versions
         id: version
-        shell: bash
+        shell: python
         env:
           REQUESTED_TAG: ${{ inputs.release_tag }}
           MACOS_ONLY: ${{ inputs.macos_only }}
           WINDOWS_ONLY: ${{ inputs.windows_only }}
         run: |
-          if [[ "$MACOS_ONLY" == true && "$WINDOWS_ONLY" == true ]]; then
-            echo "::error::Choose at most one platform filter."
-            exit 1
-          fi
-          if [[ -n "$REQUESTED_TAG" ]]; then
-            version="${REQUESTED_TAG#v}"
-          else
-            version="$(node -p "require('./src-tauri/tauri.conf.json').version")"
-          fi
-          if [[ ! "$version" =~ ^[0-9][0-9A-Za-z._+-]*$ ]]; then
-            echo "::error::The release version must start with a digit and be safe to use in a filename."
-            exit 1
-          fi
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm typecheck
-      - run: pnpm build
-      - run: pnpm validate:pack skins/presets/official-starter
+          import json
+          import os
+          import re
+          import tomllib
+          from pathlib import Path
+
+          def fail(message):
+              raise SystemExit(f"::error::{message}")
+
+          if os.environ["MACOS_ONLY"] == os.environ["WINDOWS_ONLY"] == "true":
+              fail("Choose at most one platform filter.")
+
+          package = json.loads(Path("package.json").read_text(encoding="utf-8"))
+          tauri = json.loads(Path("src-tauri/tauri.conf.json").read_text(encoding="utf-8"))
+          crate = tomllib.loads(Path("src-tauri/Cargo.toml").read_text(encoding="utf-8"))["package"]
+          lock = tomllib.loads(Path("src-tauri/Cargo.lock").read_text(encoding="utf-8"))
+          locked_crates = [entry for entry in lock["package"]
+                           if entry["name"] == crate["name"] and "source" not in entry]
+          if len(locked_crates) != 1:
+              fail("Cargo.lock must contain exactly one local entry for the app crate.")
+
+          version = tauri.get("version")
+          versions = {
+              "package.json": package.get("version"),
+              "src-tauri/tauri.conf.json": version,
+              "src-tauri/Cargo.toml": crate.get("version"),
+              "src-tauri/Cargo.lock": locked_crates[0].get("version"),
+          }
+          if os.environ["REQUESTED_TAG"]:
+              versions["release_tag"] = os.environ["REQUESTED_TAG"].removeprefix("v")
+
+          # Tauri uses Rust semver, including unsigned 64-bit core components.
+          number = r"0|[1-9][0-9]{0,19}"
+          identifier = r"[0-9A-Za-z-]+"
+          match = isinstance(version, str) and re.fullmatch(
+              rf"({number})\.({number})\.({number})"
+              rf"(?:-({identifier}(?:\.{identifier})*))?"
+              rf"(?:\+{identifier}(?:\.{identifier})*)?", version)
+          if (not match or any(int(part) >= 2**64 for part in match.groups()[:3])
+                  or any(part.isdecimal() and part.startswith("0") and len(part) > 1
+                         for part in (match[4] or "").split("."))):
+              fail("src-tauri/tauri.conf.json must contain a valid SemVer version.")
+
+          if any(value != version for value in versions.values()):
+              fail("Release versions must match: " + json.dumps(versions))
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              print(f"version={version}", file=output)
+      - run: node scripts/validate-workshop-pack.mjs skins/presets/official-starter
+
+  test-windows:
+    needs: verify
+    if: ${{ !inputs.macos_only }}
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
+        with:
+          workspaces: src-tauri
+          key: x86_64-pc-windows-msvc-test
+          cache-bin: false
+      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml --target x86_64-pc-windows-msvc
 
   build-windows:
     needs: verify
@@ -79,10 +122,14 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: x86_64-pc-windows-msvc
+      - uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
+        with:
+          workspaces: src-tauri
+          key: x86_64-pc-windows-msvc-nsis
+          cache-bin: false
       - run: pnpm install --frozen-lockfile
-      - run: cargo check --locked --manifest-path src-tauri/Cargo.toml --target x86_64-pc-windows-msvc
-      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml --target x86_64-pc-windows-msvc
-      - run: pnpm tauri build --target x86_64-pc-windows-msvc --bundles nsis
+      # Tauri's beforeBuildCommand runs pnpm build, including tsc, on each packaging runner.
+      - run: pnpm tauri build --target x86_64-pc-windows-msvc --bundles nsis -- --locked
       - name: Rename and hash NSIS installer
         shell: pwsh
         env:
@@ -103,6 +150,42 @@ jobs:
           name: taenggeupet-windows-x64
           path: release-assets/*
           if-no-files-found: error
+      - name: Package Windows portable ZIP
+        shell: python
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          import hashlib
+          import os
+          from pathlib import Path
+          from zipfile import ZIP_DEFLATED, ZipFile
+
+          exe = Path("src-tauri/target/x86_64-pc-windows-msvc/release/TaenggeuPet.exe")
+          output = Path("portable-assets")
+          output.mkdir()
+          archive = output / f"TaenggeuPet-{os.environ['VERSION']}-windows-x64-portable.zip"
+          with ZipFile(archive, "w", compression=ZIP_DEFLATED) as bundle:
+              bundle.write(exe, exe.name)
+              bundle.writestr("README.txt", "\r\n".join([
+                  "TaenggeuPet for Windows x64",
+                  "",
+                  "Extract the ZIP to a folder you can write to and run TaenggeuPet.exe.",
+                  "TaenggeuPet runs under your regular Windows account without an installer.",
+                  "It uses the same per-user app data as the installed version.",
+                  "",
+                  "Microsoft Edge WebView2 Evergreen Runtime is required. If missing, get it at",
+                  "https://developer.microsoft.com/microsoft-edge/webview2/",
+                  "",
+              ]))
+          with archive.open("rb") as source:
+              checksum = hashlib.file_digest(source, "sha256").hexdigest()
+          archive.with_suffix(".zip.sha256").write_text(
+              f"{checksum}  {archive.name}\n", encoding="ascii")
+      - uses: actions/upload-artifact@v4
+        with:
+          name: taenggeupet-windows-x64-portable
+          path: portable-assets/*
+          if-no-files-found: error
 
   build-macos:
     needs: verify
@@ -120,11 +203,17 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
+        with:
+          workspaces: src-tauri
+          key: universal-apple-darwin-app
+          cache-bin: false
       - run: pnpm install --frozen-lockfile
       - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
-      - run: pnpm tauri build --target universal-apple-darwin --bundles app
+      - run: pnpm tauri build --target universal-apple-darwin --bundles app -- --locked
         env:
           APPLE_SIGNING_IDENTITY: '-'
+          TAENGGEU_UPDATER_PUBLIC_KEY: ${{ vars.TAENGGEU_UPDATER_PUBLIC_KEY }}
       - name: Sign, package and verify macOS artifacts
         shell: bash
         env:
@@ -160,6 +249,25 @@ jobs:
           for asset in "$prefix.dmg" "$prefix.app.tar.gz"; do
             shasum -a 256 "$asset" > "$asset.sha256"
           done
+      - name: Sign macOS update archive
+        shell: bash
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+          TAENGGEU_UPDATER_PUBLIC_KEY: ${{ vars.TAENGGEU_UPDATER_PUBLIC_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          if [[ -z "$TAURI_SIGNING_PRIVATE_KEY" && -z "$TAENGGEU_UPDATER_PUBLIC_KEY" ]]; then
+            echo "::warning::macOS update signature skipped because updater signing keys are unconfigured."
+            exit 0
+          fi
+          if [[ -z "$TAURI_SIGNING_PRIVATE_KEY" || -z "$TAENGGEU_UPDATER_PUBLIC_KEY" ]]; then
+            echo "::error::Configure both TAURI_SIGNING_PRIVATE_KEY and TAENGGEU_UPDATER_PUBLIC_KEY."
+            exit 1
+          fi
+          archive="release-assets/TaenggeuPet-$VERSION-macos-universal.app.tar.gz"
+          pnpm tauri signer sign --app-version "$VERSION" "$archive"
+          test -s "$archive.sig"
       - uses: actions/upload-artifact@v4
         with:
           name: taenggeupet-macos-universal

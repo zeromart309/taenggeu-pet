@@ -24,6 +24,8 @@ interface Release {
   release_date?: string;
   date?: string;
   notes?: string;
+  notesZh?: string;
+  notesEn?: string;
   body?: string;
   assets?: Asset[];
   mirrors?: (Mirror | string)[];
@@ -34,6 +36,9 @@ const installers = [
   { id: 'macos-tar', suffix: '-macos-universal.app.tar.gz', label: 'tar', pending: 'tarPending' },
   { id: 'windows-exe', suffix: '-x64-setup.exe', label: 'exe', pending: 'exePending' },
 ];
+const portableInstaller = {
+  id: 'windows-portable', suffix: '-windows-x64-portable.zip', label: 'portable', pending: 'exePending',
+};
 const platform = desktopPlatform();
 let loadedRelease: { release: Release; unavailable: boolean } | undefined;
 
@@ -177,10 +182,14 @@ function renderRelease(release: Release, unavailable = false) {
     }).format(new Date(date.slice(0, 10)));
     time.hidden = false;
   }
-  element('release-notes').textContent = release.notes || release.body ||
+  const localizedNotes = language === 'zh-CN' ? release.notesZh : release.notesEn;
+  element('release-notes').textContent = localizedNotes || release.notes || release.body ||
     t(unavailable ? 'releaseUnavailable' : 'releaseDefault');
   const urls = installers.map((installer) => renderAsset(installer,
     assets.find(({ name }) => name.toLowerCase().endsWith(installer.suffix))));
+  const portable = assets.find(({ name }) => name.toLowerCase().endsWith(portableInstaller.suffix));
+  element(portableInstaller.id).hidden = !portable;
+  if (portable) renderAsset(portableInstaller, portable);
   renderMirrors(release, assets);
 
   if (!platform) return;

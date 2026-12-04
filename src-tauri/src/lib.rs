@@ -416,7 +416,11 @@ pub fn open_workshop_window(app: &AppHandle) -> Result<(), String> {
 }
 
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    let context = tauri::generate_context!();
+    #[cfg(target_os = "macos")]
+    let (builder, context) = updater::configure_macos(builder, context);
+    builder
         .setup(|app| {
             let handle = app.handle();
             let initial_settings = load_settings(handle);
@@ -510,8 +514,8 @@ pub fn run() {
             set_windows_autostart,
             updater::check_for_updates,
             updater::get_cached_update_info,
-            updater::download_and_verify_update,
+            updater::install_available_update,
         ])
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("error while running TaenggeuPet");
 }

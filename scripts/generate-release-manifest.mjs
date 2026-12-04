@@ -13,6 +13,9 @@ const help = `Usage: node scripts/generate-release-manifest.mjs [options]
   --release-url <https-url>  Default: https://taenggeu-pet.pages.dev/download.html
   --notes <text>             Inline release notes
   --notes-file <path>        Read UTF-8 release notes instead
+  --notes-zh-file <path>     Simplified Chinese release notes
+  --notes-en-file <path>     English release notes
+  --macos-signature-file <path>  Signature of the final Universal update archive
   --out <path>               Default: site/public/releases/latest.json
   --write-checksums          Write a .sha256 sidecar next to each installer
   --help                     Show this help
@@ -20,7 +23,8 @@ const help = `Usage: node scripts/generate-release-manifest.mjs [options]
 
 const valueFlags = new Set([
   "--version", "--dir", "--base-url", "--mirror-base-url", "--mirror-name",
-  "--release-url", "--notes", "--notes-file", "--out",
+  "--release-url", "--notes", "--notes-file", "--notes-zh-file", "--notes-en-file",
+  "--macos-signature-file", "--out",
 ]);
 
 function parseArgs(args) {
@@ -64,7 +68,7 @@ function downloadUrl(base, name) {
 
 function platformFor(name) {
   if (/\.(dmg|app\.tar\.gz)$/i.test(name)) return "macos";
-  if (/(?:-setup|-windows-x64)\.exe$/i.test(name)) return "windows";
+  if (/(?:-setup|-windows-x64)\.exe$|-windows-x64-portable\.zip$/i.test(name)) return "windows";
 }
 
 function* installers(directory) {
@@ -111,6 +115,7 @@ async function generate(args) {
     `${proxyPrefix}macos-universal.dmg`,
     `${proxyPrefix}macos-universal.app.tar.gz`,
     `${proxyPrefix}x64-setup.exe`,
+    `${proxyPrefix}windows-x64-portable.zip`,
   ]);
   if (!options.has("--base-url")) {
     console.warn("No --base-url supplied. Relative links work on the website only. Supply an HTTPS base URL for desktop updates.");
@@ -145,8 +150,22 @@ async function generate(args) {
   }
   if (!assets.length) throw new Error("No installers found. Check --dir and the installer filenames.");
 
+  const notesZh = options.has("--notes-zh-file")
+    ? readFileSync(options.get("--notes-zh-file"), "utf8").trim() : undefined;
+  const notesEn = options.has("--notes-en-file")
+    ? readFileSync(options.get("--notes-en-file"), "utf8").trim() : undefined;
+  let platforms;
+  if (options.has("--macos-signature-file")) {
+    const archive = assets.find(({ name }) => name === `${proxyPrefix}macos-universal.app.tar.gz`);
+    const signature = readFileSync(options.get("--macos-signature-file"), "utf8").trim();
+    if (!archive || !signature || !options.has("--base-url")) {
+      throw new Error("A macOS update signature requires a Universal archive and an absolute download base URL");
+    }
+    const update = { url: archive.browser_download_url, signature };
+    platforms = { "darwin-aarch64": update, "darwin-x86_64": update };
+  }
   const manifest = {
-    version, releaseUrl, notes,
+    version, releaseUrl, notes: notes || notesZh || notesEn || "", notesZh, notesEn, platforms,
     publishedAt: new Date().toISOString(), assets,
     ...(mirrors.length ? { mirrors } : {}),
   };

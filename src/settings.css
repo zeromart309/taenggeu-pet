@@ -199,11 +199,65 @@
 
 .settings-update {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
 }
 
-#open-release {
-  grid-column: 2;
+.settings-update-versions {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  font-size: 12px;
+}
+
+.settings-update-versions div,
+.settings-update-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+
+.settings-update-versions dd {
+  margin: 0;
+  color: var(--desktop-muted);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+#update-notes-text {
+  max-height: 12em;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  margin: 3px 0 0;
+  color: var(--desktop-muted);
+  font-size: 12px;
+}
+
+.settings-update-dialog {
+  width: min(360px, calc(100% - 36px));
+  padding: 16px;
+  border: 1px solid var(--desktop-border);
+  border-radius: 12px;
+  background: var(--desktop-bg);
+  color: var(--desktop-text);
+}
+
+.settings-update-dialog::backdrop {
+  background: rgb(0 0 0 / 42%);
+}
+
+.settings-update-dialog h3 {
+  margin: 0;
+}
+
+.settings-update-dialog .settings-update-actions {
+  justify-content: end;
+}
+
+.settings-update button:disabled {
+  opacity: .55;
+  cursor: default;
 }
 
 .settings-row button:hover,

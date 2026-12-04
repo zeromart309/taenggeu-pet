@@ -251,12 +251,36 @@ export function resetPetPosition(): Promise<void> {
   return invoke('reset_pet_position');
 }
 
-export function checkForUpdates(): Promise<{
+export interface UpdateInfo {
   hasUpdate: boolean;
   currentVersion: string;
   latestVersion: string;
-}> {
+  canInstall: boolean;
+  notesSummary: string;
+  notesZh?: string | null;
+  notesEn?: string | null;
+}
+
+export interface UpdateProgress {
+  stage: string;
+  message: string;
+  info: UpdateInfo | null;
+}
+
+export function checkForUpdates(): Promise<UpdateInfo> {
   return invoke('check_for_updates');
+}
+
+export function getCachedUpdateInfo(): Promise<UpdateInfo | null> {
+  return invoke('get_cached_update_info');
+}
+
+export function installAvailableUpdate(expectedVersion: string): Promise<void> {
+  return invoke('install_available_update', { expectedVersion });
+}
+
+export function subscribeUpdateProgress(handler: (progress: UpdateProgress) => void): Promise<UnlistenFn> {
+  return listen<UpdateProgress>('taeng-update-progress', ({ payload }) => handler(payload));
 }
 
 export function openReleasePage(): Promise<void> {

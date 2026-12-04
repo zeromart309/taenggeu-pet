@@ -4,10 +4,20 @@ use std::{
     fs,
     path::{Path, PathBuf},
     process::{Command, Output},
-    sync::{Mutex, OnceLock},
+    sync::{
+        atomic::{AtomicBool, Ordering as AtomicOrdering},
+        Mutex, OnceLock,
+    },
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 use tauri::{AppHandle, Emitter, Url};
+
+#[cfg(target_os = "macos")]
+mod macos;
+#[cfg(target_os = "macos")]
+pub(crate) use macos::configure as configure_macos;
+#[cfg(windows)]
+mod windows;
 
 pub const DEFAULT_RELEASE_API: &str = "https://taenggeu-pet.pages.dev/releases/latest.json";
 pub const RELEASE_PAGE_URL: &str = "https://taenggeu-pet.pages.dev/download.html";
@@ -26,6 +36,12 @@ pub struct UpdateInfo {
     pub asset_size: Option<u64>,
     pub install_kind: String,
     pub notes_summary: String,
+    pub notes_zh: Option<String>,
+    pub notes_en: Option<String>,
+    pub can_install: bool,
+    #[cfg(target_os = "macos")]
+    #[serde(skip)]
+    signature: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -33,6 +49,30 @@ pub struct UpdateProgressEvent {
     pub stage: &'static str,
     pub message: String,
     pub info: Option<UpdateInfo>,
+}
+
+static UPDATE_BUSY: AtomicBool = AtomicBool::new(false);
+
+struct UpdateFlight;
+
+impl UpdateFlight {
+    fn acquire() -> Result<Self, String> {
+        UPDATE_BUSY
+            .compare_exchange(
+                false,
+                true,
+                AtomicOrdering::Acquire,
+                AtomicOrdering::Relaxed,
+            )
+            .map(|_| Self)
+            .map_err(|_| "Another update operation is in progress".into())
+    }
+}
+
+impl Drop for UpdateFlight {
+    fn drop(&mut self) {
+        UPDATE_BUSY.store(false, AtomicOrdering::Release);
+    }
 }
 
 static CACHE: OnceLock<Mutex<Option<UpdateInfo>>> = OnceLock::new();
@@ -45,10 +85,24 @@ struct Release {
     html_url: Option<String>,
     #[serde(default, alias = "notes")]
     body: Option<String>,
+    #[serde(default, rename = "notesZh")]
+    notes_zh: Option<String>,
+    #[serde(default, rename = "notesEn")]
+    notes_en: Option<String>,
+    #[cfg(target_os = "macos")]
+    #[serde(default)]
+    platforms: Option<std::collections::HashMap<String, SignedAsset>>,
     #[serde(default)]
     assets: Vec<ReleaseAsset>,
     #[serde(flatten)]
     asset: FlatAsset,
+}
+
+#[cfg(target_os = "macos")]
+#[derive(Deserialize)]
+struct SignedAsset {
+    url: Option<String>,
+    signature: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -216,9 +270,10 @@ fn detect_install_kind() -> &'static str {
     match (std::env::consts::OS, std::env::consts::ARCH) {
         ("macos", _) => "macos-app",
         ("windows", "x86_64") => {
-            let installed = std::env::current_exe()
-                .ok()
-                .is_some_and(|exe| exe.with_file_name("uninstall.exe").is_file());
+            #[cfg(windows)]
+            let installed = windows::installed_executable().is_ok();
+            #[cfg(not(windows))]
+            let installed = false;
             if installed {
                 "windows-nsis"
             } else {
@@ -239,13 +294,11 @@ fn select_asset<'a>(
             ("-macos-universal.dmg", "macos-app"),
         ],
         "windows-nsis" => &[
-            ("-setup.exe", "windows-nsis"),
-            ("-windows-x64.exe", "windows-portable"),
-        ],
-        "windows-portable" => &[
-            ("-windows-x64.exe", "windows-portable"),
+            ("-x64-setup.exe", "windows-nsis"),
+            ("_x64-setup.exe", "windows-nsis"),
             ("-setup.exe", "windows-nsis"),
         ],
+        "windows-portable" => &[("-windows-x64.exe", "windows-portable")],
         _ => return None,
     };
     for &(suffix, kind) in candidates {
@@ -258,6 +311,12 @@ fn select_asset<'a>(
         }
     }
     None
+}
+
+#[cfg(any(windows, test))]
+fn is_windows_x64_installer(name: &str) -> bool {
+    let name = name.to_ascii_lowercase();
+    name.ends_with("-x64-setup.exe") || name.ends_with("_x64-setup.exe")
 }
 
 fn release_info(
@@ -289,8 +348,44 @@ fn release_info(
     if asset.is_some_and(|asset| asset.digest.is_some()) && asset_sha256.is_none() {
         return Err("Release contains an invalid asset SHA-256 digest".into());
     }
+    #[cfg(target_os = "macos")]
+    let signature = asset
+        .filter(|asset| asset.name.to_ascii_lowercase().ends_with(".app.tar.gz"))
+        .and_then(|asset| {
+            release
+                .platforms
+                .as_ref()?
+                .get(macos::MANIFEST_TARGET)
+                .filter(|signed| {
+                    signed.url.as_deref() == Some(asset.browser_download_url.as_str())
+                })?
+                .signature
+                .as_deref()
+        })
+        .map(str::trim)
+        .filter(|signature| !signature.is_empty())
+        .map(str::to_owned);
+    let has_update = is_newer_version(&latest_version, &current_version);
+    #[cfg(windows)]
+    let can_install = cfg!(target_arch = "x86_64")
+        && has_update
+        && install_kind == "windows-nsis"
+        && asset_sha256.is_some()
+        && asset.is_some_and(|asset| is_windows_x64_installer(&asset.name));
+    #[cfg(not(any(windows, target_os = "macos")))]
+    let can_install = false;
+    #[cfg(target_os = "macos")]
+    let can_install = install_kind == "macos-app"
+        && has_update
+        && asset_sha256.is_some()
+        && signature.is_some()
+        && macos::public_key().is_some()
+        && macos::installed_bundle().is_ok();
+    let legacy_notes = clean_notes(release.body);
+    let notes_zh = clean_notes(release.notes_zh).or_else(|| legacy_notes.clone());
+    let notes_en = clean_notes(release.notes_en).or_else(|| legacy_notes.clone());
     Ok(UpdateInfo {
-        has_update: is_newer_version(&latest_version, &current_version),
+        has_update,
         latest_version,
         current_version,
         release_url: release
@@ -303,14 +398,25 @@ fn release_info(
         asset_sha256,
         asset_size: asset.and_then(|asset| asset.size),
         install_kind: selected.map_or(install_kind, |(_, kind)| kind).to_string(),
-        notes_summary: release
-            .body
+        notes_summary: legacy_notes
+            .or_else(|| notes_en.clone())
+            .or_else(|| notes_zh.clone())
             .unwrap_or_default()
-            .trim()
             .chars()
             .take(500)
             .collect(),
+        notes_zh,
+        notes_en,
+        can_install,
+        #[cfg(target_os = "macos")]
+        signature,
     })
+}
+
+fn clean_notes(notes: Option<String>) -> Option<String> {
+    notes
+        .map(|notes| notes.trim().to_owned())
+        .filter(|notes| !notes.is_empty())
 }
 
 fn run(mut command: Command, action: &str) -> Result<Output, String> {
@@ -351,7 +457,7 @@ fn fetch(url: &Url, path: &Path, metadata: bool) -> Result<(), String> {
     if metadata {
         command.args(["--max-time", "20", "--max-filesize", "2097152"]);
     } else {
-        command.args(["--max-time", "600"]);
+        command.args(["--max-time", "600", "--max-filesize", "536870912"]);
     }
     command
         .arg("--output")
@@ -362,10 +468,15 @@ fn fetch(url: &Url, path: &Path, metadata: bool) -> Result<(), String> {
 }
 
 #[cfg(target_os = "windows")]
-fn powershell(script: &str) -> Command {
-    let mut command = Command::new("powershell.exe");
-    command.args(["-NoProfile", "-NonInteractive", "-Command", script]);
+fn powershell(script: &str) -> Result<Command, String> {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+
+    let utf16le: Vec<u8> = script.encode_utf16().flat_map(u16::to_le_bytes).collect();
+    let mut command = Command::new(windows::powershell_path()?);
     command
+        .args(["-NoProfile", "-NonInteractive", "-EncodedCommand"])
+        .arg(STANDARD.encode(utf16le));
+    Ok(command)
 }
 
 #[cfg(target_os = "windows")]
@@ -398,8 +509,8 @@ try {
             try {
                 $buffer = [byte[]]::new(65536)
                 while (($count = $source.ReadAsync($buffer, 0, $buffer.Length, $timeout.Token).GetAwaiter().GetResult()) -gt 0) {
-                    if ($env:TAENG_FETCH_TIMEOUT -eq '20' -and $target.Length + $count -gt 2097152) {
-                        throw 'Update metadata exceeds size limit'
+                    if ($target.Length + $count -gt [long]$env:TAENG_FETCH_LIMIT) {
+                        throw 'Update exceeds size limit'
                     }
                     $target.Write($buffer, 0, $count)
                 }
@@ -412,24 +523,26 @@ try {
     $client.Dispose()
 }
 "#,
-    );
+    )?;
     command
         .env("TAENG_FETCH_URL", url.as_str())
         .env("TAENG_FETCH_PATH", path)
-        .env("TAENG_FETCH_TIMEOUT", if metadata { "20" } else { "600" });
+        .env("TAENG_FETCH_TIMEOUT", if metadata { "20" } else { "600" })
+        .env(
+            "TAENG_FETCH_LIMIT",
+            if metadata { "2097152" } else { "536870912" },
+        );
     run(command, "Fetching update").map(|_| ())
 }
 
-#[cfg(target_os = "windows")]
-fn file_sha256(path: &Path) -> Result<String, String> {
+#[cfg(any(windows, target_os = "macos", test))]
+fn verify_sha256(mut input: impl std::io::Read, expected: &str) -> Result<(), String> {
     use sha2::{Digest, Sha256};
-    use std::io::Read;
 
-    let mut file = fs::File::open(path).map_err(|err| format!("Opening update: {err}"))?;
     let mut hasher = Sha256::new();
     let mut buffer = [0_u8; 16 * 1024];
     loop {
-        let length = file
+        let length = input
             .read(&mut buffer)
             .map_err(|err| format!("Reading update for SHA-256: {err}"))?;
         if length == 0 {
@@ -437,38 +550,19 @@ fn file_sha256(path: &Path) -> Result<String, String> {
         }
         hasher.update(&buffer[..length]);
     }
-    Ok(hasher
+    let actual: String = hasher
         .finalize()
         .iter()
         .map(|byte| format!("{byte:02x}"))
-        .collect())
-}
-
-#[cfg(not(target_os = "windows"))]
-fn file_sha256(path: &Path) -> Result<String, String> {
-    let command = {
-        let mut command = if cfg!(target_os = "macos") {
-            let mut shasum = Command::new("shasum");
-            shasum.args(["-a", "256"]);
-            shasum
-        } else {
-            Command::new("sha256sum")
-        };
-        // Hash stdin so the utility does not escape or print the file path.
-        command.stdin(fs::File::open(path).map_err(|err| format!("Opening update: {err}"))?);
-        command
-    };
-    let output = run(command, "Calculating update SHA-256")?;
-    let digest = String::from_utf8_lossy(&output.stdout)
-        .split_ascii_whitespace()
-        .next()
-        .map(str::to_owned);
-    extract_sha256(&digest).ok_or_else(|| "Invalid SHA-256 tool output".into())
+        .collect();
+    if actual != expected {
+        return Err("Update SHA-256 mismatch".into());
+    }
+    Ok(())
 }
 
 struct TempDownload {
     directory: PathBuf,
-    keep: bool,
 }
 
 impl TempDownload {
@@ -492,31 +586,29 @@ impl TempDownload {
         builder
             .create(&directory)
             .map_err(|err| format!("Creating update directory: {err}"))?;
-        Ok(Self {
-            directory,
-            keep: false,
-        })
+        Ok(Self { directory })
     }
 }
 
 impl Drop for TempDownload {
     fn drop(&mut self) {
-        if !self.keep {
-            let _ = fs::remove_dir_all(&self.directory);
-        }
+        let _ = fs::remove_dir_all(&self.directory);
     }
 }
 
-fn check_release(current_version: String) -> Result<UpdateInfo, String> {
+fn release_endpoint() -> Result<Url, String> {
     let endpoint = std::env::var("TAENGGEU_UPDATE_URL").unwrap_or_else(|_| {
         option_env!("TAENGGEU_UPDATE_URL")
             .unwrap_or(DEFAULT_RELEASE_API)
             .into()
     });
-    let url = https_url(&endpoint)?;
+    https_url(&endpoint)
+}
+
+fn check_release(current_version: String, url: &Url) -> Result<UpdateInfo, String> {
     let temp = TempDownload::new()?;
     let path = temp.directory.join("release.json");
-    fetch(&url, &path, true)?;
+    fetch(url, &path, true)?;
     use std::io::Read;
     const MAX_METADATA: u64 = 2 * 1024 * 1024;
     let mut bytes = Vec::new();
@@ -529,6 +621,11 @@ fn check_release(current_version: String) -> Result<UpdateInfo, String> {
     let release: Release =
         serde_json::from_slice(&bytes).map_err(|err| format!("Invalid update metadata: {err}"))?;
     let info = release_info(release, current_version, detect_install_kind())?;
+    #[cfg(target_os = "macos")]
+    let info = UpdateInfo {
+        can_install: info.can_install && url.as_str() == DEFAULT_RELEASE_API,
+        ..info
+    };
     *CACHE
         .get_or_init(|| Mutex::new(None))
         .lock()
@@ -563,17 +660,21 @@ fn emit_check_result(app: &AppHandle, info: &UpdateInfo) {
 
 #[tauri::command]
 pub async fn check_for_updates(app: AppHandle) -> Result<UpdateInfo, String> {
+    let flight = UpdateFlight::acquire()?;
     emit(&app, "checking", "Checking for updates", None);
     let current = app.package_info().version.to_string();
-    let result = tauri::async_runtime::spawn_blocking(move || check_release(current))
-        .await
-        .map_err(|err| format!("Update check failed: {err}"))
-        .and_then(|result| result);
-    match &result {
-        Ok(info) => emit_check_result(&app, info),
-        Err(err) => emit(&app, "error", err, None),
-    }
-    result
+    let worker_app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let _flight = flight;
+        let result = release_endpoint().and_then(|url| check_release(current, &url));
+        match &result {
+            Ok(info) => emit_check_result(&worker_app, info),
+            Err(err) => emit(&worker_app, "error", err, None),
+        }
+        result
+    })
+    .await
+    .map_err(|err| format!("Update check failed: {err}"))?
 }
 
 #[tauri::command]
@@ -581,60 +682,68 @@ pub fn get_cached_update_info() -> Option<UpdateInfo> {
     CACHE.get()?.lock().ok()?.clone()
 }
 
-fn verify_download(path: &Path, expected: &str) -> Result<(), String> {
-    if file_sha256(path)? != expected {
-        return Err("Update SHA-256 mismatch".into());
+fn validate_expected_version(info: &UpdateInfo, expected_version: &str) -> Result<(), String> {
+    if !info.has_update || !is_newer_version(&info.latest_version, &info.current_version) {
+        return Err("The release is no longer newer than the installed version".into());
+    }
+    if info.latest_version != expected_version {
+        return Err("The available release changed. Check for updates again".into());
+    }
+    if !info.can_install {
+        return Err("This release requires installation from the official download page".into());
     }
     Ok(())
 }
 
-fn download(
-    app: &AppHandle,
-    url: String,
-    digest: Option<String>,
-    filename: String,
-) -> Result<String, String> {
-    let url = https_url(&url)?;
-    let filename = safe_filename(&filename)?;
-    let expected = extract_sha256(&digest);
-    if digest.is_some() && expected.is_none() {
-        return Err("Invalid expected SHA-256 digest".into());
-    }
-    let mut temp = TempDownload::new()?;
-    let path = temp.directory.join(filename);
-    emit(app, "downloading", "Downloading update", None);
-    fetch(&url, &path, false)?;
-    if let Some(expected) = expected {
-        emit(app, "verifying", "Verifying update SHA-256", None);
-        verify_download(&path, &expected)?;
-    }
-    let path = path
-        .into_os_string()
-        .into_string()
-        .map_err(|_| "Update path is not valid UTF-8")?;
-    temp.keep = true;
-    Ok(path)
-}
-
 #[tauri::command]
-pub async fn download_and_verify_update(
+pub async fn install_available_update(
     app: AppHandle,
-    url: String,
-    expected_sha256: Option<String>,
-    filename: String,
-) -> Result<String, String> {
-    let worker_app = app.clone();
-    let result = tauri::async_runtime::spawn_blocking(move || {
-        download(&worker_app, url, expected_sha256, filename)
+    expected_version: String,
+) -> Result<(), String> {
+    let flight = UpdateFlight::acquire()?;
+    // Keep the whole operation alive even if the invoking WebView closes.
+    tauri::async_runtime::spawn(async move {
+        let result = install_update(&app, &expected_version).await;
+        if let Err(err) = &result {
+            emit(&app, "error", err, get_cached_update_info());
+        } else {
+            // A successful handoff has requested shutdown or restart.
+            std::mem::forget(flight);
+        }
+        result
     })
     .await
-    .map_err(|err| format!("Update download failed: {err}"))
-    .and_then(|result| result);
-    match &result {
-        Ok(_) => emit(&app, "downloaded", "Update downloaded", None),
-        Err(err) => emit(&app, "error", err, None),
+    .map_err(|err| format!("Update installation failed: {err}"))?
+}
+
+async fn install_update(app: &AppHandle, expected_version: &str) -> Result<(), String> {
+    if version_parts(expected_version).is_none() {
+        return Err("Invalid expected release version".into());
     }
-    result
+    #[cfg(target_os = "macos")]
+    let endpoint = https_url(DEFAULT_RELEASE_API)?;
+    #[cfg(not(target_os = "macos"))]
+    let endpoint = release_endpoint()?;
+    let metadata_url = endpoint.clone();
+    let current = app.package_info().version.to_string();
+    let info = tauri::async_runtime::spawn_blocking(move || check_release(current, &metadata_url))
+        .await
+        .map_err(|err| format!("Update check failed: {err}"))??;
+    validate_expected_version(&info, expected_version)?;
+
+    #[cfg(windows)]
+    {
+        let app = app.clone();
+        tauri::async_runtime::spawn_blocking(move || windows::install(&app, &info))
+            .await
+            .map_err(|err| format!("Update installation failed: {err}"))?
+    }
+    #[cfg(target_os = "macos")]
+    {
+        macos::install(app, &info, endpoint).await
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
+    Err("This platform requires the official download page".into())
 }
 
 pub fn start_background_update_check(app: AppHandle) {
@@ -642,8 +751,11 @@ pub fn start_background_update_check(app: AppHandle) {
         .name("taeng-update-check".into())
         .spawn(move || {
             std::thread::sleep(Duration::from_secs(5));
+            let Ok(_flight) = UpdateFlight::acquire() else {
+                return;
+            };
             let current = app.package_info().version.to_string();
-            if let Ok(info) = check_release(current) {
+            if let Ok(info) = release_endpoint().and_then(|url| check_release(current, &url)) {
                 emit_check_result(&app, &info);
             }
         });
@@ -735,16 +847,68 @@ mod tests {
             ("macos-app", &assets[..], 2, "macos-app"),
             ("macos-app", &assets[..2], 0, "macos-app"),
             ("windows-nsis", &assets[..], 4, "windows-nsis"),
-            ("windows-nsis", &assets[..4], 3, "windows-portable"),
             ("windows-portable", &assets[..], 3, "windows-portable"),
-            ("windows-portable", &assets[4..], 4, "windows-nsis"),
         ] {
             let (selected, actual_kind) = select_asset(subset, kind).unwrap();
             assert_eq!(selected.name, assets[index].name);
             assert_eq!(actual_kind, selected_kind);
         }
+        assert!(select_asset(&assets[..4], "windows-nsis").is_none());
+        assert!(select_asset(&assets[4..], "windows-portable").is_none());
         assert!(select_asset(&assets, "manual").is_none());
         assert!(select_asset(&assets[3..], "macos-app").is_none());
+    }
+
+    #[test]
+    fn prefers_the_x64_nsis_installer() {
+        let url = "https://example.com/download";
+        let assets = [
+            asset("pet-arm64-setup.exe", url),
+            asset("pet-x86-setup.exe", url),
+            asset("pet_x64-setup.exe", url),
+            asset("pet-windows-x64.exe", url),
+        ];
+        let (selected, kind) = select_asset(&assets, "windows-nsis").unwrap();
+        assert_eq!(selected.name, assets[2].name);
+        assert_eq!(kind, "windows-nsis");
+        assert!(is_windows_x64_installer(&selected.name));
+        assert!(!is_windows_x64_installer(&assets[0].name));
+        assert!(!is_windows_x64_installer(&assets[3].name));
+    }
+
+    #[test]
+    fn binds_install_to_the_reviewed_newer_version() {
+        let release = serde_json::from_value(serde_json::json!({ "version": "v0.2.0" })).unwrap();
+        let mut info = release_info(release, "0.1.0".into(), "windows-nsis").unwrap();
+        assert!(!info.can_install);
+        assert!(validate_expected_version(&info, "0.2.0").is_err());
+        info.can_install = true;
+        assert!(validate_expected_version(&info, "0.2.0").is_ok());
+        assert!(validate_expected_version(&info, "0.2.0+other").is_err());
+        assert!(validate_expected_version(&info, "0.3.0").is_err());
+        info.current_version = "0.2.0".into();
+        assert!(validate_expected_version(&info, "0.2.0").is_err());
+    }
+
+    #[test]
+    fn localizes_notes_and_falls_back_to_legacy_notes() {
+        let release = serde_json::from_value(serde_json::json!({
+            "version": "0.2.0",
+            "notes": " Legacy ",
+            "notesZh": " 新版本 ",
+            "notesEn": null
+        }))
+        .unwrap();
+        let info = release_info(release, "0.1.0".into(), "manual").unwrap();
+        assert_eq!(info.notes_summary, "Legacy");
+        assert_eq!(info.notes_zh.as_deref(), Some("新版本"));
+        assert_eq!(info.notes_en.as_deref(), Some("Legacy"));
+
+        let release = serde_json::from_value(serde_json::json!({ "version": "0.2.0" })).unwrap();
+        let info = release_info(release, "0.1.0".into(), "manual").unwrap();
+        let json = serde_json::to_value(info).unwrap();
+        assert!(json.get("notesZh").unwrap().is_null());
+        assert!(json.get("notesEn").unwrap().is_null());
     }
 
     #[test]
@@ -859,9 +1023,9 @@ mod tests {
         let path = temp.directory.join("pet.exe");
         fs::write(&path, b"abc").unwrap();
         let expected = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
-        assert!(verify_download(&path, expected).is_ok());
+        assert!(verify_sha256(fs::File::open(&path).unwrap(), expected).is_ok());
         assert_eq!(
-            verify_download(&path, &"0".repeat(64)),
+            verify_sha256(fs::File::open(&path).unwrap(), &"0".repeat(64)),
             Err("Update SHA-256 mismatch".into())
         );
         drop(temp);

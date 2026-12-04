@@ -31,6 +31,8 @@ Tauri 将 `.app` 和 `.dmg` 分别写入 `src-tauri/target/[target/]release/bund
 pnpm tauri build --target x86_64-pc-windows-msvc --bundles nsis
 ```
 
+从 v0.2.0 起，CI 也将同一次编译生成的 Windows 应用打包为 `TaenggeuPet-<版本>-windows-x64-portable.zip`，附运行说明和 SHA-256。便携版需要已有 WebView2 Evergreen，使用当前用户的应用数据，升级时手动下载新版。
+
 ## 2. 生成更新清单
 
 ```sh
@@ -43,6 +45,8 @@ node scripts/generate-release-manifest.mjs \
 ```
 
 默认输出到 `site/public/releases/latest.json`。清单记录版本、发布时间和每个安装包的 HTTPS 地址、字节大小与 SHA-256。Pages 下载代理要求安装包采用上一节的文件名，并与清单版本一致。长版更新说明可用 `--notes-file` 读取 UTF-8 文本。省略 `--base-url` 会生成网站可用的相对链接，桌面更新需要上面这种绝对 HTTPS 地址。使用自定义 R2 下载域名时，可以传版本目录前缀，例如 `https://downloads.example.com/v0.1.0/`，并将对象上传到对应路径。
+
+v0.2.0 起用 `--notes-zh-file` 和 `--notes-en-file` 提供中英文更新日志。macOS 应用内更新还需在私有构建仓设置 `TAENGGEU_UPDATER_PUBLIC_KEY` 变量，以及对应的 `TAURI_SIGNING_PRIVATE_KEY` 和 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` Secrets。将最终 Universal 更新归档对应的 `.sig` 传给 `--macos-signature-file`，清单会用同一个已签名归档服务 Apple Silicon 与 Intel。
 
 ## 3. 发布 Pages
 
