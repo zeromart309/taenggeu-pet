@@ -9,7 +9,6 @@ const messages: Record<string, readonly [zh: string, en: string, ko: string, ja:
   "siteWorkshop": ["在线皮肤工坊", "Online Workshop", "온라인 스킨 공방", "オンラインスキン工房"],
   "downloadDesktop": ["下载桌面版 v0.1.0", "Download Desktop v0.1.0", "데스크톱 v0.1.0 다운로드", "デスクトップ版 v0.1.0"],
   "language": ["语言", "Language", "언어", "言語"],
-  "system": ["跟随系统", "System", "시스템 설정", "システム設定"],
   "dirty": ["未保存", "Unsaved", "저장 안 됨", "未保存"],
   "revertHint": ["还原为桌面当前配置", "Revert to saved settings", "저장된 설정으로 되돌리기", "保存済みの設定に戻す"],
   "reset": ["还原", "Reset", "초기화", "リセット"],

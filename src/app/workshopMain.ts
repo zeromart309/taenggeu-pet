@@ -5,6 +5,7 @@ import {
   applyTranslations,
   getSiteLanguagePreference,
   normalizeLanguagePreference,
+  normalizeSiteLanguage,
   resolveLanguage,
   setSiteLanguagePreference,
   SITE_LANGUAGE_KEY,
@@ -790,12 +791,18 @@ async function bootstrapWorkshop(): Promise<void> {
 
   if (sitePortal) {
     languageSelect?.addEventListener('change', () => {
-      languagePreference = normalizeLanguagePreference(languageSelect.value);
-      setSiteLanguagePreference(languagePreference);
+      const selected = normalizeSiteLanguage(languageSelect.value);
+      languagePreference = selected;
+      setSiteLanguagePreference(selected);
       updateLanguage();
     });
     window.addEventListener('storage', (event) => {
       if (event.key !== SITE_LANGUAGE_KEY && event.key !== null) return;
+      languagePreference = getSiteLanguagePreference();
+      updateLanguage();
+    });
+    window.addEventListener('pageshow', (event) => {
+      if (!event.persisted) return;
       languagePreference = getSiteLanguagePreference();
       updateLanguage();
     });
@@ -806,8 +813,8 @@ async function bootstrapWorkshop(): Promise<void> {
         updateLanguage();
       },
     });
+    window.addEventListener('languagechange', updateLanguage);
   }
-  window.addEventListener('languagechange', updateLanguage);
 
   document.querySelectorAll<HTMLButtonElement>('[data-ws-render]').forEach((btn) => {
     btn.addEventListener('click', async () => {

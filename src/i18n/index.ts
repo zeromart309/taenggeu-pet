@@ -29,15 +29,20 @@ export function resolveLanguage(
   return 'zh-CN';
 }
 
-export function getSiteLanguagePreference(): LanguagePreference {
+export function normalizeSiteLanguage(value: unknown): Language {
+  const preference = normalizeLanguagePreference(value);
+  return preference === 'system' ? 'zh-CN' : preference;
+}
+
+export function getSiteLanguagePreference(): Language {
   try {
-    return normalizeLanguagePreference(localStorage.getItem(SITE_LANGUAGE_KEY));
+    return normalizeSiteLanguage(localStorage.getItem(SITE_LANGUAGE_KEY));
   } catch {
-    return 'system';
+    return 'zh-CN';
   }
 }
 
-export function setSiteLanguagePreference(preference: LanguagePreference): void {
+export function setSiteLanguagePreference(preference: Language): void {
   try {
     localStorage.setItem(SITE_LANGUAGE_KEY, preference);
   } catch {

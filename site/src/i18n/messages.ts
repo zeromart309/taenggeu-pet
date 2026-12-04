@@ -8,12 +8,6 @@ const messages = {
     "언어",
     "言語",
   ],
-  system: [
-    "跟随系统",
-    "System",
-    "시스템 설정",
-    "システム設定",
-  ],
   homeTitle: [
     "泰蛋桌面打字伴侣",
     "TaenggeuPet · Desktop Typing Companion",
@@ -21,10 +15,10 @@ const messages = {
     "TaenggeuPet デスクトップのタイピング相棒",
   ],
   homeDescription: [
-    "泰蛋是你的桌面打字伴侣。在线试玩 2.5D 和 3D。",
-    "Meet your desktop typing companion. Try TaenggeuPet in 2.5D and 3D online.",
-    "데스크톱 타이핑 친구 탱그를 온라인에서 2.5D와 3D로 만나 보세요.",
-    "デスクトップのタイピング相棒を、オンラインで 2.5D と 3D で体験できます。",
+    "泰蛋会回应你的键鼠操作。在线试玩 2.5D 或 3D，或下载桌面版。",
+    "TaenggeuPet reacts as you type and click. Try it online in 2.5D or 3D, or download the desktop app.",
+    "탱그는 키보드를 누르거나 마우스를 클릭하면 반응해요. 온라인에서 2.5D와 3D로 체험하거나 데스크톱 앱을 다운로드하세요.",
+    "キーを打ったりクリックしたりすると、テングが反応します。2.5D・3D のオンライン体験やデスクトップ版のダウンロードができます。",
   ],
   heroName: [
     "泰蛋，",
@@ -33,10 +27,16 @@ const messages = {
     "TaenggeuPet",
   ],
   heroTagline: [
-    "桌面打字伴侣",
-    "Your desktop typing companion",
-    "데스크톱 타이핑 친구",
-    "デスクトップのタイピング相棒",
+    "陪你敲键盘",
+    "The pet that types along",
+    "타이핑할 때 함께해요",
+    "タイピングのおとも",
+  ],
+  heroHint: [
+    "敲敲键盘，或点点泰蛋，看看它怎么回应。",
+    "Press a key or click TaenggeuPet to see how it reacts.",
+    "키를 누르거나 탱그를 클릭해 보세요. 탱그가 반응해요.",
+    "キーを打ったり、テングをクリックしたりして、反応を見てみましょう。",
   ],
   desktop: [
     "下载桌面版",
@@ -165,10 +165,10 @@ const messages = {
     "プリセットを読み込めませんでした。もう一度お試しください。",
   ],
   downloadTitle: [
-    "下载与发布 · TaenggeuPet",
-    "Downloads and Releases · TaenggeuPet",
-    "다운로드 및 릴리스 · TaenggeuPet",
-    "ダウンロードとリリース · TaenggeuPet",
+    "下载泰蛋",
+    "Download TaenggeuPet",
+    "탱그 다운로드",
+    "テングのダウンロード",
   ],
   downloadDescription: [
     "下载 TaenggeuPet macOS 与 Windows 安装包，查看首次启动和校验说明。",
@@ -213,10 +213,10 @@ const messages = {
     "初回リリース",
   ],
   releaseHeading: [
-    "把泰蛋带到桌面。",
-    "Bring TaenggeuPet to your desktop.",
-    "탱그를 데스크톱으로 데려오세요.",
-    "TaenggeuPet をデスクトップに。",
+    "下载泰蛋",
+    "Download TaenggeuPet",
+    "탱그 다운로드",
+    "テングのダウンロード",
   ],
   loadingRelease: [
     "正在读取发布信息…",
@@ -279,10 +279,10 @@ const messages = {
     "主なダウンロード元は Cloudflare R2 です。",
   ],
   mirrorPending: [
-    "CNB / AtomGit 镜像预留",
-    "CNB / AtomGit mirrors planned",
-    "CNB / AtomGit 미러 제공 예정",
-    "CNB / AtomGit ミラーは準備中",
+    "暂无备用镜像",
+    "No mirrors available",
+    "사용 가능한 미러가 없어요",
+    "利用できるミラーはありません",
   ],
   launchHeading: [
     "macOS 首次启动",
