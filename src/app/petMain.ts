@@ -1,7 +1,10 @@
 import '../style.css';
+import { LogicalPosition } from '@tauri-apps/api/dpi';
+import type { Menu } from '@tauri-apps/api/menu';
 import { createStage } from '../engine/createStage';
 import type { TaenggeuStage } from '../engine/stage';
 import {
+  applyBuiltinPreset,
   getPermissionStatus,
   getSettings,
   isTauriRuntime,
@@ -11,7 +14,6 @@ import {
   saveWindowPosition,
   startWindowDrag,
   subscribeRuntimeEvents,
-  updateAppearance,
   updatePreferences,
   type PreferencesPatch,
 } from '../platform/bridge';
@@ -154,12 +156,7 @@ async function bootstrap(): Promise<void> {
   const applyPresetById = async (presetId: string) => {
     const preset = BUILTIN_PRESETS.find((p) => p.presetId === presetId) ?? BUILTIN_PRESETS[0];
     const revision = eventRevision;
-    const next = await updateAppearance({
-      activePreset: preset.presetId,
-      bodyVariant: preset.bodyVariant,
-      slots: { ...preset.slots },
-      tints: {},
-    });
+    const next = await applyBuiltinPreset(preset);
     if (revision === eventRevision) await applySettings(next);
   };
 
@@ -377,17 +374,52 @@ async function bootstrap(): Promise<void> {
     if (restoreFocus) stageHost.focus({ preventScroll: true });
   };
 
+  let nativeMenu: Promise<Menu> | undefined;
+  let nativePopupRequest = 0;
+  const openContextMenu = (x: number, y: number) => {
+    if (!isTauriRuntime) {
+      showMenu(x, y);
+      return;
+    }
+    const request = ++nativePopupRequest;
+    void runAction(async () => {
+      nativeMenu ??= import('@tauri-apps/api/menu').then(({ Menu }) => Menu.new({
+        items: [
+          { text: '设置…', action: () => void runAction(openSettings) },
+          {
+            text: '切换皮肤',
+            items: BUILTIN_PRESETS.map((preset) => ({
+              text: preset.name,
+              action: () => void runAction(() => applyPresetById(preset.presetId)),
+            })),
+          },
+          { text: '皮肤工坊…', action: () => void runAction(openWorkshop) },
+          { item: 'Separator' },
+          {
+            text: '切换鼠标穿透',
+            action: () => void runAction(() => applyPreferences({ clickThrough: !settings.clickThrough })),
+          },
+        ],
+      })).catch((error) => {
+        nativeMenu = undefined;
+        throw error;
+      });
+      const menu = await nativeMenu;
+      if (request === nativePopupRequest) await menu.popup(new LogicalPosition(x, y));
+    });
+  };
+
   window.addEventListener('contextmenu', (e) => {
     if (e.defaultPrevented || webBar.contains(e.target as Node) || permissionPill.contains(e.target as Node)) return;
     e.preventDefault();
-    showMenu(e.clientX, e.clientY);
+    openContextMenu(e.clientX, e.clientY);
   });
   menu.addEventListener('contextmenu', (e) => e.preventDefault());
   stageHost.addEventListener('keydown', (e) => {
     if (e.key !== 'ContextMenu' && !(e.shiftKey && e.key === 'F10')) return;
     e.preventDefault();
     const { left, top } = stageHost.getBoundingClientRect();
-    showMenu(left + margin, top + margin);
+    openContextMenu(left + margin, top + margin);
   });
   window.addEventListener('pointerdown', (e) => {
     if (!menu.contains(e.target as Node)) closeMenu();

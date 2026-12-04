@@ -209,7 +209,7 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
     )?;
     let check_updates = MenuItem::with_id(app, "tray_check_updates", "检查更新...", true, None::<&str>)?;
     let reset_pos = MenuItem::with_id(app, "tray_reset_pos", "重置桌面位置", true, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "tray_quit", "退出 TaenggeuPet", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "tray_quit", "退出泰蛋", true, None::<&str>)?;
 
     let sep1 = PredefinedMenuItem::separator(app)?;
     let sep2 = PredefinedMenuItem::separator(app)?;
@@ -290,7 +290,7 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
     #[cfg(not(target_os = "macos"))]
     let builder = builder.icon(icon);
     builder
-        .tooltip("TaenggeuPet · 泰蛋桌面伴侣")
+        .tooltip("泰蛋")
         .menu(&menu)
         .show_menu_on_left_click(true)
         .on_tray_icon_event(|tray, event| {

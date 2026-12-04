@@ -63,9 +63,7 @@ fn apply_preferences(app: &AppHandle, patch: PreferencesPatch) -> Result<AppSett
 
     resize_pet_window(app, &previous, &snapshot);
     if snapshot.theme != previous.theme {
-        if let Some(win) = app.get_webview_window("settings") {
-            let _ = win.set_theme(settings_window_theme(&snapshot.theme));
-        }
+        app.set_theme(preferred_theme(&snapshot.theme));
     }
     if snapshot.always_on_top != previous.always_on_top {
         if let Some(win) = app.get_webview_window("main") {
@@ -371,7 +369,7 @@ pub fn reset_pet_position(app: &AppHandle) {
 }
 
 // Call from outside the event loop because WebView2 window creation can block it.
-fn settings_window_theme(theme: &str) -> Option<Theme> {
+fn preferred_theme(theme: &str) -> Option<Theme> {
     match theme {
         "light" => Some(Theme::Light),
         "dark" => Some(Theme::Dark),
@@ -396,9 +394,9 @@ pub(crate) fn open_settings_window(app: &AppHandle) -> Result<(), String> {
         .settings
         .lock()
         .map_err(|_| "settings lock poisoned")
-        .map(|settings| settings_window_theme(&settings.theme))?;
+        .map(|settings| preferred_theme(&settings.theme))?;
     WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("settings.html".into()))
-        .title("TaenggeuPet · 设置")
+        .title("泰蛋设置")
         .theme(theme)
         .inner_size(860.0, 680.0)
         .min_inner_size(420.0, 420.0)
@@ -415,7 +413,7 @@ pub fn open_workshop_window(app: &AppHandle) -> Result<(), String> {
         return Ok(());
     }
     WebviewWindowBuilder::new(app, "workshop", WebviewUrl::App("workshop.html".into()))
-        .title("TaenggeuPet · 泰蛋分块皮肤与饰品工坊")
+        .title("泰蛋皮肤工坊")
         .inner_size(980.0, 660.0)
         .min_inner_size(820.0, 560.0)
         .resizable(true)
@@ -429,6 +427,7 @@ pub fn run() {
         .setup(|app| {
             let handle = app.handle();
             let initial_settings = load_settings(handle);
+            handle.set_theme(preferred_theme(&initial_settings.theme));
             let settings_arc = Arc::new(Mutex::new(initial_settings.clone()));
             let paused_arc = Arc::new(AtomicBool::new(false));
 

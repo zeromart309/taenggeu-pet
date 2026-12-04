@@ -1,5 +1,6 @@
 import '../settings.css';
 import {
+  applyBuiltinPreset,
   defaultSettings,
   getPermissionStatus,
   getSettings,
@@ -10,6 +11,7 @@ import {
   type PreferencesPatch,
 } from '../platform/bridge';
 import type { AppSettings, PermissionStatus } from '../state/types';
+import { BUILTIN_PRESETS } from '../workshop/catalog';
 
 type SettingKey = keyof PreferencesPatch;
 type ScaleKey = 'scale' | 'petScale' | 'keyboardScale' | 'mouseScale' | 'opacity';
@@ -170,6 +172,29 @@ async function bootstrap(): Promise<void> {
   addSelect('posture', '姿态', [['standing', '站姿'], ['sitting', '坐姿'], ['auto', '自动']]);
   addSelect('keyboardLayout', '键盘布局', [['65', '65% 紧凑'], ['75', '75% 实用'], ['108', '108 全尺寸']]);
   addSelect('fpsCap', '帧率上限', [[30, '30 FPS'], [60, '60 FPS']]);
+
+  const skin = document.querySelector<HTMLSelectElement>('#skin-preset')!;
+  for (const preset of BUILTIN_PRESETS) skin.add(new Option(preset.name, preset.presetId));
+  renderControls.push((settings) => {
+    skin.value = BUILTIN_PRESETS.some(({ presetId }) => presetId === settings.activePreset)
+      ? settings.activePreset : '';
+  });
+  skin.addEventListener('change', async () => {
+    const preset = BUILTIN_PRESETS.find(({ presetId }) => presetId === skin.value);
+    if (!preset) return;
+    skin.disabled = true;
+    errorMessage.hidden = true;
+    const revision = settingsRevision;
+    try {
+      const next = await applyBuiltinPreset(preset);
+      if (revision === settingsRevision) saved = next;
+    } catch (error) {
+      showError('无法切换皮肤，请重试。', error);
+    } finally {
+      skin.disabled = false;
+      render();
+    }
+  });
 
   if (isTauriRuntime) {
     addToggle('window-controls', 'alwaysOnTop', '窗口置顶', '让泰蛋保持在其他窗口上方。');

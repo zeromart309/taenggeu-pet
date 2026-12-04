@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
+import type { BuiltinPreset } from '../workshop/catalog';
 import type {
   AppSettings,
   InputEvent,
@@ -212,6 +213,15 @@ export async function openSettings(): Promise<void> {
     return;
   }
   window.open('/settings.html', '_blank', 'noopener');
+}
+
+export function applyBuiltinPreset(preset: BuiltinPreset): Promise<AppSettings> {
+  return updateAppearance({
+    activePreset: preset.presetId,
+    bodyVariant: preset.bodyVariant,
+    slots: { ...preset.slots },
+    tints: {},
+  });
 }
 
 export async function getPermissionStatus(): Promise<PermissionStatus> {

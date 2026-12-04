@@ -59,6 +59,10 @@
   color: var(--desktop-muted);
 }
 
+.settings-section .settings-skin-title {
+  margin-top: 18px;
+}
+
 .settings-panel {
   padding: 2px 14px;
   border: 1px solid var(--desktop-border);

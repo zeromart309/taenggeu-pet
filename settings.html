@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" href="./src-tauri/icons/32x32.png" type="image/png" sizes="32x32" />
-    <title>泰蛋设置 · TaenggeuPet</title>
+    <title>泰蛋设置</title>
   </head>
   <body class="settings-body">
     <main class="settings-shell">
@@ -21,6 +21,15 @@
         <section class="settings-section" aria-labelledby="appearance-title">
           <h2 id="appearance-title">外观</h2>
           <div class="settings-panel" id="appearance-controls"></div>
+          <h2 id="skin-title" class="settings-skin-title">皮肤</h2>
+          <div class="settings-panel">
+            <div class="settings-row">
+              <label for="skin-preset">当前皮肤</label>
+              <select id="skin-preset">
+                <option value="" disabled>自定义皮肤</option>
+              </select>
+            </div>
+          </div>
         </section>
         <section class="settings-section" aria-labelledby="window-title">
           <h2 id="window-title">窗口与音效</h2>
