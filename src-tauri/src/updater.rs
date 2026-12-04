@@ -423,12 +423,25 @@ try {
 #[cfg(target_os = "windows")]
 fn file_sha256(path: &Path) -> Result<String, String> {
     use sha2::{Digest, Sha256};
+    use std::io::Read;
 
     let mut file = fs::File::open(path).map_err(|err| format!("Opening update: {err}"))?;
     let mut hasher = Sha256::new();
-    std::io::copy(&mut file, &mut hasher)
-        .map_err(|err| format!("Calculating update SHA-256: {err}"))?;
-    Ok(format!("{:x}", hasher.finalize()))
+    let mut buffer = [0_u8; 16 * 1024];
+    loop {
+        let length = file
+            .read(&mut buffer)
+            .map_err(|err| format!("Reading update for SHA-256: {err}"))?;
+        if length == 0 {
+            break;
+        }
+        hasher.update(&buffer[..length]);
+    }
+    Ok(hasher
+        .finalize()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect())
 }
 
 #[cfg(not(target_os = "windows"))]
