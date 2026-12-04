@@ -1,13 +1,11 @@
 use crate::config::AppSettings;
 use crate::{
-    apply_click_through_and_save, apply_fps_cap_and_save, apply_global_input_and_save,
-    apply_power_save_and_save, apply_preset_and_save, apply_privacy_guard_and_save,
-    apply_render_mode_and_save, open_settings_window, open_workshop_window, reset_pet_position,
+    apply_click_through_and_save, open_settings_window, open_workshop_window,
     toggle_pet_visibility, AppState,
 };
 use std::sync::{Mutex, OnceLock};
 use tauri::image::Image;
-use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
+use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, Wry};
 
@@ -15,18 +13,6 @@ use tauri::{AppHandle, Manager, Wry};
 struct TrayHandles {
     show_hide: MenuItem<Wry>,
     click_through: CheckMenuItem<Wry>,
-    global_input: CheckMenuItem<Wry>,
-    privacy_guard: CheckMenuItem<Wry>,
-    power_save: CheckMenuItem<Wry>,
-    preset_fresh: CheckMenuItem<Wry>,
-    preset_baked: CheckMenuItem<Wry>,
-    mode_25d: CheckMenuItem<Wry>,
-    mode_3d: CheckMenuItem<Wry>,
-    fps_30: CheckMenuItem<Wry>,
-    fps_60: CheckMenuItem<Wry>,
-    #[cfg(windows)]
-    autostart: CheckMenuItem<Wry>,
-    check_updates: MenuItem<Wry>,
 }
 
 fn handles_store() -> &'static Mutex<Option<TrayHandles>> {
@@ -55,30 +41,6 @@ pub fn sync_tray_checks(app: &AppHandle) {
         "显示泰蛋"
     });
     let _ = h.click_through.set_checked(settings.click_through);
-    let _ = h.global_input.set_checked(settings.global_input_enabled);
-    let _ = h.privacy_guard.set_checked(settings.privacy_password_guard);
-    let _ = h.power_save.set_checked(settings.power_save_fullscreen);
-    let _ = h
-        .preset_fresh
-        .set_checked(settings.active_preset == "classic-fresh-taenggeu");
-    let _ = h
-        .preset_baked
-        .set_checked(settings.active_preset == "baked-egg-official");
-    let _ = h.mode_25d.set_checked(settings.render_mode != "3d");
-    let _ = h.mode_3d.set_checked(settings.render_mode == "3d");
-    let _ = h.fps_30.set_checked(settings.fps_cap == 30);
-    let _ = h.fps_60.set_checked(settings.fps_cap == 60);
-    #[cfg(windows)]
-    let _ = h
-        .autostart
-        .set_checked(crate::win_autostart::is_autostart_enabled());
-    let update_label = crate::updater::get_cached_update_info()
-        .filter(|info| info.has_update)
-        .map_or_else(
-            || "检查更新".to_string(),
-            |info| format!("查看新版本 v{}", info.latest_version),
-        );
-    let _ = h.check_updates.set_text(update_label);
 }
 
 pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
@@ -91,13 +53,8 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
 
     let show_hide = MenuItem::with_id(app, "tray_show_hide", "隐藏泰蛋", true, None::<&str>)?;
     let open_settings = MenuItem::with_id(app, "tray_open_settings", "设置", true, None::<&str>)?;
-    let open_workshop = MenuItem::with_id(
-        app,
-        "tray_open_workshop",
-        "皮肤工坊",
-        true,
-        None::<&str>,
-    )?;
+    let open_workshop =
+        MenuItem::with_id(app, "tray_open_workshop", "皮肤工坊", true, None::<&str>)?;
     let click_through = CheckMenuItem::with_id(
         app,
         "tray_click_through",
@@ -106,178 +63,24 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
         s.click_through,
         None::<&str>,
     )?;
-    let global_input = CheckMenuItem::with_id(
-        app,
-        "tray_global_input",
-        "全局输入联动",
-        true,
-        s.global_input_enabled,
-        None::<&str>,
-    )?;
-    let privacy_guard = CheckMenuItem::with_id(
-        app,
-        "tray_privacy_guard",
-        "密码防护",
-        true,
-        s.privacy_password_guard,
-        None::<&str>,
-    )?;
-    let power_save = CheckMenuItem::with_id(
-        app,
-        "tray_power_save",
-        "全屏节能",
-        true,
-        s.power_save_fullscreen,
-        None::<&str>,
-    )?;
-    let open_perms = MenuItem::with_id(
-        app,
-        "tray_open_permissions",
-        "输入权限…",
-        true,
-        None::<&str>,
-    )?;
-
-    let preset_fresh = CheckMenuItem::with_id(
-        app,
-        "preset_fresh",
-        "常规水煮蛋",
-        true,
-        s.active_preset == "classic-fresh-taenggeu",
-        None::<&str>,
-    )?;
-    let preset_baked = CheckMenuItem::with_id(
-        app,
-        "preset_baked",
-        "墨镜烤蛋",
-        true,
-        s.active_preset == "baked-egg-official",
-        None::<&str>,
-    )?;
-    let preset_menu = Submenu::with_items(
-        app,
-        "皮肤",
-        true,
-        &[&preset_fresh, &preset_baked],
-    )?;
-
-    let mode_25d = CheckMenuItem::with_id(
-        app,
-        "render_mode_25d",
-        "2.5D 轻量",
-        true,
-        s.render_mode != "3d",
-        None::<&str>,
-    )?;
-    let mode_3d = CheckMenuItem::with_id(
-        app,
-        "render_mode_3d",
-        "3D 立体",
-        true,
-        s.render_mode == "3d",
-        None::<&str>,
-    )?;
-    let render_mode_menu = Submenu::with_items(app, "渲染模式", true, &[&mode_25d, &mode_3d])?;
-
-    let fps_30 = CheckMenuItem::with_id(
-        app,
-        "tray_fps_30",
-        "30 FPS",
-        true,
-        s.fps_cap == 30,
-        None::<&str>,
-    )?;
-    let fps_60 = CheckMenuItem::with_id(
-        app,
-        "tray_fps_60",
-        "60 FPS",
-        true,
-        s.fps_cap == 60,
-        None::<&str>,
-    )?;
-    let fps_menu = Submenu::with_items(app, "帧率上限", true, &[&fps_30, &fps_60])?;
-
-    #[cfg(windows)]
-    let autostart = CheckMenuItem::with_id(
-        app,
-        "tray_autostart",
-        "开机启动",
-        true,
-        crate::win_autostart::is_autostart_enabled(),
-        None::<&str>,
-    )?;
-    let check_updates = MenuItem::with_id(app, "tray_check_updates", "检查更新", true, None::<&str>)?;
-    let reset_pos = MenuItem::with_id(app, "tray_reset_pos", "重置位置", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "tray_quit", "退出泰蛋", true, None::<&str>)?;
-
-    let sep1 = PredefinedMenuItem::separator(app)?;
-    let sep2 = PredefinedMenuItem::separator(app)?;
-    let sep3 = PredefinedMenuItem::separator(app)?;
-
-    #[cfg(windows)]
+    let separator = PredefinedMenuItem::separator(app)?;
     let menu = Menu::with_items(
         app,
         &[
             &show_hide,
             &open_settings,
             &open_workshop,
-            &preset_menu,
-            &render_mode_menu,
-            &fps_menu,
-            &sep1,
-            &global_input,
-            &open_perms,
-            &privacy_guard,
-            &power_save,
-            &sep2,
             &click_through,
-            &autostart,
-            &reset_pos,
-            &check_updates,
-            &sep3,
-            &quit,
-        ],
-    )?;
-    #[cfg(not(windows))]
-    let menu = Menu::with_items(
-        app,
-        &[
-            &show_hide,
-            &open_settings,
-            &open_workshop,
-            &preset_menu,
-            &render_mode_menu,
-            &fps_menu,
-            &sep1,
-            &global_input,
-            &open_perms,
-            &privacy_guard,
-            &power_save,
-            &sep2,
-            &click_through,
-            &reset_pos,
-            &check_updates,
-            &sep3,
+            &separator,
             &quit,
         ],
     )?;
 
     if let Ok(mut guard) = handles_store().lock() {
         *guard = Some(TrayHandles {
-            show_hide: show_hide.clone(),
-            click_through: click_through.clone(),
-            global_input: global_input.clone(),
-            privacy_guard: privacy_guard.clone(),
-            power_save: power_save.clone(),
-            preset_fresh: preset_fresh.clone(),
-            preset_baked: preset_baked.clone(),
-            mode_25d: mode_25d.clone(),
-            mode_3d: mode_3d.clone(),
-            fps_30,
-            fps_60,
-            #[cfg(windows)]
-            autostart,
-            check_updates,
+            show_hide,
+            click_through,
         });
     }
 
@@ -328,83 +131,10 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
                     .unwrap_or(false);
                 apply_click_through_and_save(app, next);
             }
-            "tray_global_input" => {
-                let next = !app
-                    .state::<AppState>()
-                    .settings
-                    .lock()
-                    .map(|s| s.global_input_enabled)
-                    .unwrap_or(true);
-                apply_global_input_and_save(app, next);
-            }
-            "tray_open_permissions" => {
-                let _ = crate::input::permission::request_or_open_settings("input_monitoring");
-            }
-            "tray_privacy_guard" => {
-                let next = !app
-                    .state::<AppState>()
-                    .settings
-                    .lock()
-                    .map(|s| s.privacy_password_guard)
-                    .unwrap_or(true);
-                apply_privacy_guard_and_save(app, next);
-            }
-            "tray_power_save" => {
-                let next = !app
-                    .state::<AppState>()
-                    .settings
-                    .lock()
-                    .map(|s| s.power_save_fullscreen)
-                    .unwrap_or(true);
-                apply_power_save_and_save(app, next);
-            }
-            "preset_fresh" => apply_preset_and_save(app, "classic-fresh-taenggeu"),
-            "preset_baked" => apply_preset_and_save(app, "baked-egg-official"),
-            "render_mode_25d" => apply_render_mode_and_save(app, "2.5d"),
-            "render_mode_3d" => apply_render_mode_and_save(app, "3d"),
-            "tray_fps_30" => apply_fps_cap_and_save(app, 30),
-            "tray_fps_60" => apply_fps_cap_and_save(app, 60),
-            #[cfg(windows)]
-            "tray_autostart" => {
-                let next = !crate::win_autostart::is_autostart_enabled();
-                let _ = crate::win_autostart::set_windows_autostart(next);
-                sync_tray_checks(app);
-            }
-            "tray_check_updates" => {
-                if let Some(info) = crate::updater::get_cached_update_info() {
-                    if info.has_update {
-                        open_external_url(&info.release_url);
-                        return;
-                    }
-                }
-                let app_handle = app.clone();
-                tauri::async_runtime::spawn(async move {
-                    let _ = crate::updater::check_for_updates(app_handle.clone()).await;
-                    sync_tray_checks(&app_handle);
-                });
-            }
-            "tray_reset_pos" => reset_pet_position(app),
             "tray_quit" => app.exit(0),
             _ => {}
         })
         .build(app)?;
 
     Ok(())
-}
-
-fn open_external_url(url: &str) {
-    if !url.starts_with("https://") {
-        return;
-    }
-    #[cfg(target_os = "macos")]
-    let _ = std::process::Command::new("open").arg(url).spawn();
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        let _ = std::process::Command::new("cmd")
-            .args(["/C", "start", "", url])
-            .creation_flags(CREATE_NO_WINDOW)
-            .spawn();
-    }
 }

@@ -50,6 +50,20 @@
             </div>
           </div>
         </section>
+        <section class="settings-section" id="maintenance-section" aria-labelledby="maintenance-title" hidden>
+          <h2 id="maintenance-title">维护</h2>
+          <div class="settings-panel" id="maintenance-controls">
+            <div class="settings-row">
+              <span>桌面位置</span>
+              <button id="reset-position" type="button">重置位置</button>
+            </div>
+            <div class="settings-row">
+              <div>应用更新<small id="update-status" role="status"></small></div>
+              <button id="check-update" type="button">检查更新</button>
+              <button id="open-release" type="button" hidden>查看新版本</button>
+            </div>
+          </div>
+        </section>
       </div>
     </main>
     <script type="module" src="/src/app/settingsMain.ts"></script>

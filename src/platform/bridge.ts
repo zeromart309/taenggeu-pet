@@ -236,6 +236,30 @@ export async function getPermissionStatus(): Promise<PermissionStatus> {
   };
 }
 
+export function getWindowsAutostart(): Promise<boolean> {
+  return invoke('get_windows_autostart');
+}
+
+export function setWindowsAutostart(enabled: boolean): Promise<boolean> {
+  return invoke('set_windows_autostart', { enabled });
+}
+
+export function resetPetPosition(): Promise<void> {
+  return invoke('reset_pet_position');
+}
+
+export function checkForUpdates(): Promise<{
+  hasUpdate: boolean;
+  currentVersion: string;
+  latestVersion: string;
+}> {
+  return invoke('check_for_updates');
+}
+
+export function openReleasePage(): Promise<void> {
+  return invoke('open_release_page');
+}
+
 export async function requestInputPermission(target: string): Promise<PermissionStatus> {
   if (isTauriRuntime) {
     return invoke<PermissionStatus>('request_input_permission', { target });

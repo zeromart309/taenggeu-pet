@@ -217,9 +217,8 @@ fn get_windows_autostart() -> bool {
 }
 
 #[tauri::command]
-fn set_windows_autostart(app: AppHandle, enabled: bool) -> Result<bool, String> {
+fn set_windows_autostart(enabled: bool) -> Result<bool, String> {
     win_autostart::set_windows_autostart(enabled)?;
-    tray::sync_tray_checks(&app);
     Ok(win_autostart::is_autostart_enabled())
 }
 
@@ -252,16 +251,6 @@ pub(crate) fn sync_click_through(app: &AppHandle) {
     }
 }
 
-pub fn apply_fps_cap_and_save(app: &AppHandle, fps_cap: u32) {
-    let _ = apply_preferences(
-        app,
-        PreferencesPatch {
-            fps_cap: Some(fps_cap),
-            ..PreferencesPatch::default()
-        },
-    );
-}
-
 pub fn apply_global_input_and_save(app: &AppHandle, enabled: bool) {
     let _ = apply_preferences(
         app,
@@ -270,63 +259,6 @@ pub fn apply_global_input_and_save(app: &AppHandle, enabled: bool) {
             ..PreferencesPatch::default()
         },
     );
-}
-
-pub fn apply_privacy_guard_and_save(app: &AppHandle, enabled: bool) {
-    let _ = apply_preferences(
-        app,
-        PreferencesPatch {
-            privacy_password_guard: Some(enabled),
-            ..PreferencesPatch::default()
-        },
-    );
-}
-
-pub fn apply_power_save_and_save(app: &AppHandle, enabled: bool) {
-    let _ = apply_preferences(
-        app,
-        PreferencesPatch {
-            power_save_fullscreen: Some(enabled),
-            ..PreferencesPatch::default()
-        },
-    );
-}
-
-pub fn apply_render_mode_and_save(app: &AppHandle, mode: &str) {
-    let _ = apply_preferences(
-        app,
-        PreferencesPatch {
-            render_mode: Some(mode.to_string()),
-            ..PreferencesPatch::default()
-        },
-    );
-}
-
-pub fn apply_preset_and_save(app: &AppHandle, preset_id: &str) {
-    if let Ok(mut guard) = app.state::<AppState>().settings.lock() {
-        guard.active_preset = preset_id.to_string();
-        match preset_id {
-            "baked-egg-official" => {
-                guard.body_variant = "regular".to_string();
-                guard.slots = WorkshopSlotSelection {
-                    body_finish: Some("baked-caramel".to_string()),
-                    shell: Some("baked-caramel-shell".to_string()),
-                    face: Some("official-omega".to_string()),
-                    headwear: Some("polka-dot-cap".to_string()),
-                    eyewear: Some("round-sunglasses".to_string()),
-                    keyboard: Some("walnut-65".to_string()),
-                };
-            }
-            _ => {
-                guard.body_variant = "regular".to_string();
-                guard.slots = WorkshopSlotSelection::default();
-            }
-        }
-        let _ = save_settings(app, &guard);
-        let snapshot = guard.clone();
-        drop(guard);
-        emit_settings(app, &snapshot);
-    }
 }
 
 pub fn toggle_pet_visibility(app: &AppHandle) {
@@ -345,30 +277,48 @@ pub fn toggle_pet_visibility(app: &AppHandle) {
     }
 }
 
-pub fn reset_pet_position(app: &AppHandle) {
-    if let Some(win) = app.get_webview_window("main") {
-        #[cfg(target_os = "macos")]
-        {
-            let _ = platform::macos_window::place_bottom_right(&win, None);
-        }
-        #[cfg(windows)]
-        {
-            let _ = platform::windows_display::place_bottom_right(&win, None);
-        }
-        if let Ok(mut guard) = app.state::<AppState>().settings.lock() {
-            guard.x = None;
-            guard.y = None;
-            guard.click_through = false;
-            let _ = save_settings(app, &guard);
-            let snapshot = guard.clone();
-            drop(guard);
-            sync_click_through(app);
-            emit_settings(app, &snapshot);
-        }
+#[tauri::command]
+fn reset_pet_position(app: AppHandle) -> Result<(), String> {
+    let win = app.get_webview_window("main").ok_or("pet window unavailable")?;
+    #[cfg(target_os = "macos")]
+    let placed = platform::macos_window::place_bottom_right(&win, None);
+    #[cfg(windows)]
+    let placed = platform::windows_display::place_bottom_right(&win, None);
+    #[cfg(not(any(target_os = "macos", windows)))]
+    let placed = win.center().is_ok();
+    if !placed {
+        return Err("could not place pet window".into());
     }
+    let state = app.state::<AppState>();
+    let mut guard = state.settings.lock().map_err(|_| "settings lock poisoned")?;
+    let mut snapshot = guard.clone();
+    snapshot.x = None;
+    snapshot.y = None;
+    snapshot.display_id = None;
+    snapshot.click_through = false;
+    save_settings(&app, &snapshot)?;
+    *guard = snapshot.clone();
+    drop(guard);
+    sync_click_through(&app);
+    emit_settings(&app, &snapshot);
+    Ok(())
 }
 
-// Call from outside the event loop because WebView2 window creation can block it.
+#[tauri::command]
+fn open_release_page() -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    let program = "open";
+    #[cfg(windows)]
+    let program = "explorer.exe";
+    #[cfg(not(any(target_os = "macos", windows)))]
+    let program = "xdg-open";
+    std::process::Command::new(program)
+        .arg(updater::RELEASE_PAGE_URL)
+        .spawn()
+        .map(|_| ())
+        .map_err(|error| error.to_string())
+}
+
 fn preferred_theme(theme: &str) -> Option<Theme> {
     match theme {
         "light" => Some(Theme::Light),
@@ -377,6 +327,7 @@ fn preferred_theme(theme: &str) -> Option<Theme> {
     }
 }
 
+// Call from outside the event loop because WebView2 window creation can block it.
 pub(crate) fn open_settings_window(app: &AppHandle) -> Result<(), String> {
     let state = app.state::<AppState>();
     let _guard = state
@@ -499,6 +450,8 @@ pub fn run() {
             update_appearance,
             update_preferences,
             save_window_position,
+            reset_pet_position,
+            open_release_page,
             set_click_through,
             set_global_input_enabled,
             get_permission_status,

@@ -1,11 +1,16 @@
 import '../settings.css';
 import {
   applyBuiltinPreset,
+  checkForUpdates,
   defaultSettings,
   getPermissionStatus,
   getSettings,
+  getWindowsAutostart,
   isTauriRuntime,
+  openReleasePage,
   requestInputPermission,
+  resetPetPosition,
+  setWindowsAutostart,
   subscribeRuntimeEvents,
   updatePreferences,
   type PreferencesPatch,
@@ -139,6 +144,7 @@ function addToggle(panel: string, key: ToggleKey, name: string, description: str
 
 function renderPermissions(status: PermissionStatus): void {
   document.getElementById('permission-actions')!.hidden = status.platform !== 'macos';
+  if (status.platform === 'windows') void loadAutostart();
   const permissions = [
     ['input-monitoring-status', status.inputMonitoring],
     ['accessibility-status', status.accessibility],
@@ -146,6 +152,76 @@ function renderPermissions(status: PermissionStatus): void {
   for (const [id, granted] of permissions) {
     document.getElementById(id)!.textContent = granted ? '已授权' : '未授权';
   }
+}
+
+let autostartLoaded = false;
+async function loadAutostart(): Promise<void> {
+  if (autostartLoaded) return;
+  autostartLoaded = true;
+  try {
+    const row = document.createElement('label');
+    row.className = 'settings-row settings-toggle';
+    const label = document.createElement('span');
+    label.textContent = '开机启动';
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.setAttribute('role', 'switch');
+    input.checked = await getWindowsAutostart();
+    input.addEventListener('change', async () => {
+      const enabled = input.checked;
+      input.disabled = true;
+      try {
+        input.checked = await setWindowsAutostart(enabled);
+      } catch (error) {
+        input.checked = !enabled;
+        showError('无法修改开机启动，请重试。', error);
+      } finally {
+        input.disabled = false;
+      }
+    });
+    row.append(label, input);
+    document.getElementById('maintenance-controls')!.prepend(row);
+  } catch (error) {
+    autostartLoaded = false;
+    showError('无法读取开机启动状态。', error);
+  }
+}
+
+function bindMaintenance(): void {
+  document.getElementById('maintenance-section')!.hidden = false;
+  const reset = document.querySelector<HTMLButtonElement>('#reset-position')!;
+  const check = document.querySelector<HTMLButtonElement>('#check-update')!;
+  const release = document.querySelector<HTMLButtonElement>('#open-release')!;
+  const status = document.getElementById('update-status')!;
+  reset.addEventListener('click', async () => {
+    reset.disabled = true;
+    try {
+      await resetPetPosition();
+    } catch (error) {
+      showError('无法重置位置，请重试。', error);
+    } finally {
+      reset.disabled = false;
+    }
+  });
+  check.addEventListener('click', async () => {
+    check.disabled = true;
+    release.hidden = true;
+    status.textContent = '正在检查…';
+    try {
+      const update = await checkForUpdates();
+      status.textContent = update.hasUpdate
+        ? `发现 v${update.latestVersion}` : `当前已是最新版本 v${update.currentVersion}`;
+      release.hidden = !update.hasUpdate;
+    } catch (error) {
+      status.textContent = '无法检查更新，请稍后重试。';
+      console.error(error);
+    } finally {
+      check.disabled = false;
+    }
+  });
+  release.addEventListener('click', () => {
+    void openReleasePage().catch((error) => showError('无法打开下载页，请重试。', error));
+  });
 }
 
 async function refreshPermissions(): Promise<void> {
@@ -197,6 +273,7 @@ async function bootstrap(): Promise<void> {
   });
 
   if (isTauriRuntime) {
+    bindMaintenance();
     addToggle('window-controls', 'alwaysOnTop', '窗口置顶', '让泰蛋保持在其他窗口上方。');
     addToggle('window-controls', 'clickThrough', '鼠标穿透', '让点击传到下方窗口，可从托盘菜单关闭。');
     addToggle('window-controls', 'powerSaveFullscreen', '全屏节能', '其他应用全屏时降低渲染频率。');

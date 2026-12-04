@@ -44,7 +44,7 @@ node scripts/generate-release-manifest.mjs \
 2. 先把三个安装包上传到桶根目录。代理模式下，R2 object key 必须与清单中的 `name` 完全一致，例如 `TaenggeuPet-0.1.0-macos-universal.dmg`。保留已发布版本的对象供旧链接和回滚使用。
 3. 在 Workers & Pages 选择 `taenggeu-pet`，在 Settings → Bindings 添加 R2 bucket binding `RELEASES_BUCKET`，指向该安装包桶。为预览部署测试时配置对应的 Preview binding。[Pages Functions bindings](https://developers.cloudflare.com/pages/functions/bindings/)
 4. 在仓库根目录运行 `pnpm build:site`，确认 `dist-site/` 包含 `download.html` 和 `releases/latest.json`。对于 Direct Upload 项目，从 `site/` 运行 `npx wrangler pages deploy ../dist-site --project-name taenggeu-pet`，让 Wrangler 同时收录 `site/functions/` 的下载路由。[部署 Pages Functions](https://developers.cloudflare.com/pages/functions/get-started/)
-5. 检查 `https://taenggeu-pet.pages.dev/releases/latest.json` 和 `https://taenggeu-pet.pages.dev/download.html`。逐个下载清单中的链接，比较实际大小和 SHA-256。再从桌面端托盘执行「检查更新」，用较低版本验证安装包选择及下载校验，用同版验证已是最新版本的提示。
+5. 检查 `https://taenggeu-pet.pages.dev/releases/latest.json` 和 `https://taenggeu-pet.pages.dev/download.html`。逐个下载清单中的链接，比较实际大小和 SHA-256。再从「泰蛋设置 → 维护」执行「检查更新」，用较低版本验证安装包选择及下载校验，用同版验证已是最新版本的提示。
 
 ## 4. 增加中国大陆镜像
 
@@ -56,7 +56,7 @@ node scripts/generate-release-manifest.mjs \
 
 - 使用浏览器从生产下载页重新下载 DMG，在干净的 macOS 测试账户中拖入「应用程序」再启动。分别验证 Apple Silicon 和 Intel，检查归档解压后能启动。
 - 首发采用 ad-hoc 签名，下载后可能出现 Gatekeeper 提示。记录实际提示和 macOS 版本。在确认来源和 SHA-256 后，按 Apple 文档测试「系统设置 → 隐私与安全性 → 仍要打开」的单个应用例外。[Apple Gatekeeper 指引](https://support.apple.com/en-us/102445)
-- 先测试拒绝权限时的行为，再在「隐私与安全性」授权辅助功能与输入监控并重新启动应用。验证键鼠反馈、隐私态和托盘更新入口。替换 ad-hoc 签名的构建后复测权限，必要时移除旧授权并重新添加。
+- 先测试拒绝权限时的行为，再在「隐私与安全性」授权辅助功能与输入监控并重新启动应用。验证键鼠反馈、隐私态和设置中的更新入口。替换 ad-hoc 签名的构建后复测权限，必要时移除旧授权并重新添加。
 - 在干净的 Windows x64 环境运行 NSIS，验证首次安装、覆盖安装与卸载，并记录 Windows 安全提示。
 
 发布失败时可在 Pages 回滚到前一部署，并保留其清单所引用的 R2 对象。
