@@ -311,17 +311,7 @@ body.web-preview-mode {
   min-width: 0;
 }
 
-.ws-logo {
-  width: 32px;
-  height: 32px;
-  border-radius: 10px;
-  display: grid;
-  place-items: center;
-  background: var(--ws-accent-soft);
-  border: 1px solid var(--ws-border);
-  color: var(--ws-text);
-  flex-shrink: 0;
-}
+.ws-logo { flex-shrink: 0; }
 
 .ws-title {
   display: flex;
