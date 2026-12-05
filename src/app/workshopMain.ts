@@ -1,6 +1,6 @@
 import '../style.css';
 import { createStage } from '../engine/createStage';
-import { DEFAULT_DESK_SCALE, type TaenggeuStage } from '../engine/stage';
+import type { TaenggeuStage } from '../engine/stage';
 import {
   applyTranslations,
   getSiteLanguagePreference,
@@ -708,10 +708,10 @@ async function bootstrapWorkshop(): Promise<void> {
     draft.mouseScale = mouseScale;
     kbScaleInput.value = String(kbScale);
     kbScaleVal.textContent = `${Math.round(kbScale * 100)}%`;
-    kbScaleReset.disabled = Math.abs(kbScale - DEFAULT_DESK_SCALE) < 0.001;
+    kbScaleReset.disabled = Math.abs(kbScale - 1) < 0.001;
     mouseScaleInput.value = String(mouseScale);
     mouseScaleVal.textContent = `${Math.round(mouseScale * 100)}%`;
-    mouseScaleReset.disabled = Math.abs(mouseScale - DEFAULT_DESK_SCALE) < 0.001;
+    mouseScaleReset.disabled = Math.abs(mouseScale - 1) < 0.001;
     scene.setDeskScale(kbScale, mouseScale, draft.mouseGap);
   };
 
@@ -1063,7 +1063,7 @@ async function bootstrapWorkshop(): Promise<void> {
   });
 
   kbScaleReset.addEventListener('click', () => {
-    draft.keyboardScale = DEFAULT_DESK_SCALE;
+    draft.keyboardScale = 1.0;
     syncScaleControls();
     syncDirtyUi();
     setNotice('notice.keyboardReset');
@@ -1076,7 +1076,7 @@ async function bootstrapWorkshop(): Promise<void> {
   });
 
   mouseScaleReset.addEventListener('click', () => {
-    draft.mouseScale = DEFAULT_DESK_SCALE;
+    draft.mouseScale = 1.0;
     syncScaleControls();
     syncDirtyUi();
     setNotice('notice.mouseReset');

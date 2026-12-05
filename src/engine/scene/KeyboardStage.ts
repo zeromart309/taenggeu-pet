@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import type { KeyboardLayoutId } from '../../state/types';
 import { mapDeskPointerToStage } from '../deskPointer';
-import { DEFAULT_DESK_SCALE, normalizeMouseGap } from '../stage';
+import { DESK_BASE_SCALE, normalizeMouseGap } from '../stage';
 import {
   CUTE_MOUSE_RADIUS,
   CuteEggMouse,
@@ -147,8 +147,8 @@ export class KeyboardStage {
   private currentLayout: KeyboardLayoutId = '65';
   private trayWidth = 16.2 * PITCH;
   private trayDepth = 5 * ROW + .07;
-  private keyboardScale = DEFAULT_DESK_SCALE;
-  private mouseScale = DEFAULT_DESK_SCALE;
+  private keyboardScale = 1.0;
+  private mouseScale = 1.0;
   private mouseGap = 1;
   private mouseBaseX = 0;
   private readonly mouseBaseY = 0;
@@ -260,8 +260,8 @@ export class KeyboardStage {
 
   private updateDeskTransform(snapMouse = false): void {
     const layoutFactor = this.currentLayout === '108' ? FULL_LAYOUT_FACTOR : 1;
-    const effectiveKbScale = this.keyboardScale * DESK_KB_BASE_SCALE * layoutFactor;
-    const effectiveMouseScale = this.mouseScale * DESK_MOUSE_BASE_SCALE;
+    const effectiveKbScale = this.keyboardScale * DESK_BASE_SCALE * DESK_KB_BASE_SCALE * layoutFactor;
+    const effectiveMouseScale = this.mouseScale * DESK_BASE_SCALE * DESK_MOUSE_BASE_SCALE;
     this.tray.scale.setScalar(effectiveKbScale);
     this.tray.position.y = TRAY_HALF_H * effectiveKbScale;
     // Move oversized trays forward to keep the rear edge clear of the sitting feet.

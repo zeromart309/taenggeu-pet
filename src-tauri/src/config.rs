@@ -5,9 +5,6 @@ use std::fs;
 use std::path::PathBuf;
 use tauri::{AppHandle, Manager};
 
-const DEFAULT_PET_SCALE: f64 = 0.90;
-const DEFAULT_DESK_SCALE: f64 = 0.95;
-
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkshopSlotSelection {
@@ -74,13 +71,13 @@ impl Default for AppSettings {
             y: None,
             display_id: None,
             scale: 1.0,
-            pet_scale: DEFAULT_PET_SCALE,
+            pet_scale: 1.0,
             theme: "system".to_string(),
             language: SYSTEM.to_string(),
             sound_enabled: false,
             opacity: default_opacity(),
-            keyboard_scale: DEFAULT_DESK_SCALE,
-            mouse_scale: DEFAULT_DESK_SCALE,
+            keyboard_scale: 1.0,
+            mouse_scale: 1.0,
             mouse_gap: 1.0,
             always_on_top: true,
             click_through: false,
@@ -335,9 +332,7 @@ mod tests {
         let settings: AppSettings = serde_json::from_str(r#"{"fpsCap":75}"#).unwrap();
         assert_eq!(settings.scale, 1.0);
         assert_eq!(settings.opacity, 1.0);
-        assert_eq!(settings.pet_scale, 0.90);
-        assert_eq!(settings.keyboard_scale, 0.95);
-        assert_eq!(settings.mouse_scale, 0.95);
+        assert_eq!(settings.pet_scale, 1.0);
         assert_eq!(settings.mouse_gap, 1.0);
         assert_eq!(settings.theme, "system");
         assert_eq!(settings.language, "system");

@@ -1,4 +1,4 @@
-import { DEFAULT_DESK_SCALE, DEFAULT_PET_SCALE } from '../stage';
+import { PET_BASE_SCALE } from '../stage';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -366,12 +366,12 @@ export class TaenggeuScene implements TaenggeuStage {
       this.sound.setEnabled(settings.soundEnabled);
     }
     this.posture = settings.posture ?? 'standing';
-    this.characterSlot.scale.setScalar(settings.petScale ?? DEFAULT_PET_SCALE);
+    this.characterSlot.scale.setScalar(PET_BASE_SCALE * (settings.petScale ?? 1));
     this.setCameraPreset(settings.cameraPreset);
     if (this.keyboard.getLayout() !== settings.keyboardLayout) {
       this.keyboard.rebuild(settings.keyboardLayout);
     }
-    this.setDeskScale(settings.keyboardScale ?? DEFAULT_DESK_SCALE, settings.mouseScale ?? DEFAULT_DESK_SCALE, settings.mouseGap);
+    this.setDeskScale(settings.keyboardScale ?? 1, settings.mouseScale ?? 1, settings.mouseGap);
 
     const kbSlot = settings.slots.keyboard;
     if (kbSlot === 'walnut-65') this.keyboard.setTheme('walnut-65');

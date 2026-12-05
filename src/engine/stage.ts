@@ -7,8 +7,9 @@ import type {
   SoundProfileId,
 } from '../state/types';
 
-export const DEFAULT_PET_SCALE = 0.90;
-export const DEFAULT_DESK_SCALE = 0.95;
+// Rendering multipliers applied at the settings sliders’ 100% position.
+export const PET_BASE_SCALE = 0.90;
+export const DESK_BASE_SCALE = 0.95;
 
 export function normalizeMouseGap(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value)

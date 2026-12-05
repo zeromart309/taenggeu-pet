@@ -1,4 +1,4 @@
-import { DEFAULT_DESK_SCALE, DEFAULT_PET_SCALE } from '../stage';
+import { PET_BASE_SCALE } from '../stage';
 import type {
   AppSettings,
   CameraPresetId,
@@ -56,7 +56,7 @@ export class Taenggeu25DScene implements TaenggeuStage {
   private readonly stateMachine = new PetStateMachine();
 
   private cameraPreset: CameraPresetId = 'classic-desk';
-  private petScale = DEFAULT_PET_SCALE;
+  private petScale = 1;
   private posture: PostureId = 'standing';
   private postureBlend = 0;
   private forcedExpression: ExpressionId = 'auto';
@@ -360,13 +360,13 @@ export class Taenggeu25DScene implements TaenggeuStage {
       this.sound.setEnabled(settings.soundEnabled);
     }
     this.posture = settings.posture ?? 'standing';
-    this.petScale = settings.petScale ?? DEFAULT_PET_SCALE;
+    this.petScale = settings.petScale ?? 1;
     this.fpsCap = settings.fpsCap || 60;
     this.setCameraPreset(settings.cameraPreset);
     if (this.keyboard.getLayout() !== settings.keyboardLayout) {
       this.keyboard.rebuild(settings.keyboardLayout);
     }
-    this.setDeskScale(settings.keyboardScale ?? DEFAULT_DESK_SCALE, settings.mouseScale ?? DEFAULT_DESK_SCALE, settings.mouseGap);
+    this.setDeskScale(settings.keyboardScale ?? 1, settings.mouseScale ?? 1, settings.mouseGap);
 
     const kbSlot = settings.slots.keyboard;
     if (kbSlot === 'walnut-65') this.keyboard.setTheme('walnut-65');
@@ -392,7 +392,7 @@ export class Taenggeu25DScene implements TaenggeuStage {
     const base = Math.min(this.viewW, this.viewH);
     const margin = base * 0.035;
     const baseRadius = base * framing.radius;
-    const preferredRadius = baseRadius * this.petScale;
+    const preferredRadius = baseRadius * PET_BASE_SCALE * this.petScale;
     const preferredUnitPx = baseRadius * UNIT_PER_PET_RADIUS;
     const preferredDesk = this.keyboard.getDeskGeometry(preferredUnitPx, framing.skew);
     const preferredAssemblyHeight =
