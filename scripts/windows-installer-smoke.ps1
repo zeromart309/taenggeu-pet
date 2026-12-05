@@ -37,18 +37,28 @@ $defaultDirectory = Join-Path $env:LOCALAPPDATA 'TaenggeuPet'
 # A distinct legacy path proves the upgrade actually reuses the registered location.
 $legacyDirectory = Join-Path $env:LOCALAPPDATA 'TaenggeuPet Smoke Legacy'
 $machineDirectory = Join-Path $env:ProgramFiles 'TaenggeuPet'
-$directories = @($defaultDirectory, $legacyDirectory, $machineDirectory)
+$machineParent = Join-Path $env:ProgramFiles 'TaenggeuPet Smoke Protected'
+$customMachineDirectory = Join-Path $machineParent 'TaenggeuPet Custom'
+$directories = @($defaultDirectory, $legacyDirectory, $machineDirectory, $customMachineDirectory)
+$machineArguments = '/S /TAENGELEVATED=1033'
+$principal = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
+if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+    throw 'The machine installation smoke test requires an elevated Windows runner.'
+}
 $desktop = [Environment]::GetFolderPath('DesktopDirectory', 'DoNotVerify')
 $programs = [Environment]::GetFolderPath('Programs', 'DoNotVerify')
 $shortcuts = @(
     (Join-Path $desktop 'TaenggeuPet.lnk')
     (Join-Path $programs 'TaenggeuPet.lnk')
     (Join-Path $programs 'TaenggeuPet\TaenggeuPet.lnk')
+    (Join-Path ([Environment]::GetFolderPath('CommonDesktopDirectory')) 'TaenggeuPet.lnk')
+    (Join-Path ([Environment]::GetFolderPath('CommonPrograms')) 'TaenggeuPet.lnk')
+    (Join-Path ([Environment]::GetFolderPath('CommonPrograms')) 'TaenggeuPet\TaenggeuPet.lnk')
 )
 $cleanPaths = @($userRecord) + $machineRecords + $directories + $shortcuts
 
 function Invoke-SilentNsis {
-    param([string] $Path, [string] $Arguments = '/S')
+    param([string] $Path, [string] $Arguments = '/S', [int] $ExpectedExitCode = 0)
 
     Write-Host "Running '$Path' $Arguments"
     # NSIS expects an unquoted /D path as the final argument, including spaces.
@@ -62,8 +72,8 @@ function Invoke-SilentNsis {
             }
             throw "'$Path' timed out after 300 seconds (PID $($process.Id))."
         }
-        if ($process.ExitCode -ne 0) {
-            throw "'$Path' exited with code $($process.ExitCode)."
+        if ($process.ExitCode -ne $ExpectedExitCode) {
+            throw "'$Path' exited with code $($process.ExitCode), expected $ExpectedExitCode."
         }
     } finally {
         $process.Dispose()
@@ -79,7 +89,7 @@ function Assert-Equal {
 }
 
 function Assert-Installed {
-    param([string] $Directory, [string] $Version, [string] $ScopeMarker)
+    param([string] $Directory, [string] $Version, [string] $ScopeMarker, [switch] $AllUsers)
 
     $binary = Get-Item -LiteralPath (Join-Path $Directory 'TaenggeuPet.exe')
     $uninstaller = Get-Item -LiteralPath (Join-Path $Directory 'uninstall.exe')
@@ -87,28 +97,32 @@ function Assert-Installed {
     $fileVersion = "$($versionInfo.FileMajorPart).$($versionInfo.FileMinorPart).$($versionInfo.FileBuildPart)"
     Assert-Equal 'Executable file version' $Version $fileVersion
 
-    $record = Get-Item -LiteralPath $userRecord
+    $recordPath = if ($AllUsers) { $machineRecords[0] } else { $userRecord }
+    $registryRoot = if ($AllUsers) { 'HKLM:' } else { 'HKCU:' }
+    $currentUser = if ($AllUsers) { '' } else { $ScopeMarker }
+    $allUsersMarker = if ($AllUsers) { '1' } else { '' }
+    $record = Get-Item -LiteralPath $recordPath
     Assert-Equal 'DisplayName' 'TaenggeuPet' ($record.GetValue('DisplayName'))
     Assert-Equal 'DisplayVersion' $Version ($record.GetValue('DisplayVersion'))
     Assert-Equal 'InstallLocation' ('"{0}"' -f $Directory) ($record.GetValue('InstallLocation'))
     Assert-Equal 'MainBinaryName' $binary.Name ($record.GetValue('MainBinaryName'))
     Assert-Equal 'UninstallString' ('"{0}"' -f $uninstaller.FullName) ($record.GetValue('UninstallString'))
-    Assert-Equal 'CurrentUser marker' $ScopeMarker ($record.GetValue('CurrentUser'))
-    Assert-Equal 'AllUsers marker' '' ($record.GetValue('AllUsers'))
+    Assert-Equal 'CurrentUser marker' $currentUser ($record.GetValue('CurrentUser'))
+    Assert-Equal 'AllUsers marker' $allUsersMarker ($record.GetValue('AllUsers'))
 
     $publisher = $record.GetValue('Publisher')
     if ([string]::IsNullOrWhiteSpace($publisher)) {
-        throw "Publisher is missing from '$userRecord'."
+        throw "Publisher is missing from '$recordPath'."
     }
-    $locationRecord = Get-Item -LiteralPath "HKCU:\Software\$publisher\TaenggeuPet"
+    $locationRecord = Get-Item -LiteralPath "$registryRoot\Software\$publisher\TaenggeuPet"
     Assert-Equal 'Registered install directory' $Directory ($locationRecord.GetValue(''))
 
-    foreach ($path in ($machineRecords + $directories)) {
-        if ($path -ne $Directory -and (Test-Path -LiteralPath $path)) {
+    foreach ($path in (@($userRecord) + $machineRecords + $directories)) {
+        if ($path -ne $Directory -and $path -ne $recordPath -and (Test-Path -LiteralPath $path)) {
             throw "Unexpected parallel or machine installation at '$path'."
         }
     }
-    Write-Host "Verified TaenggeuPet $Version at '$Directory' and its HKCU registration."
+    Write-Host "Verified TaenggeuPet $Version at '$Directory' and its $registryRoot registration."
 }
 
 function Invoke-Uninstall {
@@ -131,7 +145,7 @@ function Invoke-Uninstall {
 
 $phase = 'clean runner preflight'
 try {
-    foreach ($path in $cleanPaths) {
+    foreach ($path in ($cleanPaths + $machineParent)) {
         if (Test-Path -LiteralPath $path) {
             throw "Expected a clean runner, but '$path' already exists."
         }
@@ -154,6 +168,65 @@ try {
 
     $phase = "upgraded v$Version uninstall"
     Invoke-Uninstall -Directory $legacyDirectory
+
+    $phase = 'reject unprotected machine destination'
+    Invoke-SilentNsis -Path $installer -Arguments "$machineArguments /D=$defaultDirectory" -ExpectedExitCode 2
+    foreach ($path in ($machineRecords + $directories)) {
+        if (Test-Path -LiteralPath $path) {
+            throw "Rejected machine install left '$path'."
+        }
+    }
+
+    $phase = 'default machine install and uninstall'
+    Invoke-SilentNsis -Path $installer -Arguments $machineArguments
+    Assert-Installed -Directory $machineDirectory -Version $Version -AllUsers
+    Invoke-Uninstall -Directory $machineDirectory
+
+    $phase = 'create protected machine parent'
+    New-Item -ItemType Directory -Path $machineParent | Out-Null
+    # Ensure the fixture has the same trusted owner regardless of runner defaults.
+    & icacls.exe $machineParent /setowner '*S-1-5-32-544'
+    if ($LASTEXITCODE -ne 0) {
+        throw "Could not set Administrators as the owner of '$machineParent'."
+    }
+    $phase = 'reject writable machine parent and junction'
+    $writableParent = Join-Path $machineParent 'Writable'
+    New-Item -ItemType Directory -Path $writableParent | Out-Null
+    & icacls.exe $writableParent /setowner '*S-1-5-32-544'
+    if ($LASTEXITCODE -ne 0) {
+        throw "Could not set Administrators as the owner of '$writableParent'."
+    }
+    & icacls.exe $writableParent /grant '*S-1-5-32-545:(OI)(CI)M'
+    if ($LASTEXITCODE -ne 0) {
+        throw "Could not grant Users write access to '$writableParent'."
+    }
+    $unsafeDirectory = Join-Path $writableParent 'TaenggeuPet'
+    Invoke-SilentNsis -Path $installer -Arguments "$machineArguments /D=$unsafeDirectory" -ExpectedExitCode 2
+    $junction = Join-Path $machineParent 'Junction'
+    New-Item -ItemType Junction -Path $junction -Target $machineParent | Out-Null
+    $junctionDirectory = Join-Path $junction 'TaenggeuPet'
+    Invoke-SilentNsis -Path $installer -Arguments "$machineArguments /D=$junctionDirectory" -ExpectedExitCode 2
+    foreach ($path in ($machineRecords + $directories + $unsafeDirectory + $junctionDirectory)) {
+        if (Test-Path -LiteralPath $path) {
+            throw "Rejected machine install left '$path'."
+        }
+    }
+    [IO.Directory]::Delete($junction)
+    Remove-Item -LiteralPath $writableParent
+
+    $phase = 'custom machine install in protected parent'
+    Invoke-SilentNsis -Path $installer -Arguments "$machineArguments /D=$customMachineDirectory"
+    Assert-Installed -Directory $customMachineDirectory -Version $Version -AllUsers
+
+    $phase = 'machine rerun preserves registered custom destination'
+    Invoke-SilentNsis -Path $installer -Arguments "$machineArguments /D=$machineDirectory"
+    Assert-Installed -Directory $customMachineDirectory -Version $Version -AllUsers
+    Invoke-SilentNsis -Path $installer
+    Assert-Installed -Directory $customMachineDirectory -Version $Version -AllUsers
+
+    $phase = 'custom machine uninstall'
+    Invoke-Uninstall -Directory $customMachineDirectory
+    Remove-Item -LiteralPath $machineParent
 } catch {
     Write-Warning "Windows installer smoke test failed during '$phase'."
     $ancestor = [IO.DirectoryInfo]::new($defaultDirectory)

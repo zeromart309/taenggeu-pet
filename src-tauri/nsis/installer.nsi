@@ -34,6 +34,7 @@ ManifestDPIAwareness PerMonitorV2
 !include "Win\RestartManager.nsh"
 !include "StrFunc.nsh"
 ${StrLoc}
+${UnStrLoc}
 
 !define WEBVIEW2APPGUID "{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
 
@@ -154,7 +155,7 @@ RequestExecutionLevel user
 ; 3. Install scope for a fresh install
 Page custom ScopePage ScopePageLeave
 
-; 4. Choose a location for a fresh current-user install
+; 4. Choose a location for a fresh install after scope selection
 !define MUI_PAGE_CUSTOMFUNCTION_PRE DirectoryPagePre
 !define MUI_PAGE_CUSTOMFUNCTION_LEAVE ValidateDirectoryPage
 !insertmacro MUI_PAGE_DIRECTORY

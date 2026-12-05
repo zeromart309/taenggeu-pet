@@ -94,6 +94,12 @@ Function ReadRegisteredDirectory
   ReadRegStr $0 SHCTX "${MANUPRODUCTKEY}" ""
   ReadRegStr $1 SHCTX "${UNINSTKEY}" "InstallLocation"
   ReadRegStr $2 SHCTX "${UNINSTKEY}" "UninstallString"
+  ${If} $InstallScope == AllUsers
+    ReadRegStr $3 SHCTX "${UNINSTKEY}" "AllUsers"
+    ${If} $3 != "1"
+      Return
+    ${EndIf}
+  ${EndIf}
   ${If} $0 != ""
   ${AndIf} $1 == '$\"$0$\"'
   ${AndIf} $2 == '$\"$0\uninstall.exe$\"'
@@ -121,8 +127,9 @@ Function InitInstall
     ${If} $1 = 0
       Abort
     ${EndIf}
-    StrCpy $ElevatedStage 1
     StrCpy $LANGUAGE $0
+    Call SetMachineTokenOwner
+    StrCpy $ElevatedStage 1
   ${EndIf}
 
   ${GetOptions} $Parameters "/TAENGUPDATE" $0
@@ -137,8 +144,8 @@ Function InitInstall
     Call ChooseInstallerLanguage
   ${EndIf}
 
-  ; Ignore /D and scope arguments. An elevated child may only use the
-  ; machine record and the protected machine destination.
+  ; Current-user setup ignores /D. Machine setup can honor it only after
+  ; the administrator check, and never passes it to the runas child.
   ${If} $ElevatedStage != 1
     SetShellVarContext current
     Call ReadRegisteredDirectory
@@ -152,14 +159,14 @@ Function InitInstall
   ${EndIf}
 
   SetShellVarContext all
+  StrCpy $InstallScope AllUsers
   Call ReadRegisteredDirectory
-  ${If} $RegisteredDirectory == $MachineDirectory
+  ${If} $RegisteredDirectory != ""
     ${If} $CooperativeUpdate != 1
     ${OrIf} $AppImage == "$RegisteredDirectory\${MAINBINARYNAME}.exe"
       ${If} $ElevatedStage != 1
         Call ElevateInstaller
       ${EndIf}
-      StrCpy $InstallScope AllUsers
       StrCpy $INSTDIR $RegisteredDirectory
       Return
     ${EndIf}
@@ -170,18 +177,46 @@ Function InitInstall
     Abort
   ${EndIf}
   ${If} $ElevatedStage = 1
-    StrCpy $InstallScope AllUsers
-    StrCpy $INSTDIR $MachineDirectory
+    ${If} $INSTDIR == ""
+    ${OrIf} $INSTDIR == "${PLACEHOLDER_INSTALL_DIR}"
+      StrCpy $INSTDIR $MachineDirectory
+    ${EndIf}
     Return
   ${EndIf}
   SetShellVarContext current
+  StrCpy $InstallScope CurrentUser
   ; Preserve v0.1.0's Tauri current-user default.
   StrCpy $INSTDIR "$LOCALAPPDATA\${PRODUCTNAME}"
+FunctionEnd
+
+Function SetMachineTokenOwner
+  ; An elevated administrator may share their account SID with a filtered
+  ; token. Give new machine files the Administrators group as their owner.
+  System::Call 'advapi32::ConvertStringSidToSidW(w "S-1-5-32-544", *p.r0) i.r1'
+  ${If} $1 = 0
+    Abort
+  ${EndIf}
+  StrCpy $1 0
+  System::Call 'kernel32::GetCurrentProcess() p.r2'
+  System::Call 'advapi32::OpenProcessToken(p r2, i 0x80, *p.r3) i.r2'
+  ${If} $2 != 0
+    System::Call '*(p r0) p.r2'
+    System::Call 'advapi32::SetTokenInformation(p r3, i 4, p r2, i 4) i.r1'
+    System::Free $2
+    System::Call 'kernel32::CloseHandle(p r3)'
+  ${EndIf}
+  System::Call 'kernel32::LocalFree(p r0)'
+  ${If} $1 = 0
+    Abort
+  ${EndIf}
 FunctionEnd
 
 Function ElevateInstaller
   StrCpy $ElevationFile $EXEPATH
   StrCpy $ElevationArguments "/TAENGELEVATED=$LANGUAGE"
+  ${If} ${Silent}
+    StrCpy $ElevationArguments "$ElevationArguments /S"
+  ${EndIf}
   ${If} $CooperativeUpdate = 1
     StrCpy $ElevationArguments "$ElevationArguments /TAENGUPDATE /TAENGPID=$UpdatePid /TAENGNONCE=$UpdateNonce"
   ${EndIf}
@@ -223,7 +258,6 @@ FunctionEnd
 
 Function DirectoryPagePre
   ${If} $PassiveMode = 1
-  ${OrIf} $InstallScope == "AllUsers"
   ${OrIf} $RegisteredDirectory != ""
     Abort
   ${EndIf}
@@ -237,7 +271,8 @@ Function ValidateDirectoryPage
   ${EndIf}
 FunctionEnd
 
-Function ValidateDirectory
+!macro ValidateLocalPath PREFIX STRPREFIX
+Function ${PREFIX}ValidateLocalPath
   StrCpy $LocationValid 0
   ; Only absolute, canonical local-drive paths. Reject volume roots,
   ; device paths, directory junctions and symlinked installer files.
@@ -260,7 +295,7 @@ Function ValidateDirectory
   validate_characters:
     StrCpy $4 $INSTDIR 1 $3
     ${If} $4 != ""
-      ${StrLoc} $5 ':*?<>|/$\"' $4 ">"
+      ${${STRPREFIX}StrLoc} $5 ':*?<>|/$\"' $4 ">"
       ${If} $5 != ""
         Return
       ${EndIf}
@@ -277,9 +312,24 @@ Function ValidateDirectory
   ${If} $0 != $INSTDIR
     Return
   ${EndIf}
-  ${If} $InstallScope == "AllUsers"
-  ${AndIf} $INSTDIR != $MachineDirectory
+  StrCpy $LocationValid 1
+FunctionEnd
+!macroend
+!insertmacro ValidateLocalPath "" ""
+!insertmacro ValidateLocalPath "un." "Un"
+
+Function ValidateDirectory
+  Call ValidateLocalPath
+  ${If} $LocationValid != 1
     Return
+  ${EndIf}
+  StrCpy $LocationValid 0
+  ${If} $InstallScope == "AllUsers"
+    Call ValidateMachineDirectory
+    ${If} $LocationValid != 1
+      Return
+    ${EndIf}
+    StrCpy $LocationValid 0
   ${EndIf}
   StrCpy $1 "$INSTDIR"
   StrCpy $2 ""
@@ -345,6 +395,227 @@ Function ValidateDirectory
   StrCpy $LocationValid 1
   directory_invalid:
 FunctionEnd
+
+!macro MachinePathValidation PREFIX
+Function ${PREFIX}ValidateMachineDirectory
+  Call ${PREFIX}ValidateLocalPath
+  ${If} $LocationValid != 1
+    Return
+  ${EndIf}
+  StrCpy $LocationValid 0
+  StrCpy $0 $INSTDIR 1 -1
+  ${If} $0 == "\"
+    Return
+  ${EndIf}
+  StrCpy $R1 $INSTDIR 3
+  System::Call 'kernel32::GetDriveTypeW(w R1) i.r0'
+  ${If} $0 != 3
+    Return
+  ${EndIf}
+  System::Call 'kernel32::GetVolumeInformationW(w R1, p 0, i 0, p 0, p 0, *i.r1, p 0, i 0) i.r0'
+  IntOp $1 $1 & 8 ; FILE_PERSISTENT_ACLS
+  ${If} $0 = 0
+  ${OrIf} $1 = 0
+    Return
+  ${EndIf}
+  StrCpy $R2 3
+  StrCpy $R3 0 ; No protected directory below the volume root yet.
+  machine_component:
+    StrCpy $0 $INSTDIR 1 $R2
+    ${If} $0 == "\"
+    ${OrIf} $0 == ""
+      StrCpy $R1 $INSTDIR $R2
+      StrCpy $1 $R1 1 -1
+      ${If} $1 == "."
+      ${OrIf} $1 == " "
+        Return
+      ${EndIf}
+      System::Call 'ntdll::RtlIsDosDeviceName_U(w R1) i.r1'
+      ${If} $1 != 0
+        Return
+      ${EndIf}
+    ${ElseIf} $R2 != 3
+      Goto machine_next_component
+    ${EndIf}
+
+    ; Check the root before resolving any descendants. Every later
+    ; component is checked before Windows can traverse through it.
+    System::Call 'kernel32::GetFileAttributesW(w R1) i.r1 ?e'
+    Pop $2
+    ${If} $1 = -1
+      ${If} $R3 != 1
+        Return
+      ${EndIf}
+      ${If} $2 != 2
+      ${AndIf} $2 != 3
+        Return
+      ${EndIf}
+    ${Else}
+      IntOp $1 $1 & 0x410
+      ${If} $1 <> 0x10
+        Return
+      ${EndIf}
+      Call ${PREFIX}CheckMachineAcl
+      ${If} $R4 != 1
+        Return
+      ${EndIf}
+      ${If} $R2 > 3
+        StrCpy $R3 1
+      ${EndIf}
+    ${EndIf}
+    machine_next_component:
+    StrCpy $0 $INSTDIR 1 $R2
+    ${If} $0 != ""
+      IntOp $R2 $R2 + 1
+      Goto machine_component
+    ${EndIf}
+
+  ${If} $R5 != 1
+    Return
+  ${EndIf}
+  StrCpy $R1 "$INSTDIR\${MAINBINARYNAME}.exe"
+  Call ${PREFIX}CheckMachineFile
+  ${If} $R4 != 1
+    Return
+  ${EndIf}
+  StrCpy $R1 "$INSTDIR\uninstall.exe"
+  Call ${PREFIX}CheckMachineFile
+  StrCpy $LocationValid $R4
+FunctionEnd
+
+Function ${PREFIX}CheckMachineFile
+  StrCpy $R4 0
+  System::Call 'kernel32::GetFileAttributesW(w R1) i.r0 ?e'
+  Pop $1
+  ${If} $0 = -1
+    ${If} $1 = 2
+    ${OrIf} $1 = 3
+      StrCpy $R4 1
+    ${EndIf}
+    Return
+  ${EndIf}
+  IntOp $0 $0 & 0x410
+  ${If} $0 = 0
+    Call ${PREFIX}CheckMachineAcl
+    ${If} $R4 = 1
+      ; In-place file writes must not affect another hard link.
+      StrCpy $R4 0
+      System::Call 'kernel32::CreateFileW(w R1, i 0x80, i 7, p 0, i 3, i 0x200000, p 0) p.r0'
+      ${If} $0 P<> -1
+        System::Alloc 52
+        Pop $1
+        System::Call 'kernel32::GetFileInformationByHandle(p r0, p r1) i.r2'
+        ${If} $2 != 0
+          IntOp $3 $1 + 40 ; BY_HANDLE_FILE_INFORMATION.nNumberOfLinks
+          System::Call '*$3(i.r2)'
+          ${If} $2 = 1
+            StrCpy $R4 1
+          ${EndIf}
+        ${EndIf}
+        System::Free $1
+        System::Call 'kernel32::CloseHandle(p r0)'
+      ${EndIf}
+    ${EndIf}
+  ${EndIf}
+FunctionEnd
+
+; Enforce a fail-closed allowlist for ownership and write-capable ACEs.
+; Deny ACEs cannot grant access. CREATOR OWNER is safe only as an
+; inheritance placeholder in a directory that already restricts creation.
+Function ${PREFIX}CheckMachineAcl
+  StrCpy $R4 0
+  StrCpy $R5 0
+  System::Call 'advapi32::GetNamedSecurityInfoW(w R1, i 1, i 5, *p.r0, p 0, *p.r1, p 0, *p.r2) i.r3'
+  ${If} $3 != 0
+    Return
+  ${EndIf}
+  ${If} $0 P= 0
+  ${OrIf} $1 P= 0
+    Goto machine_acl_done
+  ${EndIf}
+  Call ${PREFIX}IsTrustedMachineSid
+  ${If} $4 != 1
+    Goto machine_acl_done
+  ${EndIf}
+
+  ; Delete and ACL/owner changes, generic write/all, and file write rights.
+  StrCpy $8 0x500D0156
+  ${If} $R2 = 3
+    ; A volume root may allow creating siblings of an existing protected
+    ; parent. It must still prevent untrusted removal of that parent.
+    StrCpy $8 0x500D0150
+  ${EndIf}
+  System::Call '*$1(&i2, &i2, &i2.r5)'
+  StrCpy $6 0
+  machine_acl_ace:
+    ${If} $6 >= $5
+      StrCpy $R4 1
+      Goto machine_acl_done
+    ${EndIf}
+    System::Call 'advapi32::GetAce(p r1, i r6, *p.r7) i.r3'
+    ${If} $3 = 0
+      Goto machine_acl_done
+    ${EndIf}
+    System::Call '*$7(&i1.r3, &i1.r9, &i2, i.r4)'
+    ${If} $3 = 1 ; ACCESS_DENIED_ACE_TYPE
+      Goto machine_acl_next
+    ${EndIf}
+    StrCpy $R6 $9
+    IntOp $9 $9 & 8 ; INHERIT_ONLY_ACE
+    ${If} $R2 = 3
+    ${AndIf} $9 != 0
+      Goto machine_acl_next
+    ${EndIf}
+    ${If} $3 != 0 ; ACCESS_ALLOWED_ACE_TYPE
+      Goto machine_acl_done
+    ${EndIf}
+    IntOp $4 $4 & $8
+    ${If} $4 != 0
+      IntOp $0 $7 + 8
+      Call ${PREFIX}IsTrustedMachineSid
+      ${If} $4 = 1
+        ; Track propagating object/container ACEs so Windows never falls
+        ; back to the token's default DACL when creating install files.
+        IntOp $R6 $R6 & 7
+        ${If} $R6 = 3
+          StrCpy $R5 1
+        ${EndIf}
+      ${Else}
+        ${If} $4 != 2
+        ${OrIf} $9 = 0
+          Goto machine_acl_done
+        ${EndIf}
+      ${EndIf}
+    ${EndIf}
+    machine_acl_next:
+    IntOp $6 $6 + 1
+    Goto machine_acl_ace
+
+  machine_acl_done:
+  System::Call 'kernel32::LocalFree(p r2)'
+FunctionEnd
+
+Function ${PREFIX}IsTrustedMachineSid
+  StrCpy $4 0
+  System::Call 'advapi32::ConvertSidToStringSidW(p r0, *p.r3) i.r4'
+  ${If} $4 = 0
+    Return
+  ${EndIf}
+  System::Call '*$3(&w192.r4)'
+  System::Call 'kernel32::LocalFree(p r3)'
+  ${If} $4 == "S-1-5-18" ; SYSTEM
+  ${OrIf} $4 == "S-1-5-32-544" ; BUILTIN\Administrators
+  ${OrIf} $4 == "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464" ; TrustedInstaller
+    StrCpy $4 1
+  ${ElseIf} $4 == "S-1-3-0" ; CREATOR OWNER
+    StrCpy $4 2
+  ${Else}
+    StrCpy $4 0
+  ${EndIf}
+FunctionEnd
+!macroend
+!insertmacro MachinePathValidation ""
+!insertmacro MachinePathValidation "un."
 
 Function CheckInstalledVersion
   !if "${ALLOWDOWNGRADES}" == "false"
@@ -498,9 +769,16 @@ Function un.InitScope
   StrCpy $InstallScope CurrentUser
   ReadRegStr $0 HKLM "${MANUPRODUCTKEY}" ""
   ReadRegStr $1 HKLM "${UNINSTKEY}" "AllUsers"
+  ReadRegStr $2 HKLM "${UNINSTKEY}" "InstallLocation"
+  ReadRegStr $3 HKLM "${UNINSTKEY}" "UninstallString"
   ${If} $0 == $INSTDIR
-  ${AndIf} $0 == "$PROGRAMFILES64\${PRODUCTNAME}"
   ${AndIf} $1 == "1"
+  ${AndIf} $2 == '$\"$INSTDIR$\"'
+  ${AndIf} $3 == '$\"$INSTDIR\uninstall.exe$\"'
+    Call un.ValidateMachineDirectory
+    ${If} $LocationValid != 1
+      Abort
+    ${EndIf}
     System::Call 'shell32::IsUserAnAdmin() i.r0'
     ${If} $0 = 0
       StrCpy $ElevationFile "$INSTDIR\uninstall.exe"
