@@ -39,7 +39,6 @@ Var InstallScope
 Var MachineDirectory
 Var RegisteredDirectory
 Var LocationValid
-Var LocationCheck
 Var ScopeAllUsers
 Var ElevatedStage
 Var CooperativeUpdate
@@ -240,7 +239,6 @@ FunctionEnd
 
 Function ValidateDirectory
   StrCpy $LocationValid 0
-  StrCpy $LocationCheck 10
   ; Only absolute, canonical local-drive paths. Reject volume roots,
   ; device paths, directory junctions and symlinked installer files.
   StrCpy $0 $INSTDIR 2 1
@@ -253,14 +251,12 @@ Function ValidateDirectory
     Return
   ${EndIf}
   StrCpy $0 $INSTDIR 3
-  StrCpy $LocationCheck 11
   System::Call 'kernel32::GetDriveTypeW(w r0) i.r3'
   ${If} $3 != 3 ; DRIVE_FIXED
   ${AndIf} $3 != 2 ; DRIVE_REMOVABLE
     Return
   ${EndIf}
   StrCpy $3 3
-  StrCpy $LocationCheck 12
   validate_characters:
     StrCpy $4 $INSTDIR 1 $3
     ${If} $4 != ""
@@ -272,7 +268,6 @@ Function ValidateDirectory
       Goto validate_characters
     ${EndIf}
   ; NSIS GetFullPathName also looks up the final path component on disk.
-  StrCpy $LocationCheck 13
   ; Validate the canonical spelling even when the destination is new.
   System::Call 'kernel32::GetFullPathNameW(w "$INSTDIR", i ${NSIS_MAX_STRLEN}, w .r0, p 0) i.r4'
   ${If} $4 = 0
@@ -289,7 +284,6 @@ Function ValidateDirectory
   StrCpy $1 "$INSTDIR"
   StrCpy $2 ""
   directory_ancestor:
-    StrCpy $LocationCheck 14
     StrLen $3 $1
     ${If} $3 > 3
       StrCpy $4 $1 1 -1
@@ -309,13 +303,11 @@ Function ValidateDirectory
         Return
       ${EndIf}
     ${EndIf}
-    StrCpy $LocationCheck 15
     System::Call 'kernel32::GetFileAttributesW(w r1) i.r4 ?e'
     Pop $6
     ${If} $4 != -1
       IntOp $5 $4 & 0x410
-      ${If} $5 != 0x10 ; Directory and no reparse point
-        IntOp $LocationCheck 2000 + $5
+      ${If} $5 <> 0x10 ; Directory and no reparse point
         Return
       ${EndIf}
       ${If} $2 == ""
@@ -323,11 +315,9 @@ Function ValidateDirectory
       ${EndIf}
     ${ElseIf} $6 != 2
     ${AndIf} $6 != 3
-      IntOp $LocationCheck 1000 + $6
       Return
     ${EndIf}
     ${If} $3 > 3
-      StrCpy $LocationCheck 16
       ${GetParent} "$1" $1
       ${If} $1 == ""
         Return
@@ -341,7 +331,6 @@ Function ValidateDirectory
   ${If} $2 == ""
     Return
   ${EndIf}
-  StrCpy $LocationCheck 17
   ; GetTempFileName creates an exclusive zero-byte probe in the nearest
   ; existing parent. Do not create the installation directory during preflight.
   System::Call 'kernel32::GetTempFileNameW(w r2, w "tgp", i 0, w .r0) i.r4'
@@ -351,7 +340,6 @@ Function ValidateDirectory
   ClearErrors
   Delete "$0"
   IfErrors directory_invalid
-  StrCpy $LocationCheck 18
   !insertmacro CheckInstallFile "${MAINBINARYNAME}.exe"
   !insertmacro CheckInstallFile "uninstall.exe"
   StrCpy $LocationValid 1
