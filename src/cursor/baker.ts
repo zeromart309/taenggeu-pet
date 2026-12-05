@@ -311,6 +311,7 @@ export function buildCursorPackSignature(settings: AppSettings): string {
   const appearance = resolveCursorAppearance(settings);
   return JSON.stringify({
     preset: appearance.id, size: settings.cursorSize, keepTextBeam: settings.cursorKeepTextBeam,
+    pointerFill: appearance.pointerFillHex, pointerOutline: appearance.pointerOutlineHex,
     slots: appearance.slots, tints: appearance.tints,
   });
 }

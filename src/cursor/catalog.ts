@@ -14,12 +14,21 @@ export interface CursorSkinPreset {
   tints: Record<string, Record<string, string>>;
 }
 
+const freshPointerColors = {
+  pointerFillHex: '#986019',
+  pointerOutlineHex: '#fff0bc',
+};
+
+const bakedPointerColors = {
+  pointerFillHex: '#a65028',
+  pointerOutlineHex: '#ffe2c2',
+};
+
 export const BUILTIN_CURSOR_PRESETS: CursorSkinPreset[] = [
   {
     id: 'classic-fresh-cursor',
     i18nKey: 'cursorPresetClassicFresh',
-    pointerFillHex: '#2b211b',
-    pointerOutlineHex: '#ffffff',
+    ...freshPointerColors,
     accentHex: '#f5d76e',
     slots: {
       bodyFinish: 'fresh-ivory',
@@ -34,8 +43,7 @@ export const BUILTIN_CURSOR_PRESETS: CursorSkinPreset[] = [
   {
     id: 'baked-cool-cursor',
     i18nKey: 'cursorPresetBakedCool',
-    pointerFillHex: '#4f2c17',
-    pointerOutlineHex: '#fff8ec',
+    ...bakedPointerColors,
     accentHex: '#e7a96f',
     slots: {
       bodyFinish: 'baked-caramel',
@@ -50,8 +58,8 @@ export const BUILTIN_CURSOR_PRESETS: CursorSkinPreset[] = [
   {
     id: 'sauna-cozy-cursor',
     i18nKey: 'cursorPresetSaunaCozy',
-    pointerFillHex: '#332924',
-    pointerOutlineHex: '#ffffff',
+    pointerFillHex: '#a44e62',
+    pointerOutlineHex: '#ffebec',
     accentHex: '#f7df9c',
     slots: {
       bodyFinish: 'fresh-ivory',
@@ -66,8 +74,8 @@ export const BUILTIN_CURSOR_PRESETS: CursorSkinPreset[] = [
   {
     id: 'jagged-shell-cursor',
     i18nKey: 'cursorPresetJaggedShell',
-    pointerFillHex: '#3b2e23',
-    pointerOutlineHex: '#fffdf7',
+    pointerFillHex: '#8e651d',
+    pointerOutlineHex: '#fff3d1',
     accentHex: '#fde68a',
     slots: {
       bodyFinish: 'fresh-ivory',
@@ -109,8 +117,7 @@ export function resolveCursorAppearance(
     return {
       id: `follow-${settings.activePreset || 'custom'}`,
       name: `Taenggeu (${settings.activePreset || 'custom'})`,
-      pointerFillHex: isBaked ? '#4f2c17' : '#2b211b',
-      pointerOutlineHex: isBaked ? '#fff8ec' : '#ffffff',
+      ...(isBaked ? bakedPointerColors : freshPointerColors),
       accentHex: shellTint ?? (isBaked ? '#e7a96f' : '#f5d76e'),
       slots: { ...settings.slots, keyboard: null },
       tints: settings.tints,
