@@ -168,9 +168,9 @@ fn update_overlay_on_main(mtm: MainThreadMarker) {
             host.current_mood = mood;
         }
 
-        // Default placement: bottom-right of cursor tip, flipping near screen edges.
-        let mut origin_x = pointer.x + 14.0;
-        let mut origin_y = pointer.y - size - 14.0;
+        // Anchor the painted shoulder to the arrow's tail, inside the transparent canvas.
+        let mut origin_x = pointer.x + 10.0 - size * 0.32;
+        let mut origin_y = pointer.y - 16.0 - size * 0.70;
 
         let active_frame = screens
             .iter()
@@ -184,11 +184,11 @@ fn update_overlay_on_main(mtm: MainThreadMarker) {
             .map(|s| s.frame())
             .unwrap_or_else(|| primary.frame());
 
-        if origin_x + size > active_frame.origin.x + active_frame.size.width - 4.0 {
-            origin_x = pointer.x - size - 10.0;
+        if origin_x + size * 0.86 > active_frame.origin.x + active_frame.size.width {
+            origin_x = pointer.x - size * 0.79;
         }
-        if origin_y < active_frame.origin.y + 4.0 {
-            origin_y = pointer.y + 12.0;
+        if origin_y + size * 0.12 < active_frame.origin.y {
+            origin_y = pointer.y - size * 0.12 + 3.0;
         }
 
         let origin = NSPoint::new(origin_x, origin_y);

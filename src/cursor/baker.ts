@@ -114,8 +114,16 @@ function drawHandBadge(
   ctx.save();
   ctx.beginPath();
   ctx.moveTo(9 * s, 2 * s);
-  ctx.lineTo(9 * s, 16 * s);
-  ctx.lineTo(15.5 * s, 12.5 * s);
+  ctx.quadraticCurveTo(12 * s, 2 * s, 12 * s, 5 * s);
+  ctx.lineTo(12 * s, 11 * s);
+  ctx.quadraticCurveTo(20 * s, 9 * s, 21 * s, 15 * s);
+  ctx.quadraticCurveTo(21 * s, 20 * s, 18 * s, 24 * s);
+  ctx.lineTo(10 * s, 24 * s);
+  ctx.lineTo(4 * s, 16 * s);
+  ctx.quadraticCurveTo(3 * s, 12 * s, 6 * s, 13 * s);
+  ctx.lineTo(8 * s, 15 * s);
+  ctx.lineTo(8 * s, 4 * s);
+  ctx.quadraticCurveTo(8 * s, 2 * s, 9 * s, 2 * s);
   ctx.closePath();
   ctx.lineJoin = 'round';
   ctx.lineWidth = Math.max(2, 2.6 * s);
@@ -135,19 +143,13 @@ function renderCompanionFrameToCtx(
   ctx.clearRect(0, 0, size, size);
   const expression: Exclude<ExpressionId, 'auto'> =
     mode === 'pressed' ? 'happy' : mode === 'typing' ? 'cozy' : 'idle';
-  const wobble = mode === 'pressed' ? -0.1 : mode === 'typing' ? 0.08 : 0;
-  const cx = size * 0.5;
-  const cy = size * (mode === 'pressed' ? 0.56 : 0.54);
-  const radius = size * (mode === 'pressed' ? 0.34 : 0.36);
-
-  drawTaenggeu25D(ctx, createArtParams(cx, cy, radius, appearance, expression, wobble));
-
-  if (mode === 'pressed') {
-    drawSparkle(ctx, size * 0.82, size * 0.2, size * 0.11, '#ff8aa8');
-    drawSparkle(ctx, size * 0.18, size * 0.24, size * 0.07, appearance.accentHex);
-  } else if (mode === 'typing') {
-    drawSparkle(ctx, size * 0.8, size * 0.22, size * 0.1, appearance.accentHex);
-  }
+  const tilt = mode === 'pressed' ? -0.38 : mode === 'typing' ? -0.08 : -0.24;
+  const radius = size * 0.34;
+  ctx.save();
+  ctx.translate(size * 0.51, size * (mode === 'pressed' ? 0.55 : 0.53));
+  ctx.rotate(tilt);
+  drawTaenggeu25D(ctx, createArtParams(0, 0, radius, appearance, expression));
+  ctx.restore();
 }
 
 async function canvasToPngBytes(canvas: HTMLCanvasElement): Promise<number[]> {
@@ -183,13 +185,13 @@ function renderWindowsArrowFrame(
   pxSize: number,
   wobble = 0,
   expression: Exclude<ExpressionId, 'auto'> = 'idle',
-  bounceY = 0,
+  progress?: number,
 ): CursorRgbaFrame {
   const canvas = makeCanvas(pxSize, pxSize);
   const ctx = canvas.getContext('2d')!;
   const radius = pxSize * 0.265;
-  const cx = pxSize * 0.61;
-  const cy = pxSize * 0.61 + bounceY * (pxSize / 48);
+  const cx = pxSize * 0.48;
+  const cy = pxSize * 0.50;
 
   // Soft white halo helps the mini egg separate cleanly over dark terminals and IDEs.
   ctx.save();
@@ -199,6 +201,7 @@ function renderWindowsArrowFrame(
   ctx.restore();
 
   drawArrowTip(ctx, pxSize, appearance.pointerFillHex, appearance.pointerOutlineHex);
+  if (progress !== undefined) drawBusyArc(ctx, pxSize, 0.76, 0.77, 0.11, progress, appearance);
   return canvasToRgbaFrame(canvas, Math.round((2 * pxSize) / 48), Math.round((2 * pxSize) / 48));
 }
 
@@ -213,12 +216,27 @@ function renderWindowsHandFrame(
   ctx.shadowBlur = Math.max(1.5, pxSize * 0.045);
   drawTaenggeu25D(
     ctx,
-    createArtParams(pxSize * 0.56, pxSize * 0.6, pxSize * 0.285, appearance, 'happy', -0.07),
+    createArtParams(pxSize * 0.52, pxSize * 0.53, pxSize * 0.25, appearance, 'happy', -0.07),
   );
   ctx.restore();
   drawHandBadge(ctx, pxSize, appearance.pointerFillHex, appearance.pointerOutlineHex);
-  drawSparkle(ctx, pxSize * 0.82, pxSize * 0.22, pxSize * 0.09, appearance.accentHex);
   return canvasToRgbaFrame(canvas, Math.round((9 * pxSize) / 48), Math.round((2 * pxSize) / 48));
+}
+
+function drawBusyArc(
+  ctx: CanvasRenderingContext2D, size: number, x: number, y: number, radius: number,
+  phase: number, appearance: ResolvedCursorAppearance,
+): void {
+  const angle = (phase - 0.25) * Math.PI * 2;
+  ctx.beginPath();
+  ctx.arc(x * size, y * size, radius * size, angle, angle + Math.PI * 1.45);
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = appearance.pointerOutlineHex;
+  ctx.lineWidth = Math.max(3, size * 0.074);
+  ctx.stroke();
+  ctx.strokeStyle = appearance.pointerFillHex;
+  ctx.lineWidth = Math.max(1.5, size * 0.038);
+  ctx.stroke();
 }
 
 function renderWindowsWaitFrame(
@@ -234,10 +252,7 @@ function renderWindowsWaitFrame(
     ctx,
     createArtParams(pxSize * 0.5, pxSize * 0.54, pxSize * 0.31, appearance, expression, wobble),
   );
-  const orbitAngle = phase * Math.PI * 2 - Math.PI / 2;
-  const sx = pxSize * 0.5 + Math.cos(orbitAngle) * pxSize * 0.38;
-  const sy = pxSize * 0.5 + Math.sin(orbitAngle) * pxSize * 0.38;
-  drawSparkle(ctx, sx, sy, pxSize * 0.085, appearance.accentHex);
+  drawBusyArc(ctx, pxSize, 0.5, 0.5, 0.43, phase, appearance);
   return canvasToRgbaFrame(canvas, Math.round(pxSize / 2), Math.round(pxSize / 2));
 }
 
@@ -305,8 +320,7 @@ export async function bakeCursorPack(settings: AppSettings): Promise<BakedCursor
   );
   const appStartingFrames = [0, 0.25, 0.5, 0.75].map((phase) => {
     const wobble = Math.sin(phase * Math.PI * 2) * 0.1;
-    const bounceY = -Math.abs(Math.sin(phase * Math.PI * 2)) * 2.2;
-    return renderWindowsArrowFrame(appearance, winPx, wobble, 'cozy', bounceY);
+    return renderWindowsArrowFrame(appearance, winPx, wobble, 'cozy', phase);
   });
 
   return {
@@ -336,19 +350,19 @@ export function drawCursorPreviewCanvas(
   if (!ctx) return;
   const appearance = resolveCursorAppearance(settings);
   const size = Math.min(canvas.width, canvas.height);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
   if (companion) {
-    renderCompanionFrameToCtx(ctx, size, appearance, 'idle');
+    const scale = size / 64;
+    ctx.save();
+    ctx.translate(8 * scale, 11 * scale);
+    renderCompanionFrameToCtx(ctx, 48 * scale, appearance, 'idle');
+    ctx.restore();
+    ctx.save();
+    ctx.translate(12 * scale, 7 * scale);
+    drawArrowTip(ctx, 34 * scale, '#1b1715', '#ffffff');
+    ctx.restore();
     return;
   }
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-  ctx.save();
-  ctx.shadowColor = 'rgba(0, 0, 0, 0.12)';
-  ctx.shadowBlur = 4;
-  ctx.shadowOffsetY = 2;
-  drawTaenggeu25D(
-    ctx,
-    createArtParams(size * 0.58, size * 0.59, size * 0.28, appearance, 'idle', -0.04),
-  );
-  ctx.restore();
-  drawArrowTip(ctx, size, appearance.pointerFillHex, appearance.pointerOutlineHex);
+  const frame = renderWindowsArrowFrame(appearance, size);
+  ctx.putImageData(new ImageData(Uint8ClampedArray.from(frame.rgba), size, size), 0, 0);
 }
