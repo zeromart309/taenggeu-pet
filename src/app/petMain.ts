@@ -7,7 +7,6 @@ import type { Resource } from '@tauri-apps/api/core';
 import { LogicalPosition } from '@tauri-apps/api/dpi';
 import type { CheckMenuItem, Menu } from '@tauri-apps/api/menu';
 import { createStage } from '../engine/createStage';
-import type { TaenggeuStage } from '../engine/stage';
 import {
   applyBuiltinPreset,
   getPermissionStatus,
@@ -30,7 +29,6 @@ import type {
   PetAnimationState,
   PostureId,
   PowerSavePayload,
-  RenderModeId,
 } from '../state/types';
 
 const CAMERA_CYCLE: CameraPresetId[] = ['classic-desk', 'front-closeup', 'top-down', 'corner-peek'];
@@ -112,41 +110,8 @@ async function bootstrap(): Promise<void> {
   let privacyActive = false;
   let powerSaveActive = false;
   let forcedPreview: PetAnimationState | null = null;
-  let activeRenderMode: RenderModeId = settings.renderMode === '3d' ? '3d' : '2.5d';
-  let stageSeq = 0;
-  const stageOptions = { orbit: !isTauriRuntime, soundPreferences: true };
-  let scene: TaenggeuStage = await createStage(activeRenderMode, stageHost, stageOptions);
+  const scene = await createStage(stageHost, { orbit: !isTauriRuntime, soundPreferences: true });
   await scene.applySettings(settings);
-
-  let mountedMode = activeRenderMode;
-  let stageChange: Promise<void> = Promise.resolve();
-  const ensureRenderMode = (mode: RenderModeId): Promise<void> => {
-    const normalized: RenderModeId = mode === '3d' ? '3d' : '2.5d';
-    if (normalized === activeRenderMode) return stageChange;
-    const seq = ++stageSeq;
-    activeRenderMode = normalized;
-    stageChange = (async () => {
-      // Keep the current canvas until the replacement is available.
-      const nextStage = await createStage(normalized, stageHost, stageOptions);
-      if (seq !== stageSeq) {
-        nextStage.dispose();
-        return;
-      }
-      scene.dispose();
-      scene = nextStage;
-      mountedMode = normalized;
-      scene.setPrivacy(privacyActive);
-      scene.setPowerSave(powerSaveActive);
-      scene.setForcedPreview(forcedPreview);
-    })().catch((error) => {
-      if (seq === stageSeq) {
-        activeRenderMode = mountedMode;
-        stageChange = Promise.resolve();
-      }
-      throw error;
-    });
-    return stageChange;
-  };
 
   let dismissedPermission = false;
   const updatePermissionBanner = (status: PermissionStatus) => {
@@ -178,7 +143,6 @@ async function bootstrap(): Promise<void> {
   };
 
   let syncWebPostureBtn = () => {};
-  let syncWebRenderBtn = () => {};
   let appliedSettings = settings;
   let privacyStatus = false;
   let powerSaveStatus: PowerSavePayload | undefined;
@@ -195,7 +159,6 @@ async function bootstrap(): Promise<void> {
   const syncPresentation = () => {
     syncStageHost();
     syncWebPostureBtn();
-    syncWebRenderBtn();
     syncStatus();
   };
   const applySettings = async (next: AppSettings) => {
@@ -203,7 +166,6 @@ async function bootstrap(): Promise<void> {
     syncPresentation();
     if (!menu.classList.contains('hidden')) positionMenu();
     updatePermissionBanner(currentPerms);
-    await ensureRenderMode(next.renderMode);
     if (settings !== next || appliedSettings === next) return;
     appliedSettings = next;
     await scene.applySettings(next);
@@ -214,32 +176,20 @@ async function bootstrap(): Promise<void> {
     const next = await updatePreferences(patch);
     if (revision === eventRevision) await applySettings(next);
   };
-  const toggleRenderMode = () => applyPreferences({
-    renderMode: settings.renderMode === '3d' ? '2.5d' : '3d',
-  });
   const togglePosture = () => applyPreferences({ posture: nextPosture(settings.posture) });
 
   if (!isTauriRuntime) {
-    const renderBtn = document.getElementById('web-render-btn') as HTMLButtonElement | null;
     const postureBtn = document.getElementById('web-posture-btn') as HTMLButtonElement | null;
     const privBtn = document.getElementById('web-privacy-btn') as HTMLButtonElement;
     const sleepBtn = document.getElementById('web-sleep-btn') as HTMLButtonElement;
-    syncWebRenderBtn = () => {
-      if (!renderBtn) return;
-      const cur: RenderModeId = settings.renderMode === '3d' ? '3d' : '2.5d';
-      renderBtn.classList.toggle('active', cur === '3d');
-      renderBtn.textContent = translate('renderLabel', { mode: cur === '3d' ? '3D' : '2.5D' });
-    };
     syncWebPostureBtn = () => {
       if (!postureBtn) return;
       const cur = settings.posture ?? 'standing';
       postureBtn.classList.toggle('active', cur !== 'standing');
       postureBtn.textContent = translate('postureLabel', { posture: translate(cur) });
     };
-    syncWebRenderBtn();
     syncWebPostureBtn();
 
-    renderBtn?.addEventListener('click', () => void runAction(toggleRenderMode));
     postureBtn?.addEventListener('click', () => void runAction(togglePosture));
 
     document.querySelectorAll<HTMLButtonElement>('[data-web-preset]').forEach((btn) => {
@@ -547,7 +497,6 @@ async function bootstrap(): Promise<void> {
   const actions: Record<string, () => Promise<void>> = {
     'open-settings': openSettings,
     'open-workshop': openWorkshop,
-    'toggle-render-mode': toggleRenderMode,
     'toggle-posture': togglePosture,
     'toggle-click-through': toggleClickThrough,
     'camera-next': nextCamera,

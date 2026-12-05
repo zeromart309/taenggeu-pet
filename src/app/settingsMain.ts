@@ -557,7 +557,6 @@ async function bootstrap(): Promise<void> {
     ...LANGUAGES.map((locale) => [locale, LANGUAGE_NAMES[locale], true] as const),
   ]);
   addSelect('appearance-controls', 'theme', [['system', 'followSystem'], ['light', 'light'], ['dark', 'dark']]);
-  addSelect('appearance-controls', 'renderMode', [['2.5d', 'renderLite'], ['3d', 'render3d']]);
   addSelect('appearance-controls', 'cameraPreset', [
     ['classic-desk', 'classicDesk'], ['front-closeup', 'frontCloseup'],
     ['top-down', 'topDown'], ['corner-peek', 'cornerPeek'],

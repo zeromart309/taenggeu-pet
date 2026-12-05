@@ -136,7 +136,6 @@ fn update_appearance(
     slots: WorkshopSlotSelection,
     tints: BTreeMap<String, BTreeMap<String, String>>,
     keyboard_layout: Option<String>,
-    render_mode: Option<String>,
     camera_preset: Option<String>,
     keyboard_scale: Option<f64>,
     mouse_scale: Option<f64>,
@@ -156,7 +155,6 @@ fn update_appearance(
     PreferencesPatch {
         posture,
         keyboard_layout,
-        render_mode,
         camera_preset,
         keyboard_scale,
         mouse_scale,

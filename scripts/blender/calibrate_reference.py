@@ -30,7 +30,7 @@ def emoticon_profile():
     """Read the shared crown-to-base meridian as Blender latitudes and squared radii."""
     import numpy as np
 
-    source = ROOT / "src/engine/scene25d/eggProfile.json"
+    source = ROOT / "scripts/blender/egg-profile.json"
     profile = np.array(json.loads(source.read_text()))
     reference_radius = max(right-left for _, left, right in REGULAR_BODY) / 656
     return np.column_stack(((1-profile[:, 0])[::-1], (profile[::-1, 1]*reference_radius)**2))

@@ -4,7 +4,6 @@ export type { LanguagePreference } from '../i18n';
 
 export type ThemePreference = 'system' | 'light' | 'dark';
 export type KeyboardLayoutId = '65' | '75' | '108';
-export type RenderModeId = '2.5d' | '3d';
 export type CameraPresetId = 'classic-desk' | 'front-closeup' | 'top-down' | 'corner-peek';
 export type BodyVariantId = 'regular';
 export type PostureId = 'standing' | 'sitting' | 'auto';
@@ -57,7 +56,6 @@ export interface AppSettings {
   hideOnFullscreen: boolean;
   skinDirectory: string | null;
   keyboardLayout: KeyboardLayoutId;
-  renderMode: RenderModeId;
   cameraPreset: CameraPresetId;
   bodyVariant: BodyVariantId;
   posture: PostureId;

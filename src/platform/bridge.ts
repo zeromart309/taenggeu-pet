@@ -40,7 +40,6 @@ export function defaultSettings(): AppSettings {
     hideOnFullscreen: false,
     skinDirectory: null,
     keyboardLayout: '65',
-    renderMode: '2.5d',
     cameraPreset: 'classic-desk',
     bodyVariant: 'regular',
     posture: 'standing',
@@ -100,19 +99,16 @@ function normalizePosture(value: unknown): AppSettings['posture'] {
   return value === 'sitting' || value === 'auto' ? value : 'standing';
 }
 
-function normalizeRenderMode(value: unknown): AppSettings['renderMode'] {
-  return value === '3d' ? '3d' : '2.5d';
-}
-
 function loadBrowserSettings(): AppSettings {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    const parsed = { ...defaultSettings(), ...(raw ? JSON.parse(raw) : {}) };
+    const stored = raw ? JSON.parse(raw) : {};
+    delete stored.renderMode; // Legacy renderer selection.
+    const parsed = { ...defaultSettings(), ...stored };
     const legacySound = localStorage.getItem(SOUND_KEY);
     if (legacySound !== null) parsed.soundEnabled = legacySound === 'true';
     parsed.bodyVariant = 'regular';
     parsed.posture = normalizePosture(parsed.posture);
-    parsed.renderMode = normalizeRenderMode(parsed.renderMode);
     if (parsed.activePreset === 'giant-30cm-taenggeu') {
       parsed.activePreset = 'classic-fresh-taenggeu';
     }
@@ -144,7 +140,6 @@ export async function updateAppearance(params: {
   slots: AppSettings['slots'];
   tints: AppSettings['tints'];
   keyboardLayout?: AppSettings['keyboardLayout'];
-  renderMode?: AppSettings['renderMode'];
   cameraPreset?: AppSettings['cameraPreset'];
   keyboardScale?: number;
   mouseScale?: number;
@@ -181,7 +176,6 @@ export async function updateAppearance(params: {
     slots: params.slots,
     tints: params.tints,
     keyboardLayout: params.keyboardLayout ?? cur.keyboardLayout,
-    renderMode: params.renderMode ? normalizeRenderMode(params.renderMode) : cur.renderMode ?? '2.5d',
     cameraPreset: params.cameraPreset ?? cur.cameraPreset,
     keyboardScale:
       params.keyboardScale !== undefined
@@ -198,7 +192,7 @@ export async function updateAppearance(params: {
 
 export type PreferencesPatch = Partial<Pick<AppSettings,
   | 'petScale' | 'scale' | 'keyboardScale' | 'mouseScale' | 'mouseGap' | 'opacity'
-  | 'renderMode' | 'cameraPreset' | 'keyboardLayout' | 'posture' | 'fpsCap'
+  | 'cameraPreset' | 'keyboardLayout' | 'posture' | 'fpsCap'
   | 'theme' | 'language' | 'soundEnabled' | 'alwaysOnTop' | 'clickThrough' | 'globalInputEnabled'
   | 'privacyPasswordGuard' | 'powerSaveFullscreen' | 'hideOnFullscreen'
 >>;

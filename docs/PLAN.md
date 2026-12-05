@@ -1,6 +1,6 @@
 # Taenggeu Pet 项目进度与下一阶段规划
 
-> 目标：基于 2.5D/3D + Tauri v2 桌面宠物架构，打造**官方周边质感泰蛋桌面打字伴侣与 `TAENG-GEU STUDIO` 皮肤工坊生态**。
+> 目标：基于 3D + Tauri v2 桌面宠物架构，打造**官方周边质感泰蛋桌面打字伴侣与 `TAENG-GEU STUDIO` 皮肤工坊生态**。
 
 ---
 
@@ -9,7 +9,7 @@
 | 模块 | 当前状态 | 关键交付与代码落点 |
 | --- | --- | --- |
 | **3D 角色与周边外设体系** | 已完成 | Blender 5.2.1 LTS 产出 3 套校准蛋身基模（`taenggeu-fresh`、`taenggeu-baked-egg`、`taenggeu-baked-naked`，含站/坐双姿态脚部与 7 款官方表情）、4 套独立部件（`yellow-jagged-shell`、`polka-dot-cap`、`round-sunglasses`、`sauna-yangmeori`）及无表情圆润后掌锯齿鼠标 `taenggeu-mouse.glb`（[scripts/blender/README.md](../scripts/blender/README.md)） |
-| **2.5D / 3D 双引擎与互动状态机** | 已完成 | `Taenggeu25DScene` + `TaenggeuArt25D` 与 `TaenggeuScene` + `KeyboardStage` + `CuteMouse` + `PetStateMachine`：支持视线跟随、双眨眼、晃鼠惊讶、连戳鼓气 `💢`、拖拽惯性、站/坐姿切换与双轴体音效；已修正各相态（含捂眼/打盹）蛋形保真与 3D Fresh 原皮官方乳白/奶黄校色 |
+| **3D 引擎与互动状态机** | 已完成 | `TaenggeuScene` + `KeyboardStage` + `CuteMouse` + `PetStateMachine`：支持视线跟随、双眨眼、晃鼠惊讶、连戳鼓气 `💢`、拖拽惯性、站/坐姿切换与双轴体音效；已修正各相态（含捂眼/打盹）蛋形保真与 3D Fresh 原皮官方乳白/奶黄校色 |
 | **TAENG-GEU STUDIO 皮肤工坊** | 已完成 | 极简周边化 UI（[workshop.html](../workshop.html)）、双向聚焦配色定制（[src/app/workshopMain.ts](../src/app/workshopMain.ts)）、7 款表情试戴、键盘/鼠标 `65%–145%` 独立缩放、`.json` / `.taengpack` 皮肤导出与导入闭环 |
 | **Tauri 原生基础模块** | 待实机联调 | Rust 侧已编写窗口/托盘/键鼠 Hook/隐私/全屏降耗模块（`src-tauri/src/`），macOS 实机闭环与 Windows/Linux 跨平台及更新发布流待推进 |
 
@@ -19,15 +19,15 @@
 
 ### 已完成
 - [x] 建立仓库规范、Schema 校验（`workshop/schemas/` + `scripts/validate-workshop-pack.mjs`）与任务协作规范（[AGENTS.md](../AGENTS.md)）
-- [x] 完成 Blender 5.2.1 LTS 校准模型与 2.5D 同源轮廓（`eggProfile.json`）、7 款表情及蛋形鼠标
-- [x] 修复 2.5D/3D「捂眼」及全部相态的蛋形压扁变形问题，保持官方轮廓零形变
+- [x] 完成 Blender 5.2.1 LTS 校准模型与蛋形轮廓（`scripts/blender/egg-profile.json`）、7 款表情及蛋形鼠标
+- [x] 修复 3D「捂眼」及全部相态的蛋形压扁变形问题，保持官方轮廓零形变
 - [x] 校准 3D Fresh 原皮照明、`NeutralToneMapping` 与绒毛材质色彩，消除偏灰现象
 
 ### 下一阶段待确认规划：P0（桌面原生闭环）& P3（跨平台、签名与更新基础设施）
 
 #### P0：macOS 原生桌面闭环与操控细节
 - [x] **P0-1 窗口缩放、透明度与穿透临时拖动**：开放 `scale`（40%–160%）、`opacity`（30%–100%）与 `fpsCap`（30/60 FPS）热更新，并在开启鼠标穿透时支持按住 `Option` 临时拖拽解锁（`src/app/` + `src-tauri/`）
-- [x] **P0-2 隐私态增强与键盘隐身**：`privacy` 捂眼态彻底清除并静默 2.5D/3D 键盘与鼠标高亮反馈，保持蛋形零变形且不叠加额外遮罩（[src/app/petMain.ts](../src/app/petMain.ts) + 双引擎舞台）
+- [x] **P0-2 隐私态增强与键盘隐身**：`privacy` 捂眼态彻底清除并静默 3D 键盘与鼠标高亮反馈，保持蛋形零变形且不叠加额外遮罩（[src/app/petMain.ts](../src/app/petMain.ts) + 3D 舞台）
 - [x] **P0-3 macOS AX 隐私探测熔断与 `tauri dev` 实机联调**：为 [src-tauri/src/guards/privacy.rs](../src-tauri/src/guards/privacy.rs) 增加 50ms AX 超时与指数退避熔断；实机运行 `pnpm tauri dev` 并修复 [src-tauri/src/input/input_hook.rs](../src-tauri/src/input/input_hook.rs) 中 `CFRunLoopRunInMode(kCFRunLoopCommonModes)` 导致 100% CPU 空转的问题，确认 `NSStatusWindowLevel` 浮窗正常驻留（交互式密码框/Option 拖拽待授权后实操复测）
 
 #### P3：跨平台、打包签名与自动更新
@@ -37,7 +37,7 @@
 
 #### TaenggeuPet v0.1.0 独立首发与网站
 
-- [x] 独立站点包含 2.5D 互动首页、下载页和在线皮肤工坊，使用 `pnpm build:site` 输出至 `dist-site/`。
+- [x] 独立站点包含互动首页、下载页和在线皮肤工坊，使用 `pnpm build:site` 输出至 `dist-site/`。
 - [x] 应用默认从 Cloudflare Pages 的 `/releases/latest.json` 检查更新，与下载页共用 [清单生成脚本](../scripts/generate-release-manifest.mjs)的输出。
 - [x] 编写 [发布手册](RELEASE.md)，覆盖 macOS ad-hoc 签名、Windows x64 NSIS、Pages 静态首发与后续公开发行仓。
 - [x] 官网生产部署至 [taenggeu-pet.pages.dev](https://taenggeu-pet.pages.dev/)，首页、下载页、在线工坊及清单接口已验证。
@@ -69,7 +69,8 @@
 - [x] Windows 设置与托盘提供手动请求 UAC 的管理员重启入口。
 - [x] 外观设置可选皮肤目录、打开目录或恢复默认。可复制原自定义皮肤，保留源文件。
 - [x] 互动设置支持全屏自动隐藏，独立于全屏节能和手动隐藏。
-- [x] 外观设置可调整键鼠间距（50%–175%），2.5D 与 3D 即时更新，100% 保留原始布局。
+- [x] 外观设置可调整键鼠间距（50%–175%），3D 即时更新，100% 保留原始布局。
+- [x] 桌宠、工坊和官网试玩统一为 3D。旧版渲染模式字段不再影响启动。
 - [ ] 实机验收 Windows UAC 批准、取消和替代凭据，macOS 与 Windows 全屏切换，以及实际升级后的更新说明。
 
 #### 桌面设置与交互修复

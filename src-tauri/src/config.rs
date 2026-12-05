@@ -54,7 +54,6 @@ pub struct AppSettings {
     pub hide_on_fullscreen: bool,
     pub skin_directory: Option<PathBuf>,
     pub keyboard_layout: String,
-    pub render_mode: String,
     pub camera_preset: String,
     pub body_variant: String,
     pub posture: String,
@@ -87,7 +86,6 @@ impl Default for AppSettings {
             hide_on_fullscreen: false,
             skin_directory: None,
             keyboard_layout: "65".to_string(),
-            render_mode: "2.5d".to_string(),
             camera_preset: "classic-desk".to_string(),
             body_variant: "regular".to_string(),
             posture: "standing".to_string(),
@@ -108,7 +106,6 @@ pub struct PreferencesPatch {
     pub mouse_scale: Option<f64>,
     pub mouse_gap: Option<f64>,
     pub opacity: Option<f64>,
-    pub render_mode: Option<String>,
     pub camera_preset: Option<String>,
     pub keyboard_layout: Option<String>,
     pub posture: Option<String>,
@@ -143,9 +140,6 @@ impl PreferencesPatch {
         }
         if let Some(value) = self.opacity {
             settings.opacity = clamp_opacity(value);
-        }
-        if let Some(value) = self.render_mode {
-            settings.render_mode = normalize_render_mode(&value);
         }
         if let Some(value) = self.camera_preset {
             settings.camera_preset = normalize_camera_preset(&value);
@@ -205,13 +199,6 @@ pub fn normalize_keyboard_layout(raw: &str) -> String {
     match raw {
         "65" | "75" | "108" => raw.to_string(),
         _ => "65".to_string(),
-    }
-}
-
-pub fn normalize_render_mode(raw: &str) -> String {
-    match raw {
-        "3d" => "3d".to_string(),
-        _ => "2.5d".to_string(),
     }
 }
 
@@ -299,7 +286,6 @@ pub fn load_settings(app: &AppHandle) -> AppSettings {
     parsed.mouse_scale = clamp_desk_scale(parsed.mouse_scale);
     parsed.mouse_gap = clamp_mouse_gap(parsed.mouse_gap);
     parsed.keyboard_layout = normalize_keyboard_layout(&parsed.keyboard_layout);
-    parsed.render_mode = normalize_render_mode(&parsed.render_mode);
     parsed.camera_preset = normalize_camera_preset(&parsed.camera_preset);
     parsed.body_variant = normalize_body_variant(&parsed.body_variant);
     parsed.posture = normalize_posture(&parsed.posture);
@@ -329,11 +315,15 @@ mod tests {
 
     #[test]
     fn old_settings_receive_appearance_defaults() {
-        let settings: AppSettings = serde_json::from_str(r#"{"fpsCap":75}"#).unwrap();
+        let settings: AppSettings = serde_json::from_str(
+            r#"{"fpsCap":75,"renderMode":"2.5d","mouseGap":1.35,"posture":"sitting"}"#,
+        )
+        .unwrap();
         assert_eq!(settings.scale, 1.0);
         assert_eq!(settings.opacity, 1.0);
         assert_eq!(settings.pet_scale, 1.0);
-        assert_eq!(settings.mouse_gap, 1.0);
+        assert_eq!(settings.mouse_gap, 1.35);
+        assert_eq!(settings.posture, "sitting");
         assert_eq!(settings.theme, "system");
         assert_eq!(settings.language, "system");
         assert!(!settings.sound_enabled);

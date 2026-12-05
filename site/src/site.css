@@ -95,29 +95,7 @@ h1 {
 .hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-top: 24px; }
 
 .stage-card { min-width: 0; }
-.render-options {
-  display: flex;
-  width: fit-content;
-  gap: 2px;
-  margin-bottom: 10px;
-  padding: 3px;
-  background: var(--tint);
-  border-radius: 999px;
-}
-.render-options button {
-  min-width: 60px;
-  padding: 5px 12px;
-  border: 0;
-  border-radius: inherit;
-  color: var(--muted);
-  background: transparent;
-  font-size: .85rem;
-  font-weight: 680;
-}
-.render-options button[aria-pressed='true'] { background: var(--butter); color: var(--ink); }
-.render-options button[aria-disabled='true'] { cursor: wait; }
 .hero-stage { position: relative; height: clamp(235px, 31vw, 382px); background: #f3e8d5; border-radius: 14px; overflow: hidden; }
-.hero-stage > div { position: absolute; inset: 0; }
 .hero-stage canvas { display: block; width: 100%; height: 100%; cursor: pointer; }
 .stage-controls { display: flex; gap: 7px; flex-wrap: wrap; margin: 12px 0 0; border: 0; padding: 0; min-width: 0; }
 .stage-controls select { max-width: 100%; padding-right: 10px; }

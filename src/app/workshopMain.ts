@@ -1,6 +1,5 @@
 import '../style.css';
 import { createStage } from '../engine/createStage';
-import type { TaenggeuStage } from '../engine/stage';
 import {
   applyTranslations,
   getSiteLanguagePreference,
@@ -38,7 +37,6 @@ import type {
   KeyboardLayoutId,
   PetAnimationState,
   PostureId,
-  RenderModeId,
   SoundProfileId,
   WorkshopSlotId,
   WorkshopSlotSelection,
@@ -94,7 +92,6 @@ function cloneSettings(s: AppSettings): AppSettings {
     ...s,
     bodyVariant: 'regular',
     posture: s.posture ?? 'standing',
-    renderMode: s.renderMode === '3d' ? '3d' : '2.5d',
     keyboardScale: clampDeskScale(s.keyboardScale),
     mouseScale: clampDeskScale(s.mouseScale),
     slots: { ...s.slots },
@@ -129,7 +126,6 @@ function appearanceFingerprint(s: AppSettings): string {
     slots: s.slots,
     tints: sortedTints,
     keyboardLayout: s.keyboardLayout,
-    renderMode: s.renderMode === '3d' ? '3d' : '2.5d',
     cameraPreset: s.cameraPreset,
   });
 }
@@ -230,41 +226,12 @@ async function bootstrapWorkshop(): Promise<void> {
   localizeSound();
   let draft = cloneSettings(savedSnapshot);
   let previewState: PetAnimationState | null = null;
-  let activeRenderMode: RenderModeId = draft.renderMode;
-  let stageSeq = 0;
-  let scene: TaenggeuStage = await createStage(activeRenderMode, canvasHost, { orbit: true });
+  const scene = await createStage(canvasHost, { orbit: true });
   let customPresets = loadCustomPresets();
   let activeSlot: WorkshopSlotId = 'body_finish';
   let activeExprId: ExpressionId = 'auto';
   let autoRotate = false;
   let simTimerIds: number[] = [];
-
-  const syncRenderModeButtons = () => {
-    document.querySelectorAll<HTMLButtonElement>('[data-ws-render]').forEach((b) => {
-      b.classList.toggle('active', b.dataset.wsRender === draft.renderMode);
-    });
-  };
-
-  const ensureRenderMode = async (mode: RenderModeId): Promise<void> => {
-    const normalized: RenderModeId = mode === '3d' ? '3d' : '2.5d';
-    if (normalized === activeRenderMode) return;
-    const seq = ++stageSeq;
-    activeRenderMode = normalized;
-    scene.dispose();
-    canvasHost.innerHTML = '';
-    const nextStage = await createStage(normalized, canvasHost, { orbit: true });
-    if (seq !== stageSeq) {
-      nextStage.dispose();
-      return;
-    }
-    scene = nextStage;
-    scene.setForcedPreview(previewState);
-    scene.setForcedExpression(activeExprId);
-    scene.setAutoRotate(autoRotate);
-    scene.setSoundProfile(soundProfileSelect.value === 'walnut' ? 'walnut' : 'cream');
-    await scene.applySettings(draft);
-    scene.setDeskScale(draft.keyboardScale, draft.mouseScale, draft.mouseGap);
-  };
 
   for (const expr of BUILTIN_EXPRESSIONS) {
     const opt = document.createElement('option');
@@ -729,7 +696,6 @@ async function bootstrapWorkshop(): Promise<void> {
   const refreshStage = async () => {
     kbSelect.value = draft.keyboardLayout;
     camSelect.value = draft.cameraPreset;
-    syncRenderModeButtons();
     const currentPosture = draft.posture ?? 'standing';
     document.querySelectorAll<HTMLButtonElement>('[data-ws-posture]').forEach((b) => {
       b.classList.toggle('active', b.dataset.wsPosture === currentPosture);
@@ -742,7 +708,6 @@ async function bootstrapWorkshop(): Promise<void> {
     syncStageControls();
     syncScaleControls();
     syncDirtyUi();
-    await ensureRenderMode(draft.renderMode);
     await scene.applySettings(draft);
     scene.setDeskScale(draft.keyboardScale, draft.mouseScale, draft.mouseGap);
   };
@@ -828,17 +793,6 @@ async function bootstrapWorkshop(): Promise<void> {
     });
     window.addEventListener('languagechange', updateLanguage);
   }
-
-  document.querySelectorAll<HTMLButtonElement>('[data-ws-render]').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      const mode: RenderModeId = btn.dataset.wsRender === '3d' ? '3d' : '2.5d';
-      draft.renderMode = mode;
-      syncRenderModeButtons();
-      syncDirtyUi();
-      await ensureRenderMode(mode);
-      setNotice(mode === '3d' ? 'notice.render3d' : 'notice.render25d');
-    });
-  });
 
   document.querySelectorAll<HTMLButtonElement>('[data-ws-posture]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -1092,7 +1046,6 @@ async function bootstrapWorkshop(): Promise<void> {
         slots: draft.slots,
         tints: draft.tints,
         keyboardLayout: draft.keyboardLayout,
-        renderMode: draft.renderMode,
         cameraPreset: draft.cameraPreset,
         keyboardScale: draft.keyboardScale,
         mouseScale: draft.mouseScale,
