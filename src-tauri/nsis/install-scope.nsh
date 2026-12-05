@@ -267,9 +267,13 @@ Function ValidateDirectory
       IntOp $3 $3 + 1
       Goto validate_characters
     ${EndIf}
-  ClearErrors
-  GetFullPathName $0 "$INSTDIR"
-  IfErrors directory_invalid
+  ; NSIS GetFullPathName also looks up the final path component on disk.
+  ; Validate the canonical spelling even when the destination is new.
+  System::Call 'kernel32::GetFullPathNameW(w "$INSTDIR", i ${NSIS_MAX_STRLEN}, w .r0, p 0) i.r4'
+  ${If} $4 = 0
+  ${OrIf} $4 >= ${NSIS_MAX_STRLEN}
+    Return
+  ${EndIf}
   ${If} $0 != $INSTDIR
     Return
   ${EndIf}
