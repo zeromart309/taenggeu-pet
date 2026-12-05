@@ -6,6 +6,24 @@ TaenggeuPet 从 `v0.1.0` 开始独立编号和分发。旧 `taenggeu`、`taengge
 - 桌面端与下载页共用 `/releases/latest.json`。带部署 ID 的 Pages 地址用于预览验收，应用与清单始终引用正式域名。
 - Pages 首发安装包通过 `/releases/v0.1.0/` 静态分发。正式发布后保留原文件和 SHA-256，修订安装包时递增版本号。
 
+## 正式版本发布顺序
+
+1. 在源码仓更新版本号（`package.json`、`src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml` 和 `src-tauri/Cargo.lock`）、官网下载页的版本回退值以及 `docs/releases/v<版本>.{zh-CN,en}.md`。通过类型检查、构建、官方皮肤包校验和 Rust 检查后合入 `main`。
+2. 在源码仓为该提交创建 annotated tag 并推送。当前工作流由手动 dispatch 触发，推送 tag 后，从该 tag 运行 `release.yml`。例如发布 `v0.3.4`：
+
+   ```sh
+   git fetch origin main
+   git tag -a v0.3.4 origin/main -m "TaenggeuPet v0.3.4"
+   git push origin refs/tags/v0.3.4
+   gh workflow run release.yml --ref v0.3.4 -f release_tag=v0.3.4 -f release_candidate=true
+   ```
+
+3. 在 Actions 核对运行的提交与 tag 指向一致。等 Windows 和 macOS 构建、Windows 安装冒烟与发布校验通过后，下载这一运行的 `taenggeupet-verified-release`。四个安装或更新产物、SHA-256、macOS 更新签名和候选 `latest.json` 均取自该运行。
+4. 构建官网，将此次产物和清单放入版本目录，带上仍在分发的历次安装包。在 Pages 预览部署后，下载四个产物并核对大小和 SHA-256。再在公开发行仓 `zeromart309/taenggeu-pet-releases` 创建同版本 Release，匿名下载附件并核对哈希。
+5. 用同一套已验收的文件部署正式官网。核对官方下载页、`/releases/latest.json` 的版本和四个下载链接，再把线上 `latest.json` 回写源码仓。交付时附上源码 tag、Actions 运行、公开 Release 和官网下载页。若已发布的安装包需要更改，递增版本后重新发布。
+
+以下章节包含本地试包、清单生成和部署细节。正式发布按上面的顺序执行。
+
 ## 1. 构建并整理安装包
 
 在仓库根目录安装锁定依赖。确认 `package.json`、`src-tauri/tauri.conf.json` 和 `src-tauri/Cargo.toml` 的版本一致。每次构建使用空的 `release-assets/` 暂存目录，避免把旧版安装包收进新版清单。
@@ -59,7 +77,7 @@ v0.2.0 起用 `--notes-zh-file` 和 `--notes-en-file` 提供中英文更新日�
 
 ## 4. GitHub Releases 与中国大陆镜像
 
-从私有源码仓构建。在单独的公开发行仓用同一版本号创建 GitHub Release，公开仓只保存发布说明和安装附件。确认匿名下载成功后，把正式清单的安装包地址切到 GitHub Release 地址。桌面更新检查继续访问官网的 `/releases/latest.json`。
+从私有源码仓构建。在单独的公开发行仓用同一版本号创建 GitHub Release，公开仓只保存发布说明和安装附件。正式清单使用 Pages 主下载地址，GitHub Release 提供备用地址。桌面更新检查继续访问官网的 `/releases/latest.json`。
 
 准备保留 Pages 主下载和 GitHub 备用链接的版本时，先用 Pages 预览部署下载候选包，核对字节数和 SHA-256。GitHub Release 公开后，再匿名下载同一批附件并对照 Pages 预览的哈希。两处一致后才将候选 `latest.json` 切到正式 Pages，最后复查生产清单及其链接。
 
