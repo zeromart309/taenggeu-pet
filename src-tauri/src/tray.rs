@@ -123,14 +123,10 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
         });
     }
 
-    let icon = Image::from_bytes(include_bytes!("../icons/tray-icon-template.png"))?;
+    let icon = Image::from_bytes(include_bytes!("../icons/tray-icon-egg.png"))?;
 
-    let builder = TrayIconBuilder::with_id(TRAY_ID);
-    #[cfg(target_os = "macos")]
-    let builder = builder.icon_templated(icon);
-    #[cfg(not(target_os = "macos"))]
-    let builder = builder.icon(icon);
-    builder
+    TrayIconBuilder::with_id(TRAY_ID)
+        .icon(icon)
         .tooltip(labels.brand)
         .menu(&menu)
         .show_menu_on_left_click(true)
