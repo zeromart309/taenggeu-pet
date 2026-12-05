@@ -411,6 +411,10 @@ export async function applyBakedCursorPack(pack: BakedCursorPack): Promise<void>
   }
 }
 
+export async function recordCursorFrontendFailure(stage: 'platform' | 'bake' | 'apply'): Promise<void> {
+  if (isTauriRuntime) await invoke('record_cursor_frontend_failure', { stage });
+}
+
 export async function restoreSystemCursors(): Promise<void> {
   if (isTauriRuntime) {
     await invoke('restore_system_cursors');

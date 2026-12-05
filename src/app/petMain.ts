@@ -12,6 +12,7 @@ import { CAMERA_PRESETS, normalizeCameraPreset } from '../engine/cameraPresets';
 import {
   applyBuiltinPreset,
   applyBakedCursorPack,
+  recordCursorFrontendFailure,
   getPermissionStatus,
   getSettings,
   isTauriRuntime,
@@ -114,14 +115,18 @@ async function bootstrap(): Promise<void> {
     if (signature === cursorSignature) return;
     cursorSignature = signature;
     const revision = ++cursorRevision;
+    let failureStage: Parameters<typeof recordCursorFrontendFailure>[0] = 'platform';
     try {
       const permission = await getPermissionStatus();
       if (revision !== cursorRevision) return;
+      failureStage = 'bake';
       const pack = await bakeCursorPack(next, permission.platform === 'macos' ? 'companion' : 'windows');
+      failureStage = 'apply';
       if (revision === cursorRevision) await applyBakedCursorPack(pack);
     } catch (error) {
       if (revision !== cursorRevision) return;
       cursorSignature = '';
+      void recordCursorFrontendFailure(failureStage).catch(console.error);
       throw error;
     }
   };

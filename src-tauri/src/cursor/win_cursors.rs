@@ -1,3 +1,4 @@
+use super::diagnostics::record;
 use super::snapshot::{managed_roles, parse_snapshot, CursorSnapshot, RegistryValue, EXTRA_ROLES};
 use super::win_encoder::{encode_ani, encode_cur};
 use super::{BakedCursorPack, CursorRgbaFrame};
@@ -16,7 +17,8 @@ use windows_sys::Win32::System::Registry::{
     HKEY_CURRENT_USER, KEY_QUERY_VALUE, KEY_SET_VALUE, REG_SZ,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    SystemParametersInfoW, SPIF_SENDCHANGE, SPIF_UPDATEINIFILE, SPI_SETCURSORS,
+    DestroyCursor, LoadImageW, SystemParametersInfoW, IMAGE_CURSOR, LR_LOADFROMFILE,
+    SPIF_SENDCHANGE, SPIF_UPDATEINIFILE, SPI_SETCURSORS,
 };
 
 const CURSORS_REG_SUBKEY: &str = "Control Panel\\Cursors";
@@ -197,7 +199,10 @@ fn reload_system_cursors() -> Result<(), String> {
         )
     };
     if ok == 0 {
-        return Err("SystemParametersInfoW(SPI_SETCURSORS) failed".into());
+        return Err(format!(
+            "SystemParametersInfoW(SPI_SETCURSORS) failed: {}",
+            unsafe { windows_sys::Win32::Foundation::GetLastError() }
+        ));
     }
     Ok(())
 }
@@ -272,6 +277,33 @@ fn write_cursor_file(dir: &Path, filename: &str, bytes: &[u8]) -> Result<Registr
     })
 }
 
+fn load_cursor(app: &AppHandle, role: &str, kind: &str, path: &Path) -> Result<(), String> {
+    let wide: Vec<_> = path.as_os_str().encode_wide().chain([0]).collect();
+    let cursor = unsafe {
+        LoadImageW(
+            null_mut(),
+            wide.as_ptr(),
+            IMAGE_CURSOR,
+            0,
+            0,
+            LR_LOADFROMFILE,
+        )
+    };
+    if cursor.is_null() {
+        let code = unsafe { windows_sys::Win32::Foundation::GetLastError() };
+        record(
+            app,
+            &format!("load.failed role={role} format={kind} win32={code}"),
+        );
+        return Err(format!(
+            "{role}: Windows could not load {kind} cursor ({code})"
+        ));
+    }
+    unsafe { DestroyCursor(cursor) };
+    record(app, &format!("load.ok role={role} format={kind}"));
+    Ok(())
+}
+
 pub fn apply_pack(
     app: &AppHandle,
     pack: &BakedCursorPack,
@@ -280,7 +312,11 @@ pub fn apply_pack(
     let _operation = CURSOR_OPERATION
         .lock()
         .map_err(|_| "cursor operation lock poisoned")?;
-    claim_cursor_session(app)?;
+    record(app, "apply.begin");
+    if let Err(error) = claim_cursor_session(app) {
+        record(app, "apply.failed stage=session");
+        return Err(error);
+    }
     let backup = backup_path(app);
     let assets = cursor_assets_dir(app);
 
@@ -298,36 +334,100 @@ pub fn apply_pack(
     ];
     let extra_frames =
         EXTRA_ROLES.map(|(role, _)| pack.extra_role_frames.get(role).map(Vec::as_slice));
-    let encoded = managed_roles()
-        .zip(legacy_frames.into_iter().chain(extra_frames))
-        .map(|((role, stem), frames)| {
-            frames
-                .map(|frames| encode_role(role, stem, frames))
-                .transpose()
-        })
-        .collect::<Result<Vec<_>, _>>()?;
-
-    fs::create_dir_all(&assets).map_err(|error| format!("create cursor assets dir: {error}"))?;
-    let snapshot = snapshot_if_needed(&backup, &assets)?;
+    let mut assets_to_apply = Vec::new();
+    if let Err(error) = fs::create_dir_all(&assets) {
+        record(
+            app,
+            &format!("apply.failed stage=directory os={:?}", error.raw_os_error()),
+        );
+        return Err("create cursor asset directory failed".into());
+    }
+    for ((role, stem), frames) in managed_roles().zip(legacy_frames.into_iter().chain(extra_frames))
+    {
+        let Some(frames) = frames else {
+            assets_to_apply.push(None);
+            continue;
+        };
+        let (filename, bytes) = encode_role(role, stem, frames).inspect_err(|_| {
+            record(app, &format!("apply.failed stage=encode role={role}"));
+        })?;
+        let value = write_cursor_file(&assets, &filename, &bytes).inspect_err(|_| {
+            record(app, &format!("apply.failed stage=write role={role}"));
+        })?;
+        let kind = if frames.len() > 1 { "ani" } else { "cur" };
+        let value = match load_cursor(app, role, kind, &assets.join(&filename)) {
+            Ok(()) => value,
+            Err(_) if frames.len() > 1 => {
+                let (filename, bytes) = encode_role(role, stem, &frames[..1])?;
+                let value = write_cursor_file(&assets, &filename, &bytes)?;
+                load_cursor(app, role, "cur", &assets.join(&filename))?;
+                record(app, &format!("load.fallback role={role}"));
+                value
+            }
+            Err(error) => return Err(error),
+        };
+        assets_to_apply.push(Some(value));
+    }
+    let snapshot = snapshot_if_needed(&backup, &assets).inspect_err(|_| {
+        record(app, "apply.failed stage=backup");
+    })?;
+    record(app, &format!("backup.ready roles={}", snapshot.len()));
     let result = (|| {
         let key = open_cursors_key(KEY_QUERY_VALUE | KEY_SET_VALUE)?;
-        for ((role, stem), cursor) in managed_roles().zip(encoded) {
-            if let Some((filename, bytes)) = cursor {
-                let value = write_cursor_file(&assets, &filename, &bytes)?;
-                write_reg_value(key.0, role, &value)?;
+        for ((role, stem), cursor) in managed_roles().zip(&assets_to_apply) {
+            if let Some(value) = cursor {
+                write_reg_value(key.0, role, value).inspect_err(|error| {
+                    // Registry errors include only the fixed role and numeric status.
+                    record(app, &format!("registry.failed {error}"));
+                })?;
+                record(app, &format!("registry.ok role={role}"));
             } else if read_reg_value(key.0, role)?
                 .is_some_and(|value| is_managed_value(&value, stem, &assets, &backup))
             {
                 restore_role(key.0, role, &snapshot)?;
             }
         }
-        reload_system_cursors()
+        reload_system_cursors().inspect_err(|error| record(app, &format!("refresh.failed {error}")))
     })();
     if let Err(error) = result {
+        record(app, "apply.rollback.begin");
         restore_from_backup(&backup, &assets)
+            .inspect(|_| record(app, "apply.rollback.ok"))
+            .inspect_err(|_| record(app, "apply.rollback.failed"))
             .map_err(|restore| format!("{error}; restore failed: {restore}"))?;
         return Err(error);
     }
+    record(app, "apply.ok");
+    let handle = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(900));
+        let state = handle.state::<crate::AppState>();
+        if !state
+            .settings
+            .lock()
+            .is_ok_and(|settings| settings.cursor_enabled)
+        {
+            return;
+        }
+        let Ok(key) = open_cursors_key(KEY_QUERY_VALUE) else {
+            record(&handle, "readback.failed stage=open");
+            return;
+        };
+        for ((role, _), expected) in managed_roles().zip(assets_to_apply) {
+            if let Some(expected) = expected {
+                let status = match read_reg_value(key.0, role) {
+                    Ok(Some(value))
+                        if value.kind == expected.kind && value.bytes == expected.bytes =>
+                    {
+                        "ok"
+                    }
+                    Ok(_) => "changed",
+                    Err(_) => "failed",
+                };
+                record(&handle, &format!("readback.{status} role={role}"));
+            }
+        }
+    });
     Ok(())
 }
 
@@ -337,6 +437,8 @@ pub fn restore_cursors(app: &AppHandle) -> Result<(), String> {
         .map_err(|_| "cursor operation lock poisoned")?;
     claim_cursor_session(app)?;
     restore_from_backup(&backup_path(app), &cursor_assets_dir(app))
+        .inspect(|_| record(app, "restore.ok"))
+        .inspect_err(|_| record(app, "restore.failed"))
 }
 
 pub fn restore_from_backup(path: &Path, assets: &Path) -> Result<(), String> {

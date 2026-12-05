@@ -34,6 +34,7 @@ pub struct AppState {
     pub paused: Arc<AtomicBool>,
     fullscreen_hidden: AtomicBool,
     settings_window: Mutex<()>,
+    tray_update_requested: AtomicBool,
 }
 
 fn sync_native_language(app: &AppHandle) {
@@ -494,6 +495,21 @@ fn preferred_theme(theme: &str) -> Option<Theme> {
     }
 }
 
+#[tauri::command]
+fn take_tray_update_request(state: State<'_, AppState>) -> bool {
+    state.tray_update_requested.swap(false, Ordering::AcqRel)
+}
+
+pub(crate) fn open_settings_for_update(app: &AppHandle) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    state.tray_update_requested.store(true, Ordering::Release);
+    if let Err(error) = open_settings_window(app) {
+        state.tray_update_requested.store(false, Ordering::Release);
+        return Err(error);
+    }
+    app.emit_to("settings", "taeng-tray-update", ()).map_err(|error| error.to_string())
+}
+
 // Call from outside the event loop because WebView2 window creation can block it.
 pub(crate) fn open_settings_window(app: &AppHandle) -> Result<(), String> {
     let state = app.state::<AppState>();
@@ -584,6 +600,7 @@ pub fn run() {
                 paused: paused_arc.clone(),
                 fullscreen_hidden: AtomicBool::new(false),
                 settings_window: Mutex::new(()),
+                tray_update_requested: AtomicBool::new(false),
             });
 
             if let Some(win) = app.get_webview_window("main") {
@@ -649,6 +666,10 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             get_settings,
             cursor::apply_cursor_pack,
+            cursor::record_cursor_frontend_failure,
+            #[cfg(windows)]
+            cursor::diagnostics::export_cursor_diagnostics,
+            take_tray_update_request,
             cursor::restore_system_cursors,
             #[cfg(target_os = "macos")]
             cursor::export_macos_cape,

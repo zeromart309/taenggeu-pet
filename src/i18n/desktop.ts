@@ -39,6 +39,7 @@ const copy = {
   cursorRestoreOnQuitHint: ["退出泰蛋时恢复之前的 Windows 光标。", "Restores the previous Windows cursors when TaenggeuPet quits.", "탱그 종료 시 이전 Windows 커서를 복원합니다.", "終了時に以前の Windows カーソルへ戻します。"],
   cursorExportCape: ["导出 Mousecape 皮肤", "Export Mousecape skin", "Mousecape 스킨 내보내기", "Mousecape スキンを書き出す"],
   cursorExportedCape: ["已保存到下载文件夹 · {filename}", "Saved to Downloads · {filename}", "다운로드 폴더에 저장됨 · {filename}", "ダウンロードフォルダに保存しました · {filename}"],
+  cursorExportDiagnostics: ["导出诊断日志", "Export diagnostics", "진단 로그 내보내기", "診断ログを書き出す"],
   cursorError: ["光标操作失败。", "Cursor action failed.", "커서 작업에 실패했습니다.", "カーソルの操作に失敗しました。"],
   pet: ["泰蛋", "TaenggeuPet", "탱그", "テング"],
   settings: ["泰蛋设置", "TaenggeuPet Settings", "탱그 설정", "テング設定"],

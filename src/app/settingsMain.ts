@@ -1,4 +1,7 @@
 import '../settings.css';
+import { renderReleaseNotesMarkdown } from './releaseNotesMarkdown';
+import { invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 import { getVersion } from '@tauri-apps/api/app';
 import { version as buildVersion } from '../../package.json';
 import { applyTranslations, LANGUAGE_NAMES, LANGUAGES, resolveLanguage } from '../i18n';
@@ -287,10 +290,17 @@ function bindCursorControls(): void {
   const cape = document.createElement('button');
   cape.type = 'button';
   cape.dataset.i18n = 'cursorExportCape';
+  const diagnostics = document.createElement('button');
+  diagnostics.type = 'button';
+  diagnostics.dataset.i18n = 'cursorExportDiagnostics';
+  const cursorStatus = document.createElement('p');
+  cursorStatus.className = 'cursor-export-status';
+  cursorStatus.setAttribute('role', 'status');
+  cursorStatus.hidden = true;
   const actions = document.createElement('div');
   actions.className = 'settings-row cursor-actions';
-  actions.append(preview, reset, cape);
-  panel.append(actions);
+  actions.append(preview, reset, cape, diagnostics);
+  panel.append(actions, cursorStatus);
 
   const run = (button: HTMLButtonElement, action: () => Promise<void>) => {
     button.addEventListener('click', async () => {
@@ -305,7 +315,25 @@ function bindCursorControls(): void {
       }
     });
   };
-  run(reset, restoreSystemCursors);
+  let cursorError: string | undefined;
+  let diagnosticsName: string | undefined;
+  run(reset, async () => {
+    await restoreSystemCursors();
+    cursorError = undefined;
+    render();
+  });
+  run(diagnostics, async () => {
+    diagnosticsName = await invoke<string>('export_cursor_diagnostics');
+    render();
+  });
+  void listen<string>('taeng-cursor-error', ({ payload }) => {
+    cursorError = payload;
+    render();
+  }).catch(console.error);
+  void listen('taeng-cursor-applied', () => {
+    cursorError = undefined;
+    render();
+  }).catch(console.error);
   const exportStatus = document.createElement('p');
   exportStatus.className = 'cursor-export-status';
   exportStatus.setAttribute('role', 'status');
@@ -324,6 +352,12 @@ function bindCursorControls(): void {
     exportStatus.hidden = !exportedFilename;
     if (exportedFilename) exportStatus.textContent = translate('cursorExportedCape', { filename: exportedFilename });
     cape.hidden = platform !== 'macos';
+    diagnostics.hidden = platform !== 'windows';
+    cursorStatus.hidden = !cursorError && !diagnosticsName;
+    cursorStatus.textContent = [
+      cursorError ? `${translate('cursorError')} ${cursorError}` : '',
+      diagnosticsName ? translate('cursorExportedCape', { filename: diagnosticsName }) : '',
+    ].filter(Boolean).join(' ');
     document.getElementById('cursorRestoreOnQuit')!.closest('label')!.hidden = platform !== 'windows';
     (document.getElementById('cursorPresetId') as HTMLSelectElement).disabled = settings.cursorSkinMode !== 'preset';
     previewSettings = settings;
@@ -516,8 +550,9 @@ async function bindUpdates(): Promise<void> {
       });
     notesLabel.hidden = installed;
     notesText.setAttribute('aria-labelledby', installed ? confirmTitle.id : notesLabel.id);
-    notesText.textContent = localizeReleaseNotes(installed ? activeDialog.notes : activeDialog.release, language);
-    notes.hidden = !notesText.textContent;
+    const markdown = localizeReleaseNotes(installed ? activeDialog.notes : activeDialog.release, language);
+    renderReleaseNotesMarkdown(notesText, markdown);
+    notes.hidden = !notesText.hasChildNodes();
     confirmAction.textContent = actionLabel;
     confirmAction.hidden = installed;
     confirmCancel.textContent = translate(installed ? 'dismiss' : 'cancelUpdate');
@@ -619,6 +654,18 @@ async function bindUpdates(): Promise<void> {
     renderUpdates();
     showInstalledNotes();
   });
+
+  const consumeTrayRequest = async () => {
+    if (!await invoke<boolean>('take_tray_update_request')) return;
+    document.getElementById('tab-systemTab')!.click();
+    check.click();
+  };
+  try {
+    await listen('taeng-tray-update', () => void consumeTrayRequest().catch(console.error));
+    await consumeTrayRequest();
+  } catch (error) {
+    console.error(error);
+  }
 
   const cacheRevision = revision;
   try {

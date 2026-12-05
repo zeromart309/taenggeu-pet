@@ -1,5 +1,7 @@
 #[cfg(any(target_os = "macos", test))]
 pub mod cape_export;
+#[cfg(any(windows, test))]
+pub mod diagnostics;
 #[cfg(target_os = "macos")]
 pub mod macos_overlay;
 #[cfg(any(windows, test))]
@@ -84,7 +86,10 @@ pub fn init(app: &AppHandle, initial_settings: &AppSettings) {
     macos_overlay::start(app.clone());
 
     #[cfg(windows)]
+    diagnostics::record(app, "cursor.startup");
+    #[cfg(windows)]
     if win_cursors::has_pending_backup(app) {
+        diagnostics::record(app, "restore.trigger=startup");
         if let Err(error) = win_cursors::restore_cursors(app) {
             eprintln!("Restore cursor backup on startup: {error}");
         }
@@ -101,6 +106,7 @@ pub fn set_enabled(app: &AppHandle, enabled: bool) -> Result<(), String> {
         }
         #[cfg(windows)]
         if win_cursors::has_pending_backup(app) {
+            diagnostics::record(app, "restore.trigger=disable");
             win_cursors::restore_cursors(app)?;
         }
     }
@@ -174,6 +180,7 @@ pub fn on_app_exit(app: &AppHandle) {
             && win_cursors::owns_cursor_session()
             && win_cursors::has_pending_backup(app)
         {
+            diagnostics::record(app, "restore.trigger=exit");
             let _ = win_cursors::restore_cursors(app);
         }
     }
@@ -203,11 +210,42 @@ pub fn apply_cursor_pack(app: AppHandle, pack: BakedCursorPack) -> Result<(), St
     macos_overlay::apply_pack(&app, &pack)?;
 
     #[cfg(windows)]
-    win_cursors::apply_pack(&app, &pack, settings.cursor_keep_text_beam)?;
+    if let Err(error) = win_cursors::apply_pack(&app, &pack, settings.cursor_keep_text_beam) {
+        use tauri::Emitter;
+        let _ = app.emit("taeng-cursor-error", &error);
+        return Err(error);
+    }
 
+    #[cfg(windows)]
+    {
+        use tauri::Emitter;
+        let _ = app.emit("taeng-cursor-applied", ());
+    }
     *signature = pack.signature;
 
     Ok(())
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum CursorFrontendStage {
+    Platform,
+    Bake,
+    Apply,
+}
+
+#[tauri::command]
+pub fn record_cursor_frontend_failure(app: AppHandle, stage: CursorFrontendStage) {
+    #[cfg(windows)]
+    diagnostics::record(
+        &app,
+        match stage {
+            CursorFrontendStage::Platform => "frontend.failed stage=platform",
+            CursorFrontendStage::Bake => "frontend.failed stage=bake",
+            CursorFrontendStage::Apply => "frontend.failed stage=apply-ipc",
+        },
+    );
+    let _ = (app, stage);
 }
 
 #[tauri::command]

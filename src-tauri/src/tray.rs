@@ -21,6 +21,7 @@ struct TrayHandles {
     #[cfg(windows)]
     restart_as_administrator: Option<MenuItem<Wry>>,
     cursor: CheckMenuItem<Wry>,
+    check_for_updates: MenuItem<Wry>,
 }
 
 fn handles_store() -> &'static Mutex<Option<TrayHandles>> {
@@ -75,6 +76,7 @@ pub fn sync_tray_language(app: &AppHandle, labels: &DesktopLabels) {
     let _ = handles.open_workshop.set_text(labels.workshop);
     let _ = handles.click_through.set_text(labels.click_through);
     let _ = handles.cursor.set_text(labels.cursor);
+    let _ = handles.check_for_updates.set_text(labels.check_for_updates);
     let _ = handles.quit.set_text(labels.quit);
     #[cfg(windows)]
     if let Some(item) = handles.restart_as_administrator {
@@ -124,6 +126,7 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
         cursor_enabled(app),
         None::<&str>,
     )?;
+    let check_for_updates = MenuItem::with_id(app, "tray_check_updates", labels.check_for_updates, true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "tray_quit", labels.quit, true, None::<&str>)?;
     let separator = PredefinedMenuItem::separator(app)?;
     let menu = Menu::with_items(
@@ -150,7 +153,7 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
     } else {
         None
     };
-    menu.append_items(&[&separator, &quit])?;
+    menu.append_items(&[&separator, &check_for_updates, &quit])?;
 
     if let Ok(mut guard) = handles_store().lock() {
         *guard = Some(TrayHandles {
@@ -162,6 +165,7 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
             #[cfg(windows)]
             restart_as_administrator: restart_as_administrator_item,
             cursor,
+            check_for_updates,
         });
     }
 
@@ -217,6 +221,14 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
                     eprintln!("Change cursor mode: {error}");
                     sync_tray_checks(app);
                 }
+            }
+            "tray_check_updates" => {
+                let app = app.clone();
+                tauri::async_runtime::spawn_blocking(move || {
+                    if let Err(error) = crate::open_settings_for_update(&app) {
+                        eprintln!("Open update settings: {error}");
+                    }
+                });
             }
             "tray_quit" => app.exit(0),
             #[cfg(windows)]
