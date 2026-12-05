@@ -315,6 +315,7 @@ Function ValidateDirectory
     ${If} $4 != -1
       IntOp $5 $4 & 0x410
       ${If} $5 != 0x10 ; Directory and no reparse point
+        IntOp $LocationCheck 2000 + $5
         Return
       ${EndIf}
       ${If} $2 == ""
@@ -322,6 +323,7 @@ Function ValidateDirectory
       ${EndIf}
     ${ElseIf} $6 != 2
     ${AndIf} $6 != 3
+      IntOp $LocationCheck 1000 + $6
       Return
     ${EndIf}
     ${If} $3 > 3
@@ -339,8 +341,8 @@ Function ValidateDirectory
   ${If} $2 == ""
     Return
   ${EndIf}
-  ; GetTempFileName creates an exclusive zero-byte probe in the nearest
   StrCpy $LocationCheck 17
+  ; GetTempFileName creates an exclusive zero-byte probe in the nearest
   ; existing parent. Do not create the installation directory during preflight.
   System::Call 'kernel32::GetTempFileNameW(w r2, w "tgp", i 0, w .r0) i.r4'
   ${If} $4 = 0

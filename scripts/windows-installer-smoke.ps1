@@ -156,6 +156,11 @@ try {
     Invoke-Uninstall -Directory $legacyDirectory
 } catch {
     Write-Warning "Windows installer smoke test failed during '$phase'."
+    $ancestor = [IO.DirectoryInfo]::new($defaultDirectory)
+    while ($null -ne $ancestor) {
+        Write-Host "Destination ancestor: $($ancestor.FullName) ($($ancestor.Attributes))"
+        $ancestor = $ancestor.Parent
+    }
     foreach ($path in $cleanPaths) {
         Write-Host "Exists=$(Test-Path -LiteralPath $path -ErrorAction SilentlyContinue) $path"
     }
