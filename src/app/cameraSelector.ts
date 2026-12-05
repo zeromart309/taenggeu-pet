@@ -103,9 +103,9 @@ export function createCameraSelector(options: CameraSelectorOptions): CameraSele
   const centerGroup = svgEl('g', { class: 'cam-center-emblem' });
   centerGroup.append(
     // Keyboard bar in front (+Z = down on radar)
-    svgEl('rect', { class: 'cam-mini-kb', x: CENTER_X - 18, y: CENTER_Y + 6, width: 26, height: 8, rx: 2.5 }),
-    // Mouse dot on right side (+X)
-    svgEl('ellipse', { class: 'cam-mini-mouse', cx: CENTER_X + 15, cy: CENTER_Y + 10, rx: 4.5, ry: 5.5 }),
+    svgEl('rect', { class: 'cam-mini-kb', x: CENTER_X - 8, y: CENTER_Y + 6, width: 26, height: 8, rx: 2.5 }),
+    // The mouse sits at negative X in world space, to the right when viewed from the front.
+    svgEl('ellipse', { class: 'cam-mini-mouse', cx: CENTER_X - 15, cy: CENTER_Y + 10.5, rx: 4.5, ry: 5.5 }),
     // Taenggeu egg silhouette
     svgEl('ellipse', { class: 'cam-mini-egg', cx: CENTER_X, cy: CENTER_Y - 5, rx: 11.5, ry: 13.5 }),
     // Custard bottom shell hint
