@@ -1,4 +1,5 @@
 mod config;
+mod cursor;
 mod guards;
 mod input;
 mod locale;
@@ -80,12 +81,21 @@ fn apply_preferences(app: &AppHandle, patch: PreferencesPatch) -> Result<AppSett
         .lock()
         .map_err(|_| "settings lock poisoned")?;
     let mut snapshot = guard.clone();
+    let retry_cursor_restore = patch.cursor_enabled == Some(false);
     patch.apply(&mut snapshot);
     if snapshot == *guard {
+        if retry_cursor_restore {
+            cursor::set_enabled(app, false)?;
+        }
         return Ok(snapshot);
     }
     save_settings(app, &snapshot)?;
     let previous = std::mem::replace(&mut *guard, snapshot.clone());
+    let cursor_result = if snapshot.cursor_enabled != previous.cursor_enabled {
+        cursor::set_enabled(app, snapshot.cursor_enabled)
+    } else {
+        Ok(())
+    };
     drop(guard);
 
     resize_pet_window(app, &previous, &snapshot);
@@ -114,6 +124,7 @@ fn apply_preferences(app: &AppHandle, patch: PreferencesPatch) -> Result<AppSett
     }
     // The privacy and fullscreen watchers read the committed settings on each poll.
     emit_settings(app, &snapshot);
+    cursor_result?;
     Ok(snapshot)
 }
 
@@ -414,6 +425,7 @@ pub fn toggle_pet_visibility(app: &AppHandle) {
         ) {
             state.paused.store(manual_hidden, Ordering::SeqCst);
             input::input_hook::set_paused(manual_hidden);
+            cursor::set_paused(&handle, manual_hidden);
             tray::sync_tray_checks(&handle);
         }
     });
@@ -537,6 +549,25 @@ pub fn open_workshop_window(app: &AppHandle) -> Result<(), String> {
 pub fn run() {
     let builder = tauri::Builder::default();
     let context = tauri::generate_context!();
+    #[cfg(windows)]
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--restore-cursors-for-uninstall")) {
+        let result = (|| {
+            let roaming = std::env::var_os("APPDATA").ok_or("APPDATA unavailable")?;
+            let local = std::env::var_os("LOCALAPPDATA").ok_or("LOCALAPPDATA unavailable")?;
+            let bundle = &context.config().identifier;
+            let directory = std::path::PathBuf::from(roaming).join(bundle);
+            let backup = directory.join("cursor-backup.json");
+            if !backup.try_exists().map_err(|error| error.to_string())? {
+                return Ok(());
+            }
+            let _cursor_session = cursor::win_cursors::lock_cursor_directory(&directory)?;
+            cursor::win_cursors::restore_from_backup(
+                &backup,
+                &std::path::PathBuf::from(local).join(bundle).join("cursors"),
+            )
+        })();
+        std::process::exit(if result.is_ok() { 0 } else { 1 });
+    }
     #[cfg(target_os = "macos")]
     let (builder, context) = updater::configure_macos(builder, context);
     builder
@@ -596,6 +627,7 @@ pub fn run() {
                 let _ = win.set_always_on_top(initial_settings.always_on_top);
             }
 
+            cursor::init(handle, &initial_settings);
             tray::setup_tray(handle)?;
             sync_native_language(handle);
             input::input_hook::start(handle.clone(), initial_settings.global_input_enabled);
@@ -616,6 +648,10 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             get_settings,
+            cursor::apply_cursor_pack,
+            cursor::restore_system_cursors,
+            #[cfg(target_os = "macos")]
+            cursor::export_macos_cape,
             update_appearance,
             update_preferences,
             save_window_position,
@@ -645,10 +681,13 @@ pub fn run() {
         ])
         .build(context)
         .expect("error while building TaenggeuPet")
-        .run(|_app, event| {
+        .run(|app, event| {
+            #[cfg(windows)]
             if matches!(event, tauri::RunEvent::Ready) {
-                #[cfg(windows)]
                 windows_elevation::startup_ready();
+            }
+            if matches!(event, tauri::RunEvent::Exit) {
+                cursor::on_app_exit(app);
             }
         });
 }

@@ -20,6 +20,7 @@ struct TrayHandles {
     click_through: CheckMenuItem<Wry>,
     #[cfg(windows)]
     restart_as_administrator: Option<MenuItem<Wry>>,
+    cursor: CheckMenuItem<Wry>,
 }
 
 fn handles_store() -> &'static Mutex<Option<TrayHandles>> {
@@ -41,6 +42,14 @@ fn click_through_enabled(app: &AppHandle) -> bool {
         .unwrap_or(false)
 }
 
+fn cursor_enabled(app: &AppHandle) -> bool {
+    app.state::<AppState>()
+        .settings
+        .lock()
+        .map(|settings| settings.cursor_enabled)
+        .unwrap_or(false)
+}
+
 pub fn sync_tray_checks(app: &AppHandle) {
     let Some(handles) = handles_store().lock().ok().and_then(|guard| guard.clone()) else {
         return;
@@ -52,6 +61,7 @@ pub fn sync_tray_checks(app: &AppHandle) {
     let _ = handles
         .click_through
         .set_checked(click_through_enabled(app));
+    let _ = handles.cursor.set_checked(cursor_enabled(app));
 }
 
 pub fn sync_tray_language(app: &AppHandle, labels: &DesktopLabels) {
@@ -64,6 +74,7 @@ pub fn sync_tray_language(app: &AppHandle, labels: &DesktopLabels) {
     let _ = handles.open_settings.set_text(labels.settings);
     let _ = handles.open_workshop.set_text(labels.workshop);
     let _ = handles.click_through.set_text(labels.click_through);
+    let _ = handles.cursor.set_text(labels.cursor);
     let _ = handles.quit.set_text(labels.quit);
     #[cfg(windows)]
     if let Some(item) = handles.restart_as_administrator {
@@ -105,6 +116,14 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
         click_through_enabled(app),
         None::<&str>,
     )?;
+    let cursor = CheckMenuItem::with_id(
+        app,
+        "tray_cursor",
+        labels.cursor,
+        cfg!(any(target_os = "macos", windows)),
+        cursor_enabled(app),
+        None::<&str>,
+    )?;
     let quit = MenuItem::with_id(app, "tray_quit", labels.quit, true, None::<&str>)?;
     let separator = PredefinedMenuItem::separator(app)?;
     let menu = Menu::with_items(
@@ -114,6 +133,7 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
             &open_settings,
             &open_workshop,
             &click_through,
+            &cursor,
         ],
     )?;
     #[cfg(windows)]
@@ -141,6 +161,7 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
             click_through,
             #[cfg(windows)]
             restart_as_administrator: restart_as_administrator_item,
+            cursor,
         });
     }
 
@@ -186,6 +207,16 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
                     .map(|s| s.click_through)
                     .unwrap_or(false);
                 apply_click_through_and_save(app, next);
+            }
+            "tray_cursor" => {
+                let result = crate::apply_preferences(app, crate::config::PreferencesPatch {
+                    cursor_enabled: Some(!cursor_enabled(app)),
+                    ..Default::default()
+                });
+                if let Err(error) = result {
+                    eprintln!("Change cursor mode: {error}");
+                    sync_tray_checks(app);
+                }
             }
             "tray_quit" => app.exit(0),
             #[cfg(windows)]

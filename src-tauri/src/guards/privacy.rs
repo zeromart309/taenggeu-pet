@@ -32,6 +32,7 @@ pub fn start_password_privacy_watcher(
                     active = false;
                     clear_streak = 0;
                     input_hook::set_password_privacy_active(false);
+                    crate::cursor::set_privacy_hidden(&app, false);
                     let _ = app.emit("taeng-privacy", false);
                 }
                 continue;
@@ -48,6 +49,7 @@ pub fn start_password_privacy_watcher(
                 if !active {
                     active = true;
                     input_hook::set_password_privacy_active(true);
+                    crate::cursor::set_privacy_hidden(&app, true);
                     let _ = app.emit("taeng-privacy", true);
                 }
             } else if active {
@@ -56,6 +58,7 @@ pub fn start_password_privacy_watcher(
                     active = false;
                     clear_streak = 0;
                     input_hook::set_password_privacy_active(false);
+                    crate::cursor::set_privacy_hidden(&app, false);
                     let _ = app.emit("taeng-privacy", false);
                 }
             }

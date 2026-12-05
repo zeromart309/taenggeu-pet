@@ -7,6 +7,8 @@ import {
   applyBuiltinPreset,
   checkForUpdates,
   defaultSettings,
+  exportMacosCape,
+  restoreSystemCursors,
   getCachedUpdateInfo,
   getPermissionStatus,
   getSettings,
@@ -27,6 +29,8 @@ import {
   type UpdateInfo,
 } from '../platform/bridge';
 import type { AppSettings, PermissionStatus } from '../state/types';
+import { bakeCursorPack, CURSOR_FRAME_MS, CURSOR_ROLES, drawCursorPreviewCanvas, type CursorRole } from '../cursor/baker';
+import { BUILTIN_CURSOR_PRESETS } from '../cursor/catalog';
 import { BUILTIN_PRESETS } from '../workshop/catalog';
 import { bindSkinDirectory } from './skinDirectorySettings';
 import { createCameraSelector } from './cameraSelector';
@@ -41,7 +45,8 @@ import {
 type SettingKey = keyof PreferencesPatch;
 type ScaleKey = 'scale' | 'petScale' | 'keyboardScale' | 'mouseScale' | 'mouseGap' | 'opacity';
 type ToggleKey = 'clickThrough' | 'alwaysOnTop' | 'soundEnabled' | 'globalInputEnabled'
-  | 'privacyPasswordGuard' | 'powerSaveFullscreen' | 'hideOnFullscreen';
+  | 'privacyPasswordGuard' | 'powerSaveFullscreen' | 'hideOnFullscreen'
+  | 'cursorEnabled' | 'cursorRestoreOnQuit' | 'cursorKeepTextBeam';
 
 const defaults = defaultSettings();
 const nativeVersion = isTauriRuntime ? getVersion().catch((error) => {
@@ -217,6 +222,115 @@ function addToggle(panel: string, key: ToggleKey, name: string, description: str
   document.getElementById(panel)!.append(row);
 }
 
+function bindCursorControls(): void {
+  const panel = document.createElement('div');
+  panel.id = 'cursor-controls';
+  panel.className = 'settings-panel';
+  const section = document.createElement('section');
+  section.className = 'settings-section';
+  const title = document.createElement('h2');
+  title.id = 'section-cursor';
+  title.dataset.i18n = 'cursorEnabled';
+  section.setAttribute('aria-labelledby', title.id);
+  section.hidden = true;
+  section.append(title, panel);
+  document.getElementById('appearance-controls')!.parentElement!.after(section);
+  addToggle(panel.id, 'cursorEnabled', 'cursorEnabled', 'cursorEnabledHint');
+  addSelect(panel.id, 'cursorSkinMode', [['follow-pet', 'cursorFollowPet'], ['preset', 'cursorPreset']]);
+  addSelect(panel.id, 'cursorPresetId', BUILTIN_CURSOR_PRESETS.map(({ id, i18nKey }) => [id, i18nKey]));
+  addSelect(panel.id, 'cursorSize', [24, 32, 40, 48, 56, 64].map((size) => [size, `${size} px`, true]));
+  addToggle(panel.id, 'cursorKeepTextBeam', 'cursorKeepTextBeam', 'cursorKeepTextBeamHint');
+  addToggle(panel.id, 'cursorRestoreOnQuit', 'cursorRestoreOnQuit', 'cursorRestoreOnQuitHint');
+
+  const preview = document.createElement('canvas');
+  preview.width = preview.height = 96;
+  preview.setAttribute('aria-hidden', 'true');
+  const previewRow = document.createElement('div');
+  previewRow.className = 'settings-row';
+  const previewLabel = document.createElement('label');
+  previewLabel.htmlFor = 'cursor-preview-role';
+  previewLabel.dataset.i18n = 'cursorPreviewRole';
+  const roleSelect = document.createElement('select');
+  roleSelect.id = previewLabel.htmlFor;
+  for (const role of CURSOR_ROLES) {
+    const option = new Option('', role);
+    option.dataset.i18n = `cursorRole${role}`;
+    roleSelect.add(option);
+  }
+  previewRow.append(previewLabel, roleSelect);
+  panel.append(previewRow);
+  let previewSettings = saved;
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let previewStart = performance.now();
+  let previewTimer: number | undefined;
+  const renderPreview = () => {
+    if (section.hidden || document.hidden) return;
+    const role = roleSelect.value as CursorRole;
+    drawCursorPreviewCanvas(preview, previewSettings, role, reducedMotion.matches ? 0 : performance.now() - previewStart);
+  };
+  roleSelect.addEventListener('change', () => {
+    previewStart = performance.now();
+    renderPreview();
+  });
+  new IntersectionObserver(([entry]) => {
+    clearInterval(previewTimer);
+    if (!entry.isIntersecting) return;
+    renderPreview();
+    previewTimer = window.setInterval(() => {
+      if (!reducedMotion.matches) renderPreview();
+    }, CURSOR_FRAME_MS);
+  }).observe(preview);
+  reducedMotion.addEventListener('change', renderPreview);
+  const reset = document.createElement('button');
+  reset.type = 'button';
+  reset.dataset.i18n = 'cursorRestore';
+  const cape = document.createElement('button');
+  cape.type = 'button';
+  cape.dataset.i18n = 'cursorExportCape';
+  const actions = document.createElement('div');
+  actions.className = 'settings-row cursor-actions';
+  actions.append(preview, reset, cape);
+  panel.append(actions);
+
+  const run = (button: HTMLButtonElement, action: () => Promise<void>) => {
+    button.addEventListener('click', async () => {
+      button.disabled = true;
+      errorMessage.hidden = true;
+      try {
+        await action();
+      } catch (error) {
+        showError('cursorError', error);
+      } finally {
+        button.disabled = false;
+      }
+    });
+  };
+  run(reset, restoreSystemCursors);
+  const exportStatus = document.createElement('p');
+  exportStatus.className = 'cursor-export-status';
+  exportStatus.setAttribute('role', 'status');
+  exportStatus.hidden = true;
+  panel.append(exportStatus);
+  let exportedFilename: string | undefined;
+  run(cape, async () => {
+    exportStatus.hidden = true;
+    exportedFilename = undefined;
+    exportedFilename = await exportMacosCape(await bakeCursorPack(saved, 'cape'));
+    render();
+  });
+  renderControls.push((settings) => {
+    const platform = permissions?.platform;
+    section.hidden = platform !== 'windows' && platform !== 'macos';
+    exportStatus.hidden = !exportedFilename;
+    if (exportedFilename) exportStatus.textContent = translate('cursorExportedCape', { filename: exportedFilename });
+    cape.hidden = platform !== 'macos';
+    document.getElementById('cursorRestoreOnQuit')!.closest('label')!.hidden = platform !== 'windows';
+    (document.getElementById('cursorPresetId') as HTMLSelectElement).disabled = settings.cursorSkinMode !== 'preset';
+    previewSettings = settings;
+    renderPreview();
+  });
+}
+
 function renderPermissions(status: PermissionStatus): void {
   permissions = status;
   document.getElementById('permissions-section')!.hidden = status.platform !== 'macos';
@@ -224,6 +338,7 @@ function renderPermissions(status: PermissionStatus): void {
     void loadAutostart();
     void loadAdministratorAction();
   }
+  render();
   translatePermissionStatus(status);
   renderUpdates();
 }
@@ -603,6 +718,7 @@ async function bootstrap(): Promise<void> {
 
   if (isTauriRuntime) {
     bindMaintenance();
+    bindCursorControls();
     renderControls.push(bindSkinDirectory(document.getElementById('skin-controls')!, translate, showError));
     addToggle('display-controls', 'alwaysOnTop', 'alwaysOnTop', 'alwaysOnTopHint');
     addToggle('privacy-controls', 'clickThrough', 'clickThrough', 'clickThroughHint');

@@ -515,6 +515,16 @@ Section Uninstall
 
   !insertmacro RequireAppClosed
 
+  ${If} $UpdateMode <> 1
+    ClearErrors
+    ExecWait '"$INSTDIR\${MAINBINARYNAME}.exe" --restore-cursors-for-uninstall' $R0
+    ${If} ${Errors}
+    ${OrIf} $R0 != 0
+      SetErrorLevel 1
+      Abort
+    ${EndIf}
+  ${EndIf}
+
   ; Delete the app directory and its content from disk
   ; Copy main executable
   Delete "$INSTDIR\${MAINBINARYNAME}.exe"

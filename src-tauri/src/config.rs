@@ -61,6 +61,12 @@ pub struct AppSettings {
     pub slots: WorkshopSlotSelection,
     pub tints: BTreeMap<String, BTreeMap<String, String>>,
     pub fps_cap: u32,
+    pub cursor_enabled: bool,
+    pub cursor_skin_mode: String,
+    pub cursor_preset_id: String,
+    pub cursor_size: u32,
+    pub cursor_restore_on_quit: bool,
+    pub cursor_keep_text_beam: bool,
 }
 
 impl Default for AppSettings {
@@ -93,6 +99,12 @@ impl Default for AppSettings {
             slots: WorkshopSlotSelection::default(),
             tints: BTreeMap::new(),
             fps_cap: 60,
+            cursor_enabled: false,
+            cursor_skin_mode: "follow-pet".into(),
+            cursor_preset_id: "classic-fresh-cursor".into(),
+            cursor_size: 40,
+            cursor_restore_on_quit: true,
+            cursor_keep_text_beam: true,
         }
     }
 }
@@ -110,6 +122,12 @@ pub struct PreferencesPatch {
     pub keyboard_layout: Option<String>,
     pub posture: Option<String>,
     pub fps_cap: Option<u32>,
+    pub cursor_enabled: Option<bool>,
+    pub cursor_skin_mode: Option<String>,
+    pub cursor_preset_id: Option<String>,
+    pub cursor_size: Option<u32>,
+    pub cursor_restore_on_quit: Option<bool>,
+    pub cursor_keep_text_beam: Option<bool>,
     pub theme: Option<String>,
     pub language: Option<String>,
     pub sound_enabled: Option<bool>,
@@ -123,6 +141,24 @@ pub struct PreferencesPatch {
 
 impl PreferencesPatch {
     pub fn apply(self, settings: &mut AppSettings) {
+        if let Some(value) = self.cursor_enabled {
+            settings.cursor_enabled = value;
+        }
+        if let Some(value) = self.cursor_skin_mode {
+            settings.cursor_skin_mode = value;
+        }
+        if let Some(value) = self.cursor_preset_id {
+            settings.cursor_preset_id = value;
+        }
+        if let Some(value) = self.cursor_size {
+            settings.cursor_size = value.clamp(24, 64);
+        }
+        if let Some(value) = self.cursor_keep_text_beam {
+            settings.cursor_keep_text_beam = value;
+        }
+        if let Some(value) = self.cursor_restore_on_quit {
+            settings.cursor_restore_on_quit = value;
+        }
         if let Some(value) = self.pet_scale {
             settings.pet_scale = clamp_desk_scale(value);
         }

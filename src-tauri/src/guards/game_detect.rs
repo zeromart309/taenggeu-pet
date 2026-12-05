@@ -60,6 +60,7 @@ pub fn start_fullscreen_power_watcher(
                 .flatten();
             let fullscreen = detected.is_some();
             let (reason, hidden) = options.effects(detected);
+            crate::cursor::set_fullscreen_hidden(&app, hidden || reason.is_some());
 
             if reason != last_reason {
                 let _ = app.emit(

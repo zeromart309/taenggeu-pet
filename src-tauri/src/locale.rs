@@ -118,6 +118,7 @@ pub struct DesktopLabels {
     pub click_through: &'static str,
     #[cfg(windows)]
     pub restart_as_administrator: &'static str,
+    pub cursor: &'static str,
     pub quit: &'static str,
 }
 
@@ -135,6 +136,7 @@ impl DesktopLabels {
                 click_through: "鼠标穿透",
                 #[cfg(windows)]
                 restart_as_administrator: "以管理员身份重启",
+                cursor: "泰蛋光标",
                 quit: "退出泰蛋",
             },
             Locale::English => Self {
@@ -148,6 +150,7 @@ impl DesktopLabels {
                 click_through: "Click-through",
                 #[cfg(windows)]
                 restart_as_administrator: "Restart as administrator",
+                cursor: "Taenggeu cursor",
                 quit: "Quit TaenggeuPet",
             },
             Locale::Korean => Self {
@@ -161,6 +164,7 @@ impl DesktopLabels {
                 click_through: "클릭 통과",
                 #[cfg(windows)]
                 restart_as_administrator: "관리자 권한으로 다시 시작",
+                cursor: "탱그 커서",
                 quit: "탱그 종료",
             },
             Locale::Japanese => Self {
@@ -174,6 +178,7 @@ impl DesktopLabels {
                 click_through: "クリック透過",
                 #[cfg(windows)]
                 restart_as_administrator: "管理者として再起動",
+                cursor: "テングカーソル",
                 quit: "テングを終了",
             },
         }
