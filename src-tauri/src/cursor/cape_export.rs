@@ -140,8 +140,11 @@ pub fn build_cape_bytes(pack: &BakedCursorPack) -> Result<Vec<u8>, String> {
     xml.push_str("    <key>Cloud</key>\n    <false/>\n");
     xml.push_str(&format!("    <key>Cursors</key>\n    <dict>\n"));
 
-    let arrow = pack.arrow_frames.get(..1).ok_or("missing arrow cursor")?;
-    let hand = pack.hand_frames.get(..1).ok_or("missing link cursor")?;
+    let arrow = pack.arrow_frames.as_slice();
+    let hand = pack.hand_frames.as_slice();
+    if arrow.is_empty() || hand.is_empty() {
+        return Err("missing arrow or link cursor".into());
+    }
     for (key, frames) in [
         ("com.apple.coregraphics.Arrow", arrow),
         ("com.apple.coregraphics.ArrowS", arrow),
@@ -149,17 +152,11 @@ pub fn build_cape_bytes(pack: &BakedCursorPack) -> Result<Vec<u8>, String> {
         ("com.apple.coregraphics.Wait", pack.wait_frames.as_slice()),
         // NSCursor's busyButClickableCursor reports CoreCursor type 4.
         ("com.apple.cursor.4", pack.app_starting_frames.as_slice()),
-        (
-            "com.apple.coregraphics.IBeam",
-            pack.text_frames.get(..1).unwrap_or_default(),
-        ),
-        (
-            "com.apple.coregraphics.IBeamS",
-            pack.text_frames.get(..1).unwrap_or_default(),
-        ),
+        ("com.apple.coregraphics.IBeam", pack.text_frames.as_slice()),
+        ("com.apple.coregraphics.IBeamS", pack.text_frames.as_slice()),
     ] {
         if !frames.is_empty() {
-            append_cursor_dict(&mut xml, key, frames, points, 0.16)?;
+            append_cursor_dict(&mut xml, key, frames, points, 1.0 / 6.0)?;
         }
     }
 
@@ -194,11 +191,9 @@ mod tests {
             name: "Taenggeu & Fresh".into(),
             size: 36,
             #[cfg(target_os = "macos")]
-            companion_idle_png: Vec::new(),
-            #[cfg(target_os = "macos")]
-            companion_pressed_png: Vec::new(),
-            #[cfg(target_os = "macos")]
-            companion_typing_png: Vec::new(),
+            companion_frames: Default::default(),
+            #[cfg(windows)]
+            extra_role_frames: Default::default(),
             arrow_frames: vec![frame.clone()],
             hand_frames: vec![frame.clone()],
             wait_frames: vec![frame.clone(), frame.clone()],

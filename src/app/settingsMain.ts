@@ -27,7 +27,7 @@ import {
   type UpdateInfo,
 } from '../platform/bridge';
 import type { AppSettings, PermissionStatus } from '../state/types';
-import { bakeCursorPack, drawCursorPreviewCanvas } from '../cursor/baker';
+import { bakeCursorPack, CURSOR_FRAME_MS, CURSOR_ROLES, drawCursorPreviewCanvas, type CursorRole } from '../cursor/baker';
 import { BUILTIN_CURSOR_PRESETS } from '../cursor/catalog';
 import { BUILTIN_PRESETS } from '../workshop/catalog';
 
@@ -232,6 +232,42 @@ function bindCursorControls(): void {
   const preview = document.createElement('canvas');
   preview.width = preview.height = 96;
   preview.setAttribute('aria-hidden', 'true');
+  const previewRow = document.createElement('div');
+  previewRow.className = 'settings-row';
+  const previewLabel = document.createElement('label');
+  previewLabel.htmlFor = 'cursor-preview-role';
+  previewLabel.dataset.i18n = 'cursorPreviewRole';
+  const roleSelect = document.createElement('select');
+  roleSelect.id = previewLabel.htmlFor;
+  for (const role of CURSOR_ROLES) {
+    const option = new Option('', role);
+    option.dataset.i18n = `cursorRole${role}`;
+    roleSelect.add(option);
+  }
+  previewRow.append(previewLabel, roleSelect);
+  panel.append(previewRow);
+  let previewSettings = saved;
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let previewStart = performance.now();
+  let previewTimer: number | undefined;
+  const renderPreview = () => {
+    if (section.hidden || document.hidden) return;
+    const role = roleSelect.value as CursorRole;
+    drawCursorPreviewCanvas(preview, previewSettings, role, reducedMotion.matches ? 0 : performance.now() - previewStart);
+  };
+  roleSelect.addEventListener('change', () => {
+    previewStart = performance.now();
+    renderPreview();
+  });
+  new IntersectionObserver(([entry]) => {
+    clearInterval(previewTimer);
+    if (!entry.isIntersecting) return;
+    renderPreview();
+    previewTimer = window.setInterval(() => {
+      if (!reducedMotion.matches) renderPreview();
+    }, CURSOR_FRAME_MS);
+  }).observe(preview);
+  reducedMotion.addEventListener('change', renderPreview);
   const reset = document.createElement('button');
   reset.type = 'button';
   reset.dataset.i18n = 'cursorRestore';
@@ -266,7 +302,7 @@ function bindCursorControls(): void {
   run(cape, async () => {
     exportStatus.hidden = true;
     exportedFilename = undefined;
-    exportedFilename = await exportMacosCape(await bakeCursorPack(saved));
+    exportedFilename = await exportMacosCape(await bakeCursorPack(saved, 'cape'));
     render();
   });
   renderControls.push((settings) => {
@@ -277,7 +313,8 @@ function bindCursorControls(): void {
     cape.hidden = platform !== 'macos';
     document.getElementById('cursorRestoreOnQuit')!.closest('label')!.hidden = platform !== 'windows';
     (document.getElementById('cursorPresetId') as HTMLSelectElement).disabled = settings.cursorSkinMode !== 'preset';
-    if (!section.hidden) void drawCursorPreviewCanvas(preview, settings).catch(console.error);
+    previewSettings = settings;
+    renderPreview();
   });
 }
 

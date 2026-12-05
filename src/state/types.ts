@@ -88,9 +88,8 @@ export interface BakedCursorPack {
   signature: string;
   name: string;
   size: number;
-  companionIdlePng: number[];
-  companionPressedPng: number[];
-  companionTypingPng: number[];
+  companionFrames: Partial<Record<'idle' | 'pressed' | 'dragging' | 'typing' | 'sleep', number[][]>>;
+  extraRoleFrames: Record<string, CursorRgbaFrame[]>;
   arrowFrames: CursorRgbaFrame[];
   handFrames: CursorRgbaFrame[];
   waitFrames: CursorRgbaFrame[];

@@ -2,6 +2,8 @@
 pub mod cape_export;
 #[cfg(target_os = "macos")]
 pub mod macos_overlay;
+#[cfg(any(windows, test))]
+mod snapshot;
 #[cfg(windows)]
 pub mod win_cursors;
 #[cfg(any(windows, test))]
@@ -34,11 +36,11 @@ pub struct BakedCursorPack {
     #[cfg(any(target_os = "macos", test))]
     pub size: u32,
     #[cfg(target_os = "macos")]
-    pub companion_idle_png: Vec<u8>,
-    #[cfg(target_os = "macos")]
-    pub companion_pressed_png: Vec<u8>,
-    #[cfg(target_os = "macos")]
-    pub companion_typing_png: Vec<u8>,
+    #[serde(default)]
+    pub companion_frames: std::collections::HashMap<CompanionMood, Vec<Vec<u8>>>,
+    #[cfg(windows)]
+    #[serde(default)]
+    pub extra_role_frames: std::collections::BTreeMap<String, Vec<CursorRgbaFrame>>,
     pub arrow_frames: Vec<CursorRgbaFrame>,
     pub hand_frames: Vec<CursorRgbaFrame>,
     pub wait_frames: Vec<CursorRgbaFrame>,
@@ -48,12 +50,15 @@ pub struct BakedCursorPack {
     pub text_frames: Vec<CursorRgbaFrame>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize)]
+#[serde(rename_all = "camelCase")]
 #[cfg(target_os = "macos")]
 pub enum CompanionMood {
     Idle,
     Pressed,
+    Dragging,
     Typing,
+    Sleep,
 }
 
 static CURSOR_ENABLED: AtomicBool = AtomicBool::new(false);

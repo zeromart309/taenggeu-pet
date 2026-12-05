@@ -98,7 +98,9 @@ async function bootstrap(): Promise<void> {
     cursorSignature = signature;
     const revision = ++cursorRevision;
     try {
-      const pack = await bakeCursorPack(next);
+      const permission = await getPermissionStatus();
+      if (revision !== cursorRevision) return;
+      const pack = await bakeCursorPack(next, permission.platform === 'macos' ? 'companion' : 'windows');
       if (revision === cursorRevision) await applyBakedCursorPack(pack);
     } catch (error) {
       if (revision !== cursorRevision) return;
