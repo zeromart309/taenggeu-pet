@@ -7,6 +7,7 @@ import type { Resource } from '@tauri-apps/api/core';
 import { LogicalPosition } from '@tauri-apps/api/dpi';
 import type { CheckMenuItem, Menu } from '@tauri-apps/api/menu';
 import { createStage } from '../engine/createStage';
+import { CAMERA_PRESETS, normalizeCameraPreset } from '../engine/cameraPresets';
 import {
   applyBuiltinPreset,
   getPermissionStatus,
@@ -31,7 +32,6 @@ import type {
   PowerSavePayload,
 } from '../state/types';
 
-const CAMERA_CYCLE: CameraPresetId[] = ['classic-desk', 'front-closeup', 'top-down', 'corner-peek'];
 const POSTURE_CYCLE: PostureId[] = ['standing', 'sitting', 'auto'];
 
 function nextPosture(cur: PostureId | undefined): PostureId {
@@ -57,9 +57,20 @@ async function bootstrap(): Promise<void> {
   const soundButtons = document.querySelectorAll<HTMLButtonElement>('[data-pet-sound]');
   const clickThroughButton = menu.querySelector<HTMLButtonElement>('[data-action="toggle-click-through"]')!;
   if (!isTauriRuntime) clickThroughButton.hidden = true;
+  const cameraGroup = document.getElementById('context-camera')!;
+  for (const { id, label } of CAMERA_PRESETS) {
+    const button = document.createElement('button');
+    button.className = 'menu-item';
+    button.type = 'button';
+    button.dataset.cameraPreset = id;
+    button.dataset.i18n = label;
+    cameraGroup.append(button);
+  }
   const menuItems = [...menu.querySelectorAll<HTMLButtonElement>('button:not([hidden])')];
   for (const button of menuItems) {
-    button.setAttribute('role', button.hasAttribute('data-pet-sound') ? 'menuitemcheckbox' : 'menuitem');
+    button.setAttribute('role', button.dataset.cameraPreset
+      ? 'menuitemradio'
+      : button.hasAttribute('data-pet-sound') ? 'menuitemcheckbox' : 'menuitem');
     button.tabIndex = -1;
   }
   let language = resolveLanguage('system');
@@ -336,6 +347,11 @@ async function bootstrap(): Promise<void> {
   };
   const showMenu = (x: number, y: number) => {
     menuAnchor = { x, y };
+    for (const button of menuItems) {
+      if (button.dataset.cameraPreset) {
+        button.setAttribute('aria-checked', String(button.dataset.cameraPreset === settings.cameraPreset));
+      }
+    }
     menu.classList.remove('hidden');
     stageHost.setAttribute('aria-expanded', 'true');
     menu.scrollTop = 0;
@@ -353,6 +369,7 @@ async function bootstrap(): Promise<void> {
     language: Language;
     menu: Menu;
     clickThrough: CheckMenuItem;
+    cameras: Array<[CameraPresetId, CheckMenuItem]>;
     resources: Resource[];
   };
   let nativeMenu: NativeMenu | undefined;
@@ -388,15 +405,26 @@ async function bootstrap(): Promise<void> {
         presetItems.push(await item(presetId, () => applyPresetById(presetId)));
       }
       const skins = track(await Submenu.new({ text: label('skin'), items: presetItems }));
+      const cameras: NativeMenu['cameras'] = [];
+      for (const spec of CAMERA_PRESETS) {
+        cameras.push([spec.id, track(await CheckMenuItem.new({
+          text: label(spec.label),
+          action: () => void runAction(() => applyPreferences({ cameraPreset: spec.id })),
+        }))]);
+      }
+      const cameraMenu = track(await Submenu.new({
+        text: label('cameraPreset'),
+        items: cameras.map(([, entry]) => entry),
+      }));
       const workshop = await item('workshop', openWorkshop);
       const clickThrough = track(await CheckMenuItem.new({
         text: label('clickThrough'),
         action: () => void runAction(toggleClickThrough),
       }));
       const menu = track(await Menu.new({
-        items: [settingsItem, skins, workshop, { item: 'Separator' }, clickThrough],
+        items: [settingsItem, skins, cameraMenu, workshop, { item: 'Separator' }, clickThrough],
       }));
-      return { language: locale, menu, clickThrough, resources };
+      return { language: locale, menu, clickThrough, cameras, resources };
     } catch (error) {
       await releaseResources(resources);
       throw error;
@@ -418,6 +446,7 @@ async function bootstrap(): Promise<void> {
         nativeMenu = await createNativeMenu(locale);
       }
       await nativeMenu.clickThrough.setChecked(settings.clickThrough);
+      await Promise.all(nativeMenu.cameras.map(([id, entry]) => entry.setChecked(id === settings.cameraPreset)));
       if (request !== nativePopupRequest) return;
       if (locale !== language) {
         openContextMenu(x, y);
@@ -482,11 +511,6 @@ async function bootstrap(): Promise<void> {
     return applyPreferences({ clickThrough: !settings.clickThrough });
   }
 
-  function nextCamera() {
-    const index = CAMERA_CYCLE.indexOf(settings.cameraPreset);
-    return applyPreferences({ cameraPreset: CAMERA_CYCLE[(index + 1) % CAMERA_CYCLE.length] });
-  }
-
   for (const button of soundButtons) {
     button.addEventListener('click', () => {
       if (menu.contains(button)) closeMenu(true);
@@ -499,12 +523,13 @@ async function bootstrap(): Promise<void> {
     'open-workshop': openWorkshop,
     'toggle-posture': togglePosture,
     'toggle-click-through': toggleClickThrough,
-    'camera-next': nextCamera,
     'preset-baked': () => applyPresetById('baked-egg-official'),
     'preset-fresh': () => applyPresetById('classic-fresh-taenggeu'),
   };
   for (const button of menuItems) {
-    const action = actions[button.dataset.action ?? ''];
+    const action = button.dataset.cameraPreset
+      ? () => applyPreferences({ cameraPreset: normalizeCameraPreset(button.dataset.cameraPreset) })
+      : actions[button.dataset.action ?? ''];
     if (!action) continue;
     button.addEventListener('click', () => {
       closeMenu(true);

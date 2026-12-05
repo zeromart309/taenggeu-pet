@@ -29,6 +29,7 @@ import {
 import type { AppSettings, PermissionStatus } from '../state/types';
 import { BUILTIN_PRESETS } from '../workshop/catalog';
 import { bindSkinDirectory } from './skinDirectorySettings';
+import { createCameraSelector } from './cameraSelector';
 import {
   localizeReleaseNotes,
   markInstalledNotesShown,
@@ -557,10 +558,18 @@ async function bootstrap(): Promise<void> {
     ...LANGUAGES.map((locale) => [locale, LANGUAGE_NAMES[locale], true] as const),
   ]);
   addSelect('appearance-controls', 'theme', [['system', 'followSystem'], ['light', 'light'], ['dark', 'dark']]);
-  addSelect('appearance-controls', 'cameraPreset', [
-    ['classic-desk', 'classicDesk'], ['front-closeup', 'frontCloseup'],
-    ['top-down', 'topDown'], ['corner-peek', 'cornerPeek'],
-  ]);
+  const cameraSelector = createCameraSelector({
+    labelKey: 'cameraPreset',
+    onChange: (preset) => change('cameraPreset', preset),
+  });
+  const cameraRow = document.createElement('div');
+  cameraRow.className = 'settings-camera-row';
+  cameraRow.append(cameraSelector.element);
+  document.getElementById('appearance-controls')!.append(cameraRow);
+  renderControls.push((settings) => {
+    cameraSelector.setTranslator(translate);
+    cameraSelector.setValue(settings.cameraPreset);
+  });
   addSelect('appearance-controls', 'posture', [['standing', 'standing'], ['sitting', 'sitting'], ['auto', 'auto']]);
   addSelect('privacy-controls', 'keyboardLayout', [['65', 'layout65'], ['75', 'layout75'], ['108', 'layout108']]);
   addSelect('display-controls', 'fpsCap', [[30, '30 FPS', true], [60, '60 FPS', true]]);

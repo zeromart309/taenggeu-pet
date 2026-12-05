@@ -1,6 +1,8 @@
+import { cameraCopy } from './camera';
 import { createTranslator, type Language } from './index';
 
 const messages: Record<string, readonly [zh: string, en: string, ko: string, ja: string]> = {
+  ...cameraCopy,
   "title": ["泰蛋皮肤工坊", "TaenggeuPet Skin Workshop", "탱그 스킨 공방", "テングのスキン工房"],
   "siteTitle": ["TAENG-GEU STUDIO · 泰蛋皮肤工坊", "TAENG-GEU STUDIO · Skin Workshop", "TAENG-GEU STUDIO · 스킨 공방", "TAENG-GEU STUDIO · スキン工房"],
   "siteNav": ["网站导航", "Site navigation", "사이트 탐색", "サイトナビゲーション"],
@@ -61,10 +63,6 @@ const messages: Record<string, readonly [zh: string, en: string, ko: string, ja:
   "layout75": ["75% 实用", "75% Compact", "75% 실용형", "75% コンパクト"],
   "layout108": ["108 全尺寸", "108 Full-size", "108 풀사이즈", "108 フルサイズ"],
   "camera": ["默认机位", "Default camera", "기본 카메라", "既定のカメラ"],
-  "cameraClassic": ["经典桌面", "Classic desk", "기본 데스크", "定番デスク"],
-  "cameraFront": ["正面特写", "Front close-up", "정면 클로즈업", "正面アップ"],
-  "cameraTop": ["俯视视角", "Overhead", "위에서 보기", "真上から"],
-  "cameraCorner": ["角落探头", "Corner peek", "모서리에서 빼꼼", "隅からひょっこり"],
   "fps": ["帧率上限", "Frame rate limit", "최대 프레임률", "フレームレート上限"],
   "opacity": ["窗口不透明度", "Window opacity", "창 불투명도", "ウィンドウの不透明度"],
   "soundProfile": ["敲击音色", "Typing sound", "타건음", "打鍵音"],

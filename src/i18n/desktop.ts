@@ -1,7 +1,9 @@
+import { cameraCopy } from './camera';
 import { createTranslator, type Language } from './index';
 
 // Columns follow the language order used to build the dictionaries below.
 const copy = {
+  ...cameraCopy,
   pet: ["泰蛋", "TaenggeuPet", "탱그", "テング"],
   settings: ["泰蛋设置", "TaenggeuPet Settings", "탱그 설정", "テング設定"],
   appearance: ["外观", "Appearance", "외관", "外観"],
@@ -75,11 +77,6 @@ const copy = {
   theme: ["界面主题", "Interface theme", "인터페이스 테마", "画面テーマ"],
   light: ["浅色", "Light", "밝게", "ライト"],
   dark: ["深色", "Dark", "어둡게", "ダーク"],
-  cameraPreset: ["视角", "Camera angle", "카메라 각도", "カメラアングル"],
-  classicDesk: ["经典桌面", "Classic desk", "기본 데스크", "定番デスク"],
-  frontCloseup: ["正面特写", "Front close-up", "정면 클로즈업", "正面アップ"],
-  topDown: ["俯视", "Top down", "위에서 보기", "真上"],
-  cornerPeek: ["侧角", "Side angle", "측면", "斜め"],
   posture: ["姿态", "Posture", "자세", "姿勢"],
   standing: ["站姿", "Standing", "서기", "立ち姿"],
   sitting: ["坐姿", "Sitting", "앉기", "座り姿"],
@@ -125,7 +122,6 @@ const copy = {
   menuLabel: ["泰蛋快捷菜单", "Taenggeu context menu", "탱그 바로 가기 메뉴", "テングのコンテキストメニュー"],
   openSettings: ["设置", "Settings", "설정", "設定"],
   switchPosture: ["切换姿态", "Change posture", "자세 바꾸기", "姿勢を切り替え"],
-  switchCamera: ["切换视角机位", "Change camera angle", "카메라 각도 바꾸기", "カメラアングルを切り替え"],
   enableClickThrough: ["开启鼠标穿透", "Enable click-through", "클릭 통과 켜기", "クリック透過をオン"],
   disableClickThrough: ["关闭鼠标穿透", "Disable click-through", "클릭 통과 끄기", "クリック透過をオフ"],
   actionError: ["操作失败，请重试。", "The action failed. Try again.", "작업에 실패했습니다. 다시 시도하세요.", "操作に失敗しました。再試行してください。"],

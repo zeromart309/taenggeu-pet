@@ -1,3 +1,4 @@
+import { getCameraPresetSpec } from '../cameraPresets';
 import { PET_BASE_SCALE } from '../stage';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -181,27 +182,11 @@ export class TaenggeuScene implements TaenggeuStage {
   }
 
   public setCameraPreset(preset: CameraPresetId, force = false): void {
-    if (!force && this.cameraPreset === preset) return;
-    this.cameraPreset = preset;
-    const target = new THREE.Vector3();
-    switch (preset) {
-      case 'front-closeup':
-        this.camera.position.set(0, 1.24, 3.92);
-        target.set(-0.06, 0.56, 0.19);
-        break;
-      case 'top-down':
-        this.camera.position.set(0.08, 3.17, 2.96);
-        target.set(-0.06, 0.41, 0.26);
-        break;
-      case 'corner-peek':
-        this.camera.position.set(-1.25, 1.56, 3.85);
-        target.set(-0.06, 0.54, 0.22);
-        break;
-      default:
-        this.camera.position.set(1.9, 1.9, 4.05);
-        target.set(-0.13, 0.53, 0.24);
-        break;
-    }
+    const spec = getCameraPresetSpec(preset);
+    if (!force && this.cameraPreset === spec.id) return;
+    this.cameraPreset = spec.id;
+    const target = new THREE.Vector3(...spec.target);
+    this.camera.position.set(...spec.position);
     if (this.controls) {
       this.controls.target.copy(target);
       this.controls.update();

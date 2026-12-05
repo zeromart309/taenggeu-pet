@@ -213,6 +213,11 @@ body.web-preview-mode {
   font-weight: 650;
 }
 
+.menu-item[role='menuitemradio'][aria-checked='true'] {
+  background: var(--desktop-emphasis);
+  font-weight: 650;
+}
+
 .menu-item:hover,
 .menu-item:focus-visible {
   background: var(--desktop-hover);

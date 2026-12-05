@@ -204,7 +204,16 @@ pub fn normalize_keyboard_layout(raw: &str) -> String {
 
 pub fn normalize_camera_preset(raw: &str) -> String {
     match raw {
-        "classic-desk" | "front-closeup" | "top-down" | "corner-peek" => raw.to_string(),
+        "classic-desk"
+        | "front-closeup"
+        | "front-left"
+        | "front-right"
+        | "corner-peek"
+        | "side-left"
+        | "side-right"
+        | "back-view"
+        | "top-down"
+        | "low-angle" => raw.to_string(),
         _ => "classic-desk".to_string(),
     }
 }
@@ -415,5 +424,24 @@ mod tests {
         assert_eq!(clamp_fps_cap(0), 12);
         assert_eq!(clamp_fps_cap(75), 75);
         assert_eq!(clamp_fps_cap(144), 120);
+    }
+
+    #[test]
+    fn camera_presets_normalize_all_supported_angles() {
+        for preset in [
+            "classic-desk",
+            "front-closeup",
+            "front-left",
+            "front-right",
+            "corner-peek",
+            "side-left",
+            "side-right",
+            "back-view",
+            "top-down",
+            "low-angle",
+        ] {
+            assert_eq!(normalize_camera_preset(preset), preset);
+        }
+        assert_eq!(normalize_camera_preset("unknown-view"), "classic-desk");
     }
 }

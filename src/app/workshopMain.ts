@@ -1,3 +1,4 @@
+import { createCameraSelector } from './cameraSelector';
 import '../style.css';
 import { createStage } from '../engine/createStage';
 import {
@@ -32,7 +33,6 @@ import {
 import type {
   AppSettings,
   BodyVariantId,
-  CameraPresetId,
   ExpressionId,
   KeyboardLayoutId,
   PetAnimationState,
@@ -169,7 +169,7 @@ async function bootstrapWorkshop(): Promise<void> {
   const installedList = document.getElementById('ws-installed-packs') as HTMLDivElement;
   const notice = document.getElementById('ws-pack-notice') as HTMLDivElement;
   const kbSelect = document.getElementById('ws-kb-layout') as HTMLSelectElement;
-  const camSelect = document.getElementById('ws-cam-preset') as HTMLSelectElement;
+  const camSelectorHost = document.getElementById('ws-cam-selector') as HTMLDivElement;
   const soundProfileSelect = document.getElementById('ws-sound-profile') as HTMLSelectElement;
   const petScaleInput = document.getElementById('ws-pet-scale') as HTMLInputElement;
   const petScaleValue = document.getElementById('ws-pet-scale-val')!;
@@ -226,6 +226,15 @@ async function bootstrapWorkshop(): Promise<void> {
   localizeSound();
   let draft = cloneSettings(savedSnapshot);
   let previewState: PetAnimationState | null = null;
+  const camSelector = createCameraSelector({
+    labelKey: 'cameraPreset',
+    onChange: (preset) => {
+      draft.cameraPreset = preset;
+      void refreshStage();
+    },
+  });
+  camSelectorHost.append(camSelector.element);
+  camSelector.setTranslator(t);
   const scene = await createStage(canvasHost, { orbit: true });
   let customPresets = loadCustomPresets();
   let activeSlot: WorkshopSlotId = 'body_finish';
@@ -695,7 +704,7 @@ async function bootstrapWorkshop(): Promise<void> {
 
   const refreshStage = async () => {
     kbSelect.value = draft.keyboardLayout;
-    camSelect.value = draft.cameraPreset;
+    camSelector.setValue(draft.cameraPreset);
     const currentPosture = draft.posture ?? 'standing';
     document.querySelectorAll<HTMLButtonElement>('[data-ws-posture]').forEach((b) => {
       b.classList.toggle('active', b.dataset.wsPosture === currentPosture);
@@ -757,6 +766,7 @@ async function bootstrapWorkshop(): Promise<void> {
     renderInspector();
     renderInstalledPacks();
     renderNotice();
+    camSelector.setTranslator(t);
   };
 
   if (sitePortal) {
@@ -975,11 +985,6 @@ async function bootstrapWorkshop(): Promise<void> {
 
   kbSelect.addEventListener('change', () => {
     draft.keyboardLayout = kbSelect.value as KeyboardLayoutId;
-    void refreshStage();
-  });
-
-  camSelect.addEventListener('change', () => {
-    draft.cameraPreset = camSelect.value as CameraPresetId;
     void refreshStage();
   });
 

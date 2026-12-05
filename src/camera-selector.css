@@ -1,0 +1,278 @@
+.settings-body {
+  --cam-surface: var(--desktop-bg);
+  --cam-card: var(--desktop-panel);
+  --cam-border: var(--desktop-border);
+  --cam-hover: var(--desktop-hover);
+  --cam-active-bg: var(--desktop-emphasis);
+  --cam-accent: var(--desktop-accent);
+  --cam-text: var(--desktop-text);
+  --cam-muted: var(--desktop-muted);
+  --cam-focus: var(--desktop-focus);
+  --cam-ink: var(--desktop-switch-knob);
+}
+
+.workshop-body {
+  --cam-surface: var(--ws-surface-soft);
+  --cam-card: var(--ws-surface);
+  --cam-border: var(--ws-border);
+  --cam-hover: var(--ws-surface-hover);
+  --cam-active-bg: var(--ws-accent-soft);
+  --cam-accent: var(--ws-accent-deep);
+  --cam-text: var(--ws-text);
+  --cam-muted: var(--ws-text-muted);
+  --cam-focus: var(--ws-focus);
+  --cam-ink: #fffdf7;
+}
+
+.settings-camera-row {
+  display: block;
+  padding: 10px 0 12px;
+}
+
+.settings-camera-row + .settings-row,
+.settings-row + .settings-camera-row {
+  border-top: 1px solid var(--desktop-border);
+}
+
+.cam-selector {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cam-selector-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cam-selector-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--cam-text);
+}
+
+.workshop-body .cam-selector-label {
+  font-size: 11px;
+  color: var(--cam-muted);
+}
+
+.cam-selector-active {
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--cam-border);
+  background: var(--cam-active-bg);
+  color: var(--cam-text);
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1.4;
+  transition: opacity 120ms ease;
+}
+
+.cam-selector-active.is-preview {
+  opacity: 0.78;
+  border-style: dashed;
+}
+
+.cam-gizmo-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 220 / 152;
+  border-radius: 12px;
+  border: 1px solid var(--cam-border);
+  background:
+    radial-gradient(circle at 50% 48%, color-mix(in srgb, var(--cam-active-bg) 55%, transparent) 0%, transparent 72%),
+    var(--cam-surface);
+  overflow: hidden;
+  user-select: none;
+}
+
+.cam-gizmo-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.cam-orbit-outer,
+.cam-orbit-inner {
+  fill: none;
+  stroke: var(--cam-border);
+  stroke-width: 1.25;
+}
+
+.cam-orbit-inner {
+  stroke-dasharray: 3 3;
+  opacity: 0.85;
+}
+
+.cam-axis {
+  stroke: var(--cam-border);
+  stroke-width: 1;
+  stroke-dasharray: 2 3;
+  opacity: 0.65;
+}
+
+.cam-sight-cone {
+  fill: var(--cam-accent);
+  opacity: 0.16;
+  transition: opacity 140ms ease;
+}
+
+.cam-sight-line {
+  stroke: var(--cam-accent);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  opacity: 0.75;
+}
+
+.cam-mini-kb {
+  fill: var(--cam-card);
+  stroke: var(--cam-muted);
+  stroke-width: 1.1;
+}
+
+.cam-mini-mouse {
+  fill: var(--cam-card);
+  stroke: var(--cam-muted);
+  stroke-width: 1.1;
+}
+
+.cam-mini-egg {
+  fill: #fffdf8;
+  stroke: var(--cam-muted);
+  stroke-width: 1.2;
+}
+
+.cam-mini-shell {
+  fill: #f5e2a8;
+}
+
+.cam-mini-eye {
+  fill: #2c211b;
+}
+
+.cam-node {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.cam-node-dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 1.5px solid var(--cam-muted);
+  background: var(--cam-card);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14);
+  transition: transform 140ms ease, background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.cam-node.cam-elev-top .cam-node-dot {
+  border-radius: 4px;
+}
+
+.cam-node.cam-elev-low .cam-node-dot {
+  width: 13px;
+  height: 8px;
+  border-radius: 999px;
+}
+
+.cam-node:hover .cam-node-dot,
+.cam-node.is-hover .cam-node-dot {
+  transform: scale(1.26);
+  border-color: var(--cam-accent);
+  background: var(--cam-hover);
+}
+
+.cam-node.is-active .cam-node-dot {
+  transform: scale(1.28);
+  border-color: var(--cam-accent);
+  background: var(--cam-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--cam-accent) 24%, transparent);
+}
+
+.cam-node:focus-visible {
+  outline: 2px solid var(--cam-focus);
+  outline-offset: 0;
+}
+
+.cam-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.cam-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 5px 8px;
+  border: 1px solid var(--cam-border);
+  border-radius: 8px;
+  background: var(--cam-card);
+  color: var(--cam-text);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 130ms ease, border-color 130ms ease;
+}
+
+.cam-chip span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cam-chip:hover,
+.cam-chip.is-hover {
+  background: var(--cam-hover);
+  border-color: var(--cam-accent);
+}
+
+.cam-chip.is-active {
+  background: var(--cam-active-bg);
+  border-color: var(--cam-accent);
+  font-weight: 650;
+}
+
+.cam-chip:focus-visible {
+  outline: 2px solid var(--cam-focus);
+  outline-offset: 1px;
+}
+
+.cam-chip-pip {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  border: 1.5px solid var(--cam-muted);
+  background: transparent;
+}
+
+.cam-chip-pip.cam-elev-top {
+  border-radius: 2px;
+}
+
+.cam-chip-pip.cam-elev-low {
+  width: 8px;
+  height: 5px;
+  border-radius: 999px;
+}
+
+.cam-chip.is-active .cam-chip-pip {
+  border-color: var(--cam-accent);
+  background: var(--cam-accent);
+}

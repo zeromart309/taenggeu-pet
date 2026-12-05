@@ -4,7 +4,17 @@ export type { LanguagePreference } from '../i18n';
 
 export type ThemePreference = 'system' | 'light' | 'dark';
 export type KeyboardLayoutId = '65' | '75' | '108';
-export type CameraPresetId = 'classic-desk' | 'front-closeup' | 'top-down' | 'corner-peek';
+export type CameraPresetId =
+  | 'classic-desk'
+  | 'front-closeup'
+  | 'front-left'
+  | 'front-right'
+  | 'corner-peek'
+  | 'side-left'
+  | 'side-right'
+  | 'back-view'
+  | 'top-down'
+  | 'low-angle';
 export type BodyVariantId = 'regular';
 export type PostureId = 'standing' | 'sitting' | 'auto';
 export type SoundProfileId = 'cream' | 'walnut';

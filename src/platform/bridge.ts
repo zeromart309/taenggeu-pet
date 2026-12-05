@@ -1,3 +1,4 @@
+import { normalizeCameraPreset } from '../engine/cameraPresets';
 import { normalizeMouseGap } from '../engine/stage';
 import { normalizeLanguagePreference } from '../i18n';
 import { invoke } from '@tauri-apps/api/core';
@@ -85,6 +86,11 @@ function normalizeStageSettings(settings: AppSettings): AppSettings {
     language: normalizeLanguagePreference(settings.language),
     soundEnabled: settings.soundEnabled === true,
     opacity: clampOpacity(settings.opacity),
+    keyboardLayout:
+      settings.keyboardLayout === '75' || settings.keyboardLayout === '108'
+        ? settings.keyboardLayout
+        : '65',
+    cameraPreset: normalizeCameraPreset(settings.cameraPreset),
     fpsCap: normalizeFpsCap(settings.fpsCap),
   };
 }
