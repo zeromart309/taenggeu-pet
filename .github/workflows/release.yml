@@ -14,6 +14,10 @@ name: Build Cross-Platform Installers
       release_tag:
         description: Optional version tag for artifact names (for example, v0.1.0)
         type: string
+      release_candidate:
+        description: Require production signing and release validation
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -187,11 +191,49 @@ jobs:
           path: portable-assets/*
           if-no-files-found: error
 
+  smoke-windows-installer:
+    needs: [verify, build-windows]
+    if: ${{ !inputs.macos_only && (inputs.release_candidate || inputs.release_tag != '') }}
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: taenggeupet-windows-x64
+          path: release-assets
+      - name: Smoke test fresh installation and upgrade from v0.1.0
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          $legacy = Join-Path $env:RUNNER_TEMP 'TaenggeuPet-0.1.0-x64-setup.exe'
+          $url = 'https://github.com/zeromart309/taenggeu-pet-releases/releases/download/v0.1.0/TaenggeuPet-0.1.0-x64-setup.exe'
+          & curl.exe --fail --location --retry 3 --max-time 120 --output $legacy $url
+          if ($LASTEXITCODE -ne 0) { throw 'Unable to download the published v0.1.0 installer.' }
+          $installer = "release-assets/TaenggeuPet-${env:VERSION}-x64-setup.exe"
+          & ./scripts/windows-installer-smoke.ps1 -InstallerPath $installer -LegacyInstallerPath $legacy -Version $env:VERSION
+
   build-macos:
     needs: verify
     if: ${{ !inputs.windows_only }}
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     steps:
+      - name: Require release signing credentials
+        if: ${{ inputs.release_candidate || inputs.release_tag != '' }}
+        shell: bash
+        env:
+          MACOS_SIGNING_CERT_P12_BASE64: ${{ secrets.MACOS_SIGNING_CERT_P12_BASE64 }}
+          MACOS_SIGNING_CERT_PASSWORD: ${{ secrets.MACOS_SIGNING_CERT_PASSWORD }}
+          TAENGGEU_UPDATER_PUBLIC_KEY: ${{ vars.TAENGGEU_UPDATER_PUBLIC_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          for credential in MACOS_SIGNING_CERT_P12_BASE64 MACOS_SIGNING_CERT_PASSWORD TAENGGEU_UPDATER_PUBLIC_KEY TAURI_SIGNING_PRIVATE_KEY; do
+            if [[ -z "${!credential//[[:space:]]/}" ]]; then
+              echo "::error::Missing release signing credential: $credential"
+              exit 1
+            fi
+          done
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
         with:
@@ -270,8 +312,60 @@ jobs:
           archive="release-assets/TaenggeuPet-$VERSION-macos-universal.app.tar.gz"
           pnpm tauri signer sign --app-version "$VERSION" "$archive"
           test -s "$archive.sig"
+
+      - name: Verify the updater key is embedded
+        if: ${{ inputs.release_candidate || inputs.release_tag != '' }}
+        shell: bash
+        env:
+          TAENGGEU_UPDATER_PUBLIC_KEY: ${{ vars.TAENGGEU_UPDATER_PUBLIC_KEY }}
+        run: |
+          app="src-tauri/target/universal-apple-darwin/release/bundle/macos/TaenggeuPet.app"
+          executable="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")"
+          node --input-type=module -e '
+            import { readFileSync } from "node:fs";
+            const key = process.env.TAENGGEU_UPDATER_PUBLIC_KEY.trim();
+            if (!key || !readFileSync(process.argv[1]).includes(Buffer.from(key))) {
+              throw new Error("The macOS executable does not contain the configured updater public key.");
+            }
+          ' "$app/Contents/MacOS/$executable"
       - uses: actions/upload-artifact@v4
         with:
           name: taenggeupet-macos-universal
           path: release-assets/*
+          if-no-files-found: error
+
+  validate-release:
+    needs: [verify, build-macos, build-windows, test-windows, smoke-windows-installer]
+    if: ${{ !inputs.macos_only && !inputs.windows_only && (inputs.release_candidate || inputs.release_tag != '') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: taenggeupet-*
+          path: release-assets
+      - name: Generate and verify the release manifest
+        shell: bash
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+          TAENGGEU_UPDATER_PUBLIC_KEY: ${{ vars.TAENGGEU_UPDATER_PUBLIC_KEY }}
+        run: |
+          pages="https://taenggeu-pet.pages.dev"
+          github_release="https://github.com/zeromart309/taenggeu-pet-releases/releases/download/v$VERSION/"
+          signature="release-assets/taenggeupet-macos-universal/TaenggeuPet-$VERSION-macos-universal.app.tar.gz.sig"
+          node scripts/generate-release-manifest.mjs --version "$VERSION" --dir release-assets \
+            --out release-assets/latest.json --base-url "$pages/releases/v$VERSION/" \
+            --release-url "$pages/download" --macos-signature-file "$signature" \
+            --notes-zh-file "docs/releases/v$VERSION.zh-CN.md" \
+            --notes-en-file "docs/releases/v$VERSION.en.md" \
+            --mirror-base-url "$github_release" --mirror-base-url "https://ghfast.top/$github_release"
+          node scripts/verify-release-artifacts.mjs --version "$VERSION" --dir release-assets \
+            --manifest release-assets/latest.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: taenggeupet-verified-release
+          path: release-assets/
           if-no-files-found: error

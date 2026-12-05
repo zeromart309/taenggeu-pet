@@ -33,6 +33,8 @@ pnpm tauri build --target x86_64-pc-windows-msvc --bundles nsis
 
 从 v0.2.0 起，CI 也将同一次编译生成的 Windows 应用打包为 `TaenggeuPet-<版本>-windows-x64-portable.zip`，附运行说明和 SHA-256。便携版需要已有 WebView2 Evergreen，使用当前用户的应用数据，升级时手动下载新版。
 
+GitHub Actions 的安装包工作流默认启用 `release_candidate`。正式候选构建要求固定 macOS 签名证书和 Tauri 更新密钥。Windows 冒烟任务下载同次构建的 NSIS 包及哈希固定的 v0.1.0 包，在一次性 runner 上验证静默安装、保留旧安装路径的升级和卸载。双平台构建通过后，`taenggeupet-verified-release` 包含四个经过校验的产物、校验文件、macOS 更新签名和双语 `latest.json`，供后续发布。开发试包可关闭 `release_candidate` 并留空 `release_tag`。交互式 UAC、权限保留和正常用户启动仍需实际环境验收。
+
 ## 2. 生成更新清单
 
 ```sh
@@ -58,6 +60,8 @@ v0.2.0 起用 `--notes-zh-file` 和 `--notes-en-file` 提供中英文更新日�
 ## 4. GitHub Releases 与中国大陆镜像
 
 从私有源码仓构建。在单独的公开发行仓用同一版本号创建 GitHub Release，公开仓只保存发布说明和安装附件。确认匿名下载成功后，把正式清单的安装包地址切到 GitHub Release 地址。桌面更新检查继续访问官网的 `/releases/latest.json`。
+
+准备保留 Pages 主下载和 GitHub 备用链接的版本时，先用 Pages 预览部署下载候选包，核对字节数和 SHA-256。GitHub Release 公开后，再匿名下载同一批附件并对照 Pages 预览的哈希。两处一致后才将候选 `latest.json` 切到正式 Pages，最后复查生产清单及其链接。
 
 将同一批安装包上传到 CNB、AtomGit 或 OSS，保持文件名和 SHA-256 一致。生成清单时增加 `--mirror-base-url 'https://mirror.example.com/taenggeu-pet/v0.1.0/' --mirror-name '国内镜像'`，即可在清单和各安装包中提供镜像信息。多个前缀可重复传入或使用逗号分隔。生成后先验证镜像 URL 和文件哈希，再部署 Pages。
 
