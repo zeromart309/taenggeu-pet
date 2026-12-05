@@ -1,6 +1,8 @@
 name: Build Cross-Platform Installers
 
 "on":
+  push:
+    tags: ['v*']
   workflow_dispatch:
     inputs:
       macos_only:
@@ -12,12 +14,20 @@ name: Build Cross-Platform Installers
         type: boolean
         default: false
       release_tag:
-        description: Optional version tag for artifact names (for example, v0.1.0)
+        description: Optional expected version for a manual build (for example, v0.1.0)
         type: string
       release_candidate:
         description: Require production signing and release validation
         type: boolean
         default: true
+      macos_cache:
+        description: Rust cache mode for manual macOS benchmarks
+        type: choice
+        options: [full, dependencies]
+        default: full
+
+concurrency:
+  group: desktop-build-${{ github.ref }}-${{ github.event_name }}-${{ inputs.macos_only }}-${{ inputs.windows_only }}-${{ inputs.macos_cache }}
 
 permissions:
   contents: read
@@ -40,6 +50,8 @@ jobs:
         id: version
         shell: python
         env:
+          REF_TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+          FORMAL: ${{ github.ref_type == 'tag' || inputs.release_candidate || inputs.release_tag != '' }}
           REQUESTED_TAG: ${{ inputs.release_tag }}
           MACOS_ONLY: ${{ inputs.macos_only }}
           WINDOWS_ONLY: ${{ inputs.windows_only }}
@@ -89,6 +101,15 @@ jobs:
 
           if any(value != version for value in versions.values()):
               fail("Release versions must match: " + json.dumps(versions))
+
+          tag = os.environ["REF_TAG"]
+          if tag and (tag != f"v{version}" or not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", tag)):
+              fail("Source tag must match the stable application version.")
+          if os.environ["FORMAL"] == "true":
+              for lang in ("zh-CN", "en"):
+                  notes = Path(f"docs/releases/v{version}.{lang}.md")
+                  if not notes.is_file() or not notes.read_text(encoding="utf-8").strip():
+                      fail(f"Missing release notes: {notes}")
 
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
               print(f"version={version}", file=output)
@@ -193,7 +214,7 @@ jobs:
 
   smoke-windows-installer:
     needs: [verify, build-windows]
-    if: ${{ !inputs.macos_only && (inputs.release_candidate || inputs.release_tag != '') }}
+    if: ${{ !inputs.macos_only && (github.ref_type == 'tag' || inputs.release_candidate || inputs.release_tag != '') }}
     runs-on: windows-latest
     timeout-minutes: 35
     steps:
@@ -213,6 +234,20 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Unable to download the published v0.1.0 installer.' }
           $installer = "release-assets/TaenggeuPet-${env:VERSION}-x64-setup.exe"
           & ./scripts/windows-installer-smoke.ps1 -InstallerPath $installer -LegacyInstallerPath $legacy -Version $env:VERSION
+
+  test-macos:
+    needs: verify
+    if: ${{ !inputs.windows_only }}
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
+        with:
+          workspaces: src-tauri
+          key: macos-intel-test
+          cache-bin: false
+      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
 
   build-macos:
     needs: verify
@@ -248,10 +283,10 @@ jobs:
       - uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
         with:
           workspaces: src-tauri
-          key: universal-apple-darwin-app
+          key: ${{ inputs.macos_cache == 'dependencies' && 'universal-apple-darwin-dependencies' || 'universal-apple-darwin-app' }}
+          cache-targets: ${{ inputs.macos_cache != 'dependencies' }}
           cache-bin: false
       - run: pnpm install --frozen-lockfile
-      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
       - run: pnpm tauri build --target universal-apple-darwin --bundles app -- --locked
         env:
           APPLE_SIGNING_IDENTITY: '-'
@@ -335,8 +370,8 @@ jobs:
           if-no-files-found: error
 
   validate-release:
-    needs: [verify, build-macos, build-windows, test-windows, smoke-windows-installer]
-    if: ${{ !inputs.macos_only && !inputs.windows_only && (inputs.release_candidate || inputs.release_tag != '') }}
+    needs: [verify, build-macos, build-windows, test-macos, test-windows, smoke-windows-installer]
+    if: ${{ !inputs.macos_only && !inputs.windows_only && (github.ref_type == 'tag' || inputs.release_candidate || inputs.release_tag != '') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
