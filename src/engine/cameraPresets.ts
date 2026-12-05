@@ -20,7 +20,7 @@ export const CAMERA_PRESETS: readonly CameraPreset[] = [
   { id: 'side-left', label: 'cameraSideLeft', position: [-4.15, 1.65, 0.85], target: [-0.04, 0.50, 0.23], radarX: 9, radarY: 49, elevation: 'normal' },
   { id: 'side-right', label: 'cameraSideRight', position: [4.15, 1.65, 0.85], target: [-0.04, 0.50, 0.23], radarX: 91, radarY: 49, elevation: 'normal' },
   { id: 'back-view', label: 'cameraBack', position: [0.05, 2.15, -4.15], target: [-0.06, 0.50, 0.23], radarX: 50, radarY: 12, elevation: 'normal' },
-  { id: 'top-down', label: 'topDown', position: [0.08, 3.17, 2.96], target: [-0.06, 0.41, 0.26], radarX: 50, radarY: 32, elevation: 'top' },
+  { id: 'top-down', label: 'topDown', position: [0.08, 3.85, -2.18], target: [-0.06, 0.41, 0.26], radarX: 50, radarY: 32, elevation: 'top' },
   { id: 'low-angle', label: 'cameraDeskLevel', position: [0.45, 0.75, 4.35], target: [-0.06, 0.48, 0.26], radarX: 50, radarY: 94, elevation: 'low' },
   { id: 'corner-peek', label: 'cornerPeek', position: [-1.25, 1.56, 3.85], target: [-0.06, 0.54, 0.22], radarX: 34, radarY: 74, elevation: 'normal' },
 ];
