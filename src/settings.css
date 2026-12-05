@@ -88,6 +88,10 @@
   display: none;
 }
 
+.settings-about {
+  grid-column: 1 / -1;
+}
+
 .settings-grid:focus-visible {
   outline: 2px solid var(--desktop-focus);
   outline-offset: 4px;
@@ -220,30 +224,25 @@
 }
 
 .settings-update {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 10px;
+  flex-wrap: wrap;
 }
 
-.settings-update-versions {
-  display: grid;
-  gap: 4px;
-  margin: 0;
-  font-size: 12px;
+.settings-update-info {
+  min-width: 0;
 }
 
-.settings-update-versions div,
+.settings-update-info small:empty {
+  display: none;
+}
+
 .settings-update-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 6px 10px;
 }
 
-.settings-update-versions dd {
-  margin: 0;
-  color: var(--desktop-muted);
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
+.settings-update-actions[hidden] {
+  display: none;
 }
 
 #update-notes-text {

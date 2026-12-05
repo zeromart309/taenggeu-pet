@@ -345,6 +345,7 @@ function bindMaintenance(): void {
 }
 
 async function bindUpdates(): Promise<void> {
+  document.getElementById('update-actions')!.hidden = false;
   const check = document.querySelector<HTMLButtonElement>('#check-update')!;
   const install = document.querySelector<HTMLButtonElement>('#install-update')!;
   const release = document.querySelector<HTMLButtonElement>('#open-release')!;
@@ -354,8 +355,6 @@ async function bindUpdates(): Promise<void> {
   const confirmAction = confirm.querySelector<HTMLButtonElement>('button[value="proceed"]')!;
   const confirmCancel = confirm.querySelector<HTMLButtonElement>('button[value="cancel"]')!;
   const confirmMessage = document.getElementById('confirm-update-message')!;
-  const current = document.getElementById('update-current')!;
-  const latest = document.getElementById('update-latest')!;
   const status = document.getElementById('update-status')!;
   const notes = document.getElementById('update-notes')!;
   const notesLabel = document.getElementById('update-notes-label')!;
@@ -367,8 +366,7 @@ async function bindUpdates(): Promise<void> {
     ['restarting', 'updateRestarting'],
   ]);
   let info: UpdateInfo | null = null;
-  let currentVersion = buildVersion;
-  let statusKey = 'updateUnchecked';
+  let statusKey = '';
   let checking = false;
   let installing = false;
   let dialog: { mode: 'install' | 'download'; release: UpdateInfo }
@@ -382,9 +380,7 @@ async function bindUpdates(): Promise<void> {
     && (isMac() || permissions?.platform === 'windows');
 
   renderUpdates = () => {
-    current.textContent = `v${info?.currentVersion ?? currentVersion}`;
-    latest.textContent = info ? `v${info.latestVersion}` : '—';
-    status.textContent = translate(statusKey, { version: info?.latestVersion ?? '' });
+    status.textContent = statusKey ? translate(statusKey, { version: info?.latestVersion ?? '' }) : '';
     const installLabel = translate(isMac() ? 'installUpdateAndRestart' : 'installUpdate');
     install.textContent = installLabel;
     check.disabled = checking || installing;
@@ -502,7 +498,7 @@ async function bindUpdates(): Promise<void> {
   renderUpdates();
   void nativeVersion.then((version) => {
     if (!version) return;
-    currentVersion = installedVersion = version;
+    installedVersion = version;
     observeInstalledVersion(version);
     renderUpdates();
     showInstalledNotes();
@@ -560,7 +556,7 @@ async function bootstrap(): Promise<void> {
     ...LANGUAGES.map((locale) => [locale, LANGUAGE_NAMES[locale], true] as const),
   ]);
   addSelect('appearance-controls', 'theme', [['system', 'followSystem'], ['light', 'light'], ['dark', 'dark']]);
-  addSelect('display-controls', 'renderMode', [['2.5d', 'renderLite'], ['3d', 'render3d']]);
+  addSelect('appearance-controls', 'renderMode', [['2.5d', 'renderLite'], ['3d', 'render3d']]);
   addSelect('appearance-controls', 'cameraPreset', [
     ['classic-desk', 'classicDesk'], ['front-closeup', 'frontCloseup'],
     ['top-down', 'topDown'], ['corner-peek', 'cornerPeek'],
@@ -599,7 +595,7 @@ async function bootstrap(): Promise<void> {
   if (isTauriRuntime) {
     bindMaintenance();
     renderControls.push(bindSkinDirectory(document.getElementById('skin-controls')!, translate, showError));
-    addToggle('general-controls', 'alwaysOnTop', 'alwaysOnTop', 'alwaysOnTopHint');
+    addToggle('display-controls', 'alwaysOnTop', 'alwaysOnTop', 'alwaysOnTopHint');
     addToggle('privacy-controls', 'clickThrough', 'clickThrough', 'clickThroughHint');
     addToggle('display-controls', 'powerSaveFullscreen', 'powerSaveFullscreen', 'powerSaveFullscreenHint');
     addToggle('privacy-controls', 'hideOnFullscreen', 'hideOnFullscreen', 'hideOnFullscreenHint');
