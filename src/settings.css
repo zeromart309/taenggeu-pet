@@ -316,3 +316,23 @@
     grid-template-rows: auto;
   }
 }
+
+.cursor-actions {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+}
+
+.cursor-actions canvas {
+  width: 64px;
+  height: 64px;
+}
+
+#cursor-controls .settings-row[hidden] {
+  display: none;
+}
+
+.cursor-export-status {
+  color: var(--desktop-muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}

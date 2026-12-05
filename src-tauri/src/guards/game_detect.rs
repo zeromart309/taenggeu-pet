@@ -33,6 +33,7 @@ pub fn start_fullscreen_power_watcher(
                 if active {
                     active = false;
                     last_reason = None;
+                    crate::cursor::set_fullscreen_hidden(&app, false);
                     let _ = app.emit(
                         "taeng-power-save",
                         PowerSavePayload {
@@ -49,6 +50,7 @@ pub fn start_fullscreen_power_watcher(
             if is_fs != active || detected != last_reason {
                 active = is_fs;
                 last_reason = detected.clone();
+                crate::cursor::set_fullscreen_hidden(&app, active);
                 let _ = app.emit(
                     "taeng-power-save",
                     PowerSavePayload {

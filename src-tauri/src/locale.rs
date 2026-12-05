@@ -116,6 +116,7 @@ pub struct DesktopLabels {
     pub show: &'static str,
     pub hide: &'static str,
     pub click_through: &'static str,
+    pub cursor: &'static str,
     pub quit: &'static str,
 }
 
@@ -131,6 +132,7 @@ impl DesktopLabels {
                 show: "显示泰蛋",
                 hide: "隐藏泰蛋",
                 click_through: "鼠标穿透",
+                cursor: "泰蛋光标",
                 quit: "退出泰蛋",
             },
             Locale::English => Self {
@@ -142,6 +144,7 @@ impl DesktopLabels {
                 show: "Show TaenggeuPet",
                 hide: "Hide TaenggeuPet",
                 click_through: "Click-through",
+                cursor: "Taenggeu cursor",
                 quit: "Quit TaenggeuPet",
             },
             Locale::Korean => Self {
@@ -153,6 +156,7 @@ impl DesktopLabels {
                 show: "탱그 표시",
                 hide: "탱그 숨기기",
                 click_through: "클릭 통과",
+                cursor: "탱그 커서",
                 quit: "탱그 종료",
             },
             Locale::Japanese => Self {
@@ -164,6 +168,7 @@ impl DesktopLabels {
                 show: "テングを表示",
                 hide: "テングを隠す",
                 click_through: "クリック透過",
+                cursor: "テングカーソル",
                 quit: "テングを終了",
             },
         }

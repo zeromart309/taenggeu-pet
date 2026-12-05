@@ -7,6 +7,8 @@ import {
   applyBuiltinPreset,
   checkForUpdates,
   defaultSettings,
+  exportMacosCape,
+  restoreSystemCursors,
   getCachedUpdateInfo,
   getPermissionStatus,
   getSettings,
@@ -25,12 +27,14 @@ import {
   type UpdateInfo,
 } from '../platform/bridge';
 import type { AppSettings, PermissionStatus } from '../state/types';
+import { bakeCursorPack, drawCursorPreviewCanvas } from '../cursor/baker';
+import { BUILTIN_CURSOR_PRESETS } from '../cursor/catalog';
 import { BUILTIN_PRESETS } from '../workshop/catalog';
 
 type SettingKey = keyof PreferencesPatch;
 type ScaleKey = 'scale' | 'petScale' | 'keyboardScale' | 'mouseScale' | 'opacity';
 type ToggleKey = 'clickThrough' | 'alwaysOnTop' | 'soundEnabled' | 'globalInputEnabled'
-  | 'privacyPasswordGuard' | 'powerSaveFullscreen';
+  | 'privacyPasswordGuard' | 'powerSaveFullscreen' | 'cursorEnabled' | 'cursorRestoreOnQuit' | 'cursorKeepTextBeam';
 
 const defaults = defaultSettings();
 const appVersion = isTauriRuntime ? getVersion().catch((error) => {
@@ -205,10 +209,85 @@ function addToggle(panel: string, key: ToggleKey, name: string, description: str
   document.getElementById(panel)!.append(row);
 }
 
+function bindCursorControls(): void {
+  const panel = document.createElement('div');
+  panel.id = 'cursor-controls';
+  panel.className = 'settings-panel';
+  const section = document.createElement('section');
+  section.className = 'settings-section';
+  const title = document.createElement('h2');
+  title.id = 'section-cursor';
+  title.dataset.i18n = 'cursorEnabled';
+  section.setAttribute('aria-labelledby', title.id);
+  section.hidden = true;
+  section.append(title, panel);
+  document.getElementById('appearance-controls')!.parentElement!.after(section);
+  addToggle(panel.id, 'cursorEnabled', 'cursorEnabled', 'cursorEnabledHint');
+  addSelect(panel.id, 'cursorSkinMode', [['follow-pet', 'cursorFollowPet'], ['preset', 'cursorPreset']]);
+  addSelect(panel.id, 'cursorPresetId', BUILTIN_CURSOR_PRESETS.map(({ id, i18nKey }) => [id, i18nKey]));
+  addSelect(panel.id, 'cursorSize', [24, 32, 40, 48, 56, 64].map((size) => [size, `${size} px`, true]));
+  addToggle(panel.id, 'cursorKeepTextBeam', 'cursorKeepTextBeam', 'cursorKeepTextBeamHint');
+  addToggle(panel.id, 'cursorRestoreOnQuit', 'cursorRestoreOnQuit', 'cursorRestoreOnQuitHint');
+
+  const preview = document.createElement('canvas');
+  preview.width = preview.height = 96;
+  preview.setAttribute('aria-hidden', 'true');
+  const reset = document.createElement('button');
+  reset.type = 'button';
+  reset.dataset.i18n = 'cursorRestore';
+  const cape = document.createElement('button');
+  cape.type = 'button';
+  cape.dataset.i18n = 'cursorExportCape';
+  const actions = document.createElement('div');
+  actions.className = 'settings-row cursor-actions';
+  actions.append(preview, reset, cape);
+  panel.append(actions);
+
+  const run = (button: HTMLButtonElement, action: () => Promise<void>) => {
+    button.addEventListener('click', async () => {
+      button.disabled = true;
+      errorMessage.hidden = true;
+      try {
+        await action();
+      } catch (error) {
+        showError('cursorError', error);
+      } finally {
+        button.disabled = false;
+      }
+    });
+  };
+  run(reset, restoreSystemCursors);
+  const exportStatus = document.createElement('p');
+  exportStatus.className = 'cursor-export-status';
+  exportStatus.setAttribute('role', 'status');
+  exportStatus.hidden = true;
+  panel.append(exportStatus);
+  let exportedFilename: string | undefined;
+  run(cape, async () => {
+    exportStatus.hidden = true;
+    exportedFilename = undefined;
+    exportedFilename = await exportMacosCape(await bakeCursorPack(saved));
+    render();
+  });
+  renderControls.push((settings) => {
+    const platform = permissions?.platform;
+    section.hidden = platform !== 'windows' && platform !== 'macos';
+    exportStatus.hidden = !exportedFilename;
+    if (exportedFilename) exportStatus.textContent = translate('cursorExportedCape', { filename: exportedFilename });
+    cape.hidden = platform !== 'macos';
+    for (const id of ['cursorKeepTextBeam', 'cursorRestoreOnQuit']) {
+      document.getElementById(id)!.closest('label')!.hidden = platform !== 'windows';
+    }
+    (document.getElementById('cursorPresetId') as HTMLSelectElement).disabled = settings.cursorSkinMode !== 'preset';
+    drawCursorPreviewCanvas(preview, settings, platform === 'macos');
+  });
+}
+
 function renderPermissions(status: PermissionStatus): void {
   permissions = status;
   document.getElementById('permissions-section')!.hidden = status.platform !== 'macos';
   if (status.platform === 'windows') void loadAutostart();
+  render();
   translatePermissionStatus(status);
   renderUpdates();
 }
@@ -489,6 +568,7 @@ async function bootstrap(): Promise<void> {
 
   if (isTauriRuntime) {
     bindMaintenance();
+    bindCursorControls();
     addToggle('general-controls', 'alwaysOnTop', 'alwaysOnTop', 'alwaysOnTopHint');
     addToggle('privacy-controls', 'clickThrough', 'clickThrough', 'clickThroughHint');
     addToggle('display-controls', 'powerSaveFullscreen', 'powerSaveFullscreen', 'powerSaveFullscreenHint');

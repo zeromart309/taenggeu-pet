@@ -9,6 +9,12 @@ export type CameraPresetId = 'classic-desk' | 'front-closeup' | 'top-down' | 'co
 export type BodyVariantId = 'regular';
 export type PostureId = 'standing' | 'sitting' | 'auto';
 export type SoundProfileId = 'cream' | 'walnut';
+export type CursorSkinMode = 'follow-pet' | 'preset';
+export type CursorPresetId =
+  | 'classic-fresh-cursor'
+  | 'baked-cool-cursor'
+  | 'sauna-cozy-cursor'
+  | 'jagged-shell-cursor';
 export type ExpressionId =
   | 'auto'
   | 'idle'
@@ -62,6 +68,34 @@ export interface AppSettings {
   slots: WorkshopSlotSelection;
   tints: Record<string, Record<string, string>>;
   fpsCap: number;
+  cursorEnabled: boolean;
+  cursorSkinMode: CursorSkinMode;
+  cursorPresetId: string;
+  cursorSize: number;
+  cursorRestoreOnQuit: boolean;
+  cursorKeepTextBeam: boolean;
+}
+
+export interface CursorRgbaFrame {
+  width: number;
+  height: number;
+  hotspotX: number;
+  hotspotY: number;
+  rgba: number[];
+}
+
+export interface BakedCursorPack {
+  signature: string;
+  name: string;
+  size: number;
+  companionIdlePng: number[];
+  companionPressedPng: number[];
+  companionTypingPng: number[];
+  arrowFrames: CursorRgbaFrame[];
+  handFrames: CursorRgbaFrame[];
+  waitFrames: CursorRgbaFrame[];
+  appStartingFrames: CursorRgbaFrame[];
+  textFrames: CursorRgbaFrame[];
 }
 
 export interface PermissionStatus {

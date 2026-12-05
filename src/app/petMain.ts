@@ -4,10 +4,12 @@ import { createDesktopTranslator } from '../i18n/desktop';
 import type { Resource } from '@tauri-apps/api/core';
 import { LogicalPosition } from '@tauri-apps/api/dpi';
 import type { CheckMenuItem, Menu } from '@tauri-apps/api/menu';
+import { bakeCursorPack, buildCursorPackSignature } from '../cursor/baker';
 import { createStage } from '../engine/createStage';
 import type { TaenggeuStage } from '../engine/stage';
 import {
   applyBuiltinPreset,
+  applyBakedCursorPack,
   getPermissionStatus,
   getSettings,
   isTauriRuntime,
@@ -82,6 +84,28 @@ async function bootstrap(): Promise<void> {
   }
 
   let settings = await getSettings();
+  let cursorSignature = '';
+  let cursorRevision = 0;
+  const syncCursor = async (next: AppSettings) => {
+    if (!isTauriRuntime) return;
+    if (!next.cursorEnabled) {
+      cursorSignature = '';
+      cursorRevision++;
+      return;
+    }
+    const signature = buildCursorPackSignature(next);
+    if (signature === cursorSignature) return;
+    cursorSignature = signature;
+    const revision = ++cursorRevision;
+    try {
+      const pack = await bakeCursorPack(next);
+      if (revision === cursorRevision) await applyBakedCursorPack(pack);
+    } catch (error) {
+      if (revision !== cursorRevision) return;
+      cursorSignature = '';
+      throw error;
+    }
+  };
   const syncStageHost = () => {
     const nextLanguage = resolveLanguage(settings.language);
     if (nextLanguage !== language) {
@@ -192,6 +216,7 @@ async function bootstrap(): Promise<void> {
   };
   const applySettings = async (next: AppSettings) => {
     settings = next;
+    void runAction(() => syncCursor(next));
     syncPresentation();
     if (!menu.classList.contains('hidden')) positionMenu();
     updatePermissionBanner(currentPerms);
@@ -301,6 +326,7 @@ async function bootstrap(): Promise<void> {
       scene.setForcedPreview(forcedPreview);
     },
   });
+  void runAction(() => syncCursor(settings));
 
   if (!isTauriRuntime) {
     window.addEventListener('keyup', (e) => {

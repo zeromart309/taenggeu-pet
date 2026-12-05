@@ -265,6 +265,7 @@ mod macos_impl {
         unsafe {
             match event_type {
                 K_CG_EVENT_KEY_DOWN => {
+                    crate::cursor::notify_key_down();
                     let kc = CGEventGetIntegerValueField(event, K_CG_KEYBOARD_EVENT_KEYCODE) as u16;
                     if let Some(vk) = macos_keycode_to_vk(kc) {
                         let _ = tx.send(RawMsg::KeyDown(vk));

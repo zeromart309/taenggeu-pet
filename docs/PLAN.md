@@ -35,6 +35,13 @@
 - [x] **P3-2 应用内检查更新与校验**：已实现并接入 [updater.rs](../src-tauri/src/updater.rs)（语义化版本比较、HTTPS + SHA-256 校验下载、后台静默巡检与托盘「检查更新」入口）
 - [x] **P3-3 签名脚本与 CI 打包**：保留 [macOS 签名脚本](../scripts/macos-codesign.sh)，[GitHub Actions 工作流](../.github/workflows/release.yml)用于手动构建和收集 macOS Universal 与 Windows x64 artifacts。
 
+#### 泰蛋光标皮肤
+
+- [x] 设置和托盘可启用泰蛋光标。设置支持独立预设、跟随桌宠皮肤、大小和预览。
+- [x] macOS 原生穿透浮层保留系统指针，支持密码与全屏护盾，设置可导出 Mousecape `.cape`。
+- [x] Windows 生成 `.cur` / `.ani`，支持保留系统文本光标，以及主动关闭、退出、异常重启和卸载时恢复。
+- [ ] 实机验收多显示器跟随、输入与全屏护盾、Mousecape 导入，以及 Windows 替换和恢复全流程。
+
 #### TaenggeuPet v0.1.0 独立首发与网站
 
 - [x] 独立站点包含 2.5D 互动首页、下载页和在线皮肤工坊，使用 `pnpm build:site` 输出至 `dist-site/`。

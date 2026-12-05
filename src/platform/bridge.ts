@@ -3,8 +3,10 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import type { BuiltinPreset } from '../workshop/catalog';
+import { normalizeCursorPresetId } from '../cursor/catalog';
 import type {
   AppSettings,
+  BakedCursorPack,
   InputEvent,
   InstalledWorkshopPack,
   PermissionStatus,
@@ -51,7 +53,23 @@ export function defaultSettings(): AppSettings {
     },
     tints: {},
     fpsCap: 60,
+    cursorEnabled: false,
+    cursorSkinMode: 'follow-pet',
+    cursorPresetId: 'classic-fresh-cursor',
+    cursorSize: 40,
+    cursorRestoreOnQuit: true,
+    cursorKeepTextBeam: true,
   };
+}
+
+export function clampCursorSize(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value)
+    ? Math.min(64, Math.max(24, Math.round(value)))
+    : 40;
+}
+
+function normalizeCursorSkinMode(value: unknown): AppSettings['cursorSkinMode'] {
+  return value === 'preset' ? 'preset' : 'follow-pet';
 }
 
 export function clampPetScale(value: unknown): number {
@@ -82,6 +100,12 @@ function normalizeStageSettings(settings: AppSettings): AppSettings {
     soundEnabled: settings.soundEnabled === true,
     opacity: clampOpacity(settings.opacity),
     fpsCap: normalizeFpsCap(settings.fpsCap),
+    cursorEnabled: settings.cursorEnabled === true,
+    cursorSkinMode: normalizeCursorSkinMode(settings.cursorSkinMode),
+    cursorPresetId: normalizeCursorPresetId(settings.cursorPresetId),
+    cursorSize: clampCursorSize(settings.cursorSize),
+    cursorRestoreOnQuit: settings.cursorRestoreOnQuit !== false,
+    cursorKeepTextBeam: settings.cursorKeepTextBeam !== false,
   };
 }
 
@@ -196,6 +220,7 @@ export type PreferencesPatch = Partial<Pick<AppSettings,
   | 'renderMode' | 'cameraPreset' | 'keyboardLayout' | 'posture' | 'fpsCap'
   | 'theme' | 'language' | 'soundEnabled' | 'alwaysOnTop' | 'clickThrough' | 'globalInputEnabled'
   | 'privacyPasswordGuard' | 'powerSaveFullscreen'
+  | 'cursorEnabled' | 'cursorSkinMode' | 'cursorPresetId' | 'cursorSize' | 'cursorRestoreOnQuit' | 'cursorKeepTextBeam'
 >>;
 
 export async function updatePreferences(patch: PreferencesPatch): Promise<AppSettings> {
@@ -349,6 +374,25 @@ export async function exportWorkshopPresetBytes(params: {
     return invoke<number[]>('export_workshop_preset_bytes', params);
   }
   return null;
+}
+
+export async function applyBakedCursorPack(pack: BakedCursorPack): Promise<void> {
+  if (isTauriRuntime) {
+    await invoke('apply_cursor_pack', { pack });
+  }
+}
+
+export async function restoreSystemCursors(): Promise<void> {
+  if (isTauriRuntime) {
+    await invoke('restore_system_cursors');
+  }
+}
+
+export async function exportMacosCape(pack: BakedCursorPack): Promise<string> {
+  if (isTauriRuntime) {
+    return invoke<string>('export_macos_cape', { pack });
+  }
+  throw new Error('Cape export requires the Tauri desktop app');
 }
 
 export async function subscribeRuntimeEvents(handlers: {
