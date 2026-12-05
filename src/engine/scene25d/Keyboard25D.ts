@@ -1,6 +1,6 @@
 import type { KeyboardLayoutId } from '../../state/types';
 import { mapDeskPointerToStage } from '../deskPointer';
-import { normalizeMouseGap } from '../stage';
+import { DEFAULT_DESK_SCALE, normalizeMouseGap } from '../stage';
 
 type Side = -1 | 1;
 type KeyDef = [legend: string, vk: number, width?: number];
@@ -230,8 +230,8 @@ export class Keyboard25D {
   private readonly fallbackKeys = new Map<number, KeyCap25D>();
   private totalWidthUnits = COMPACT_WIDTH_UNITS;
   private totalRows = 5;
-  private keyboardScale = 1.0;
-  private mouseScale = 1.0;
+  private keyboardScale = DEFAULT_DESK_SCALE;
+  private mouseScale = DEFAULT_DESK_SCALE;
   private mouseGap = 1;
   private readonly leftBtn: MouseButtonState = { held: false, dwell: 0, press: 0 };
   private readonly rightBtn: MouseButtonState = { held: false, dwell: 0, press: 0 };

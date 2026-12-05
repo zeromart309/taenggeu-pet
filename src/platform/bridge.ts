@@ -1,4 +1,4 @@
-import { normalizeMouseGap } from '../engine/stage';
+import { DEFAULT_DESK_SCALE, DEFAULT_PET_SCALE, normalizeMouseGap } from '../engine/stage';
 import { normalizeLanguagePreference } from '../i18n';
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
@@ -24,13 +24,13 @@ export function defaultSettings(): AppSettings {
     y: null,
     displayId: null,
     scale: 1.0,
-    petScale: 1.0,
+    petScale: DEFAULT_PET_SCALE,
     theme: 'system',
     language: 'system',
     soundEnabled: false,
     opacity: 1.0,
-    keyboardScale: 1.0,
-    mouseScale: 1.0,
+    keyboardScale: DEFAULT_DESK_SCALE,
+    mouseScale: DEFAULT_DESK_SCALE,
     mouseGap: 1.0,
     alwaysOnTop: true,
     clickThrough: false,
@@ -78,9 +78,9 @@ function normalizeStageSettings(settings: AppSettings): AppSettings {
   return {
     ...settings,
     scale: clampPetScale(settings.scale),
-    petScale: clampDeskScale(settings.petScale),
-    keyboardScale: clampDeskScale(settings.keyboardScale),
-    mouseScale: clampDeskScale(settings.mouseScale),
+    petScale: clampDeskScale(settings.petScale ?? DEFAULT_PET_SCALE),
+    keyboardScale: clampDeskScale(settings.keyboardScale ?? DEFAULT_DESK_SCALE),
+    mouseScale: clampDeskScale(settings.mouseScale ?? DEFAULT_DESK_SCALE),
     mouseGap: normalizeMouseGap(settings.mouseGap),
     theme: settings.theme === 'dark' || settings.theme === 'light' ? settings.theme : 'system',
     language: normalizeLanguagePreference(settings.language),

@@ -7,6 +7,9 @@ import type {
   SoundProfileId,
 } from '../state/types';
 
+export const DEFAULT_PET_SCALE = 0.90;
+export const DEFAULT_DESK_SCALE = 0.95;
+
 export function normalizeMouseGap(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value)
     ? Math.max(0.5, Math.min(1.75, value))
