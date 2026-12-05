@@ -11,6 +11,6 @@ App 的 [512 × 512 PNG](../src-tauri/icons/icon.png) 是品牌图标母版。�
 
 官网页首、下载页和两套工坊抬头直接引用 [128 px App 图标](../src-tauri/icons/128x128.png)。官网显示为 36 px，工坊为 32 px。浏览器标签页统一用 [32 px App 图标](../src-tauri/icons/32x32.png)。保留原图的透明边距和圆角底，避免在外层叠加描边或底色。图标与已有可读的品牌名并排时，图片使用空替代文本。
 
-应用程序和安装包使用 [Tauri 打包配置](../src-tauri/tauri.conf.json) 中的同系列图标。系统托盘使用 [44 px 白蛋图标](../src-tauri/icons/tray-icon-egg.png)，保留白色蛋形、金黄色锯齿蛋壳和右上弧形高光。透明底和暖灰细边保证浅色菜单栏上的轮廓，macOS 使用原色渲染。
+应用程序和安装包使用 [Tauri 打包配置](../src-tauri/tauri.conf.json) 中的同系列图标。系统托盘使用 [44 px 白蛋图标](../src-tauri/icons/tray-icon-egg.png)，保留白色蛋形、金黄色锯齿蛋壳和右上弧形高光。沿用母版的蛋身比例及蛋壳、高光位置，托盘使用透明底和无描边的原色图案。
 
 更新图标时，从同一母版同步导出 `32x32.png`、`128x128.png`、`128x128@2x.png`、`icon.icns`、`icon.ico`，并在浅色和深色背景上检查托盘图标。
