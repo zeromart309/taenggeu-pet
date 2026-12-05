@@ -30,7 +30,6 @@ const copy = {
   cursorPresetClassicFresh: ["经典水煮蛋", "Classic Boiled Egg", "기본 삶은 달걀", "定番ゆで卵"],
   cursorPresetBakedCool: ["墨镜烤蛋", "Sunglasses Baked Egg", "선글라스 구운 달걀", "サングラスの焼き卵"],
   cursorPresetSaunaCozy: ["桑拿泰蛋", "Sauna Taenggeu", "사우나 탱그", "サウナテング"],
-  cursorPresetJaggedShell: ["锯齿蛋壳", "Jagged Shell", "톱니 달걀 껍질", "ギザギザ卵の殻"],
   cursorRestore: ["关闭并恢复光标", "Turn off and restore cursor", "끄고 커서 복원", "オフにしてカーソルを復元"],
   cursorKeepTextBeam: ["保留系统文本光标", "Keep system text cursor", "시스템 텍스트 커서 유지", "システムのテキストカーソルを使う"],
   cursorKeepTextBeamHint: ["关掉后使用泰蛋套组的 I 形光标。", "Turn off to use the skin’s I-beam.", "끄면 스킨의 I자 커서를 사용합니다.", "オフにするとスキンの I 字カーソルを使います。"],

@@ -71,22 +71,6 @@ export const BUILTIN_CURSOR_PRESETS: CursorSkinPreset[] = [
     },
     tints: {},
   },
-  {
-    id: 'jagged-shell-cursor',
-    i18nKey: 'cursorPresetJaggedShell',
-    pointerFillHex: '#8e651d',
-    pointerOutlineHex: '#fff3d1',
-    accentHex: '#fde68a',
-    slots: {
-      bodyFinish: 'fresh-ivory',
-      shell: 'yellow-jagged-shell',
-      face: 'official-omega',
-      headwear: 'polka-dot-cap',
-      eyewear: null,
-      keyboard: null,
-    },
-    tints: {},
-  },
 ];
 
 export interface ResolvedCursorAppearance {

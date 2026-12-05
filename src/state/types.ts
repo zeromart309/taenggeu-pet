@@ -13,8 +13,7 @@ export type CursorSkinMode = 'follow-pet' | 'preset';
 export type CursorPresetId =
   | 'classic-fresh-cursor'
   | 'baked-cool-cursor'
-  | 'sauna-cozy-cursor'
-  | 'jagged-shell-cursor';
+  | 'sauna-cozy-cursor';
 export type ExpressionId =
   | 'auto'
   | 'idle'
