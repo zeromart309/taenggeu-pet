@@ -1,5 +1,5 @@
 export const cameraCopy = {
-  cameraPreset: ["3D 机位", "3D camera angle", "3D 카메라 각도", "3D カメラアングル"],
+  cameraPreset: ["泰蛋视角", "3D camera angle", "3D 카메라 각도", "3D カメラアングル"],
   classicDesk: ["经典桌面", "Classic desk", "기본 데스크", "定番デスク"],
   frontCloseup: ["正面特写", "Front close-up", "정면 클로즈업", "正面アップ"],
   cameraFrontLeft: ["左前斜视", "Front left", "왼쪽 앞", "左前"],
