@@ -748,6 +748,8 @@ async function bootstrapWorkshop(): Promise<void> {
   };
 
   let installedPacks: Awaited<ReturnType<typeof listWorkshopPacks>> = [];
+  let installedPacksRevision = 0;
+  let skinDirectory = savedSnapshot.skinDirectory;
   const renderInstalledPacks = () => {
     const packs = installedPacks;
     installedList.innerHTML = '';
@@ -764,7 +766,10 @@ async function bootstrapWorkshop(): Promise<void> {
   };
 
   const refreshInstalledPacks = async () => {
-    installedPacks = await listWorkshopPacks();
+    const revision = ++installedPacksRevision;
+    const packs = await listWorkshopPacks();
+    if (revision !== installedPacksRevision) return;
+    installedPacks = packs;
     renderInstalledPacks();
   };
 
@@ -811,6 +816,10 @@ async function bootstrapWorkshop(): Promise<void> {
       onSettings(settings) {
         languagePreference = desktopLanguage(settings);
         updateLanguage();
+        if (skinDirectory !== settings.skinDirectory) {
+          skinDirectory = settings.skinDirectory;
+          void refreshInstalledPacks().catch(console.error);
+        }
       },
     });
     window.addEventListener('languagechange', updateLanguage);

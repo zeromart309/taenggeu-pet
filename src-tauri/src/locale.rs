@@ -116,6 +116,8 @@ pub struct DesktopLabels {
     pub show: &'static str,
     pub hide: &'static str,
     pub click_through: &'static str,
+    #[cfg(windows)]
+    pub restart_as_administrator: &'static str,
     pub quit: &'static str,
 }
 
@@ -131,6 +133,8 @@ impl DesktopLabels {
                 show: "显示泰蛋",
                 hide: "隐藏泰蛋",
                 click_through: "鼠标穿透",
+                #[cfg(windows)]
+                restart_as_administrator: "以管理员身份重启",
                 quit: "退出泰蛋",
             },
             Locale::English => Self {
@@ -142,6 +146,8 @@ impl DesktopLabels {
                 show: "Show TaenggeuPet",
                 hide: "Hide TaenggeuPet",
                 click_through: "Click-through",
+                #[cfg(windows)]
+                restart_as_administrator: "Restart as administrator",
                 quit: "Quit TaenggeuPet",
             },
             Locale::Korean => Self {
@@ -153,6 +159,8 @@ impl DesktopLabels {
                 show: "탱그 표시",
                 hide: "탱그 숨기기",
                 click_through: "클릭 통과",
+                #[cfg(windows)]
+                restart_as_administrator: "관리자 권한으로 다시 시작",
                 quit: "탱그 종료",
             },
             Locale::Japanese => Self {
@@ -164,6 +172,8 @@ impl DesktopLabels {
                 show: "テングを表示",
                 hide: "テングを隠す",
                 click_through: "クリック透過",
+                #[cfg(windows)]
+                restart_as_administrator: "管理者として再起動",
                 quit: "テングを終了",
             },
         }

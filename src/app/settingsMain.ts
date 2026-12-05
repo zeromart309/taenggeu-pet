@@ -11,12 +11,14 @@ import {
   getPermissionStatus,
   getSettings,
   getWindowsAutostart,
+  getWindowsElevationStatus,
   installAvailableUpdate,
   isTauriRuntime,
   openOfficialWebsite,
   openReleasePage,
   requestInputPermission,
   resetPetPosition,
+  restartAsAdministrator,
   setWindowsAutostart,
   subscribeRuntimeEvents,
   subscribeUpdateProgress,
@@ -26,17 +28,26 @@ import {
 } from '../platform/bridge';
 import type { AppSettings, PermissionStatus } from '../state/types';
 import { BUILTIN_PRESETS } from '../workshop/catalog';
+import { bindSkinDirectory } from './skinDirectorySettings';
+import {
+  localizeReleaseNotes,
+  markInstalledNotesShown,
+  observeInstalledVersion,
+  pendingInstalledNotes,
+  rememberAvailableRelease,
+} from './updateNotes';
 
 type SettingKey = keyof PreferencesPatch;
 type ScaleKey = 'scale' | 'petScale' | 'keyboardScale' | 'mouseScale' | 'opacity';
 type ToggleKey = 'clickThrough' | 'alwaysOnTop' | 'soundEnabled' | 'globalInputEnabled'
-  | 'privacyPasswordGuard' | 'powerSaveFullscreen';
+  | 'privacyPasswordGuard' | 'powerSaveFullscreen' | 'hideOnFullscreen';
 
 const defaults = defaultSettings();
-const appVersion = isTauriRuntime ? getVersion().catch((error) => {
+const nativeVersion = isTauriRuntime ? getVersion().catch((error) => {
   console.error(error);
-  return buildVersion;
-}) : Promise.resolve(buildVersion);
+  return null;
+}) : Promise.resolve(null);
+const appVersion = nativeVersion.then((version) => version ?? buildVersion);
 const controls = document.getElementById('settings-controls')!;
 const errorMessage = document.getElementById('settings-error')!;
 const renderControls: Array<(settings: AppSettings) => void> = [];
@@ -208,7 +219,10 @@ function addToggle(panel: string, key: ToggleKey, name: string, description: str
 function renderPermissions(status: PermissionStatus): void {
   permissions = status;
   document.getElementById('permissions-section')!.hidden = status.platform !== 'macos';
-  if (status.platform === 'windows') void loadAutostart();
+  if (status.platform === 'windows') {
+    void loadAutostart();
+    void loadAdministratorAction();
+  }
   translatePermissionStatus(status);
   renderUpdates();
 }
@@ -224,6 +238,45 @@ function translatePermissionStatus(status: PermissionStatus): void {
 }
 
 let autostartLoaded = false;
+let administratorActionLoaded = false;
+
+async function loadAdministratorAction(): Promise<void> {
+  if (administratorActionLoaded) return;
+  administratorActionLoaded = true;
+  try {
+    const status = await getWindowsElevationStatus();
+    if (!status.supported) return;
+    const row = document.createElement('div');
+    row.className = 'settings-row';
+    const label = document.createElement('span');
+    label.dataset.i18n = status.elevated ? 'runningAsAdministrator' : 'administratorMode';
+    label.textContent = translate(label.dataset.i18n);
+    row.append(label);
+    if (!status.elevated) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.i18n = 'restartAsAdministrator';
+      button.textContent = translate('restartAsAdministrator');
+      button.disabled = status.inProgress;
+      button.addEventListener('click', async () => {
+        button.disabled = true;
+        try {
+          await restartAsAdministrator();
+        } catch (error) {
+          if (error !== 'cancelled' && error !== 'inProgress') showError('administratorRestartError', error);
+        } finally {
+          button.disabled = false;
+        }
+      });
+      row.append(button);
+    }
+    document.getElementById('general-controls')!.append(row);
+  } catch (error) {
+    administratorActionLoaded = false;
+    console.error(error);
+  }
+}
+
 async function loadAutostart(): Promise<void> {
   if (autostartLoaded) return;
   autostartLoaded = true;
@@ -296,13 +349,16 @@ async function bindUpdates(): Promise<void> {
   const install = document.querySelector<HTMLButtonElement>('#install-update')!;
   const release = document.querySelector<HTMLButtonElement>('#open-release')!;
   const confirm = document.querySelector<HTMLDialogElement>('#confirm-update')!;
+  const confirmForm = confirm.querySelector('form')!;
   const confirmTitle = document.getElementById('confirm-update-title')!;
-  const confirmInstall = confirm.querySelector<HTMLButtonElement>('button[value="install"]')!;
+  const confirmAction = confirm.querySelector<HTMLButtonElement>('button[value="proceed"]')!;
+  const confirmCancel = confirm.querySelector<HTMLButtonElement>('button[value="cancel"]')!;
   const confirmMessage = document.getElementById('confirm-update-message')!;
   const current = document.getElementById('update-current')!;
   const latest = document.getElementById('update-latest')!;
   const status = document.getElementById('update-status')!;
   const notes = document.getElementById('update-notes')!;
+  const notesLabel = document.getElementById('update-notes-label')!;
   const notesText = document.getElementById('update-notes-text')!;
   const installStages = new Map([
     ['downloading', 'updateDownloading'],
@@ -315,7 +371,10 @@ async function bindUpdates(): Promise<void> {
   let statusKey = 'updateUnchecked';
   let checking = false;
   let installing = false;
-  let confirmedVersion = '';
+  let dialog: { mode: 'install' | 'download'; release: UpdateInfo }
+    | { mode: 'installed'; notes: NonNullable<ReturnType<typeof pendingInstalledNotes>> }
+    | null = null;
+  let installedVersion: string | null = null;
   let revision = 0;
 
   const isMac = () => permissions?.platform === 'macos';
@@ -326,28 +385,53 @@ async function bindUpdates(): Promise<void> {
     current.textContent = `v${info?.currentVersion ?? currentVersion}`;
     latest.textContent = info ? `v${info.latestVersion}` : '—';
     status.textContent = translate(statusKey, { version: info?.latestVersion ?? '' });
-    const preferredNotes = language === 'zh-CN' ? info?.notesZh : info?.notesEn;
-    const fallbackNotes = language === 'zh-CN' ? info?.notesEn : info?.notesZh;
-    notesText.textContent = preferredNotes?.trim() || fallbackNotes?.trim() || info?.notesSummary?.trim() || '';
-    notes.hidden = !notesText.textContent;
     const installLabel = translate(isMac() ? 'installUpdateAndRestart' : 'installUpdate');
     install.textContent = installLabel;
-    confirmTitle.textContent = installLabel;
-    confirmInstall.textContent = installLabel;
     check.disabled = checking || installing;
     install.hidden = !installable();
     install.disabled = check.disabled;
     release.hidden = !info?.hasUpdate;
-    confirmMessage.textContent = translate(isMac() ? 'confirmMacUpdate' : 'confirmUpdate', {
-      version: confirmedVersion,
-    });
+    release.disabled = check.disabled;
+    const activeDialog = dialog;
+    if (!activeDialog) return;
+    const installed = activeDialog.mode === 'installed';
+    const actionLabel = activeDialog.mode === 'install' ? installLabel : translate('openReleasePage');
+    confirmTitle.textContent = installed ? translate('releaseNotes') : actionLabel;
+    confirmMessage.textContent = installed
+      ? `${translate('appVersion')} v${installedVersion}`
+      : translate(activeDialog.mode === 'download' ? 'updateAvailable' : isMac() ? 'confirmMacUpdate' : 'confirmUpdate', {
+        version: activeDialog.release.latestVersion,
+      });
+    notesLabel.hidden = installed;
+    notesText.setAttribute('aria-labelledby', installed ? confirmTitle.id : notesLabel.id);
+    notesText.textContent = localizeReleaseNotes(installed ? activeDialog.notes : activeDialog.release, language);
+    notes.hidden = !notesText.textContent;
+    confirmAction.textContent = actionLabel;
+    confirmAction.hidden = installed;
+    confirmCancel.textContent = translate(installed ? 'dismiss' : 'cancelUpdate');
+  };
+
+  const openDialog = () => {
+    renderUpdates();
+    confirm.showModal();
+  };
+
+  const showInstalledNotes = () => {
+    if (!installedVersion || dialog || checking || installing) return;
+    const installedNotes = pendingInstalledNotes(installedVersion, info);
+    if (!installedNotes) return;
+    dialog = { mode: 'installed', notes: installedNotes };
+    openDialog();
+    markInstalledNotesShown(installedVersion);
   };
 
   const showResult = (result: UpdateInfo) => {
     revision++;
     info = result;
+    rememberAvailableRelease(result);
     statusKey = result.hasUpdate ? 'updateAvailable' : 'upToDate';
     renderUpdates();
+    showInstalledNotes();
   };
 
   check.addEventListener('click', async () => {
@@ -364,26 +448,39 @@ async function bindUpdates(): Promise<void> {
     } finally {
       checking = false;
       renderUpdates();
+      showInstalledNotes();
     }
   });
-  release.addEventListener('click', () => {
-    void openReleasePage().catch((error) => showError('releaseError', error));
-  });
-  install.addEventListener('click', () => {
-    if (checking || installing || confirm.open || !installable() || !info) return;
-    confirmedVersion = info.latestVersion;
-    confirm.returnValue = '';
-    renderUpdates();
-    confirm.showModal();
-  });
-  confirm.addEventListener('close', async () => {
-    if (confirm.returnValue !== 'install' || checking || installing
-      || !installable() || info?.latestVersion !== confirmedVersion) return;
+  const confirmAvailable = (mode: 'install' | 'download') => {
+    if (checking || installing || dialog || !info?.hasUpdate || (mode === 'install' && !installable())) return;
+    dialog = { mode, release: info };
+    openDialog();
+  };
+  release.addEventListener('click', () => confirmAvailable('download'));
+  install.addEventListener('click', () => confirmAvailable('install'));
+  const finishConfirmation = async (proceed: boolean) => {
+    const confirmed = dialog;
+    dialog = null;
+    confirm.close();
+    if (!confirmed || confirmed.mode === 'installed' || !proceed
+      || checking || installing || !info?.hasUpdate || info.latestVersion !== confirmed.release.latestVersion) {
+      showInstalledNotes();
+      return;
+    }
+    if (confirmed.mode === 'download') {
+      void openReleasePage().catch((error) => showError('releaseError', error));
+      showInstalledNotes();
+      return;
+    }
+    if (!installable()) {
+      showInstalledNotes();
+      return;
+    }
     installing = true;
     statusKey = 'updatePreparing';
     renderUpdates();
     try {
-      await installAvailableUpdate(confirmedVersion);
+      await installAvailableUpdate(confirmed.release.latestVersion);
       statusKey = isMac() ? 'updateRestarting' : 'updateInstalling';
     } catch (error) {
       console.error(error);
@@ -391,12 +488,24 @@ async function bindUpdates(): Promise<void> {
       statusKey = 'updateInstallError';
     }
     renderUpdates();
+    showInstalledNotes();
+  };
+  confirmForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    void finishConfirmation(event.submitter === confirmAction);
+  });
+  confirm.addEventListener('cancel', (event) => {
+    event.preventDefault();
+    void finishConfirmation(false);
   });
 
   renderUpdates();
-  void appVersion.then((version) => {
-    currentVersion = version;
+  void nativeVersion.then((version) => {
+    if (!version) return;
+    currentVersion = installedVersion = version;
+    observeInstalledVersion(version);
     renderUpdates();
+    showInstalledNotes();
   });
 
   const cacheRevision = revision;
@@ -489,9 +598,11 @@ async function bootstrap(): Promise<void> {
 
   if (isTauriRuntime) {
     bindMaintenance();
+    renderControls.push(bindSkinDirectory(document.getElementById('skin-controls')!, translate, showError));
     addToggle('general-controls', 'alwaysOnTop', 'alwaysOnTop', 'alwaysOnTopHint');
     addToggle('privacy-controls', 'clickThrough', 'clickThrough', 'clickThroughHint');
     addToggle('display-controls', 'powerSaveFullscreen', 'powerSaveFullscreen', 'powerSaveFullscreenHint');
+    addToggle('privacy-controls', 'hideOnFullscreen', 'hideOnFullscreen', 'hideOnFullscreenHint');
     addToggle('privacy-controls', 'globalInputEnabled', 'globalInputEnabled', 'globalInputEnabledHint');
     addToggle('privacy-controls', 'privacyPasswordGuard', 'privacyPasswordGuard', 'privacyPasswordGuardHint');
     for (const button of document.querySelectorAll<HTMLButtonElement>('[data-permission]')) {

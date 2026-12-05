@@ -8,6 +8,7 @@ mod platform;
 mod tray;
 mod updater;
 mod win_autostart;
+mod windows_elevation;
 mod workshop;
 
 use config::{
@@ -17,6 +18,7 @@ use config::{
 use input::permission::PermissionStatus;
 use locale::{current_locale, DesktopLabels};
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use tauri::{
@@ -24,10 +26,12 @@ use tauri::{
     WebviewWindowBuilder,
 };
 use workshop::InstalledWorkshopPack;
+use tauri_plugin_dialog::DialogExt;
 
 pub struct AppState {
     pub settings: Arc<Mutex<AppSettings>>,
     pub paused: Arc<AtomicBool>,
+    fullscreen_hidden: AtomicBool,
     settings_window: Mutex<()>,
 }
 
@@ -216,6 +220,96 @@ fn list_workshop_packs(app: AppHandle) -> Vec<InstalledWorkshopPack> {
     workshop::list_installed_packs(&app)
 }
 
+fn skin_directory_path(app: &AppHandle, settings: &AppSettings) -> PathBuf {
+    settings.skin_directory.clone().unwrap_or_else(|| workshop::default_packs_root(app))
+}
+
+fn ensure_settings_window(window: &tauri::WebviewWindow) -> Result<(), String> {
+    if window.label() == "settings" {
+        Ok(())
+    } else {
+        Err("This action is available from the settings window".into())
+    }
+}
+
+#[cfg(windows)]
+pub fn prepare_windows_elevation() -> Result<(), String> {
+    windows_elevation::prepare_startup()
+}
+
+#[tauri::command]
+async fn restart_as_administrator(window: tauri::WebviewWindow, app: AppHandle) -> Result<(), String> {
+    ensure_settings_window(&window)?;
+    windows_elevation::restart_as_administrator(app).await
+}
+
+#[tauri::command]
+fn get_skin_directory(window: tauri::WebviewWindow, app: AppHandle) -> Result<PathBuf, String> {
+    ensure_settings_window(&window)?;
+    let state = app.state::<AppState>();
+    let settings = state.settings.lock().map_err(|_| "settings lock poisoned")?;
+    Ok(skin_directory_path(&app, &settings))
+}
+
+#[tauri::command]
+async fn change_skin_directory(
+    window: tauri::WebviewWindow,
+    app: AppHandle,
+    use_default: bool,
+    copy_existing: bool,
+) -> Result<Option<PathBuf>, String> {
+    ensure_settings_window(&window)?;
+    let selected = if use_default {
+        None
+    } else {
+        let current = get_skin_directory(window.clone(), app.clone())?;
+        let (send, receive) = std::sync::mpsc::sync_channel(1);
+        app.dialog()
+            .file()
+            .set_parent(&window)
+            .set_directory(current)
+            .pick_folder(move |folder| { let _ = send.send(folder); });
+        let selection = tauri::async_runtime::spawn_blocking(move || receive.recv())
+            .await.map_err(|error| error.to_string())?
+            .map_err(|error| error.to_string())?;
+        let Some(folder) = selection else { return Ok(None) };
+        Some(folder.into_path().map_err(|error| error.to_string())?)
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let mut settings = state.settings.lock().map_err(|_| "settings lock poisoned")?;
+        let source = skin_directory_path(&app, &settings);
+        let default_path = workshop::default_packs_root(&app);
+        if selected.is_none() {
+            std::fs::create_dir_all(&default_path).map_err(|error| error.to_string())?;
+        }
+        let destination = workshop::validate_skin_directory(selected.as_deref().unwrap_or(&default_path))?;
+        workshop::validate_directory_switch(&source, &destination)?;
+        let mut snapshot = settings.clone();
+        snapshot.skin_directory = selected.map(|_| destination.clone());
+        let commit = || save_settings(&app, &snapshot);
+        if copy_existing {
+            workshop::copy_installed_packs(&source, &destination, commit)?;
+        } else {
+            commit()?;
+        }
+        *settings = snapshot.clone();
+        drop(settings);
+        emit_settings(&app, &snapshot);
+        Ok(Some(destination))
+    }).await.map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+fn open_skin_directory(window: tauri::WebviewWindow, app: AppHandle) -> Result<(), String> {
+    let path = get_skin_directory(window, app.clone())?;
+    if !path.exists() && path == workshop::default_packs_root(&app) {
+        std::fs::create_dir_all(&path).map_err(|error| error.to_string())?;
+    }
+    let path = workshop::validate_skin_directory(&path)?;
+    open_system_target(path.as_os_str())
+}
+
 #[tauri::command]
 fn import_workshop_pack_bytes(
     app: AppHandle,
@@ -288,20 +382,43 @@ pub fn apply_global_input_and_save(app: &AppHandle, enabled: bool) {
     );
 }
 
-pub fn toggle_pet_visibility(app: &AppHandle) {
-    if let Some(win) = app.get_webview_window("main") {
-        let visible = win.is_visible().unwrap_or(true);
-        if visible {
-            let _ = win.hide();
-            app.state::<AppState>().paused.store(true, Ordering::SeqCst);
-            input::input_hook::set_paused(true);
-        } else {
-            let _ = win.show();
-            app.state::<AppState>().paused.store(false, Ordering::SeqCst);
-            input::input_hook::set_paused(false);
-        }
-        tray::sync_tray_checks(app);
+fn reconcile_pet_visibility(app: &AppHandle, manual_hidden: bool, fullscreen_hidden: bool) -> bool {
+    let Some(window) = app.get_webview_window("main") else {
+        return false;
+    };
+    let desired_visible = !manual_hidden && !fullscreen_hidden;
+    match window.is_visible() {
+        Ok(visible) if visible == desired_visible => true,
+        Ok(_) if desired_visible => window.show().is_ok(),
+        Ok(_) => window.hide().is_ok(),
+        Err(_) => false,
     }
+}
+
+fn set_fullscreen_hidden(app: &AppHandle, hidden: bool) -> bool {
+    let state = app.state::<AppState>();
+    if !reconcile_pet_visibility(app, state.paused.load(Ordering::SeqCst), hidden) {
+        return false;
+    }
+    state.fullscreen_hidden.store(hidden, Ordering::SeqCst);
+    true
+}
+
+pub fn toggle_pet_visibility(app: &AppHandle) {
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        let state = handle.state::<AppState>();
+        let manual_hidden = !state.paused.load(Ordering::SeqCst);
+        if reconcile_pet_visibility(
+            &handle,
+            manual_hidden,
+            state.fullscreen_hidden.load(Ordering::SeqCst),
+        ) {
+            state.paused.store(manual_hidden, Ordering::SeqCst);
+            input::input_hook::set_paused(manual_hidden);
+            tray::sync_tray_checks(&handle);
+        }
+    });
 }
 
 #[tauri::command]
@@ -342,6 +459,10 @@ fn open_official_website() -> Result<(), String> {
 }
 
 fn open_project_page(url: &str) -> Result<(), String> {
+    open_system_target(url.as_ref())
+}
+
+fn open_system_target(target: &std::ffi::OsStr) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     let program = "open";
     #[cfg(windows)]
@@ -349,7 +470,7 @@ fn open_project_page(url: &str) -> Result<(), String> {
     #[cfg(not(any(target_os = "macos", windows)))]
     let program = "xdg-open";
     std::process::Command::new(program)
-        .arg(url)
+        .arg(target)
         .spawn()
         .map(|_| ())
         .map_err(|error| error.to_string())
@@ -421,6 +542,7 @@ pub fn run() {
     #[cfg(target_os = "macos")]
     let (builder, context) = updater::configure_macos(builder, context);
     builder
+        .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let handle = app.handle();
             let initial_settings = load_settings(handle);
@@ -431,6 +553,7 @@ pub fn run() {
             app.manage(AppState {
                 settings: settings_arc.clone(),
                 paused: paused_arc.clone(),
+                fullscreen_hidden: AtomicBool::new(false),
                 settings_window: Mutex::new(()),
             });
 
@@ -487,6 +610,7 @@ pub fn run() {
                 handle.clone(),
                 settings_arc,
                 paused_arc,
+                set_fullscreen_hidden,
             );
             updater::start_background_update_check(handle.clone());
 
@@ -507,15 +631,26 @@ pub fn run() {
             open_workshop,
             open_settings,
             list_workshop_packs,
+            get_skin_directory,
+            change_skin_directory,
+            open_skin_directory,
             import_workshop_pack_bytes,
             export_workshop_preset_bytes,
             preview_workshop_state,
             get_windows_autostart,
             set_windows_autostart,
+            windows_elevation::windows_elevation_status,
+            restart_as_administrator,
             updater::check_for_updates,
             updater::get_cached_update_info,
             updater::install_available_update,
         ])
-        .run(context)
-        .expect("error while running TaenggeuPet");
+        .build(context)
+        .expect("error while building TaenggeuPet")
+        .run(|_app, event| {
+            if matches!(event, tauri::RunEvent::Ready) {
+                #[cfg(windows)]
+                windows_elevation::startup_ready();
+            }
+        });
 }

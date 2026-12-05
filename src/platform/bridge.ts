@@ -35,6 +35,8 @@ export function defaultSettings(): AppSettings {
     globalInputEnabled: true,
     privacyPasswordGuard: true,
     powerSaveFullscreen: true,
+    hideOnFullscreen: false,
+    skinDirectory: null,
     keyboardLayout: '65',
     renderMode: '2.5d',
     cameraPreset: 'classic-desk',
@@ -195,7 +197,7 @@ export type PreferencesPatch = Partial<Pick<AppSettings,
   | 'petScale' | 'scale' | 'keyboardScale' | 'mouseScale' | 'opacity'
   | 'renderMode' | 'cameraPreset' | 'keyboardLayout' | 'posture' | 'fpsCap'
   | 'theme' | 'language' | 'soundEnabled' | 'alwaysOnTop' | 'clickThrough' | 'globalInputEnabled'
-  | 'privacyPasswordGuard' | 'powerSaveFullscreen'
+  | 'privacyPasswordGuard' | 'powerSaveFullscreen' | 'hideOnFullscreen'
 >>;
 
 export async function updatePreferences(patch: PreferencesPatch): Promise<AppSettings> {
@@ -331,6 +333,30 @@ export async function listWorkshopPacks(): Promise<InstalledWorkshopPack[]> {
     return invoke<InstalledWorkshopPack[]>('list_workshop_packs');
   }
   return [];
+}
+
+export function getSkinDirectory(): Promise<string> {
+  return invoke('get_skin_directory');
+}
+
+export function changeSkinDirectory(useDefault: boolean, copyExisting: boolean): Promise<string | null> {
+  return invoke('change_skin_directory', { useDefault, copyExisting });
+}
+
+export function openSkinDirectory(): Promise<void> {
+  return invoke('open_skin_directory');
+}
+
+export function getWindowsElevationStatus(): Promise<{
+  supported: boolean;
+  elevated: boolean;
+  inProgress: boolean;
+}> {
+  return invoke('windows_elevation_status');
+}
+
+export function restartAsAdministrator(): Promise<void> {
+  return invoke('restart_as_administrator');
 }
 
 export async function importWorkshopPackBytes(bytes: number[]): Promise<InstalledWorkshopPack> {

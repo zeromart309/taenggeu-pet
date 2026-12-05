@@ -12,53 +12,120 @@ pub struct PowerSavePayload {
     pub reason: Option<String>,
 }
 
+#[derive(Default)]
+struct FullscreenOptions {
+    power_save: bool,
+    hide: bool,
+}
+
+impl FullscreenOptions {
+    fn read(settings: &Mutex<AppSettings>, paused: &AtomicBool) -> Self {
+        let settings = settings.lock().unwrap_or_else(|error| error.into_inner());
+        Self {
+            power_save: settings.power_save_fullscreen && !paused.load(Ordering::Relaxed),
+            hide: settings.hide_on_fullscreen,
+        }
+    }
+
+    fn needs_detection(&self) -> bool {
+        self.power_save || self.hide
+    }
+
+    fn effects(&self, detected: Option<String>) -> (Option<String>, bool) {
+        let hidden = self.hide && detected.is_some();
+        (detected.filter(|_| self.power_save), hidden)
+    }
+}
+
+/// Reconcile fullscreen suppression on the main thread. The callback combines
+/// it with current manual visibility intent and returns true once the desired
+/// native visibility is applied. A failed operation is retried on the next poll.
 pub fn start_fullscreen_power_watcher(
     app: AppHandle,
     settings: Arc<Mutex<AppSettings>>,
     paused: Arc<AtomicBool>,
+    reconcile_visibility: impl Fn(&AppHandle, bool) -> bool + Send + Sync + 'static,
 ) {
+    let reconcile_visibility = Arc::new(reconcile_visibility);
     std::thread::spawn(move || {
-        let mut active = false;
-        let mut last_reason: Option<String> = None;
+        let mut last_reason = None;
+        let mut applied_hidden = Some(false);
 
         loop {
             std::thread::sleep(Duration::from_millis(1800));
-            let enabled = !paused.load(Ordering::Relaxed)
-                && settings
-                    .lock()
-                    .map(|s| s.power_save_fullscreen)
-                    .unwrap_or(true);
+            let options = FullscreenOptions::read(&settings, &paused);
+            let detected = options
+                .needs_detection()
+                .then(detect_fullscreen_frontmost)
+                .flatten();
+            let fullscreen = detected.is_some();
+            let (reason, hidden) = options.effects(detected);
 
-            if !enabled {
-                if active {
-                    active = false;
-                    last_reason = None;
-                    let _ = app.emit(
-                        "taeng-power-save",
-                        PowerSavePayload {
-                            active: false,
-                            reason: None,
-                        },
-                    );
-                }
-                continue;
-            }
-
-            let detected = detect_fullscreen_frontmost();
-            let is_fs = detected.is_some();
-            if is_fs != active || detected != last_reason {
-                active = is_fs;
-                last_reason = detected.clone();
+            if reason != last_reason {
                 let _ = app.emit(
                     "taeng-power-save",
                     PowerSavePayload {
-                        active,
-                        reason: last_reason.clone(),
+                        active: reason.is_some(),
+                        reason: reason.clone(),
                     },
                 );
+                last_reason = reason;
+            }
+
+            if applied_hidden == Some(hidden) {
+                continue;
+            }
+
+            let (result_tx, result_rx) = std::sync::mpsc::sync_channel(1);
+            let main_app = app.clone();
+            let settings = settings.clone();
+            let paused = paused.clone();
+            let reconcile_visibility = reconcile_visibility.clone();
+            if app
+                .run_on_main_thread(move || {
+                    // Settings and manual pause may have changed since the poll.
+                    let hidden = fullscreen && FullscreenOptions::read(&settings, &paused).hide;
+                    let applied = reconcile_visibility(&main_app, hidden).then_some(hidden);
+                    let _ = result_tx.send(applied);
+                })
+                .is_ok()
+            {
+                applied_hidden = result_rx.recv_timeout(Duration::from_secs(3)).ok().flatten();
             }
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{AppSettings, AtomicBool, FullscreenOptions, Mutex};
+
+    #[test]
+    fn fullscreen_settings_are_independent() {
+        for power_save in [false, true] {
+            for hide in [false, true] {
+                let options = FullscreenOptions { power_save, hide };
+                assert_eq!(options.needs_detection(), power_save || hide);
+                assert_eq!(
+                    options.effects(Some("fullscreen".into())),
+                    (power_save.then(|| "fullscreen".into()), hide)
+                );
+                assert_eq!(options.effects(None), (None, false));
+            }
+        }
+    }
+
+    #[test]
+    fn pause_keeps_fullscreen_detection_ready_for_manual_show() {
+        let settings = Mutex::new(AppSettings {
+            power_save_fullscreen: true,
+            hide_on_fullscreen: true,
+            ..Default::default()
+        });
+        let options = FullscreenOptions::read(&settings, &AtomicBool::new(true));
+        assert!(options.needs_detection());
+        assert_eq!(options.effects(Some("fullscreen".into())), (None, true));
+    }
 }
 
 fn detect_fullscreen_frontmost() -> Option<String> {

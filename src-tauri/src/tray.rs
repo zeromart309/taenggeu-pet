@@ -1,4 +1,6 @@
 use crate::locale::{current_locale, DesktopLabels};
+#[cfg(windows)]
+use crate::windows_elevation::{restart_as_administrator, windows_elevation_status};
 use crate::{
     apply_click_through_and_save, open_settings_window, open_workshop_window,
     toggle_pet_visibility, AppState,
@@ -16,6 +18,8 @@ struct TrayHandles {
     quit: MenuItem<Wry>,
     show_hide: MenuItem<Wry>,
     click_through: CheckMenuItem<Wry>,
+    #[cfg(windows)]
+    restart_as_administrator: Option<MenuItem<Wry>>,
 }
 
 fn handles_store() -> &'static Mutex<Option<TrayHandles>> {
@@ -26,9 +30,7 @@ fn handles_store() -> &'static Mutex<Option<TrayHandles>> {
 const TRAY_ID: &str = "taenggeu-tray";
 
 fn pet_visible(app: &AppHandle) -> bool {
-    app.get_webview_window("main")
-        .and_then(|window| window.is_visible().ok())
-        .unwrap_or(true)
+    !app.state::<AppState>().paused.load(std::sync::atomic::Ordering::SeqCst)
 }
 
 fn click_through_enabled(app: &AppHandle) -> bool {
@@ -63,6 +65,10 @@ pub fn sync_tray_language(app: &AppHandle, labels: &DesktopLabels) {
     let _ = handles.open_workshop.set_text(labels.workshop);
     let _ = handles.click_through.set_text(labels.click_through);
     let _ = handles.quit.set_text(labels.quit);
+    #[cfg(windows)]
+    if let Some(item) = handles.restart_as_administrator {
+        let _ = item.set_text(labels.restart_as_administrator);
+    }
     if let Some(tray) = app.tray_by_id(TRAY_ID) {
         let _ = tray.set_tooltip(Some(labels.brand));
     }
@@ -108,10 +114,23 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
             &open_settings,
             &open_workshop,
             &click_through,
-            &separator,
-            &quit,
         ],
     )?;
+    #[cfg(windows)]
+    let restart_as_administrator_item = if windows_elevation_status().can_restart() {
+        let item = MenuItem::with_id(
+            app,
+            "tray_restart_as_administrator",
+            labels.restart_as_administrator,
+            true,
+            None::<&str>,
+        )?;
+        menu.append(&item)?;
+        Some(item)
+    } else {
+        None
+    };
+    menu.append_items(&[&separator, &quit])?;
 
     if let Ok(mut guard) = handles_store().lock() {
         *guard = Some(TrayHandles {
@@ -120,6 +139,8 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
             quit,
             show_hide,
             click_through,
+            #[cfg(windows)]
+            restart_as_administrator: restart_as_administrator_item,
         });
     }
 
@@ -167,9 +188,40 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
                 apply_click_through_and_save(app, next);
             }
             "tray_quit" => app.exit(0),
+            #[cfg(windows)]
+            "tray_restart_as_administrator" => {
+                let app = app.clone();
+                tauri::async_runtime::spawn(async move {
+                    if let Err(error) = restart_as_administrator(app.clone()).await {
+                        if matches!(error.as_str(), "restartFailed" | "startupFailed") {
+                            show_elevation_error(app);
+                        }
+                    }
+                });
+            }
             _ => {}
         })
         .build(app)?;
 
     Ok(())
+}
+
+#[cfg(windows)]
+fn show_elevation_error(app: AppHandle) {
+    use crate::locale::Locale;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR, MB_OK};
+
+    let locale = current_locale(&app);
+    let title = DesktopLabels::for_locale(locale).restart_as_administrator;
+    let message = match locale {
+        Locale::Chinese => "无法以管理员身份重启泰蛋。当前实例仍在运行。",
+        Locale::English => "TaenggeuPet could not restart as administrator. The current instance is still running.",
+        Locale::Korean => "탱그를 관리자 권한으로 다시 시작할 수 없습니다. 현재 앱은 계속 실행됩니다.",
+        Locale::Japanese => "TaenggeuPet を管理者として再起動できませんでした。現在のアプリは引き続き実行中です。",
+    };
+    let title: Vec<_> = title.encode_utf16().chain([0]).collect();
+    let message: Vec<_> = message.encode_utf16().chain([0]).collect();
+    tauri::async_runtime::spawn_blocking(move || unsafe {
+        MessageBoxW(std::ptr::null_mut(), message.as_ptr(), title.as_ptr(), MB_OK | MB_ICONERROR);
+    });
 }

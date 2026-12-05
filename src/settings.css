@@ -144,6 +144,28 @@
   border-top: 1px solid var(--desktop-border);
 }
 
+.settings-folder-row {
+  align-items: stretch;
+  flex-direction: column;
+}
+
+.settings-folder-path {
+  overflow-wrap: anywhere;
+}
+
+.settings-folder-actions,
+.settings-folder-actions .settings-actions,
+.settings-folder-actions label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.settings-folder-actions {
+  justify-content: space-between;
+}
+
 .settings-version {
   color: var(--desktop-muted);
   font-variant-numeric: tabular-nums;

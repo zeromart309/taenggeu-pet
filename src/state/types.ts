@@ -53,6 +53,8 @@ export interface AppSettings {
   globalInputEnabled: boolean;
   privacyPasswordGuard: boolean;
   powerSaveFullscreen: boolean;
+  hideOnFullscreen: boolean;
+  skinDirectory: string | null;
   keyboardLayout: KeyboardLayoutId;
   renderMode: RenderModeId;
   cameraPreset: CameraPresetId;

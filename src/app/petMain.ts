@@ -1,6 +1,8 @@
 import '../style.css';
+import { getVersion } from '@tauri-apps/api/app';
 import { applyTranslations, normalizeLanguagePreference, resolveLanguage, type Language } from '../i18n';
 import { createDesktopTranslator } from '../i18n/desktop';
+import { observeInstalledVersion, pendingInstalledNotes } from './updateNotes';
 import type { Resource } from '@tauri-apps/api/core';
 import { LogicalPosition } from '@tauri-apps/api/dpi';
 import type { CheckMenuItem, Menu } from '@tauri-apps/api/menu';
@@ -40,6 +42,12 @@ function nextPosture(cur: PostureId | undefined): PostureId {
 }
 
 async function bootstrap(): Promise<void> {
+  if (isTauriRuntime) {
+    void getVersion().then((version) => {
+      observeInstalledVersion(version);
+      if (pendingInstalledNotes(version, null)) return openSettings();
+    }).catch(console.error);
+  }
   const stageHost = document.getElementById('pet-stage-host') as HTMLDivElement;
   const webBar = document.getElementById('web-preview-bar') as HTMLDivElement;
   const permissionPill = document.getElementById('permission-pill') as HTMLDivElement;

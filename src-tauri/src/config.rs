@@ -50,6 +50,8 @@ pub struct AppSettings {
     pub global_input_enabled: bool,
     pub privacy_password_guard: bool,
     pub power_save_fullscreen: bool,
+    pub hide_on_fullscreen: bool,
+    pub skin_directory: Option<PathBuf>,
     pub keyboard_layout: String,
     pub render_mode: String,
     pub camera_preset: String,
@@ -80,6 +82,8 @@ impl Default for AppSettings {
             global_input_enabled: true,
             privacy_password_guard: true,
             power_save_fullscreen: true,
+            hide_on_fullscreen: false,
+            skin_directory: None,
             keyboard_layout: "65".to_string(),
             render_mode: "2.5d".to_string(),
             camera_preset: "classic-desk".to_string(),
@@ -114,6 +118,7 @@ pub struct PreferencesPatch {
     pub global_input_enabled: Option<bool>,
     pub privacy_password_guard: Option<bool>,
     pub power_save_fullscreen: Option<bool>,
+    pub hide_on_fullscreen: Option<bool>,
 }
 
 impl PreferencesPatch {
@@ -171,6 +176,9 @@ impl PreferencesPatch {
         }
         if let Some(value) = self.power_save_fullscreen {
             settings.power_save_fullscreen = value;
+        }
+        if let Some(value) = self.hide_on_fullscreen {
+            settings.hide_on_fullscreen = value;
         }
     }
 }
