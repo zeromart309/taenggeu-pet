@@ -9,7 +9,7 @@ import type {
 
 // Rendering multipliers applied at the settings sliders’ 100% position.
 export const PET_BASE_SCALE = 0.64;
-export const DESK_BASE_SCALE = 0.72;
+export const DESK_BASE_SCALE = 0.648;
 
 export function normalizeMouseGap(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value)

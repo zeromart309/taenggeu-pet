@@ -185,7 +185,8 @@ const FULL_WIDTH_UNITS = 21.5;
 const TRAY_EDGE_UNITS = 0.55;
 const FULL_LAYOUT_FACTOR = 0.96;
 const MOUSE_RADIUS_UNITS = 1.95;
-const DEFAULT_MOUSE_OFFSET = 1.03;
+// Gap in mouse-radius units, excluding the body width.
+const DEFAULT_MOUSE_GAP = 0.24;
 const MOUSE_BODY_HALF_WIDTH = 0.85;
 const MOUSE_TRAVEL_X = 0.18;
 const MOUSE_EDGE_CLEARANCE = 0.94;
@@ -444,7 +445,7 @@ export class Keyboard25D {
   }
 
   private mouseRestOffset(): number {
-    return MOUSE_BODY_HALF_WIDTH + (DEFAULT_MOUSE_OFFSET - MOUSE_BODY_HALF_WIDTH) * this.mouseGap;
+    return MOUSE_BODY_HALF_WIDTH + DEFAULT_MOUSE_GAP * this.mouseGap;
   }
 
   getDeskGeometry(mouseUnitPx: number, skew: number) {
