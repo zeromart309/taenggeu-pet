@@ -9,18 +9,21 @@ export interface CursorSkinPreset {
   i18nKey: string;
   pointerFillHex: string;
   pointerOutlineHex: string;
+  pointerEdgeHex: string;
   accentHex: string;
   slots: WorkshopSlotSelection;
   tints: Record<string, Record<string, string>>;
 }
 
 const freshPointerColors = {
-  pointerFillHex: '#986019',
-  pointerOutlineHex: '#fff0bc',
+  pointerFillHex: '#f5e2a8',
+  pointerEdgeHex: '#896020',
+  pointerOutlineHex: '#fff9e8',
 };
 
 const bakedPointerColors = {
-  pointerFillHex: '#a65028',
+  pointerFillHex: '#ad7043',
+  pointerEdgeHex: '#6b4026',
   pointerOutlineHex: '#ffe2c2',
 };
 
@@ -59,6 +62,7 @@ export const BUILTIN_CURSOR_PRESETS: CursorSkinPreset[] = [
     id: 'sauna-cozy-cursor',
     i18nKey: 'cursorPresetSaunaCozy',
     pointerFillHex: '#a44e62',
+    pointerEdgeHex: '#813a4c',
     pointerOutlineHex: '#ffebec',
     accentHex: '#f7df9c',
     slots: {
@@ -78,6 +82,7 @@ export interface ResolvedCursorAppearance {
   name: string;
   pointerFillHex: string;
   pointerOutlineHex: string;
+  pointerEdgeHex: string;
   accentHex: string;
   slots: WorkshopSlotSelection;
   tints: Record<string, Record<string, string>>;
@@ -117,6 +122,7 @@ export function resolveCursorAppearance(
     name: `Taenggeu ${preset.id}`,
     pointerFillHex: preset.pointerFillHex,
     pointerOutlineHex: preset.pointerOutlineHex,
+    pointerEdgeHex: preset.pointerEdgeHex,
     accentHex: preset.accentHex,
     slots: { ...preset.slots },
     tints: preset.tints,

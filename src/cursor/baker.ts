@@ -51,11 +51,24 @@ function makeCanvas(width: number, height: number): HTMLCanvasElement {
   return canvas;
 }
 
+function strokePointer(
+  ctx: CanvasRenderingContext2D,
+  appearance: ResolvedCursorAppearance,
+  width: number,
+  stroke: () => void,
+): void {
+  ctx.lineWidth = width;
+  ctx.strokeStyle = appearance.pointerOutlineHex;
+  stroke();
+  ctx.lineWidth = width * 0.67;
+  ctx.strokeStyle = appearance.pointerEdgeHex;
+  stroke();
+}
+
 function drawArrowTip(
   ctx: CanvasRenderingContext2D,
   size: number,
-  fillHex: string,
-  outlineHex: string,
+  appearance: ResolvedCursorAppearance,
 ): void {
   const s = size / 48;
   ctx.save();
@@ -70,10 +83,8 @@ function drawArrowTip(
   ctx.closePath();
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
-  ctx.lineWidth = Math.max(2, 2.8 * s);
-  ctx.strokeStyle = outlineHex;
-  ctx.stroke();
-  ctx.fillStyle = fillHex;
+  strokePointer(ctx, appearance, size * 0.075, () => ctx.stroke());
+  ctx.fillStyle = appearance.pointerFillHex;
   ctx.fill();
   ctx.restore();
 }
@@ -81,8 +92,7 @@ function drawArrowTip(
 function drawHandBadge(
   ctx: CanvasRenderingContext2D,
   size: number,
-  fillHex: string,
-  outlineHex: string,
+  appearance: ResolvedCursorAppearance,
 ): void {
   const s = size / 48;
   ctx.save();
@@ -100,10 +110,8 @@ function drawHandBadge(
   ctx.quadraticCurveTo(8 * s, 2 * s, 9 * s, 2 * s);
   ctx.closePath();
   ctx.lineJoin = 'round';
-  ctx.lineWidth = Math.max(2, 2.6 * s);
-  ctx.strokeStyle = outlineHex;
-  ctx.stroke();
-  ctx.fillStyle = fillHex;
+  strokePointer(ctx, appearance, size * 0.075, () => ctx.stroke());
+  ctx.fillStyle = appearance.pointerFillHex;
   ctx.fill();
   ctx.restore();
 }
@@ -191,19 +199,17 @@ function drawRoleGlyph(
   role: CursorRole, size: number, frame: number,
 ): [number, number] {
   if (role === 'Arrow' || role === 'Help' || role === 'AppStarting') {
-    drawArrowTip(ctx, size, appearance.pointerFillHex, appearance.pointerOutlineHex);
+    drawArrowTip(ctx, size, appearance);
     if (role === 'Help') {
       ctx.fillStyle = appearance.pointerFillHex;
-      ctx.strokeStyle = appearance.pointerOutlineHex;
-      ctx.lineWidth = Math.max(1, size / 35);
       ctx.font = `bold ${size * 0.23}px sans-serif`;
-      ctx.strokeText('?', size * 0.34, size * 0.23);
+      strokePointer(ctx, appearance, size * 0.059, () => ctx.strokeText('?', size * 0.34, size * 0.23));
       ctx.fillText('?', size * 0.34, size * 0.23);
     }
     if (role !== 'AppStarting') return [2 / 48, 2 / 48];
   }
   if (role === 'Hand') {
-    drawHandBadge(ctx, size, appearance.pointerFillHex, appearance.pointerOutlineHex);
+    drawHandBadge(ctx, size, appearance);
     return [9 / 48, 2 / 48];
   }
 
@@ -284,11 +290,9 @@ function drawRoleGlyph(
       ctx.closePath();
       break;
   }
-  ctx.strokeStyle = appearance.pointerOutlineHex;
-  ctx.lineWidth = 0.087;
-  ctx.stroke();
+  strokePointer(ctx, appearance, 0.103, () => ctx.stroke());
   ctx.strokeStyle = appearance.pointerFillHex;
-  ctx.lineWidth = 0.045;
+  ctx.lineWidth = 0.036;
   ctx.stroke();
   ctx.restore();
   return hotspot;
@@ -311,7 +315,7 @@ export function buildCursorPackSignature(settings: AppSettings): string {
   const appearance = resolveCursorAppearance(settings);
   return JSON.stringify({
     preset: appearance.id, size: settings.cursorSize, keepTextBeam: settings.cursorKeepTextBeam,
-    pointerFill: appearance.pointerFillHex, pointerOutline: appearance.pointerOutlineHex,
+    pointerFill: appearance.pointerFillHex, pointerOutline: appearance.pointerOutlineHex, pointerEdge: appearance.pointerEdgeHex,
     slots: appearance.slots, tints: appearance.tints,
   });
 }
