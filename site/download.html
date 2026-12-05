@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="下载 TaenggeuPet macOS 与 Windows 安装包，查看首次启动和校验说明。" data-i18n-content="downloadDescription">
+  <meta name="description" content="下载泰蛋 macOS 与 Windows 安装包。" data-i18n-content="downloadDescription">
   <link rel="icon" href="../src-tauri/icons/32x32.png" type="image/png" sizes="32x32">
   <title data-i18n="downloadTitle">下载泰蛋</title>
 </head>
@@ -16,7 +16,7 @@
       </a>
       <nav class="site-nav" aria-label="网站导航" data-i18n-aria-label="nav">
         <a href="/index.html" data-i18n="home">首页</a>
-        <a id="release-nav" href="/download.html" aria-current="page">下载发布 (v0.1.0)</a>
+        <a href="/download.html" aria-current="page" data-i18n="download">下载</a>
         <a href="/workshop.html" data-i18n="workshopOnline">在线皮肤工坊</a>
       </nav>
       <select class="site-language" id="site-language" aria-label="语言"></select>
@@ -24,49 +24,30 @@
   </header>
   <main class="shell release-main" id="release">
     <section class="release-intro" aria-labelledby="release-title">
-      <div class="release-meta">
-        <span id="release-version">v0.1.0</span>
-        <span id="release-channel" data-i18n="firstRelease">首发版</span>
-        <time id="release-date" hidden></time>
-      </div>
       <h1 id="release-title" data-i18n="releaseHeading">下载泰蛋</h1>
-      <p id="release-notes" aria-live="polite" data-i18n="loadingRelease">正在读取发布信息…</p>
+      <p id="release-version" class="release-version" aria-live="polite">v0.2.0</p>
     </section>
 
-    <section class="system-card" aria-labelledby="system-title">
-      <div>
-        <h2 id="system-title" data-i18n="chooseSystem">选择桌面系统</h2>
-        <p id="system-detail" data-i18n="supports">支持 macOS 13+ 和 Windows 10 / 11 x64。</p>
-      </div>
-      <a id="system-action" class="pill primary" href="#platforms" data-i18n="viewInstallers">查看安装包</a>
-    </section>
     <section id="platforms" class="platform-grid" aria-label="各平台安装包" data-i18n-aria-label="platforms">
       <article class="platform-card" id="macos">
         <h2>macOS</h2><p data-i18n="macCard">13+ · Apple Silicon 和 Intel Universal</p>
         <div id="macos-dmg" class="asset-row"></div>
-        <div id="macos-tar" class="asset-row"></div>
       </article>
       <article class="platform-card" id="windows">
         <h2>Windows</h2><p>Windows 10 / 11 · x64</p>
         <div id="windows-exe" class="asset-row"></div>
         <div id="windows-portable" class="asset-row" hidden></div>
-        <p class="smartscreen" data-i18n="smartscreen">若 SmartScreen 提示未知发布者，请先核对来源与 SHA-256，再选择「更多信息 → 仍要运行」。</p>
       </article>
     </section>
 
-    <details class="mirrors">
-      <summary data-i18n="mirrors">下载来源与镜像</summary>
-      <p data-i18n="primarySource">主下载源为 Cloudflare Pages。GitHub 为发行原链，ghfast.top 为第三方备用下载。</p>
-      <ul id="mirrors"><li data-i18n="mirrorPending">暂无备用镜像</li></ul>
-    </details>
-
-    <section class="launch-guide" aria-labelledby="launch-title">
+    <details class="launch-guide">
+      <summary data-i18n="installHelp">安装帮助</summary>
       <h2 id="launch-title" data-i18n="launchHeading">macOS 首次启动</h2>
       <ol>
         <li><strong data-i18n="installHeading">安装到「应用程序」</strong><p data-i18n="installBody">打开 .dmg，把 TaenggeuPet 拖入 Applications 文件夹。</p></li>
         <li>
           <strong data-i18n="openHeading">在「隐私与安全性」中选择「仍要打开」</strong>
-          <p data-i18n="openBody">首发版采用临时签名（Ad-hoc），未经 Apple 公证。若首次尝试打开时被拦截，请核对安装包来源与下方 SHA-256，然后前往「系统设置 → 隐私与安全性 → 仍要打开」。</p>
+          <p data-i18n="openBody">此应用未经 Apple 公证。若启动被拦截，请核对安装包来源，再前往「系统设置 → 隐私与安全性 → 仍要打开」。</p>
           <p data-i18n="openAlternative">也可以在 Finder 中右键应用并选择「打开」（若系统提供此选项），或在终端运行以下命令移除该应用的隔离属性。</p>
           <div class="command-row">
             <code id="xattr-command">xattr -cr /Applications/TaenggeuPet.app</code>
@@ -75,24 +56,27 @@
         </li>
         <li>
           <strong data-i18n="permissionHeading">按需授权桌面联动</strong>
-          <p data-i18n="permissionBody">在「系统设置 → 隐私与安全性」中，为全局键鼠联动开启「输入监控」，为识别密码框并自动捂眼开启「辅助功能」。更新临时签名版后需重新勾选权限。</p>
+          <p data-i18n="permissionBody">在「系统设置 → 隐私与安全性」中，为全局键鼠联动开启「输入监控」，为识别密码框并自动捂眼开启「辅助功能」。从 v0.1.0 升级后可能需要重新授权。</p>
         </li>
       </ol>
       <a class="text-link" href="https://support.apple.com/zh-cn/102445" data-i18n="appleGuide">Apple 官方首次启动说明 ↗</a>
-    </section>
+      <h2>Windows</h2>
+      <p data-i18n="smartscreen">若 SmartScreen 提示未知发布者，请先核对来源与 SHA-256，再选择「更多信息 → 仍要运行」。</p>
+    </details>
 
-    <section id="verify" class="verify">
-      <h2 data-i18n="verify">SHA-256 校验</h2>
-      <p><span data-i18n="verifyStart">复制安装包旁的 SHA-256，在 macOS 运行</span> <code>shasum -a 256</code><span data-i18n="verifyMiddle">，在 PowerShell 运行</span> <code>Get-FileHash -Algorithm SHA256</code><span data-i18n="verifyEnd">。把下载文件的路径加在命令后面，核对输出与清单中的值是否一致。</span></p>
-    </section>
+    <details id="verify" class="mirrors">
+      <summary data-i18n="moreDownloads">备用下载与校验</summary>
+      <div id="macos-tar" class="asset-row"></div>
+      <p data-i18n="primarySource">主下载源为 Cloudflare Pages。GitHub 为发行原链，ghfast.top 为第三方备用下载。</p>
+      <ul id="mirrors"><li data-i18n="mirrorPending">暂无备用镜像</li></ul>
+      <div id="checksums"></div>
+    </details>
   </main>
   <footer class="site-footer">
     <div class="shell footer-inner">
-      <strong>TaenggeuPet v0.1.0</strong>
+      <strong>TaenggeuPet</strong>
       <nav aria-label="页脚导航" data-i18n-aria-label="footerNav">
-        <a href="/download.html" data-i18n="releases">下载发布</a>
         <a href="/workshop.html" data-i18n="workshopOnline">在线皮肤工坊</a>
-        <a href="/download.html#verify" data-i18n="verify">SHA-256 校验</a>
       </nav>
     </div>
   </footer>

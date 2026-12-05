@@ -132,24 +132,15 @@ h3 { font-size: 1.05rem; }
 .release-main { max-width: 1000px; padding-block: clamp(32px, 6vw, 76px); }
 .release-intro { margin-bottom: 28px; }
 .release-intro h1 { font-size: clamp(2.3rem, 5.7vw, 4.65rem); }
-.release-intro > p { color: var(--muted); margin-top: 22px; max-width: 60ch; white-space: pre-line; }
-.release-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 14px; }
-.release-meta span, .release-meta time:not([hidden]), .pending {
-  background: var(--tint);
-  border-radius: 999px;
-  padding: .26rem .72rem;
-  font-size: .8rem;
-  color: var(--muted);
-}
-.release-meta span:first-child { background: var(--butter); color: var(--ink); font-weight: 750; }
-.system-card, .platform-card, .launch-guide, .mirrors {
+.release-version { color: var(--muted); margin-top: 8px; }
+.pending { color: var(--muted); }
+.platform-card, .launch-guide, .mirrors {
   background: var(--card);
   border: var(--border);
   border-radius: 14px;
   padding: clamp(16px, 3vw, 30px);
 }
-.system-card { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; background: var(--tint); }
-.system-card p, .platform-card p, .launch-guide p, .verify p, .mirrors p { color: var(--muted); margin-top: 6px; }
+.platform-card p, .launch-guide p, .mirrors p { color: var(--muted); margin-top: 6px; }
 .platform-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-block: 16px; }
 .platform-card { min-width: 0; }
 .asset-row { border-top: var(--border); margin-top: 14px; padding-top: 12px; }
@@ -157,16 +148,14 @@ h3 { font-size: 1.05rem; }
 .asset-details { font-size: .85rem; color: var(--muted); }
 .checksum code, .command-row code { overflow-wrap: anywhere; padding: 6px 9px; background: var(--tint); border-radius: 5px; }
 .checksum code { font-size: .78rem; }
-.smartscreen { padding-top: 12px; font-size: .85rem; }
 .mirrors { padding-block: 14px; overflow-wrap: anywhere; }
-.mirrors summary { font-weight: 700; }
+.mirrors summary, .launch-guide summary { font-weight: 700; cursor: pointer; }
 .mirrors ul { margin-block: 6px 0; }
-.launch-guide { margin-top: 32px; }
+.launch-guide { margin-block: 14px; padding-block: 14px; }
+.launch-guide h2 { margin-top: 16px; }
 .launch-guide ol { padding-inline-start: 1.4rem; }
 .launch-guide li { padding: 8px 0 8px 5px; }
 .launch-guide li::marker { font-weight: 750; color: #865b27; }
-.verify { margin-top: 32px; }
-.verify p { max-width: 72ch; }
 
 @media (max-width: 860px) {
   .header-inner { flex-wrap: wrap; gap: 4px 10px; padding-block: 9px 5px; }

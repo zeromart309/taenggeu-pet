@@ -18,15 +18,6 @@ interface Asset {
 interface Release {
   tag_name?: string;
   version?: string;
-  channel?: string;
-  publishedAt?: string;
-  published_at?: string;
-  release_date?: string;
-  date?: string;
-  notes?: string;
-  notesZh?: string;
-  notesEn?: string;
-  body?: string;
   assets?: Asset[];
   mirrors?: (Mirror | string)[];
 }
@@ -40,6 +31,7 @@ const portableInstaller = {
   id: 'windows-portable', suffix: '-windows-x64-portable.zip', label: 'portable', pending: 'exePending',
 };
 const platform = desktopPlatform();
+if (platform === 'windows') element('platforms').prepend(element('windows'));
 let loadedRelease: { release: Release; unavailable: boolean } | undefined;
 
 function element(id: string) {
@@ -104,7 +96,7 @@ function renderAsset(installer: typeof installers[number], asset?: Asset) {
   const href = downloadUrl(asset?.browser_download_url);
   if (href) {
     const link = document.createElement('a');
-    link.className = 'pill';
+    link.className = installer.id === 'macos-dmg' || installer.id === 'windows-exe' ? 'pill primary' : 'pill';
     link.href = href;
     link.textContent = t('download');
     link.setAttribute('aria-label', t('downloadAsset', { asset: label }));
@@ -135,10 +127,11 @@ function renderAsset(installer: typeof installers[number], asset?: Asset) {
     copy.textContent = t('copySha');
     copy.setAttribute('aria-label', t('copyAssetSha', { asset: label }));
     copyOnClick(copy, digest, 'copySha');
-    checksum.append(code, copy);
-    row.append(checksum);
+    const name = document.createElement('strong');
+    name.textContent = label;
+    checksum.append(name, code, copy);
+    element('checksums').append(checksum);
   }
-  return href;
 }
 
 function renderMirrors(release: Release, assets: Asset[]) {
@@ -169,39 +162,19 @@ function renderMirrors(release: Release, assets: Asset[]) {
 function renderRelease(release: Release, unavailable = false) {
   const assets = Array.isArray(release.assets)
     ? release.assets.filter((asset) => typeof asset?.name === 'string') : [];
-  const version = release.tag_name || release.version || '0.1.0';
-  element('release-version').textContent = version.startsWith('v') ? version : `v${version}`;
-  element('release-channel').textContent = release.channel && release.channel !== '首发版'
-    ? release.channel : t('firstRelease');
-  const time = document.querySelector<HTMLTimeElement>('#release-date')!;
-  const date = release.publishedAt ?? release.published_at ?? release.release_date ?? release.date;
-  if (date && /^\d{4}-\d{2}-\d{2}/.test(date) && !Number.isNaN(Date.parse(date))) {
-    time.dateTime = date;
-    time.textContent = new Intl.DateTimeFormat(language, {
-      dateStyle: 'medium', timeZone: 'UTC',
-    }).format(new Date(date.slice(0, 10)));
-    time.hidden = false;
+  const version = release.tag_name || release.version;
+  element('release-version').textContent = version
+    ? (version.startsWith('v') ? version : `v${version}`)
+    : t(unavailable ? 'releaseUnavailable' : 'loadingRelease');
+  element('checksums').replaceChildren();
+  for (const installer of installers) {
+    renderAsset(installer, assets.find(({ name }) => name.toLowerCase().endsWith(installer.suffix)));
   }
-  const localizedNotes = language === 'zh-CN' ? release.notesZh : release.notesEn;
-  element('release-notes').textContent = localizedNotes || release.notes || release.body ||
-    t(unavailable ? 'releaseUnavailable' : 'releaseDefault');
-  const urls = installers.map((installer) => renderAsset(installer,
-    assets.find(({ name }) => name.toLowerCase().endsWith(installer.suffix))));
   const portable = assets.find(({ name }) => name.toLowerCase().endsWith(portableInstaller.suffix));
   element(portableInstaller.id).hidden = !portable;
   if (portable) renderAsset(portableInstaller, portable);
   renderMirrors(release, assets);
 
-  if (!platform) return;
-  const label = platform === 'macos' ? 'macOS' : 'Windows';
-  const preferred = platform === 'macos' ? urls[0] ?? urls[1] : urls[2];
-  const action = document.querySelector<HTMLAnchorElement>('#system-action')!;
-  element('system-title').textContent = t('recommend', { platform: label });
-  element('system-detail').textContent = preferred
-    ? (platform === 'macos' ? t('macDetail') : 'Windows 10 / 11 · x64')
-    : t('preferredPending');
-  action.href = preferred ?? `#${platform}`;
-  action.textContent = t(preferred ? 'downloadPlatform' : 'viewPlatform', { platform: label });
 }
 
 async function getRelease(path: string): Promise<Release> {
@@ -222,7 +195,6 @@ async function loadRelease() {
 }
 
 initSiteLanguage(() => {
-  element('release-nav').textContent = t('releaseNav', { version: 'v0.1.0' });
   if (loadedRelease) renderRelease(loadedRelease.release, loadedRelease.unavailable);
 });
 copyOnClick(element('copy-command'), element('xattr-command').textContent!, 'copyCommand');
@@ -232,4 +204,9 @@ new ResizeObserver(() => {
   document.documentElement.style.setProperty('--site-scroll-padding', `${header.offsetHeight + 12}px`);
 }).observe(header);
 
+const openChecksum = () => {
+  if (location.hash === '#verify') document.querySelector<HTMLDetailsElement>('#verify')!.open = true;
+};
+window.addEventListener('hashchange', openChecksum);
+openChecksum();
 void loadRelease();

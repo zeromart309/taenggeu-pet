@@ -302,6 +302,18 @@ const messages = {
     ".dmg를 열고 TaenggeuPet을 응용 프로그램 폴더로 드래그하세요.",
     ".dmg を開き、TaenggeuPet を「アプリケーション」フォルダにドラッグします。",
   ],
+  installHelp: [
+    "安装帮助",
+    "Installation help",
+    "설치 도움말",
+    "インストールガイド",
+  ],
+  moreDownloads: [
+    "备用下载与校验",
+    "Alternate downloads and checksums",
+    "대체 다운로드 및 체크섬",
+    "代替ダウンロードとチェックサム",
+  ],
   openHeading: [
     "在「隐私与安全性」中选择「仍要打开」",
     "Choose Open Anyway in Privacy & Security",
@@ -309,10 +321,10 @@ const messages = {
     "「プライバシーとセキュリティ」で「このまま開く」を選択",
   ],
   openBody: [
-    "首发版采用临时签名（Ad-hoc），未经 Apple 公证。若首次尝试打开时被拦截，请核对安装包来源与下方 SHA-256，然后前往「系统设置 → 隐私与安全性 → 仍要打开」。",
-    "The initial release uses ad-hoc signing and has no Apple notarization. If macOS blocks the first launch, verify the installer source and SHA-256 below, then go to System Settings → Privacy & Security → Open Anyway.",
-    "첫 릴리스는 임시 서명(ad-hoc)을 사용하며 Apple 공증을 받지 않았습니다. 첫 실행이 차단되면 설치 파일의 출처와 아래 SHA-256을 확인한 뒤 시스템 설정 → 개인정보 보호 및 보안 → 확인 없이 열기로 이동하세요.",
-    "初回リリースはアドホック署名を使用しており、Apple の公証を受けていません。初回起動がブロックされた場合は、配布元と下記の SHA-256 を確認し、「システム設定 → プライバシーとセキュリティ → このまま開く」に進みます。",
+    "此应用未经 Apple 公证。若启动被拦截，请核对安装包来源，再前往「系统设置 → 隐私与安全性 → 仍要打开」。",
+    "The app has no Apple notarization. If macOS blocks it, verify the download source and choose Open Anyway in System Settings → Privacy & Security.",
+    "이 앱은 Apple 공증을 받지 않았습니다. 실행이 차단되면 다운로드 출처를 확인한 뒤 시스템 설정 → 개인정보 보호 및 보안 → 확인 없이 열기를 선택하세요.",
+    "このアプリは Apple の公証を受けていません。起動がブロックされた場合は配布元を確認し、「システム設定 → プライバシーとセキュリティ → このまま開く」を選択してください。",
   ],
   openAlternative: [
     "也可以在 Finder 中右键应用并选择「打开」（若系统提供此选项），或在终端运行以下命令移除该应用的隔离属性。",
@@ -333,10 +345,10 @@ const messages = {
     "必要に応じて権限を許可",
   ],
   permissionBody: [
-    "在「系统设置 → 隐私与安全性」中，为全局键鼠联动开启「输入监控」，为识别密码框并自动捂眼开启「辅助功能」。更新临时签名版后需重新勾选权限。",
-    "In System Settings → Privacy & Security, enable Input Monitoring for global keyboard and mouse reactions and Accessibility so TaenggeuPet can cover its eyes in password fields. Re-enable these permissions after updating an ad-hoc-signed build.",
-    "시스템 설정 → 개인정보 보호 및 보안에서 전역 키보드·마우스 반응을 위해 ‘입력 모니터링’을, 암호 입력란을 감지해 자동으로 눈을 가리도록 ‘손쉬운 사용’을 켜세요. 임시 서명 버전을 업데이트한 뒤에는 권한을 다시 켜야 합니다.",
-    "「システム設定 → プライバシーとセキュリティ」で、キーボードとマウスへの反応には「入力監視」を、パスワード欄を検出して自動で目を隠す動作には「アクセシビリティ」を有効にします。アドホック署名版の更新後は、権限を有効にし直してください。",
+    "在「系统设置 → 隐私与安全性」中，为全局键鼠联动开启「输入监控」，为识别密码框并自动捂眼开启「辅助功能」。从 v0.1.0 升级后可能需要重新授权。",
+    "In System Settings → Privacy & Security, enable Input Monitoring for global keyboard and mouse reactions and Accessibility so TaenggeuPet can cover its eyes in password fields. You may need to grant these permissions again after upgrading from v0.1.0.",
+    "시스템 설정 → 개인정보 보호 및 보안에서 전역 키보드·마우스 반응을 위해 ‘입력 모니터링’을, 암호 입력란을 감지해 자동으로 눈을 가리도록 ‘손쉬운 사용’을 켜세요. v0.1.0에서 업데이트한 뒤에는 권한을 다시 허용해야 할 수 있습니다.",
+    "「システム設定 → プライバシーとセキュリティ」で、キーボードとマウスへの反応には「入力監視」を、パスワード欄を検出して自動で目を隠す動作には「アクセシビリティ」を有効にします。v0.1.0 から更新した後は、権限を再度許可する必要がある場合があります。",
   ],
   appleGuide: [
     "Apple 官方首次启动说明 ↗",
