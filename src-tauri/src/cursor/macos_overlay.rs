@@ -169,8 +169,8 @@ fn update_overlay_on_main(mtm: MainThreadMarker) {
         }
 
         // Anchor the painted shoulder to the arrow's tail, inside the transparent canvas.
-        let mut origin_x = pointer.x + 10.0 - size * 0.32;
-        let mut origin_y = pointer.y - 16.0 - size * 0.70;
+        let mut origin_x = pointer.x + 7.0 - size * 0.27;
+        let mut origin_y = pointer.y - 11.0 - size * 0.82;
 
         let active_frame = screens
             .iter()

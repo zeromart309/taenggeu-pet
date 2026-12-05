@@ -134,6 +134,22 @@ function drawHandBadge(
   ctx.restore();
 }
 
+function drawLeaningPet(
+  ctx: CanvasRenderingContext2D,
+  appearance: ResolvedCursorAppearance,
+  x: number,
+  y: number,
+  radius: number,
+  tilt: number,
+  expression: Exclude<ExpressionId, 'auto'>,
+): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(tilt);
+  drawTaenggeu25D(ctx, createArtParams(0, 0, radius, appearance, expression));
+  ctx.restore();
+}
+
 function renderCompanionFrameToCtx(
   ctx: CanvasRenderingContext2D,
   size: number,
@@ -141,15 +157,14 @@ function renderCompanionFrameToCtx(
   mode: 'idle' | 'pressed' | 'typing',
 ): void {
   ctx.clearRect(0, 0, size, size);
-  const expression: Exclude<ExpressionId, 'auto'> =
-    mode === 'pressed' ? 'happy' : mode === 'typing' ? 'cozy' : 'idle';
-  const tilt = mode === 'pressed' ? -0.38 : mode === 'typing' ? -0.08 : -0.24;
-  const radius = size * 0.34;
-  ctx.save();
-  ctx.translate(size * 0.51, size * (mode === 'pressed' ? 0.55 : 0.53));
-  ctx.rotate(tilt);
-  drawTaenggeu25D(ctx, createArtParams(0, 0, radius, appearance, expression));
-  ctx.restore();
+  // Align press travel with the arrow's diagonal while keeping the egg outline intact.
+  const pose = {
+    idle: { x: 0.47, y: 0.49, tilt: -0.46, expression: 'idle' },
+    pressed: { x: 0.43, y: 0.45, tilt: -0.54, expression: 'happy' },
+    typing: { x: 0.46, y: 0.49, tilt: -0.29, expression: 'cozy' },
+  } as const;
+  const { x, y, tilt, expression } = pose[mode];
+  drawLeaningPet(ctx, appearance, size * x, size * y, size * 0.34, tilt, expression);
 }
 
 async function canvasToPngBytes(canvas: HTMLCanvasElement): Promise<number[]> {
@@ -189,15 +204,15 @@ function renderWindowsArrowFrame(
 ): CursorRgbaFrame {
   const canvas = makeCanvas(pxSize, pxSize);
   const ctx = canvas.getContext('2d')!;
-  const radius = pxSize * 0.265;
-  const cx = pxSize * 0.48;
-  const cy = pxSize * 0.50;
+  const radius = pxSize * 0.25;
+  const cx = pxSize * 0.41;
+  const cy = pxSize * 0.48;
 
   // Soft white halo helps the mini egg separate cleanly over dark terminals and IDEs.
   ctx.save();
   ctx.shadowColor = 'rgba(255, 255, 255, 0.72)';
   ctx.shadowBlur = Math.max(1.5, pxSize * 0.045);
-  drawTaenggeu25D(ctx, createArtParams(cx, cy, radius, appearance, expression, wobble));
+  drawLeaningPet(ctx, appearance, cx, cy, radius, -0.45 + wobble, expression);
   ctx.restore();
 
   drawArrowTip(ctx, pxSize, appearance.pointerFillHex, appearance.pointerOutlineHex);
@@ -214,10 +229,7 @@ function renderWindowsHandFrame(
   ctx.save();
   ctx.shadowColor = 'rgba(255, 255, 255, 0.72)';
   ctx.shadowBlur = Math.max(1.5, pxSize * 0.045);
-  drawTaenggeu25D(
-    ctx,
-    createArtParams(pxSize * 0.52, pxSize * 0.53, pxSize * 0.25, appearance, 'happy', -0.07),
-  );
+  drawLeaningPet(ctx, appearance, pxSize * 0.37, pxSize * 0.60, pxSize * 0.24, -0.23, 'happy');
   ctx.restore();
   drawHandBadge(ctx, pxSize, appearance.pointerFillHex, appearance.pointerOutlineHex);
   return canvasToRgbaFrame(canvas, Math.round((9 * pxSize) / 48), Math.round((2 * pxSize) / 48));
@@ -354,11 +366,11 @@ export function drawCursorPreviewCanvas(
   if (companion) {
     const scale = size / 64;
     ctx.save();
-    ctx.translate(8 * scale, 11 * scale);
+    ctx.translate((14 + 7 - 48 * 0.27) * scale, (11 + 11 - 48 * 0.18) * scale);
     renderCompanionFrameToCtx(ctx, 48 * scale, appearance, 'idle');
     ctx.restore();
     ctx.save();
-    ctx.translate(12 * scale, 7 * scale);
+    ctx.translate((14 - 34 * 2 / 48) * scale, (11 - 34 * 2 / 48) * scale);
     drawArrowTip(ctx, 34 * scale, '#1b1715', '#ffffff');
     ctx.restore();
     return;
