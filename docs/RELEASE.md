@@ -9,18 +9,33 @@ TaenggeuPet 从 `v0.1.0` 开始独立编号和分发。旧 `taenggeu`、`taengge
 ## 正式版本发布顺序
 
 1. 在源码仓更新版本号（`package.json`、`src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml` 和 `src-tauri/Cargo.lock`）、官网下载页的版本回退值以及 `docs/releases/v<版本>.{zh-CN,en}.md`。通过类型检查、构建、官方皮肤包校验和 Rust 检查后合入 `main`。
-2. 在源码仓为该提交创建 annotated tag 并推送。当前工作流由手动 dispatch 触发，推送 tag 后，从该 tag 运行 `release.yml`。例如发布 `v0.3.4`：
+2. 在源码仓为该提交创建 annotated tag 并推送。`vMAJOR.MINOR.PATCH` tag 会自动触发双平台正式构建。工作流校验 tag、源码版本和双语发布说明。
 
    ```sh
    git fetch origin main
    git tag -a v0.3.4 origin/main -m "TaenggeuPet v0.3.4"
    git push origin refs/tags/v0.3.4
-   gh workflow run release.yml --ref v0.3.4 -f release_tag=v0.3.4 -f release_candidate=true
    ```
 
-3. 在 Actions 核对运行的提交与 tag 指向一致。等 Windows 和 macOS 构建、Windows 安装冒烟与发布校验通过后，下载这一运行的 `taenggeupet-verified-release`。四个安装或更新产物、SHA-256、macOS 更新签名和候选 `latest.json` 均取自该运行。
-4. 构建官网，将此次产物和清单放入版本目录，带上仍在分发的历次安装包。在 Pages 预览部署后，下载四个产物并核对大小和 SHA-256。再在公开发行仓 `zeromart309/taenggeu-pet-releases` 创建同版本 Release，匿名下载附件并核对哈希。
-5. 用同一套已验收的文件部署正式官网。核对官方下载页、`/releases/latest.json` 的版本和四个下载链接，再把线上 `latest.json` 回写源码仓。交付时附上源码 tag、Actions 运行、公开 Release 和官网下载页。若已发布的安装包需要更改，递增版本后重新发布。
+3. 等构建、Windows 和 macOS 测试、Windows 安装冒烟及发布校验通过。记录 Actions run ID。失败时在 Actions 重跑原运行，或从同一 tag 手动触发；试包仍可从分支手动运行。
+4. 使用 Python 3.11+、Node、pnpm 和已登录的 `gh` 与 Wrangler 执行发布。命令核对远端 tag 指向，下载对应运行的 `taenggeupet-verified-release`，验签，使用该提交构建官网，保留历次安装包，部署 Pages 预览并验证下载。
+
+   ```sh
+   python3 scripts/publish-release.py v0.3.4 <run-id> --mode preview
+   python3 scripts/publish-release.py v0.3.4 <run-id> --mode publish
+   ```
+
+   `publish` 自带预览验证，可直接运行。它在公开发行仓逐步补齐草稿附件，验证公开下载后切换正式官网。中途失败后用同一 tag 和 run ID 重跑；已有附件必须与 CI 一致，命令不会覆盖附件。正式发布由同一台机器串行执行。仅复核现网使用 `--mode verify`。
+5. 把已核验的线上 `/releases/latest.json` 回写源码仓。交付时附上源码 tag、Actions 运行、公开 Release 和官网下载页。若已发布的安装包需要更改，递增版本后重新发布。
+
+### macOS 构建计时
+
+macOS 的 Rust 测试与 Universal 签名打包并行，正式产物校验仍要求两项都通过。用同一提交分别发起两次仅 macOS 的试包，比较 Actions 的作业总耗时、缓存恢复、编译和缓存保存步骤，至少复测一次以区分冷缓存和热缓存。正式构建继续使用完整缓存，按实测数据决定是否切换。
+
+```sh
+gh workflow run release.yml --ref main -f macos_only=true -f release_candidate=false -f macos_cache=full
+gh workflow run release.yml --ref main -f macos_only=true -f release_candidate=false -f macos_cache=dependencies
+```
 
 以下章节包含本地试包、清单生成和部署细节。正式发布按上面的顺序执行。
 
