@@ -277,6 +277,9 @@ Section -Preflight
   SetErrorLevel 2
   Call ValidateDirectory
   ${If} $LocationValid != 1
+    ${If} $CooperativeUpdate != 1
+      SetErrorLevel $LocationCheck
+    ${EndIf}
     MessageBox MB_OK|MB_ICONSTOP "$(taengInvalidLocation)" /SD IDOK
     Abort
   ${EndIf}
