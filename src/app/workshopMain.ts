@@ -263,7 +263,7 @@ async function bootstrapWorkshop(): Promise<void> {
     scene.setAutoRotate(autoRotate);
     scene.setSoundProfile(soundProfileSelect.value === 'walnut' ? 'walnut' : 'cream');
     await scene.applySettings(draft);
-    scene.setDeskScale(draft.keyboardScale, draft.mouseScale);
+    scene.setDeskScale(draft.keyboardScale, draft.mouseScale, draft.mouseGap);
   };
 
   for (const expr of BUILTIN_EXPRESSIONS) {
@@ -712,7 +712,7 @@ async function bootstrapWorkshop(): Promise<void> {
     mouseScaleInput.value = String(mouseScale);
     mouseScaleVal.textContent = `${Math.round(mouseScale * 100)}%`;
     mouseScaleReset.disabled = Math.abs(mouseScale - 1) < 0.001;
-    scene.setDeskScale(kbScale, mouseScale);
+    scene.setDeskScale(kbScale, mouseScale, draft.mouseGap);
   };
 
   const syncSoundProfileSelect = () => {
@@ -744,7 +744,7 @@ async function bootstrapWorkshop(): Promise<void> {
     syncDirtyUi();
     await ensureRenderMode(draft.renderMode);
     await scene.applySettings(draft);
-    scene.setDeskScale(draft.keyboardScale, draft.mouseScale);
+    scene.setDeskScale(draft.keyboardScale, draft.mouseScale, draft.mouseGap);
   };
 
   let installedPacks: Awaited<ReturnType<typeof listWorkshopPacks>> = [];
@@ -814,6 +814,10 @@ async function bootstrapWorkshop(): Promise<void> {
   } else {
     void subscribeRuntimeEvents({
       onSettings(settings) {
+        if (draft.mouseGap !== settings.mouseGap) {
+          draft.mouseGap = settings.mouseGap;
+          scene.setDeskScale(draft.keyboardScale, draft.mouseScale, draft.mouseGap);
+        }
         languagePreference = desktopLanguage(settings);
         updateLanguage();
         if (skinDirectory !== settings.skinDirectory) {

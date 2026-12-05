@@ -7,6 +7,12 @@ import type {
   SoundProfileId,
 } from '../state/types';
 
+export function normalizeMouseGap(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value)
+    ? Math.max(0.5, Math.min(1.75, value))
+    : 1;
+}
+
 export interface TaenggeuStage {
   getDomElement(): HTMLCanvasElement;
   resize(): void;
@@ -18,7 +24,7 @@ export interface TaenggeuStage {
   setDragging(dragging: boolean, vx?: number, vy?: number): void;
   setForcedPreview(state: PetAnimationState | null): void;
   setPosture(posture: PostureId): void;
-  setDeskScale(keyboardScale: number, mouseScale: number): void;
+  setDeskScale(keyboardScale: number, mouseScale: number, mouseGap: number): void;
   setSoundProfile(profile: SoundProfileId): void;
   setForcedExpression(expr: ExpressionId): void;
   triggerKeyDown(vk: number, repeat?: boolean): void;

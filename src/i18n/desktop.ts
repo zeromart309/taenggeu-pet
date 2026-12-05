@@ -66,6 +66,7 @@ const copy = {
   skinError: ["无法切换皮肤，请重试。", "Could not change the skin. Try again.", "스킨을 변경하지 못했습니다. 다시 시도하세요.", "スキンを変更できませんでした。再試行してください。"],
   petScale: ["泰蛋大小", "Taenggeu size", "탱그 크기", "テングのサイズ"],
   keyboardScale: ["键盘大小", "Keyboard size", "키보드 크기", "キーボードのサイズ"],
+  mouseGap: ["键鼠间距", "Keyboard–mouse gap", "키보드와 마우스 간격", "キーボードとマウスの間隔"],
   mouseScale: ["鼠标大小", "Mouse size", "마우스 크기", "マウスのサイズ"],
   scale: ["窗口整体大小", "Overall window size", "전체 창 크기", "ウィンドウ全体のサイズ"],
   opacity: ["不透明度", "Opacity", "불투명도", "不透明度"],

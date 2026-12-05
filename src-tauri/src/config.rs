@@ -45,6 +45,7 @@ pub struct AppSettings {
     pub opacity: f64,
     pub keyboard_scale: f64,
     pub mouse_scale: f64,
+    pub mouse_gap: f64,
     pub always_on_top: bool,
     pub click_through: bool,
     pub global_input_enabled: bool,
@@ -77,6 +78,7 @@ impl Default for AppSettings {
             opacity: default_opacity(),
             keyboard_scale: 1.0,
             mouse_scale: 1.0,
+            mouse_gap: 1.0,
             always_on_top: true,
             click_through: false,
             global_input_enabled: true,
@@ -104,6 +106,7 @@ pub struct PreferencesPatch {
     pub scale: Option<f64>,
     pub keyboard_scale: Option<f64>,
     pub mouse_scale: Option<f64>,
+    pub mouse_gap: Option<f64>,
     pub opacity: Option<f64>,
     pub render_mode: Option<String>,
     pub camera_preset: Option<String>,
@@ -134,6 +137,9 @@ impl PreferencesPatch {
         }
         if let Some(value) = self.mouse_scale {
             settings.mouse_scale = clamp_desk_scale(value);
+        }
+        if let Some(value) = self.mouse_gap {
+            settings.mouse_gap = clamp_mouse_gap(value);
         }
         if let Some(value) = self.opacity {
             settings.opacity = clamp_opacity(value);
@@ -244,6 +250,14 @@ pub fn clamp_fps_cap(raw: u32) -> u32 {
     raw.clamp(12, 120)
 }
 
+fn clamp_mouse_gap(raw: f64) -> f64 {
+    if raw.is_finite() {
+        raw.clamp(0.5, 1.75)
+    } else {
+        1.0
+    }
+}
+
 pub fn clamp_desk_scale(raw: f64) -> f64 {
     if raw.is_finite() {
         raw.clamp(0.65, 1.45)
@@ -283,6 +297,7 @@ pub fn load_settings(app: &AppHandle) -> AppSettings {
     parsed.opacity = clamp_opacity(parsed.opacity);
     parsed.keyboard_scale = clamp_desk_scale(parsed.keyboard_scale);
     parsed.mouse_scale = clamp_desk_scale(parsed.mouse_scale);
+    parsed.mouse_gap = clamp_mouse_gap(parsed.mouse_gap);
     parsed.keyboard_layout = normalize_keyboard_layout(&parsed.keyboard_layout);
     parsed.render_mode = normalize_render_mode(&parsed.render_mode);
     parsed.camera_preset = normalize_camera_preset(&parsed.camera_preset);
@@ -318,6 +333,7 @@ mod tests {
         assert_eq!(settings.scale, 1.0);
         assert_eq!(settings.opacity, 1.0);
         assert_eq!(settings.pet_scale, 1.0);
+        assert_eq!(settings.mouse_gap, 1.0);
         assert_eq!(settings.theme, "system");
         assert_eq!(settings.language, "system");
         assert!(!settings.sound_enabled);

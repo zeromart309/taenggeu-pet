@@ -38,7 +38,7 @@ import {
 } from './updateNotes';
 
 type SettingKey = keyof PreferencesPatch;
-type ScaleKey = 'scale' | 'petScale' | 'keyboardScale' | 'mouseScale' | 'opacity';
+type ScaleKey = 'scale' | 'petScale' | 'keyboardScale' | 'mouseScale' | 'mouseGap' | 'opacity';
 type ToggleKey = 'clickThrough' | 'alwaysOnTop' | 'soundEnabled' | 'globalInputEnabled'
   | 'privacyPasswordGuard' | 'powerSaveFullscreen' | 'hideOnFullscreen';
 
@@ -549,6 +549,7 @@ async function bootstrap(): Promise<void> {
   addRange('petScale', 65, 145);
   addRange('keyboardScale', 65, 145);
   addRange('mouseScale', 65, 145);
+  addRange('mouseGap', 50, 175);
   addRange('opacity', 30, 100);
 
   addSelect('general-controls', 'language', [

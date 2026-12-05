@@ -1,5 +1,6 @@
 import type { KeyboardLayoutId } from '../../state/types';
 import { mapDeskPointerToStage } from '../deskPointer';
+import { normalizeMouseGap } from '../stage';
 
 type Side = -1 | 1;
 type KeyDef = [legend: string, vk: number, width?: number];
@@ -184,7 +185,8 @@ const FULL_WIDTH_UNITS = 21.5;
 const TRAY_EDGE_UNITS = 0.55;
 const FULL_LAYOUT_FACTOR = 0.96;
 const MOUSE_RADIUS_UNITS = 1.95;
-const MOUSE_GAP_FACTOR = 1.03;
+const DEFAULT_MOUSE_OFFSET = 1.03;
+const MOUSE_BODY_HALF_WIDTH = 0.85;
 const MOUSE_TRAVEL_X = 0.18;
 const MOUSE_EDGE_CLEARANCE = 0.94;
 const MOUSE_SHADOW_X = 0.06;
@@ -230,6 +232,7 @@ export class Keyboard25D {
   private totalRows = 5;
   private keyboardScale = 1.0;
   private mouseScale = 1.0;
+  private mouseGap = 1;
   private readonly leftBtn: MouseButtonState = { held: false, dwell: 0, press: 0 };
   private readonly rightBtn: MouseButtonState = { held: false, dwell: 0, press: 0 };
   private wheelPhase = 0;
@@ -251,9 +254,10 @@ export class Keyboard25D {
     return this.layout;
   }
 
-  setDeskScale(keyboardScale: number, mouseScale: number): void {
+  setDeskScale(keyboardScale: number, mouseScale: number, mouseGap: number): void {
     this.keyboardScale = clampDeskScale(keyboardScale);
     this.mouseScale = clampDeskScale(mouseScale);
+    this.mouseGap = normalizeMouseGap(mouseGap);
   }
 
   rebuild(layout: KeyboardLayoutId): void {
@@ -439,6 +443,10 @@ export class Keyboard25D {
     this.mouseOffsetY = damp(this.mouseOffsetY, this.pointerNY, 12, dt);
   }
 
+  private mouseRestOffset(): number {
+    return MOUSE_BODY_HALF_WIDTH + (DEFAULT_MOUSE_OFFSET - MOUSE_BODY_HALF_WIDTH) * this.mouseGap;
+  }
+
   getDeskGeometry(mouseUnitPx: number, skew: number) {
     const unitPx = mouseUnitPx * (this.layout === '108' ? FULL_LAYOUT_FACTOR : 1);
     const scaledUnitPx = unitPx * this.keyboardScale;
@@ -462,7 +470,7 @@ export class Keyboard25D {
       const frontEdge = width * (1 + depth / TRAY_PERSPECTIVE_DEPTH * skew);
       return {
         left: Math.max(
-          width + mouseR * (MOUSE_GAP_FACTOR + MOUSE_TRAVEL_X + mouseLeftExtent),
+          width + mouseR * (this.mouseRestOffset() + MOUSE_TRAVEL_X + mouseLeftExtent),
           frontEdge + mouseR * (MOUSE_EDGE_CLEARANCE + mouseLeftExtent),
         ),
         right: Math.max(frontEdge, 2 * width * TRAY_SHADOW_WIDTH),
@@ -585,7 +593,7 @@ export class Keyboard25D {
     const mouseBaseY = trayCy - Math.min(unitPx, mouseUnitPx * 1.15) * MOUSE_Y_ANCHOR;
     const toTrayNy = (y: number) =>
       Math.max(-halfDepth, Math.min(halfDepth, (y - trayCy) / (unitPx * 0.72)));
-    const mouseBaseX = project(-halfWidth, toTrayNy(mouseBaseY)).x - mouseR * MOUSE_GAP_FACTOR;
+    const mouseBaseX = project(-halfWidth, toTrayNy(mouseBaseY)).x - mouseR * this.mouseRestOffset();
     const mouseX = Math.max(-1, Math.min(1, this.mouseOffsetX));
     const mouseY = Math.max(-1, Math.min(1, this.mouseOffsetY));
     const my = mouseBaseY + mouseY * mouseR * MOUSE_TRAVEL_Y;

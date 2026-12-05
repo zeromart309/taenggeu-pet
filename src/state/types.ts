@@ -48,6 +48,7 @@ export interface AppSettings {
   opacity: number;
   keyboardScale: number;
   mouseScale: number;
+  mouseGap: number;
   alwaysOnTop: boolean;
   clickThrough: boolean;
   globalInputEnabled: boolean;

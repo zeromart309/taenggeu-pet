@@ -289,8 +289,8 @@ export class TaenggeuScene implements TaenggeuStage {
     this.posture = posture;
   }
 
-  public setDeskScale(keyboardScale: number, mouseScale: number): void {
-    this.keyboard.setDeskScale(keyboardScale, mouseScale);
+  public setDeskScale(keyboardScale: number, mouseScale: number, mouseGap: number): void {
+    this.keyboard.setDeskScale(keyboardScale, mouseScale, mouseGap);
     this.fitStage();
   }
 
@@ -370,7 +370,7 @@ export class TaenggeuScene implements TaenggeuStage {
     if (this.keyboard.getLayout() !== settings.keyboardLayout) {
       this.keyboard.rebuild(settings.keyboardLayout);
     }
-    this.setDeskScale(settings.keyboardScale ?? 1, settings.mouseScale ?? 1);
+    this.setDeskScale(settings.keyboardScale ?? 1, settings.mouseScale ?? 1, settings.mouseGap);
 
     const kbSlot = settings.slots.keyboard;
     if (kbSlot === 'walnut-65') this.keyboard.setTheme('walnut-65');

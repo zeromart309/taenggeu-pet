@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import type { KeyboardLayoutId } from '../../state/types';
 import { mapDeskPointerToStage } from '../deskPointer';
+import { normalizeMouseGap } from '../stage';
 import {
   CUTE_MOUSE_RADIUS,
   CuteEggMouse,
@@ -20,6 +21,7 @@ const DESK_KB_BASE_SCALE = .74;
 const FULL_LAYOUT_FACTOR = .94;
 const DESK_MOUSE_BASE_SCALE = 1.24;
 const MOUSE_TRAVEL_X = .05;
+const DEFAULT_MOUSE_GAP = .095;
 const MOUSE_TRAVEL_Z = .04;
 const MIN_PRESS_DWELL = .065;
 const HIGHLIGHT_POOL_SIZE = 16;
@@ -147,6 +149,7 @@ export class KeyboardStage {
   private trayDepth = 5 * ROW + .07;
   private keyboardScale = 1.0;
   private mouseScale = 1.0;
+  private mouseGap = 1;
   private mouseBaseX = 0;
   private readonly mouseBaseY = 0;
   private mouseBaseZ = 0;
@@ -264,10 +267,10 @@ export class KeyboardStage {
     // Move oversized trays forward to keep the rear edge clear of the sitting feet.
     this.tray.position.z = Math.max(0, (effectiveKbScale - DESK_KB_BASE_SCALE) * this.trayDepth * .56);
     this.mouse.scale.setScalar(effectiveMouseScale);
-    this.mouseBaseX = -(this.trayWidth * effectiveKbScale * .5 + CUTE_MOUSE_RADIUS * effectiveMouseScale + .095);
+    this.mouseBaseX = -(this.trayWidth * effectiveKbScale * .5 + CUTE_MOUSE_RADIUS * effectiveMouseScale + DEFAULT_MOUSE_GAP * this.mouseGap);
     this.mouseBaseZ = this.tray.position.z + .03;
     if (snapMouse) {
-      this.mouse.position.set(this.mouseBaseX + this.pointerTarget.x, this.mouseBaseY, this.mouseBaseZ + this.pointerTarget.y);
+      this.mouse.position.set(this.mouseBaseX + this.mouseTravelX(), this.mouseBaseY, this.mouseBaseZ + this.pointerTarget.y);
     }
   }
 
@@ -415,9 +418,14 @@ export class KeyboardStage {
     this.cuteMouse.onWheel(delta);
   }
 
-  setDeskScale(keyboardScale: number, mouseScale: number): void {
+  private mouseTravelX(): number {
+    return Math.min(this.pointerTarget.x, DEFAULT_MOUSE_GAP * this.mouseGap - .005);
+  }
+
+  setDeskScale(keyboardScale: number, mouseScale: number, mouseGap: number): void {
     this.keyboardScale = clampDeskScale(keyboardScale);
     this.mouseScale = clampDeskScale(mouseScale);
+    this.mouseGap = normalizeMouseGap(mouseGap);
     this.updateDeskTransform(true);
   }
 
@@ -461,7 +469,7 @@ export class KeyboardStage {
       slot.mesh.material.opacity = key.press * .88;
     }
 
-    this.mouse.position.x = THREE.MathUtils.damp(this.mouse.position.x, this.mouseBaseX + this.pointerTarget.x, 12, dt);
+    this.mouse.position.x = THREE.MathUtils.damp(this.mouse.position.x, this.mouseBaseX + this.mouseTravelX(), 12, dt);
     this.mouse.position.z = THREE.MathUtils.damp(this.mouse.position.z, this.mouseBaseZ + this.pointerTarget.y, 12, dt);
     this.mouse.position.y = this.mouseBaseY;
 
