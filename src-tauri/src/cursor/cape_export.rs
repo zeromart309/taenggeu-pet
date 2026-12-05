@@ -140,28 +140,27 @@ pub fn build_cape_bytes(pack: &BakedCursorPack) -> Result<Vec<u8>, String> {
     xml.push_str("    <key>Cloud</key>\n    <false/>\n");
     xml.push_str(&format!("    <key>Cursors</key>\n    <dict>\n"));
 
-    append_cursor_dict(
-        &mut xml,
-        "com.apple.coregraphics.Arrow",
-        pack.arrow_frames.get(..1).unwrap_or_default(),
-        points,
-        0.16,
-    )?;
-    append_cursor_dict(
-        &mut xml,
-        "com.apple.cursor.13",
-        pack.hand_frames.get(..1).unwrap_or_default(),
-        points,
-        0.16,
-    )?;
-    if !pack.wait_frames.is_empty() {
-        append_cursor_dict(
-            &mut xml,
-            "com.apple.coregraphics.Wait",
-            &pack.wait_frames,
-            points,
-            0.16,
-        )?;
+    let arrow = pack.arrow_frames.get(..1).ok_or("missing arrow cursor")?;
+    let hand = pack.hand_frames.get(..1).ok_or("missing link cursor")?;
+    for (key, frames) in [
+        ("com.apple.coregraphics.Arrow", arrow),
+        ("com.apple.coregraphics.ArrowS", arrow),
+        ("com.apple.cursor.13", hand),
+        ("com.apple.coregraphics.Wait", pack.wait_frames.as_slice()),
+        // NSCursor's busyButClickableCursor reports CoreCursor type 4.
+        ("com.apple.cursor.4", pack.app_starting_frames.as_slice()),
+        (
+            "com.apple.coregraphics.IBeam",
+            pack.text_frames.get(..1).unwrap_or_default(),
+        ),
+        (
+            "com.apple.coregraphics.IBeamS",
+            pack.text_frames.get(..1).unwrap_or_default(),
+        ),
+    ] {
+        if !frames.is_empty() {
+            append_cursor_dict(&mut xml, key, frames, points, 0.16)?;
+        }
     }
 
     xml.push_str("    </dict>\n");
@@ -202,11 +201,9 @@ mod tests {
             companion_typing_png: Vec::new(),
             arrow_frames: vec![frame.clone()],
             hand_frames: vec![frame.clone()],
-            wait_frames: vec![frame.clone(), frame],
-            #[cfg(windows)]
-            app_starting_frames: Vec::new(),
-            #[cfg(windows)]
-            text_frames: Vec::new(),
+            wait_frames: vec![frame.clone(), frame.clone()],
+            app_starting_frames: vec![frame.clone(), frame.clone()],
+            text_frames: vec![frame],
         };
         let bytes = build_cape_bytes(&pack).expect("cape plist generated");
         let text = String::from_utf8(bytes).expect("utf8 plist");
@@ -214,6 +211,9 @@ mod tests {
         assert!(text.contains("com.apple.coregraphics.Arrow"));
         assert!(text.contains("com.apple.cursor.13"));
         assert!(text.contains("com.apple.coregraphics.Wait"));
+        assert!(text.contains("com.apple.coregraphics.ArrowS"));
+        assert!(text.contains("com.apple.cursor.4"));
+        assert!(text.contains("com.apple.coregraphics.IBeamS"));
         assert!(text.contains("<integer>2</integer>"));
     }
 }

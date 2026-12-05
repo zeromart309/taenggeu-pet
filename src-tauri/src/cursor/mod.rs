@@ -42,9 +42,9 @@ pub struct BakedCursorPack {
     pub arrow_frames: Vec<CursorRgbaFrame>,
     pub hand_frames: Vec<CursorRgbaFrame>,
     pub wait_frames: Vec<CursorRgbaFrame>,
-    #[cfg(windows)]
+    #[serde(default)]
     pub app_starting_frames: Vec<CursorRgbaFrame>,
-    #[cfg(windows)]
+    #[serde(default)]
     pub text_frames: Vec<CursorRgbaFrame>,
 }
 

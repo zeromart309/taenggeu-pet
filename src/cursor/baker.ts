@@ -5,6 +5,7 @@ import type {
   CursorRgbaFrame,
   ExpressionId,
 } from '../state/types';
+import { drawAuthoredCursor, loadCursorAtlas } from './authored';
 import { resolveCursorAppearance, type ResolvedCursorAppearance } from './catalog';
 
 function createArtParams(
@@ -48,90 +49,6 @@ function makeCanvas(width: number, height: number): HTMLCanvasElement {
   canvas.width = width;
   canvas.height = height;
   return canvas;
-}
-
-function drawSparkle(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  r: number,
-  color: string,
-): void {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.fillStyle = color;
-  ctx.beginPath();
-  for (let i = 0; i < 4; i++) {
-    const angle = (i * Math.PI) / 2;
-    const outerX = Math.cos(angle) * r;
-    const outerY = Math.sin(angle) * r;
-    const innerAngle = angle + Math.PI / 4;
-    const innerX = Math.cos(innerAngle) * (r * 0.34);
-    const innerY = Math.sin(innerAngle) * (r * 0.34);
-    if (i === 0) ctx.moveTo(outerX, outerY);
-    else ctx.lineTo(outerX, outerY);
-    ctx.lineTo(innerX, innerY);
-  }
-  ctx.closePath();
-  ctx.fill();
-  ctx.restore();
-}
-
-function drawArrowTip(
-  ctx: CanvasRenderingContext2D,
-  size: number,
-  fillHex: string,
-  outlineHex: string,
-): void {
-  const s = size / 48;
-  ctx.save();
-  ctx.beginPath();
-  ctx.moveTo(2 * s, 2 * s);
-  ctx.lineTo(2 * s, 22 * s);
-  ctx.lineTo(7.4 * s, 16.8 * s);
-  ctx.lineTo(12.2 * s, 24.4 * s);
-  ctx.lineTo(15.6 * s, 22.4 * s);
-  ctx.lineTo(10.8 * s, 14.8 * s);
-  ctx.lineTo(17.8 * s, 14.2 * s);
-  ctx.closePath();
-  ctx.lineJoin = 'round';
-  ctx.lineCap = 'round';
-  ctx.lineWidth = Math.max(2, 2.8 * s);
-  ctx.strokeStyle = outlineHex;
-  ctx.stroke();
-  ctx.fillStyle = fillHex;
-  ctx.fill();
-  ctx.restore();
-}
-
-function drawHandBadge(
-  ctx: CanvasRenderingContext2D,
-  size: number,
-  fillHex: string,
-  outlineHex: string,
-): void {
-  const s = size / 48;
-  ctx.save();
-  ctx.beginPath();
-  ctx.moveTo(9 * s, 2 * s);
-  ctx.quadraticCurveTo(12 * s, 2 * s, 12 * s, 5 * s);
-  ctx.lineTo(12 * s, 11 * s);
-  ctx.quadraticCurveTo(20 * s, 9 * s, 21 * s, 15 * s);
-  ctx.quadraticCurveTo(21 * s, 20 * s, 18 * s, 24 * s);
-  ctx.lineTo(10 * s, 24 * s);
-  ctx.lineTo(4 * s, 16 * s);
-  ctx.quadraticCurveTo(3 * s, 12 * s, 6 * s, 13 * s);
-  ctx.lineTo(8 * s, 15 * s);
-  ctx.lineTo(8 * s, 4 * s);
-  ctx.quadraticCurveTo(8 * s, 2 * s, 9 * s, 2 * s);
-  ctx.closePath();
-  ctx.lineJoin = 'round';
-  ctx.lineWidth = Math.max(2, 2.6 * s);
-  ctx.strokeStyle = outlineHex;
-  ctx.stroke();
-  ctx.fillStyle = fillHex;
-  ctx.fill();
-  ctx.restore();
 }
 
 function drawLeaningPet(
@@ -195,103 +112,6 @@ function canvasToRgbaFrame(
   };
 }
 
-function renderWindowsArrowFrame(
-  appearance: ResolvedCursorAppearance,
-  pxSize: number,
-  wobble = 0,
-  expression: Exclude<ExpressionId, 'auto'> = 'idle',
-  progress?: number,
-): CursorRgbaFrame {
-  const canvas = makeCanvas(pxSize, pxSize);
-  const ctx = canvas.getContext('2d')!;
-  const radius = pxSize * 0.25;
-  const cx = pxSize * 0.41;
-  const cy = pxSize * 0.48;
-
-  // Soft white halo helps the mini egg separate cleanly over dark terminals and IDEs.
-  ctx.save();
-  ctx.shadowColor = 'rgba(255, 255, 255, 0.72)';
-  ctx.shadowBlur = Math.max(1.5, pxSize * 0.045);
-  drawLeaningPet(ctx, appearance, cx, cy, radius, -0.45 + wobble, expression);
-  ctx.restore();
-
-  drawArrowTip(ctx, pxSize, appearance.pointerFillHex, appearance.pointerOutlineHex);
-  if (progress !== undefined) drawBusyArc(ctx, pxSize, 0.76, 0.77, 0.11, progress, appearance);
-  return canvasToRgbaFrame(canvas, Math.round((2 * pxSize) / 48), Math.round((2 * pxSize) / 48));
-}
-
-function renderWindowsHandFrame(
-  appearance: ResolvedCursorAppearance,
-  pxSize: number,
-): CursorRgbaFrame {
-  const canvas = makeCanvas(pxSize, pxSize);
-  const ctx = canvas.getContext('2d')!;
-  ctx.save();
-  ctx.shadowColor = 'rgba(255, 255, 255, 0.72)';
-  ctx.shadowBlur = Math.max(1.5, pxSize * 0.045);
-  drawLeaningPet(ctx, appearance, pxSize * 0.37, pxSize * 0.60, pxSize * 0.24, -0.23, 'happy');
-  ctx.restore();
-  drawHandBadge(ctx, pxSize, appearance.pointerFillHex, appearance.pointerOutlineHex);
-  return canvasToRgbaFrame(canvas, Math.round((9 * pxSize) / 48), Math.round((2 * pxSize) / 48));
-}
-
-function drawBusyArc(
-  ctx: CanvasRenderingContext2D, size: number, x: number, y: number, radius: number,
-  phase: number, appearance: ResolvedCursorAppearance,
-): void {
-  const angle = (phase - 0.25) * Math.PI * 2;
-  ctx.beginPath();
-  ctx.arc(x * size, y * size, radius * size, angle, angle + Math.PI * 1.45);
-  ctx.lineCap = 'round';
-  ctx.strokeStyle = appearance.pointerOutlineHex;
-  ctx.lineWidth = Math.max(3, size * 0.074);
-  ctx.stroke();
-  ctx.strokeStyle = appearance.pointerFillHex;
-  ctx.lineWidth = Math.max(1.5, size * 0.038);
-  ctx.stroke();
-}
-
-function renderWindowsWaitFrame(
-  appearance: ResolvedCursorAppearance,
-  pxSize: number,
-  phase: number,
-): CursorRgbaFrame {
-  const canvas = makeCanvas(pxSize, pxSize);
-  const ctx = canvas.getContext('2d')!;
-  const wobble = Math.sin(phase * Math.PI * 2) * 0.16;
-  const expression: Exclude<ExpressionId, 'auto'> = phase > 0.45 && phase < 0.7 ? 'closed' : 'cozy';
-  drawTaenggeu25D(
-    ctx,
-    createArtParams(pxSize * 0.5, pxSize * 0.54, pxSize * 0.31, appearance, expression, wobble),
-  );
-  drawBusyArc(ctx, pxSize, 0.5, 0.5, 0.43, phase, appearance);
-  return canvasToRgbaFrame(canvas, Math.round(pxSize / 2), Math.round(pxSize / 2));
-}
-
-function renderWindowsTextFrame(appearance: ResolvedCursorAppearance, size: number): CursorRgbaFrame {
-  const canvas = makeCanvas(size, size);
-  const ctx = canvas.getContext('2d')!;
-  const middle = Math.floor(size / 2);
-  const arm = size * 0.13;
-  const halfHeight = size * 0.29;
-  ctx.beginPath();
-  ctx.moveTo(middle, middle - halfHeight);
-  ctx.lineTo(middle, middle + halfHeight);
-  for (const y of [middle - halfHeight, middle + halfHeight]) {
-    ctx.moveTo(middle - arm, y);
-    ctx.lineTo(middle + arm, y);
-  }
-  ctx.lineCap = 'round';
-  ctx.strokeStyle = appearance.pointerOutlineHex;
-  ctx.lineWidth = Math.max(3, size * 0.073);
-  ctx.stroke();
-  ctx.strokeStyle = appearance.pointerFillHex;
-  ctx.lineWidth = Math.max(1, size * 0.035);
-  ctx.stroke();
-  drawSparkle(ctx, middle + size * 0.23, middle, size * 0.08, appearance.accentHex);
-  return canvasToRgbaFrame(canvas, middle, middle);
-}
-
 export function buildCursorPackSignature(settings: AppSettings): string {
   const appearance = resolveCursorAppearance(settings);
   return JSON.stringify({
@@ -325,15 +145,16 @@ export async function bakeCursorPack(settings: AppSettings): Promise<BakedCursor
   const companionTypingPng = await canvasToPngBytes(companionCanvas);
 
   const cursorSizes = [winPx, Math.round(winPx * 1.5), winPx * 2];
-  const arrowFrames = cursorSizes.map((px) => renderWindowsArrowFrame(appearance, px));
-  const handFrames = cursorSizes.map((px) => renderWindowsHandFrame(appearance, px));
-  const waitFrames = [0, 0.25, 0.5, 0.75].map((phase) =>
-    renderWindowsWaitFrame(appearance, winPx, phase),
-  );
-  const appStartingFrames = [0, 0.25, 0.5, 0.75].map((phase) => {
-    const wobble = Math.sin(phase * Math.PI * 2) * 0.1;
-    return renderWindowsArrowFrame(appearance, winPx, wobble, 'cozy', phase);
-  });
+  const atlas = await loadCursorAtlas(appearance);
+  const render = (role: Parameters<typeof drawAuthoredCursor>[2], size: number, frame = 0) => {
+    const canvas = makeCanvas(size, size);
+    const hotspot = drawAuthoredCursor(canvas.getContext('2d')!, atlas, role, size, frame);
+    return canvasToRgbaFrame(canvas, ...hotspot);
+  };
+  const arrowFrames = cursorSizes.map((px) => render('arrow', px));
+  const handFrames = cursorSizes.map((px) => render('hand', px));
+  const waitFrames = [0, 1, 2].map((frame) => render('wait', winPx, frame));
+  const appStartingFrames = [0, 1, 2].map((frame) => render('progress', winPx, frame));
 
   return {
     signature,
@@ -346,35 +167,19 @@ export async function bakeCursorPack(settings: AppSettings): Promise<BakedCursor
     handFrames,
     waitFrames,
     appStartingFrames,
-    textFrames: settings.cursorKeepTextBeam ? [] : cursorSizes.map((px) => renderWindowsTextFrame(appearance, px)),
+    textFrames: settings.cursorKeepTextBeam ? [] : cursorSizes.map((px) => render('text', px)),
   };
 }
 
-export function drawCursorPreviewCanvas(
+export async function drawCursorPreviewCanvas(
   canvas: HTMLCanvasElement,
-  settings: Pick<
-    AppSettings,
-    'cursorSkinMode' | 'cursorPresetId' | 'activePreset' | 'slots' | 'tints'
-  >,
-  companion: boolean,
-): void {
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return;
+  settings: Pick<AppSettings, 'cursorSkinMode' | 'cursorPresetId' | 'activePreset' | 'slots' | 'tints'>,
+): Promise<void> {
   const appearance = resolveCursorAppearance(settings);
-  const size = Math.min(canvas.width, canvas.height);
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-  if (companion) {
-    const scale = size / 64;
-    ctx.save();
-    ctx.translate((14 + 7 - 48 * 0.27) * scale, (11 + 11 - 48 * 0.18) * scale);
-    renderCompanionFrameToCtx(ctx, 48 * scale, appearance, 'idle');
-    ctx.restore();
-    ctx.save();
-    ctx.translate((14 - 34 * 2 / 48) * scale, (11 - 34 * 2 / 48) * scale);
-    drawArrowTip(ctx, 34 * scale, '#1b1715', '#ffffff');
-    ctx.restore();
-    return;
-  }
-  const frame = renderWindowsArrowFrame(appearance, size);
-  ctx.putImageData(new ImageData(Uint8ClampedArray.from(frame.rgba), size, size), 0, 0);
+  const revision = String(Number(canvas.dataset.cursorPreviewRevision ?? 0) + 1);
+  canvas.dataset.cursorPreviewRevision = revision;
+  const atlas = await loadCursorAtlas(appearance);
+  if (canvas.dataset.cursorPreviewRevision !== revision) return;
+  const ctx = canvas.getContext('2d');
+  if (ctx) drawAuthoredCursor(ctx, atlas, 'arrow', canvas.width);
 }

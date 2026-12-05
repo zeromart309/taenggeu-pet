@@ -275,11 +275,9 @@ function bindCursorControls(): void {
     exportStatus.hidden = !exportedFilename;
     if (exportedFilename) exportStatus.textContent = translate('cursorExportedCape', { filename: exportedFilename });
     cape.hidden = platform !== 'macos';
-    for (const id of ['cursorKeepTextBeam', 'cursorRestoreOnQuit']) {
-      document.getElementById(id)!.closest('label')!.hidden = platform !== 'windows';
-    }
+    document.getElementById('cursorRestoreOnQuit')!.closest('label')!.hidden = platform !== 'windows';
     (document.getElementById('cursorPresetId') as HTMLSelectElement).disabled = settings.cursorSkinMode !== 'preset';
-    drawCursorPreviewCanvas(preview, settings, platform === 'macos');
+    if (!section.hidden) void drawCursorPreviewCanvas(preview, settings).catch(console.error);
   });
 }
 
