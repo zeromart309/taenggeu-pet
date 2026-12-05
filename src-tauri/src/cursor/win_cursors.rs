@@ -11,14 +11,15 @@ use std::path::{Path, PathBuf};
 use std::ptr::null_mut;
 use std::sync::Mutex;
 use tauri::{AppHandle, Manager};
-use windows_sys::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_SUCCESS};
+use windows_sys::Win32::Foundation::{
+    GetLastError, SetLastError, ERROR_FILE_NOT_FOUND, ERROR_SUCCESS,
+};
 use windows_sys::Win32::System::Registry::{
     RegCloseKey, RegDeleteValueW, RegOpenKeyExW, RegQueryValueExW, RegSetValueExW, HKEY,
     HKEY_CURRENT_USER, KEY_QUERY_VALUE, KEY_SET_VALUE, REG_SZ,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    DestroyCursor, LoadImageW, SystemParametersInfoW, IMAGE_CURSOR, LR_LOADFROMFILE,
-    SPIF_SENDCHANGE, SPIF_UPDATEINIFILE, SPI_SETCURSORS,
+    DestroyCursor, LoadImageW, SystemParametersInfoW, IMAGE_CURSOR, LR_LOADFROMFILE, SPI_SETCURSORS,
 };
 
 const CURSORS_REG_SUBKEY: &str = "Control Panel\\Cursors";
@@ -190,21 +191,38 @@ fn delete_reg_value(hkey: HKEY, name: &str) -> Result<(), String> {
 }
 
 fn reload_system_cursors() -> Result<(), String> {
-    let ok = unsafe {
-        SystemParametersInfoW(
-            SPI_SETCURSORS,
-            0,
-            null_mut(),
-            SPIF_UPDATEINIFILE | SPIF_SENDCHANGE,
-        )
+    // The scheme paths are already persisted in HKCU. This SPI call only reloads them.
+    let (result, code) = unsafe {
+        SetLastError(ERROR_SUCCESS);
+        let result = SystemParametersInfoW(SPI_SETCURSORS, 0, null_mut(), 0);
+        (result, GetLastError())
     };
-    if ok == 0 {
-        return Err(format!(
-            "SystemParametersInfoW(SPI_SETCURSORS) failed: {}",
-            unsafe { windows_sys::Win32::Foundation::GetLastError() }
-        ));
+    if result != 0 {
+        return Ok(());
     }
-    Ok(())
+    if code == ERROR_SUCCESS {
+        Err("SystemParametersInfoW(SPI_SETCURSORS) failed without a Windows error code".into())
+    } else {
+        Err(format!(
+            "SystemParametersInfoW(SPI_SETCURSORS) failed: {code}"
+        ))
+    }
+}
+
+fn verify_reg_value(key: HKEY, role: &str, expected: Option<&RegistryValue>) -> Result<(), String> {
+    let actual = read_reg_value(key, role)?;
+    let matches = match (expected, actual) {
+        (Some(expected), Some(actual)) => {
+            expected.kind == actual.kind && expected.bytes == actual.bytes
+        }
+        (None, None) => true,
+        _ => false,
+    };
+    if matches {
+        Ok(())
+    } else {
+        Err(format!("registry read-back mismatch for {role}"))
+    }
 }
 
 fn snapshot_if_needed(path: &Path, assets: &Path) -> Result<CursorSnapshot, String> {
@@ -277,7 +295,7 @@ fn write_cursor_file(dir: &Path, filename: &str, bytes: &[u8]) -> Result<Registr
     })
 }
 
-fn load_cursor(app: &AppHandle, role: &str, kind: &str, path: &Path) -> Result<(), String> {
+fn probe_cursor_file(path: &Path) -> Result<(), u32> {
     let wide: Vec<_> = path.as_os_str().encode_wide().chain([0]).collect();
     let cursor = unsafe {
         LoadImageW(
@@ -290,16 +308,20 @@ fn load_cursor(app: &AppHandle, role: &str, kind: &str, path: &Path) -> Result<(
         )
     };
     if cursor.is_null() {
-        let code = unsafe { windows_sys::Win32::Foundation::GetLastError() };
+        return Err(unsafe { GetLastError() });
+    }
+    unsafe { DestroyCursor(cursor) };
+    Ok(())
+}
+
+fn load_cursor(app: &AppHandle, role: &str, kind: &str, path: &Path) -> Result<(), String> {
+    probe_cursor_file(path).map_err(|code| {
         record(
             app,
             &format!("load.failed role={role} format={kind} win32={code}"),
         );
-        return Err(format!(
-            "{role}: Windows could not load {kind} cursor ({code})"
-        ));
-    }
-    unsafe { DestroyCursor(cursor) };
+        format!("{role}: Windows could not load {kind} cursor ({code})")
+    })?;
     record(app, &format!("load.ok role={role} format={kind}"));
     Ok(())
 }
@@ -335,6 +357,7 @@ pub fn apply_pack(
     let extra_frames =
         EXTRA_ROLES.map(|(role, _)| pack.extra_role_frames.get(role).map(Vec::as_slice));
     let mut assets_to_apply = Vec::new();
+    let mut static_fallbacks = Vec::new();
     if let Err(error) = fs::create_dir_all(&assets) {
         record(
             app,
@@ -346,6 +369,7 @@ pub fn apply_pack(
     {
         let Some(frames) = frames else {
             assets_to_apply.push(None);
+            static_fallbacks.push(None);
             continue;
         };
         let (filename, bytes) = encode_role(role, stem, frames).inspect_err(|_| {
@@ -355,8 +379,14 @@ pub fn apply_pack(
             record(app, &format!("apply.failed stage=write role={role}"));
         })?;
         let kind = if frames.len() > 1 { "ani" } else { "cur" };
+        let mut fallback = None;
         let value = match load_cursor(app, role, kind, &assets.join(&filename)) {
-            Ok(()) => value,
+            Ok(()) => {
+                if frames.len() > 1 {
+                    fallback = Some(&frames[..1]);
+                }
+                value
+            }
             Err(_) if frames.len() > 1 => {
                 let (filename, bytes) = encode_role(role, stem, &frames[..1])?;
                 let value = write_cursor_file(&assets, &filename, &bytes)?;
@@ -367,19 +397,20 @@ pub fn apply_pack(
             Err(error) => return Err(error),
         };
         assets_to_apply.push(Some(value));
+        static_fallbacks.push(fallback);
     }
     let snapshot = snapshot_if_needed(&backup, &assets).inspect_err(|_| {
         record(app, "apply.failed stage=backup");
     })?;
     record(app, &format!("backup.ready roles={}", snapshot.len()));
     let result = (|| {
-        let key = open_cursors_key(KEY_QUERY_VALUE | KEY_SET_VALUE)?;
+        let key = open_cursors_key(KEY_QUERY_VALUE | KEY_SET_VALUE)
+            .inspect_err(|error| record(app, &format!("registry.failed stage=open {error}")))?;
         for ((role, stem), cursor) in managed_roles().zip(&assets_to_apply) {
             if let Some(value) = cursor {
-                write_reg_value(key.0, role, value).inspect_err(|error| {
-                    // Registry errors include only the fixed role and numeric status.
-                    record(app, &format!("registry.failed {error}"));
-                })?;
+                write_reg_value(key.0, role, value)
+                    .and_then(|()| verify_reg_value(key.0, role, Some(value)))
+                    .inspect_err(|error| record(app, &format!("registry.failed {error}")))?;
                 record(app, &format!("registry.ok role={role}"));
             } else if read_reg_value(key.0, role)?
                 .is_some_and(|value| is_managed_value(&value, stem, &assets, &backup))
@@ -387,15 +418,52 @@ pub fn apply_pack(
                 restore_role(key.0, role, &snapshot)?;
             }
         }
-        reload_system_cursors().inspect_err(|error| record(app, &format!("refresh.failed {error}")))
+        if let Err(error) = reload_system_cursors() {
+            record(app, &format!("refresh.failed mode=preferred {error}"));
+            if !static_fallbacks.iter().any(Option::is_some) {
+                return Err(error);
+            }
+            // Individual files can load successfully while a full system scheme reload fails.
+            // Try one all-static scheme before rolling back to the user's originals.
+            record(app, "refresh.retry mode=static");
+            for (((role, stem), active), frames) in managed_roles()
+                .zip(&mut assets_to_apply)
+                .zip(static_fallbacks)
+            {
+                if let Some(frames) = frames {
+                    let (filename, bytes) = encode_role(role, stem, frames)?;
+                    let value = write_cursor_file(&assets, &filename, &bytes)?;
+                    load_cursor(app, role, "cur", &assets.join(&filename))?;
+                    write_reg_value(key.0, role, &value)?;
+                    verify_reg_value(key.0, role, Some(&value))?;
+                    *active = Some(value);
+                }
+            }
+            reload_system_cursors()
+                .inspect_err(|retry| {
+                    record(app, &format!("refresh.failed mode=static {retry}"));
+                })
+                .map_err(|retry| format!("{error}; static retry: {retry}"))?;
+            record(app, "refresh.ok mode=static");
+        } else {
+            record(app, "refresh.ok mode=preferred");
+        }
+        Ok::<(), String>(())
     })();
     if let Err(error) = result {
         record(app, "apply.rollback.begin");
-        restore_from_backup(&backup, &assets)
-            .inspect(|_| record(app, "apply.rollback.ok"))
-            .inspect_err(|_| record(app, "apply.rollback.failed"))
-            .map_err(|restore| format!("{error}; restore failed: {restore}"))?;
-        return Err(error);
+        match restore_from_backup(&backup, &assets, |event| record(app, event)) {
+            Ok(Some(refresh)) => {
+                return Err(format!(
+                    "{error}; original registry values restored, cursor refresh failed: {refresh}"
+                ))
+            }
+            Ok(None) => return Err(error),
+            Err(restore) => {
+                record(app, "apply.rollback.failed stage=registry");
+                return Err(format!("{error}; registry restore failed: {restore}"));
+            }
+        }
     }
     record(app, "apply.ok");
     let handle = app.clone();
@@ -436,15 +504,30 @@ pub fn restore_cursors(app: &AppHandle) -> Result<(), String> {
         .lock()
         .map_err(|_| "cursor operation lock poisoned")?;
     claim_cursor_session(app)?;
-    restore_from_backup(&backup_path(app), &cursor_assets_dir(app))
-        .inspect(|_| record(app, "restore.ok"))
-        .inspect_err(|_| record(app, "restore.failed"))
+    match restore_from_backup(&backup_path(app), &cursor_assets_dir(app), |event| {
+        record(app, event)
+    }) {
+        Ok(Some(error)) => Err(format!(
+            "Original registry values restored, but Windows could not refresh the pointer: {error}"
+        )),
+        Ok(None) => Ok(()),
+        Err(error) => {
+            record(app, "restore.failed stage=registry");
+            Err(error)
+        }
+    }
 }
 
-pub fn restore_from_backup(path: &Path, assets: &Path) -> Result<(), String> {
+/// Restore persisted values first, then try refreshing the interactive desktop.
+/// A refresh warning alone does not block uninstallation once registry read-back succeeds.
+pub fn restore_from_backup(
+    path: &Path,
+    assets: &Path,
+    log: impl Fn(&str),
+) -> Result<Option<String>, String> {
     let raw = match fs::read(path) {
         Ok(raw) => raw,
-        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(()),
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(format!("read cursor backup: {error}")),
     };
     let snapshot = parse_snapshot(&raw)?;
@@ -455,10 +538,20 @@ pub fn restore_from_backup(path: &Path, assets: &Path) -> Result<(), String> {
                 .is_some_and(|value| is_managed_value(&value, stem, assets, path))
         {
             restore_role(key.0, role, &snapshot)?;
+            verify_reg_value(key.0, role, snapshot[role].as_ref())?;
+            log(&format!("restore.registry.ok role={role}"));
         }
     }
-    reload_system_cursors()?;
-    fs::remove_file(path).map_err(|error| format!("remove cursor backup: {error}"))
+    drop(key);
+    log("restore.registry.complete");
+    let refresh = reload_system_cursors().err();
+    if let Some(error) = &refresh {
+        log(&format!("restore.refresh.failed {error}"));
+    } else {
+        log("restore.refresh.ok");
+    }
+    fs::remove_file(path).map_err(|error| format!("remove cursor backup: {error}"))?;
+    Ok(refresh)
 }
 
 fn restore_role(key: HKEY, role: &str, snapshot: &CursorSnapshot) -> Result<(), String> {
@@ -468,5 +561,32 @@ fn restore_role(key: HKEY, role: &str, snapshot: &CursorSnapshot) -> Result<(), 
     {
         Some(value) => write_reg_value(key, role, value),
         None => delete_reg_value(key, role),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn windows_accepts_static_fallback_and_rejects_corrupt_cursor() {
+        let path = std::env::temp_dir().join(format!("taenggeu-test-{}.cur", std::process::id()));
+        let frame = CursorRgbaFrame {
+            width: 32,
+            height: 32,
+            hotspot_x: 3,
+            hotspot_y: 4,
+            rgba: [241, 218, 158, 255].repeat(32 * 32),
+        };
+        let bytes = encode_cur(&[frame]).unwrap();
+        fs::write(&path, bytes).unwrap();
+        let valid = probe_cursor_file(&path);
+        let invalid_path = path.with_extension("invalid.cur");
+        fs::write(&invalid_path, b"not a cursor").unwrap();
+        let invalid = probe_cursor_file(&invalid_path);
+        fs::remove_file(path).unwrap();
+        fs::remove_file(invalid_path).unwrap();
+        assert_eq!(valid, Ok(()));
+        assert!(invalid.is_err());
     }
 }

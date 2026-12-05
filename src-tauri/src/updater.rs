@@ -419,22 +419,86 @@ fn clean_notes(notes: Option<String>) -> Option<String> {
         .filter(|notes| !notes.is_empty())
 }
 
-fn run(mut command: Command, action: &str) -> Result<Output, String> {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum CheckFailure {
+    Busy,
+    Timeout,
+    Network,
+    Tls,
+    Http(u16),
+    Metadata,
+    Endpoint,
+    Local,
+}
+
+impl CheckFailure {
+    fn token(self) -> &'static str {
+        match self {
+            Self::Busy => "check.busy",
+            Self::Timeout => "check.timeout",
+            Self::Network => "check.network",
+            Self::Tls => "check.tls",
+            Self::Http(_) => "check.http",
+            Self::Metadata => "check.metadata",
+            Self::Endpoint => "check.endpoint",
+            Self::Local => "check.local",
+        }
+    }
+
+    fn report(self, app: &AppHandle) -> String {
+        if let Self::Http(status) = self {
+            crate::cursor::diagnostics::record_update(app, &format!("check.http status={status}"));
+        } else {
+            crate::cursor::diagnostics::record_update(app, self.token());
+        }
+        self.into()
+    }
+}
+
+impl From<CheckFailure> for String {
+    fn from(failure: CheckFailure) -> Self {
+        match failure {
+            CheckFailure::Http(status) => format!("update.{}.{status}", failure.token()),
+            _ => format!("update.{}", failure.token()),
+        }
+    }
+}
+
+fn http_failure(stdout: &[u8]) -> CheckFailure {
+    std::str::from_utf8(stdout)
+        .ok()
+        .and_then(|status| status.trim().parse::<u16>().ok())
+        .filter(|status| (300..=599).contains(status))
+        .map_or(CheckFailure::Network, CheckFailure::Http)
+}
+
+fn run_fetch(mut command: Command) -> Result<Output, CheckFailure> {
     #[cfg(target_os = "windows")]
     {
         use std::os::windows::process::CommandExt;
         const CREATE_NO_WINDOW: u32 = 0x08000000;
         command.creation_flags(CREATE_NO_WINDOW);
     }
-    let output = command.output().map_err(|err| format!("{action}: {err}"))?;
-    if !output.status.success() {
-        return Err(format!("{action} failed ({})", output.status));
-    }
-    Ok(output)
+    command.output().map_err(|_| CheckFailure::Local)
 }
 
 #[cfg(not(target_os = "windows"))]
-fn fetch(url: &Url, path: &Path, metadata: bool) -> Result<(), String> {
+fn curl_failure(code: Option<i32>, stdout: &[u8]) -> CheckFailure {
+    match code {
+        Some(22) => http_failure(stdout),
+        Some(28) => CheckFailure::Timeout,
+        Some(35 | 51 | 53 | 54 | 58 | 59 | 60 | 66 | 77 | 80 | 82 | 83 | 90 | 91 | 98) => {
+            CheckFailure::Tls
+        }
+        Some(1 | 3 | 47) => CheckFailure::Endpoint,
+        Some(63) => CheckFailure::Metadata,
+        Some(2 | 23 | 26 | 27) | None => CheckFailure::Local,
+        _ => CheckFailure::Network,
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn fetch(url: &Url, path: &Path, metadata: bool) -> Result<(), CheckFailure> {
     let mut command = Command::new("curl");
     command.args([
         "--disable",
@@ -453,6 +517,8 @@ fn fetch(url: &Url, path: &Path, metadata: bool) -> Result<(), String> {
         "10",
         "--user-agent",
         "TaenggeuPet Updater",
+        "--write-out",
+        "%{http_code}",
     ]);
     if metadata {
         command.args(["--max-time", "20", "--max-filesize", "2097152"]);
@@ -464,7 +530,16 @@ fn fetch(url: &Url, path: &Path, metadata: bool) -> Result<(), String> {
         .arg(path)
         .arg("--url")
         .arg(url.as_str());
-    run(command, "Fetching update").map(|_| ())
+    let output = run_fetch(command)?;
+    if !output.status.success() {
+        return Err(curl_failure(output.status.code(), &output.stdout));
+    }
+    if metadata {
+        if let failure @ CheckFailure::Http(_) = http_failure(&output.stdout) {
+            return Err(failure);
+        }
+    }
+    Ok(())
 }
 
 #[cfg(target_os = "windows")]
@@ -480,7 +555,7 @@ fn powershell(script: &str) -> Result<Command, String> {
 }
 
 #[cfg(target_os = "windows")]
-fn fetch(url: &Url, path: &Path, metadata: bool) -> Result<(), String> {
+fn fetch(url: &Url, path: &Path, metadata: bool) -> Result<(), CheckFailure> {
     // Check every redirect before opening the connection.
     let mut command = powershell(
         r#"
@@ -494,23 +569,26 @@ $timeout = [Threading.CancellationTokenSource]::new([TimeSpan]::FromSeconds([int
 try {
     $uri = [Uri]$env:TAENG_FETCH_URL
     for ($hop = 0; $hop -le 5; $hop++) {
-        if ($uri.Scheme -ne 'https' -or $uri.UserInfo) { throw 'Invalid update redirect' }
+        if ($uri.Scheme -ne 'https' -or $uri.UserInfo) { exit 47 }
         $response = $client.GetAsync($uri, [Net.Http.HttpCompletionOption]::ResponseHeadersRead, $timeout.Token).GetAwaiter().GetResult()
         try {
             $status = [int]$response.StatusCode
             if ($status -in @(301, 302, 303, 307, 308)) {
-                if (!$response.Headers.Location -or $hop -eq 5) { throw 'Invalid update redirect' }
+                if (!$response.Headers.Location -or $hop -eq 5) { exit 47 }
                 $uri = [Uri]::new($uri, $response.Headers.Location)
                 continue
             }
-            $null = $response.EnsureSuccessStatusCode()
+            if (!$response.IsSuccessStatusCode) {
+                [Console]::WriteLine($status)
+                exit 22
+            }
             $source = $response.Content.ReadAsStreamAsync().GetAwaiter().GetResult()
             $target = [IO.File]::Open($env:TAENG_FETCH_PATH, [IO.FileMode]::CreateNew)
             try {
                 $buffer = [byte[]]::new(65536)
                 while (($count = $source.ReadAsync($buffer, 0, $buffer.Length, $timeout.Token).GetAwaiter().GetResult()) -gt 0) {
                     if ($target.Length + $count -gt [long]$env:TAENG_FETCH_LIMIT) {
-                        throw 'Update exceeds size limit'
+                        exit 63
                     }
                     $target.Write($buffer, 0, $count)
                 }
@@ -518,12 +596,29 @@ try {
             break
         } finally { $response.Dispose() }
     }
+} catch {
+    $networkFailure = $false
+    if ($timeout.IsCancellationRequested) { exit 28 }
+    for ($cause = $_.Exception; $null -ne $cause; $cause = $cause.InnerException) {
+        if ($cause -is [OperationCanceledException]) { exit 28 }
+        if ($cause -is [Security.Authentication.AuthenticationException]) { exit 35 }
+        if ($cause -is [Net.WebException]) {
+            if ($cause.Status -in @('TrustFailure', 'SecureChannelFailure')) { exit 35 }
+            if ($cause.Status -eq 'Timeout') { exit 28 }
+            exit 7
+        }
+        if ($cause -is [Net.Sockets.SocketException]) { exit 7 }
+        if ($cause -is [Net.Http.HttpRequestException]) { $networkFailure = $true }
+    }
+    if ($networkFailure) { exit 7 }
+    exit 23
 } finally {
     $timeout.Dispose()
     $client.Dispose()
 }
 "#,
-    )?;
+    )
+    .map_err(|_| CheckFailure::Local)?;
     command
         .env("TAENG_FETCH_URL", url.as_str())
         .env("TAENG_FETCH_PATH", path)
@@ -532,7 +627,19 @@ try {
             "TAENG_FETCH_LIMIT",
             if metadata { "2097152" } else { "536870912" },
         );
-    run(command, "Fetching update").map(|_| ())
+    let output = run_fetch(command)?;
+    if output.status.success() {
+        return Ok(());
+    }
+    Err(match output.status.code() {
+        Some(7) => CheckFailure::Network,
+        Some(22) => http_failure(&output.stdout),
+        Some(28) => CheckFailure::Timeout,
+        Some(35) => CheckFailure::Tls,
+        Some(47) => CheckFailure::Endpoint,
+        Some(63) => CheckFailure::Metadata,
+        _ => CheckFailure::Local,
+    })
 }
 
 #[cfg(any(windows, target_os = "macos", test))]
@@ -605,8 +712,8 @@ fn release_endpoint() -> Result<Url, String> {
     https_url(&endpoint)
 }
 
-fn check_release(current_version: String, url: &Url) -> Result<UpdateInfo, String> {
-    let temp = TempDownload::new()?;
+fn check_release(current_version: String, url: &Url) -> Result<UpdateInfo, CheckFailure> {
+    let temp = TempDownload::new().map_err(|_| CheckFailure::Local)?;
     let path = temp.directory.join("release.json");
     fetch(url, &path, true)?;
     use std::io::Read;
@@ -614,13 +721,13 @@ fn check_release(current_version: String, url: &Url) -> Result<UpdateInfo, Strin
     let mut bytes = Vec::new();
     fs::File::open(&path)
         .and_then(|file| file.take(MAX_METADATA + 1).read_to_end(&mut bytes))
-        .map_err(|err| format!("Reading update metadata: {err}"))?;
+        .map_err(|_| CheckFailure::Local)?;
     if bytes.len() as u64 > MAX_METADATA {
-        return Err("Update metadata exceeds size limit".into());
+        return Err(CheckFailure::Metadata);
     }
-    let release: Release =
-        serde_json::from_slice(&bytes).map_err(|err| format!("Invalid update metadata: {err}"))?;
-    let info = release_info(release, current_version, detect_install_kind())?;
+    let release: Release = serde_json::from_slice(&bytes).map_err(|_| CheckFailure::Metadata)?;
+    let info = release_info(release, current_version, detect_install_kind())
+        .map_err(|_| CheckFailure::Metadata)?;
     #[cfg(target_os = "macos")]
     let info = UpdateInfo {
         can_install: info.can_install && url.as_str() == DEFAULT_RELEASE_API,
@@ -629,7 +736,7 @@ fn check_release(current_version: String, url: &Url) -> Result<UpdateInfo, Strin
     *CACHE
         .get_or_init(|| Mutex::new(None))
         .lock()
-        .map_err(|_| "Update cache unavailable")? = Some(info.clone());
+        .map_err(|_| CheckFailure::Local)? = Some(info.clone());
     Ok(info)
 }
 
@@ -658,23 +765,46 @@ fn emit_check_result(app: &AppHandle, info: &UpdateInfo) {
     emit(app, stage, message, Some(info.clone()));
 }
 
+fn check_and_report(app: &AppHandle) -> Result<UpdateInfo, String> {
+    use crate::cursor::diagnostics::record_update;
+
+    record_update(app, "check.started");
+    let current = app.package_info().version.to_string();
+    let result = release_endpoint()
+        .map_err(|_| CheckFailure::Endpoint)
+        .and_then(|url| check_release(current, &url));
+    match result {
+        Ok(info) => {
+            record_update(
+                app,
+                if info.has_update {
+                    "check.available"
+                } else {
+                    "check.up_to_date"
+                },
+            );
+            emit_check_result(app, &info);
+            Ok(info)
+        }
+        Err(failure) => Err(failure.report(app)),
+    }
+}
+
 #[tauri::command]
 pub async fn check_for_updates(app: AppHandle) -> Result<UpdateInfo, String> {
-    let flight = UpdateFlight::acquire()?;
+    let flight = UpdateFlight::acquire().map_err(|_| CheckFailure::Busy.report(&app))?;
     emit(&app, "checking", "Checking for updates", None);
-    let current = app.package_info().version.to_string();
     let worker_app = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let _flight = flight;
-        let result = release_endpoint().and_then(|url| check_release(current, &url));
-        match &result {
-            Ok(info) => emit_check_result(&worker_app, info),
-            Err(err) => emit(&worker_app, "error", err, None),
+        let result = check_and_report(&worker_app);
+        if let Err(code) = &result {
+            emit(&worker_app, "error", code, None);
         }
         result
     })
     .await
-    .map_err(|err| format!("Update check failed: {err}"))?
+    .map_err(|_| CheckFailure::Local.report(&app))?
 }
 
 #[tauri::command]
@@ -754,16 +884,44 @@ pub fn start_background_update_check(app: AppHandle) {
             let Ok(_flight) = UpdateFlight::acquire() else {
                 return;
             };
-            let current = app.package_info().version.to_string();
-            if let Ok(info) = release_endpoint().and_then(|url| check_release(current, &url)) {
-                emit_check_result(&app, &info);
-            }
+            let _ = check_and_report(&app);
         });
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(not(target_os = "windows"))]
+    #[test]
+    fn curl_check_failures_use_safe_codes() {
+        for (code, output, expected) in [
+            (6, "000", CheckFailure::Network),
+            (28, "000", CheckFailure::Timeout),
+            (28, "200", CheckFailure::Timeout),
+            (60, "000", CheckFailure::Tls),
+            (22, "503", CheckFailure::Http(503)),
+            (63, "200", CheckFailure::Metadata),
+            (47, "302", CheckFailure::Endpoint),
+            (23, "200", CheckFailure::Local),
+        ] {
+            assert_eq!(curl_failure(Some(code), output.as_bytes()), expected);
+        }
+    }
+
+    #[test]
+    fn http_detail_only_contains_a_valid_status_code() {
+        assert_eq!(
+            String::from(http_failure(b"404\r\n")),
+            "update.check.http.404"
+        );
+        assert_eq!(
+            http_failure(b"404 https://example.com"),
+            CheckFailure::Network
+        );
+        assert_eq!(http_failure(b"200"), CheckFailure::Network);
+        assert_eq!(http_failure(b"999"), CheckFailure::Network);
+    }
 
     #[test]
     fn parses_semver_core() {

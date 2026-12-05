@@ -1,6 +1,5 @@
 #[cfg(any(target_os = "macos", test))]
 pub mod cape_export;
-#[cfg(any(windows, test))]
 pub mod diagnostics;
 #[cfg(target_os = "macos")]
 pub mod macos_overlay;

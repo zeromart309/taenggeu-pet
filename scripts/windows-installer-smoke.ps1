@@ -9,7 +9,10 @@ param(
     [string] $LegacyInstallerPath,
 
     [Parameter(Mandatory)]
-    [string] $Version
+    [string] $Version,
+
+    # Requires an operator on the runner desktop to advance the installer UI.
+    [switch] $InteractiveUpgrade
 )
 
 $ErrorActionPreference = 'Stop'
@@ -57,12 +60,16 @@ $shortcuts = @(
 )
 $cleanPaths = @($userRecord) + $machineRecords + $directories + $shortcuts
 
-function Invoke-SilentNsis {
+function Invoke-Nsis {
     param([string] $Path, [string] $Arguments = '/S', [int] $ExpectedExitCode = 0)
 
     Write-Host "Running '$Path' $Arguments"
     # NSIS expects an unquoted /D path as the final argument, including spaces.
-    $process = Start-Process -FilePath $Path -ArgumentList $Arguments -PassThru
+    $start = @{ FilePath = $Path; PassThru = $true }
+    if ($Arguments) {
+        $start.ArgumentList = $Arguments
+    }
+    $process = Start-Process @start
     try {
         if (-not $process.WaitForExit(300000)) {
             try {
@@ -128,7 +135,7 @@ function Assert-Installed {
 function Invoke-Uninstall {
     param([string] $Directory)
 
-    Invoke-SilentNsis -Path (Join-Path $Directory 'uninstall.exe')
+    Invoke-Nsis -Path (Join-Path $Directory 'uninstall.exe')
     # NSIS can exit its launcher before the temporary uninstaller finishes.
     # Silent uninstall intentionally retains the saved install location and app data.
     $timer = [Diagnostics.Stopwatch]::StartNew()
@@ -152,25 +159,54 @@ try {
     }
 
     $phase = "fresh v$Version install"
-    Invoke-SilentNsis -Path $installer
+    Invoke-Nsis -Path $installer
     Assert-Installed -Directory $defaultDirectory -Version $Version -ScopeMarker '1'
 
     $phase = "fresh v$Version uninstall"
     Invoke-Uninstall -Directory $defaultDirectory
 
     $phase = 'legacy v0.1.0 install'
-    Invoke-SilentNsis -Path $legacyInstaller -Arguments "/S /D=$legacyDirectory"
+    Invoke-Nsis -Path $legacyInstaller -Arguments "/S /D=$legacyDirectory"
     Assert-Installed -Directory $legacyDirectory -Version '0.1.0' -ScopeMarker ''
 
+    $phase = 'silent upgrade with locked legacy executable'
+    $legacyBinary = Join-Path $legacyDirectory 'TaenggeuPet.exe'
+    $legacyBinaryHash = (Get-FileHash -LiteralPath $legacyBinary).Hash
+    # Hold a real write/delete-denying handle in the smoke runner, with no GUI required.
+    $lock = [IO.File]::Open($legacyBinary, 'Open', 'Read', 'Read')
+    try {
+        Invoke-Nsis -Path $installer -ExpectedExitCode 1
+        Assert-Installed -Directory $legacyDirectory -Version '0.1.0' -ScopeMarker ''
+        Assert-Equal 'Locked executable SHA-256' $legacyBinaryHash (Get-FileHash -LiteralPath $legacyBinary).Hash
+    } finally {
+        $lock.Dispose()
+    }
+
     $phase = "in-place v$Version upgrade"
-    Invoke-SilentNsis -Path $installer
+    if ($InteractiveUpgrade) {
+        $app = Start-Process -FilePath $legacyBinary -WorkingDirectory $legacyDirectory -PassThru
+        try {
+            if (-not $app.WaitForInputIdle(30000) -or $app.HasExited) {
+                throw 'The legacy app did not reach its Windows message loop.'
+            }
+            Write-Host 'Advance setup on the runner desktop. Leave the legacy app running for setup to close and clear Run TaenggeuPet on the final page.'
+            Invoke-Nsis -Path $installer -Arguments ''
+            if (-not $app.WaitForExit(5000) -or $app.ExitCode -ne 0) {
+                throw 'Expected the legacy app to exit cleanly during interactive setup.'
+            }
+        } finally {
+            $app.Dispose()
+        }
+    } else {
+        Invoke-Nsis -Path $installer
+    }
     Assert-Installed -Directory $legacyDirectory -Version $Version -ScopeMarker '1'
 
     $phase = "upgraded v$Version uninstall"
     Invoke-Uninstall -Directory $legacyDirectory
 
     $phase = 'reject unprotected machine destination'
-    Invoke-SilentNsis -Path $installer -Arguments "$machineArguments /D=$defaultDirectory" -ExpectedExitCode 2
+    Invoke-Nsis -Path $installer -Arguments "$machineArguments /D=$defaultDirectory" -ExpectedExitCode 2
     foreach ($path in ($machineRecords + $directories)) {
         if (Test-Path -LiteralPath $path) {
             throw "Rejected machine install left '$path'."
@@ -178,7 +214,7 @@ try {
     }
 
     $phase = 'default machine install and uninstall'
-    Invoke-SilentNsis -Path $installer -Arguments $machineArguments
+    Invoke-Nsis -Path $installer -Arguments $machineArguments
     Assert-Installed -Directory $machineDirectory -Version $Version -AllUsers
     Invoke-Uninstall -Directory $machineDirectory
 
@@ -201,11 +237,11 @@ try {
         throw "Could not grant Users write access to '$writableParent'."
     }
     $unsafeDirectory = Join-Path $writableParent 'TaenggeuPet'
-    Invoke-SilentNsis -Path $installer -Arguments "$machineArguments /D=$unsafeDirectory" -ExpectedExitCode 2
+    Invoke-Nsis -Path $installer -Arguments "$machineArguments /D=$unsafeDirectory" -ExpectedExitCode 2
     $junction = Join-Path $machineParent 'Junction'
     New-Item -ItemType Junction -Path $junction -Target $machineParent | Out-Null
     $junctionDirectory = Join-Path $junction 'TaenggeuPet'
-    Invoke-SilentNsis -Path $installer -Arguments "$machineArguments /D=$junctionDirectory" -ExpectedExitCode 2
+    Invoke-Nsis -Path $installer -Arguments "$machineArguments /D=$junctionDirectory" -ExpectedExitCode 2
     foreach ($path in ($machineRecords + $directories + $unsafeDirectory + $junctionDirectory)) {
         if (Test-Path -LiteralPath $path) {
             throw "Rejected machine install left '$path'."
@@ -215,13 +251,13 @@ try {
     Remove-Item -LiteralPath $writableParent
 
     $phase = 'custom machine install in protected parent'
-    Invoke-SilentNsis -Path $installer -Arguments "$machineArguments /D=$customMachineDirectory"
+    Invoke-Nsis -Path $installer -Arguments "$machineArguments /D=$customMachineDirectory"
     Assert-Installed -Directory $customMachineDirectory -Version $Version -AllUsers
 
     $phase = 'machine rerun preserves registered custom destination'
-    Invoke-SilentNsis -Path $installer -Arguments "$machineArguments /D=$machineDirectory"
+    Invoke-Nsis -Path $installer -Arguments "$machineArguments /D=$machineDirectory"
     Assert-Installed -Directory $customMachineDirectory -Version $Version -AllUsers
-    Invoke-SilentNsis -Path $installer
+    Invoke-Nsis -Path $installer
     Assert-Installed -Directory $customMachineDirectory -Version $Version -AllUsers
 
     $phase = 'custom machine uninstall'

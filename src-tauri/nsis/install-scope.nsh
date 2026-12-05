@@ -1,15 +1,55 @@
-﻿!macro RequireAppClosed
+﻿!macro RequireAppClosed ALLOW_GRACEFUL_SHUTDOWN
   !define AppCheckId ${__LINE__}
-  ${If} ${FileExists} "$INSTDIR${MAINBINARYNAME}.exe"
+  ${If} ${FileExists} "$INSTDIR\${MAINBINARYNAME}.exe"
+    StrCpy $R1 0
     check_running_${AppCheckId}:
     !insertmacro RestartManager_StartSession $R0
     ${If} $R0 == ""
       Abort "$(taengInstallFailed)"
     ${EndIf}
-    !insertmacro RestartManager_RegisterFile $R0 "$INSTDIR${MAINBINARYNAME}.exe"
+    !insertmacro RestartManager_RegisterFile $R0 "$INSTDIR\${MAINBINARYNAME}.exe"
     ${If} $0 = 0
       System::Call 'RSTRTMGR::RmGetList(i R0, *i 0, *i 0, p 0, *i 0) i.r0'
     ${EndIf}
+    !if "${ALLOW_GRACEFUL_SHUTDOWN}" == "yes"
+      ${If} $0 = 234 ; ERROR_MORE_DATA: at least one process is using the executable.
+      ${AndIf} $R1 = 0
+      ${AndIf} $RegisteredDirectory == $INSTDIR
+      ${AndIf} $CooperativeUpdate != 1
+      ${AndIfNot} ${Silent}
+        StrCpy $R1 1
+        MessageBox MB_OKCANCEL|MB_ICONQUESTION "$(taengCloseAppAndContinue)" /SD IDCANCEL IDOK close_running_${AppCheckId}
+        !insertmacro RestartManager_EndSession $R0
+        SetErrorLevel 1
+        Abort
+        close_running_${AppCheckId}:
+        ; RM_PROCESS_INFO contains no pointers and is 668 bytes for the Windows SDK ABI.
+        ; Automate closure only when the only listed owner is the installed app.
+        System::Alloc 668
+        Pop $3
+        ${If} $3 <> 0
+          System::Call 'RSTRTMGR::RmGetList(i R0, *i .r7, *i 1 .r2, p r3, *i 0) i.r4'
+          ${If} $4 = 0
+          ${AndIf} $2 = 1
+            System::Call '*$3(i .r4)'
+            System::Call 'kernel32::OpenProcess(i 0x1000, i 0, i r4) p.r4'
+            ${If} $4 <> 0
+              System::Call 'kernel32::QueryFullProcessImageNameW(p r4, i 0, w .r5, *i ${NSIS_MAX_STRLEN}) i.r6'
+              System::Call 'kernel32::CloseHandle(p r4)'
+              ${If} $6 != 0
+              ${AndIf} $5 == "$INSTDIR\${MAINBINARYNAME}.exe"
+                System::Free $3
+                ; The NSIS helper forces shutdown. Use Restart Manager with zero flags.
+                System::Call 'RSTRTMGR::RmShutdown(i R0, i 0, p 0) i.r0'
+                !insertmacro RestartManager_EndSession $R0
+                Goto check_running_${AppCheckId}
+              ${EndIf}
+            ${EndIf}
+          ${EndIf}
+          System::Free $3
+        ${EndIf}
+      ${EndIf}
+    !endif
     !insertmacro RestartManager_EndSession $R0
     ${If} $0 = 234
       ${If} $CooperativeUpdate = 1
@@ -809,6 +849,7 @@ FunctionEnd
   LangString taengCurrentUser ${LANG_ENGLISH} "Only me"
   LangString taengAllUsers ${LANG_ENGLISH} "All users (administrator approval required)"
   LangString taengInvalidLocation ${LANG_ENGLISH} "Choose a writable folder reserved for TaenggeuPet."
+  LangString taengCloseAppAndContinue ${LANG_ENGLISH} "Close TaenggeuPet and continue the update?"
   LangString taengCloseApp ${LANG_ENGLISH} "Close TaenggeuPet, then select Retry."
   LangString taengInstallFailed ${LANG_ENGLISH} "TaenggeuPet setup could not finish."
   LangString taengScope ${LANG_SIMPCHINESE} "安装范围"
@@ -816,6 +857,7 @@ FunctionEnd
   LangString taengCurrentUser ${LANG_SIMPCHINESE} "仅当前用户"
   LangString taengAllUsers ${LANG_SIMPCHINESE} "所有用户（需要管理员授权）"
   LangString taengInvalidLocation ${LANG_SIMPCHINESE} "请选择泰蛋专用的可写文件夹。"
+  LangString taengCloseAppAndContinue ${LANG_SIMPCHINESE} "尝试关闭正在运行的泰蛋并继续更新？"
   LangString taengCloseApp ${LANG_SIMPCHINESE} "请退出泰蛋，然后选择重试。"
   LangString taengInstallFailed ${LANG_SIMPCHINESE} "泰蛋安装未能完成。"
   LangString taengScope ${LANG_KOREAN} "설치 범위"
@@ -823,6 +865,7 @@ FunctionEnd
   LangString taengCurrentUser ${LANG_KOREAN} "현재 사용자만"
   LangString taengAllUsers ${LANG_KOREAN} "모든 사용자 (관리자 승인 필요)"
   LangString taengInvalidLocation ${LANG_KOREAN} "태앵그 전용으로 사용할 수 있는 쓰기 가능한 폴더를 선택하세요."
+  LangString taengCloseAppAndContinue ${LANG_KOREAN} "실행 중인 태앵그를 종료하고 업데이트를 계속할까요?"
   LangString taengCloseApp ${LANG_KOREAN} "태앵그를 종료한 다음 다시 시도하세요."
   LangString taengInstallFailed ${LANG_KOREAN} "태앵그 설치를 완료하지 못했습니다."
   LangString taengScope ${LANG_JAPANESE} "インストール範囲"
@@ -830,6 +873,7 @@ FunctionEnd
   LangString taengCurrentUser ${LANG_JAPANESE} "現在のユーザーのみ"
   LangString taengAllUsers ${LANG_JAPANESE} "すべてのユーザー（管理者の承認が必要）"
   LangString taengInvalidLocation ${LANG_JAPANESE} "TaenggeuPet 専用の書き込み可能なフォルダーを選択してください。"
+  LangString taengCloseAppAndContinue ${LANG_JAPANESE} "実行中の TaenggeuPet を終了して、更新を続けますか？"
   LangString taengCloseApp ${LANG_JAPANESE} "TaenggeuPet を終了してから、再試行してください。"
   LangString taengInstallFailed ${LANG_JAPANESE} "TaenggeuPet のセットアップを完了できませんでした。"
 !macroend

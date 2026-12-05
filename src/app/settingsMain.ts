@@ -494,6 +494,16 @@ function bindMaintenance(): void {
   void bindUpdates();
 }
 
+const updateCheckErrors = new Map([
+  ['update.check.busy', 'updateCheckBusy'],
+  ['update.check.timeout', 'updateCheckTimeout'],
+  ['update.check.network', 'updateCheckNetwork'],
+  ['update.check.tls', 'updateCheckTls'],
+  ['update.check.metadata', 'updateCheckMetadata'],
+  ['update.check.endpoint', 'updateCheckEndpoint'],
+  ['update.check.local', 'updateCheckLocal'],
+]);
+
 async function bindUpdates(): Promise<void> {
   document.getElementById('update-actions')!.hidden = false;
   const check = document.querySelector<HTMLButtonElement>('#check-update')!;
@@ -517,6 +527,7 @@ async function bindUpdates(): Promise<void> {
   ]);
   let info: UpdateInfo | null = null;
   let statusKey = '';
+  let httpStatus = '';
   let checking = false;
   let installing = false;
   let dialog: { mode: 'install' | 'download'; release: UpdateInfo }
@@ -530,7 +541,9 @@ async function bindUpdates(): Promise<void> {
     && (isMac() || permissions?.platform === 'windows');
 
   renderUpdates = () => {
-    status.textContent = statusKey ? translate(statusKey, { version: info?.latestVersion ?? '' }) : '';
+    status.textContent = statusKey
+      ? translate(statusKey, { version: info?.latestVersion ?? '', status: httpStatus })
+      : '';
     const installLabel = translate(isMac() ? 'installUpdateAndRestart' : 'installUpdate');
     install.textContent = installLabel;
     check.disabled = checking || installing;
@@ -590,8 +603,9 @@ async function bindUpdates(): Promise<void> {
     try {
       showResult(await checkForUpdates());
     } catch (error) {
-      statusKey = 'updateError';
-      console.error(error);
+      const code = typeof error === 'string' ? error : '';
+      httpStatus = /^update\.check\.http\.([345][0-9]{2})$/.exec(code)?.[1] ?? '';
+      statusKey = httpStatus ? 'updateCheckHttp' : updateCheckErrors.get(code) ?? 'updateError';
     } finally {
       checking = false;
       renderUpdates();

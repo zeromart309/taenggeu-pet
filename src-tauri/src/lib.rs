@@ -580,7 +580,9 @@ pub fn run() {
             cursor::win_cursors::restore_from_backup(
                 &backup,
                 &std::path::PathBuf::from(local).join(bundle).join("cursors"),
+                |_| {},
             )
+            .map(|_| ())
         })();
         std::process::exit(if result.is_ok() { 0 } else { 1 });
     }

@@ -380,7 +380,7 @@ Section WebView2
 SectionEnd
 
 Section Install
-  !insertmacro RequireAppClosed
+  !insertmacro RequireAppClosed yes
   ClearErrors
   SetOutPath $INSTDIR
   IfErrors install_failed
@@ -394,6 +394,7 @@ Section Install
 
   ; Copy main executable
   File "${MAINBINARYSRCPATH}"
+  IfErrors install_failed
 
   ; Copy resources
   {{#each resources_dirs}}
@@ -513,7 +514,7 @@ Section Uninstall
     !insertmacro NSIS_HOOK_PREUNINSTALL
   !endif
 
-  !insertmacro RequireAppClosed
+  !insertmacro RequireAppClosed no
 
   ${If} $UpdateMode <> 1
     ClearErrors

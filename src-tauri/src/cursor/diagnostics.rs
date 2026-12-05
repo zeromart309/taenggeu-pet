@@ -1,3 +1,5 @@
+#![cfg_attr(not(any(windows, test)), allow(dead_code, unused_imports))]
+
 use std::fs::{self, OpenOptions};
 #[cfg(windows)]
 use std::io::ErrorKind;
@@ -35,6 +37,12 @@ pub(super) fn record(app: &AppHandle, event: &str) {
         app.package_info().version
     );
     let _ = append(&directory, &line);
+}
+
+pub(crate) fn record_update(app: &tauri::AppHandle, event: &str) {
+    #[cfg(windows)]
+    record(app, &format!("update.{event}"));
+    let _ = (app, event);
 }
 
 fn append(directory: &Path, line: &str) -> std::io::Result<()> {
