@@ -1,6 +1,6 @@
 {
   "name": "taenggeu-pet",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "private": true,
   "description": "Taenggeu 3D desktop typing & workshop companion built on Tauri v2 and Three.js",
   "type": "module",
