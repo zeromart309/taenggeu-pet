@@ -54,7 +54,7 @@
 
 .settings-tabs {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 4px;
   margin-bottom: 20px;
   padding: 4px;
@@ -97,21 +97,10 @@
   outline-offset: 4px;
 }
 
-.settings-appearance {
-  grid-template-areas: 'skin size' 'style size';
-  grid-template-rows: auto 1fr;
-}
-
-.settings-skin {
-  grid-area: skin;
-}
-
-.settings-size {
-  grid-area: size;
-}
-
-.settings-style {
-  grid-area: style;
+.settings-stack {
+  display: grid;
+  gap: 22px;
+  min-width: 0;
 }
 
 .settings-help {
@@ -351,11 +340,6 @@
   .settings-grid {
     grid-template-columns: minmax(0, 1fr);
   }
-
-  .settings-appearance {
-    grid-template-areas: 'skin' 'size' 'style';
-    grid-template-rows: auto;
-  }
 }
 
 .cursor-actions {
@@ -363,9 +347,19 @@
   flex-wrap: wrap;
 }
 
-.cursor-actions canvas {
-  width: 64px;
-  height: 64px;
+.cursor-preview-stage {
+  display: grid;
+  place-items: center;
+  min-height: 100px;
+  margin: 0 0 6px;
+  border: 1px solid var(--desktop-border);
+  border-radius: 8px;
+  background: var(--desktop-bg);
+}
+
+.cursor-preview-stage canvas {
+  width: 80px;
+  height: 80px;
 }
 
 #cursor-controls .settings-row[hidden] {
@@ -376,10 +370,6 @@
   color: var(--desktop-muted);
   font-size: 12px;
   overflow-wrap: anywhere;
-}
-
-.settings-tabs {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
 .settings-tabs button {

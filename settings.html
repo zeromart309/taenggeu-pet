@@ -16,6 +16,7 @@
         <div class="settings-tabs" role="tablist" aria-labelledby="settings-title">
           <button id="tab-myTaenggeu" type="button" role="tab" aria-controls="panel-myTaenggeu" aria-selected="true" tabindex="0" data-i18n="myTaenggeu">我的</button>
           <button id="tab-appearance" type="button" role="tab" aria-controls="panel-appearance" aria-selected="false" tabindex="-1" data-i18n="appearance">外观</button>
+          <button id="tab-cursor" type="button" role="tab" aria-controls="panel-cursor" aria-selected="false" tabindex="-1" data-i18n="cursorTab">光标</button>
           <button id="tab-interaction" type="button" role="tab" aria-controls="panel-interaction" aria-selected="false" tabindex="-1" data-i18n="interaction">互动</button>
           <button id="tab-systemTab" type="button" role="tab" aria-controls="panel-systemTab" aria-selected="false" tabindex="-1" data-i18n="systemTab">系统</button>
         </div>
@@ -136,25 +137,38 @@
             </dialog>
           </section>
         </div>
-        <div id="panel-appearance" class="settings-grid settings-appearance" role="tabpanel" aria-labelledby="tab-appearance" tabindex="0" hidden>
-          <section class="settings-section settings-skin" aria-labelledby="section-skin">
-            <h2 id="section-skin" data-i18n="skin">皮肤</h2>
-            <div class="settings-panel" id="skin-controls">
-              <div class="settings-row">
-                <label for="skin-preset" data-i18n="currentSkin">当前皮肤</label>
-                <select id="skin-preset">
-                  <option value="" disabled data-i18n="customSkin">自定义皮肤</option>
-                </select>
+        <div id="panel-appearance" class="settings-grid" role="tabpanel" aria-labelledby="tab-appearance" tabindex="0" hidden>
+          <div class="settings-stack">
+            <section class="settings-section" aria-labelledby="section-skin">
+              <h2 id="section-skin" data-i18n="skin">皮肤</h2>
+              <div class="settings-panel" id="skin-controls">
+                <div class="settings-row">
+                  <label for="skin-preset" data-i18n="currentSkin">当前皮肤</label>
+                  <select id="skin-preset">
+                    <option value="" disabled data-i18n="customSkin">自定义皮肤</option>
+                  </select>
+                </div>
               </div>
-            </div>
-          </section>
-          <section class="settings-section settings-size" aria-labelledby="section-size">
-            <h2 id="section-size" data-i18n="size">大小与透明度</h2>
-            <div class="settings-panel" id="size-controls"></div>
-          </section>
-          <section class="settings-section settings-style" aria-labelledby="section-style">
+            </section>
+            <section class="settings-section" aria-labelledby="section-size">
+              <h2 id="section-size" data-i18n="desktopLayout">桌面布局</h2>
+              <div class="settings-panel" id="size-controls"></div>
+            </section>
+          </div>
+          <section class="settings-section" aria-labelledby="section-style">
             <h2 id="section-style" data-i18n="style">主题与视角</h2>
             <div class="settings-panel" id="appearance-controls"></div>
+          </section>
+        </div>
+        <div id="panel-cursor" class="settings-grid" role="tabpanel" aria-labelledby="tab-cursor" tabindex="0" hidden>
+          <p id="cursor-unavailable" class="settings-help" data-i18n="cursorUnavailable">泰蛋光标可在 macOS 和 Windows 桌面版使用。</p>
+          <section id="cursor-options" class="settings-section" aria-labelledby="section-cursor" hidden>
+            <h2 id="section-cursor" data-i18n="cursorEnabled">泰蛋光标</h2>
+            <div id="cursor-controls" class="settings-panel"></div>
+          </section>
+          <section id="cursor-preview-section" class="settings-section" aria-labelledby="section-cursor-preview" hidden>
+            <h2 id="section-cursor-preview" data-i18n="cursorPreview">光标预览</h2>
+            <div id="cursor-preview-controls" class="settings-panel"></div>
           </section>
         </div>
         <div id="panel-interaction" class="settings-grid" role="tabpanel" aria-labelledby="tab-interaction" tabindex="0" hidden>
@@ -163,67 +177,73 @@
             <h2 id="section-sound" data-i18n="sound">音效</h2>
             <div class="settings-panel" id="sound-controls"></div>
           </section>
-          <section class="settings-section" aria-labelledby="section-input">
-            <h2 id="section-input" data-i18n="input">输入与隐私</h2>
-            <div class="settings-panel" id="privacy-controls"></div>
-          </section>
+          <div class="settings-stack">
+            <section class="settings-section" aria-labelledby="section-input">
+              <h2 id="section-input" data-i18n="input">输入与隐私</h2>
+              <div class="settings-panel" id="privacy-controls"></div>
+            </section>
+            <section class="settings-section" id="permissions-section" hidden aria-labelledby="section-permissions">
+              <h2 id="section-permissions" data-i18n="permissions">系统权限</h2>
+              <div class="settings-panel" id="permission-actions">
+                <div class="settings-row">
+                  <div><span data-i18n="inputMonitoring">输入监控</span><small id="input-monitoring-status"></small></div>
+                  <button type="button" data-permission="input_monitoring" data-i18n="grant">前往授权</button>
+                </div>
+                <div class="settings-row">
+                  <div><span data-i18n="accessibility">辅助功能</span><small id="accessibility-status"></small></div>
+                  <button type="button" data-permission="accessibility" data-i18n="openSystem">打开设置</button>
+                </div>
+              </div>
+            </section>
+          </div>
         </div>
         <div id="panel-systemTab" class="settings-grid" role="tabpanel" aria-labelledby="tab-systemTab" tabindex="0" hidden>
-          <section class="settings-section" aria-labelledby="section-general">
-            <h2 id="section-general" data-i18n="general">通用</h2>
-            <div class="settings-panel" id="general-controls"></div>
-          </section>
-          <section class="settings-section" aria-labelledby="section-display">
-            <h2 id="section-display" data-i18n="display">显示与性能</h2>
-            <div class="settings-panel" id="display-controls"></div>
-          </section>
-          <section class="settings-section" id="permissions-section" hidden aria-labelledby="section-permissions">
-            <h2 id="section-permissions" data-i18n="permissions">系统权限</h2>
-            <div class="settings-panel" id="permission-actions">
-              <div class="settings-row">
-                <div><span data-i18n="inputMonitoring">输入监控</span><small id="input-monitoring-status"></small></div>
-                <button type="button" data-permission="input_monitoring" data-i18n="grant">前往授权</button>
-              </div>
-              <div class="settings-row">
-                <div><span data-i18n="accessibility">辅助功能</span><small id="accessibility-status"></small></div>
-                <button type="button" data-permission="accessibility" data-i18n="openSystem">打开设置</button>
-              </div>
-            </div>
-          </section>
-          <section class="settings-section" id="maintenance-section" hidden aria-labelledby="section-maintenance">
-            <h2 id="section-maintenance" data-i18n="maintenance">维护</h2>
-            <div class="settings-panel" id="maintenance-controls">
-              <div class="settings-row">
-                <span data-i18n="desktopPosition">桌面位置</span>
-                <button id="reset-position" type="button" data-i18n="resetPosition">重置位置</button>
-              </div>
-            </div>
-          </section>
-          <section class="settings-section settings-about" aria-labelledby="section-about">
-            <h2 id="section-about" data-i18n="about">关于</h2>
-            <div class="settings-panel">
-              <div class="settings-row settings-update">
-                <div class="settings-update-info">
-                  <span data-i18n="appVersion">当前版本</span>
-                  <span id="app-version" class="settings-version">—</span>
-                  <small id="update-status" role="status"></small>
-                </div>
-                <div id="update-actions" class="settings-update-actions" hidden>
-                  <button id="check-update" type="button" data-i18n="checkUpdates">检查更新</button>
-                  <button id="install-update" type="button" hidden data-i18n="installUpdate">下载并安装</button>
-                  <button id="open-release" type="button" hidden data-i18n="openReleasePage">打开下载页</button>
+          <div class="settings-stack">
+            <section class="settings-section" aria-labelledby="section-general">
+              <h2 id="section-general" data-i18n="general">通用</h2>
+              <div class="settings-panel" id="general-controls"></div>
+            </section>
+            <section class="settings-section" aria-labelledby="section-display">
+              <h2 id="section-display" data-i18n="display">显示与性能</h2>
+              <div class="settings-panel" id="display-controls"></div>
+            </section>
+          </div>
+          <div class="settings-stack">
+            <section class="settings-section" id="maintenance-section" hidden aria-labelledby="section-maintenance">
+              <h2 id="section-maintenance" data-i18n="maintenance">维护</h2>
+              <div class="settings-panel" id="maintenance-controls">
+                <div class="settings-row">
+                  <span data-i18n="desktopPosition">桌面位置</span>
+                  <button id="reset-position" type="button" data-i18n="resetPosition">重置位置</button>
                 </div>
               </div>
-              <div class="settings-row">
-                <span data-i18n="officialWebsite">官网</span>
-                <a id="official-website" class="settings-link" href="https://taenggeu-pet.pages.dev/" target="_blank" rel="noopener noreferrer">taenggeu-pet.pages.dev</a>
+            </section>
+            <section class="settings-section settings-about" aria-labelledby="section-about">
+              <h2 id="section-about" data-i18n="about">关于</h2>
+              <div class="settings-panel">
+                <div class="settings-row settings-update">
+                  <div class="settings-update-info">
+                    <span data-i18n="appVersion">当前版本</span>
+                    <span id="app-version" class="settings-version">—</span>
+                    <small id="update-status" role="status"></small>
+                  </div>
+                  <div id="update-actions" class="settings-update-actions" hidden>
+                    <button id="check-update" type="button" data-i18n="checkUpdates">检查更新</button>
+                    <button id="install-update" type="button" hidden data-i18n="installUpdate">下载并安装</button>
+                    <button id="open-release" type="button" hidden data-i18n="openReleasePage">打开下载页</button>
+                  </div>
+                </div>
+                <div class="settings-row">
+                  <span data-i18n="officialWebsite">官网</span>
+                  <a id="official-website" class="settings-link" href="https://taenggeu-pet.pages.dev/" target="_blank" rel="noopener noreferrer">taenggeu-pet.pages.dev</a>
+                </div>
+                <div class="settings-row">
+                  <span data-i18n="releases">发布与下载</span>
+                  <a id="release-website" class="settings-link" href="https://taenggeu-pet.pages.dev/download.html" target="_blank" rel="noopener noreferrer" data-i18n="openReleasePage">打开下载页</a>
+                </div>
               </div>
-              <div class="settings-row">
-                <span data-i18n="releases">发布与下载</span>
-                <a id="release-website" class="settings-link" href="https://taenggeu-pet.pages.dev/download.html" target="_blank" rel="noopener noreferrer" data-i18n="openReleasePage">打开下载页</a>
-              </div>
-            </div>
-          </section>
+            </section>
+          </div>
         </div>
       </div>
     </main>

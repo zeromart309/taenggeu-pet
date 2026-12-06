@@ -229,18 +229,11 @@ function addToggle(panel: string, key: ToggleKey, name: string, description: str
 }
 
 function bindCursorControls(): void {
-  const panel = document.createElement('div');
-  panel.id = 'cursor-controls';
-  panel.className = 'settings-panel';
-  const section = document.createElement('section');
-  section.className = 'settings-section';
-  const title = document.createElement('h2');
-  title.id = 'section-cursor';
-  title.dataset.i18n = 'cursorEnabled';
-  section.setAttribute('aria-labelledby', title.id);
-  section.hidden = true;
-  section.append(title, panel);
-  document.getElementById('appearance-controls')!.parentElement!.after(section);
+  const panel = document.getElementById('cursor-controls')!;
+  const previewPanel = document.getElementById('cursor-preview-controls')!;
+  const section = document.getElementById('cursor-options')!;
+  const previewSection = document.getElementById('cursor-preview-section')!;
+  const unavailable = document.getElementById('cursor-unavailable')!;
   addToggle(panel.id, 'cursorEnabled', 'cursorEnabled', 'cursorEnabledHint');
   addSelect(panel.id, 'cursorSkinMode', [['follow-pet', 'cursorFollowPet'], ['preset', 'cursorPreset']]);
   addSelect(panel.id, 'cursorPresetId', BUILTIN_CURSOR_PRESETS.map(({ id, i18nKey }) => [id, i18nKey]));
@@ -264,13 +257,17 @@ function bindCursorControls(): void {
     roleSelect.add(option);
   }
   previewRow.append(previewLabel, roleSelect);
-  panel.append(previewRow);
+  previewPanel.append(previewRow);
+  const previewStage = document.createElement('div');
+  previewStage.className = 'cursor-preview-stage';
+  previewStage.append(preview);
+  previewPanel.append(previewStage);
   let previewSettings = saved;
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   let previewStart = performance.now();
   let previewTimer: number | undefined;
   const renderPreview = () => {
-    if (section.hidden || document.hidden) return;
+    if (previewSection.closest("[hidden]") || document.hidden) return;
     const role = roleSelect.value as CursorRole;
     drawCursorPreviewCanvas(preview, previewSettings, role, reducedMotion.matches ? 0 : performance.now() - previewStart);
   };
@@ -302,8 +299,8 @@ function bindCursorControls(): void {
   cursorStatus.hidden = true;
   const actions = document.createElement('div');
   actions.className = 'settings-row cursor-actions';
-  actions.append(preview, reset, cape, diagnostics);
-  panel.append(actions, cursorStatus);
+  actions.append(reset, cape, diagnostics);
+  previewPanel.append(actions, cursorStatus);
 
   const run = (button: HTMLButtonElement, action: () => Promise<void>) => {
     button.addEventListener('click', async () => {
@@ -341,7 +338,7 @@ function bindCursorControls(): void {
   exportStatus.className = 'cursor-export-status';
   exportStatus.setAttribute('role', 'status');
   exportStatus.hidden = true;
-  panel.append(exportStatus);
+  previewPanel.append(exportStatus);
   let exportedFilename: string | undefined;
   run(cape, async () => {
     exportStatus.hidden = true;
@@ -351,7 +348,10 @@ function bindCursorControls(): void {
   });
   renderControls.push((settings) => {
     const platform = permissions?.platform;
-    section.hidden = platform !== 'windows' && platform !== 'macos';
+    const supported = platform === 'windows' || platform === 'macos';
+    section.hidden = !supported;
+    previewSection.hidden = !supported;
+    unavailable.hidden = supported;
     exportStatus.hidden = !exportedFilename;
     if (exportedFilename) exportStatus.textContent = translate('cursorExportedCape', { filename: exportedFilename });
     cape.hidden = platform !== 'macos';
@@ -759,8 +759,7 @@ async function bootstrap(): Promise<void> {
     cameraSelector.setValue(settings.cameraPreset);
   });
   addSelect('appearance-controls', 'posture', [['standing', 'standing'], ['sitting', 'sitting'], ['auto', 'auto']]);
-  addSelect('privacy-controls', 'keyboardLayout', [['65', 'layout65'], ['75', 'layout75'], ['108', 'layout108']]);
-  addSelect('display-controls', 'fpsCap', [[30, '30 FPS', true], [60, '60 FPS', true]]);
+  addSelect('size-controls', 'keyboardLayout', [['65', 'layout65'], ['75', 'layout75'], ['108', 'layout108']]);
 
   const skin = document.querySelector<HTMLSelectElement>('#skin-preset')!;
   for (const preset of BUILTIN_PRESETS) {
@@ -794,9 +793,9 @@ async function bootstrap(): Promise<void> {
     bindCursorControls();
     renderControls.push(bindSkinDirectory(document.getElementById('skin-controls')!, translate, showError));
     addToggle('display-controls', 'alwaysOnTop', 'alwaysOnTop', 'alwaysOnTopHint');
-    addToggle('privacy-controls', 'clickThrough', 'clickThrough', 'clickThroughHint');
+    addToggle('display-controls', 'clickThrough', 'clickThrough', 'clickThroughHint');
     addToggle('display-controls', 'powerSaveFullscreen', 'powerSaveFullscreen', 'powerSaveFullscreenHint');
-    addToggle('privacy-controls', 'hideOnFullscreen', 'hideOnFullscreen', 'hideOnFullscreenHint');
+    addToggle('display-controls', 'hideOnFullscreen', 'hideOnFullscreen', 'hideOnFullscreenHint');
     addToggle('privacy-controls', 'globalInputEnabled', 'globalInputEnabled', 'globalInputEnabledHint');
     addToggle('privacy-controls', 'privacyPasswordGuard', 'privacyPasswordGuard', 'privacyPasswordGuardHint');
     for (const button of document.querySelectorAll<HTMLButtonElement>('[data-permission]')) {
@@ -813,6 +812,7 @@ async function bootstrap(): Promise<void> {
   } else {
     document.getElementById('interaction-help')!.dataset.i18n = 'previewInteractionHelp';
   }
+  addSelect('display-controls', 'fpsCap', [[30, '30 FPS', true], [60, '60 FPS', true]]);
   addToggle('sound-controls', 'soundEnabled', 'sound', 'soundEnabledHint');
   if (isTauriRuntime) addToggle('sound-controls', 'musicHeadphones', 'musicHeadphones', 'musicHeadphonesHint');
 
