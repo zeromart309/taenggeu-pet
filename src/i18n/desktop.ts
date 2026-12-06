@@ -4,7 +4,7 @@ import { createTranslator, type Language } from './index';
 // Columns follow the language order used to build the dictionaries below.
 const copy = {
   ...cameraCopy,
-  "myTaenggeu": ["我的泰蛋", "My Taenggeu", "나의 탱그", "マイテング"],
+  "myTaenggeu": ["我的", "My Space", "내 공간", "マイページ"],
   "mySetup": ["当前配置", "Current setup", "현재 구성", "現在の設定"],
   "myHeadphones": ["耳机配色", "Headphone colors", "헤드폰 색상", "ヘッドホンの配色"],
   "myWorkshop": ["皮肤工坊", "Skin Workshop", "스킨 공방", "スキン工房"],
@@ -107,7 +107,7 @@ const copy = {
   cursorExportDiagnostics: ["导出诊断日志", "Export diagnostics", "진단 로그 내보내기", "診断ログを書き出す"],
   cursorError: ["光标操作失败。", "Cursor action failed.", "커서 작업에 실패했습니다.", "カーソルの操作に失敗しました。"],
   pet: ["泰蛋", "TaenggeuPet", "탱그", "テング"],
-  settings: ["泰蛋设置", "TaenggeuPet Settings", "탱그 설정", "テング設定"],
+  settings: ["设置", "Settings", "설정", "設定"],
   appearance: ["外观", "Appearance", "외관", "外観"],
   interaction: ["互动", "Interaction", "상호작용", "ふれあい"],
   systemTab: ["系统", "System", "시스템", "システム"],
