@@ -69,6 +69,7 @@ export interface AppSettings {
   privacyPasswordGuard: boolean;
   powerSaveFullscreen: boolean;
   hideOnFullscreen: boolean;
+  musicHeadphones: boolean;
   skinDirectory: string | null;
   keyboardLayout: KeyboardLayoutId;
   cameraPreset: CameraPresetId;

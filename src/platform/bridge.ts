@@ -41,6 +41,7 @@ export function defaultSettings(): AppSettings {
     privacyPasswordGuard: true,
     powerSaveFullscreen: true,
     hideOnFullscreen: false,
+    musicHeadphones: false,
     skinDirectory: null,
     keyboardLayout: '65',
     cameraPreset: 'classic-desk',
@@ -224,7 +225,7 @@ export type PreferencesPatch = Partial<Pick<AppSettings,
   | 'petScale' | 'scale' | 'keyboardScale' | 'mouseScale' | 'mouseGap' | 'opacity'
   | 'cameraPreset' | 'keyboardLayout' | 'posture' | 'fpsCap'
   | 'theme' | 'language' | 'soundEnabled' | 'alwaysOnTop' | 'clickThrough' | 'globalInputEnabled'
-  | 'privacyPasswordGuard' | 'powerSaveFullscreen' | 'hideOnFullscreen'
+  | 'privacyPasswordGuard' | 'powerSaveFullscreen' | 'hideOnFullscreen' | 'musicHeadphones'
   | 'cursorEnabled' | 'cursorSkinMode' | 'cursorPresetId' | 'cursorSize' | 'cursorRestoreOnQuit' | 'cursorKeepTextBeam'
 >>;
 

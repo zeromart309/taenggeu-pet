@@ -49,6 +49,39 @@
             <h2 id="section-input" data-i18n="input">输入与隐私</h2>
             <div class="settings-panel" id="privacy-controls"></div>
           </section>
+          <section id="usage-section" class="settings-section" aria-labelledby="section-usage" hidden>
+            <h2 id="section-usage" data-i18n="usageTitle">使用统计</h2>
+            <div class="settings-panel">
+              <label class="settings-row settings-toggle">
+                <span>
+                  <span id="usage-enabled-label" data-i18n="usageEnable">记录使用统计</span>
+                  <small id="usage-help" data-i18n="usageHelp">仅在本机保存每日时长和次数。</small>
+                </span>
+                <input type="checkbox" role="switch" id="usage-enabled" aria-labelledby="usage-enabled-label" aria-describedby="usage-help" />
+              </label>
+              <div class="settings-row">
+                <label for="usage-period" data-i18n="usagePeriod">统计范围</label>
+                <select id="usage-period">
+                  <option value="today" data-i18n="usageToday">今日</option>
+                  <option value="lastSevenDays" data-i18n="usageWeek">近 7 天</option>
+                  <option value="allTime" data-i18n="usageAll">累计</option>
+                </select>
+              </div>
+              <div class="settings-row"><span data-i18n="usageTime">陪伴时长</span><output id="usage-time">—</output></div>
+              <div class="settings-row"><span data-i18n="usageKeys">键盘按下次数</span><output id="usage-keys">—</output></div>
+              <div class="settings-row"><span data-i18n="usageClicks">鼠标点击次数</span><output id="usage-clicks">—</output></div>
+              <div class="settings-row"><small id="usage-status" role="status"></small><button type="button" id="usage-clear" data-i18n="usageClear">清空历史</button></div>
+            </div>
+            <dialog class="settings-update-dialog" id="usage-clear-dialog" aria-labelledby="usage-clear-question">
+              <form method="dialog">
+                <p id="usage-clear-question" data-i18n="usageClearQuestion">清空所有使用统计？</p>
+                <div class="settings-row settings-update-actions">
+                  <button value="cancel" autofocus data-i18n="cancel">取消</button>
+                  <button value="clear" data-i18n="usageClear">清空历史</button>
+                </div>
+              </form>
+            </dialog>
+          </section>
         </div>
         <div id="panel-systemTab" class="settings-grid" role="tabpanel" aria-labelledby="tab-systemTab" tabindex="0" hidden>
           <section class="settings-section" aria-labelledby="section-general">
@@ -58,6 +91,31 @@
           <section class="settings-section" aria-labelledby="section-display">
             <h2 id="section-display" data-i18n="display">显示与性能</h2>
             <div class="settings-panel" id="display-controls"></div>
+          </section>
+          <section class="settings-section" id="backup-section" aria-labelledby="backup-title" hidden>
+            <h2 id="backup-title" data-i18n="backupTitle">数据与备份</h2>
+            <div class="settings-panel">
+              <div class="settings-row">
+                <label for="backup-include-usage" data-i18n="backupIncludeUsage">备份中包含使用统计</label>
+                <input type="checkbox" id="backup-include-usage" />
+              </div>
+              <div class="settings-row">
+                <button id="backup-export" type="button" data-i18n="backupExport">导出备份</button>
+                <button id="backup-import" type="button" data-i18n="backupImport">导入备份</button>
+              </div>
+              <small id="backup-status" class="settings-help" role="status"></small>
+            </div>
+            <dialog id="backup-preview" class="settings-update-dialog" aria-labelledby="backup-preview-title">
+              <form method="dialog">
+                <h3 id="backup-preview-title" data-i18n="backupPreview">恢复备份</h3>
+                <ul id="backup-summary"></ul>
+                <p data-i18n="backupRestoreHint">恢复会覆盖备份中列出的本地设置和记录，并重启泰蛋。</p>
+                <div class="settings-row settings-update-actions">
+                  <button value="cancel" autofocus data-i18n="cancel">取消</button>
+                  <button id="backup-confirm" value="restore" data-i18n="backupRestore">恢复并重启</button>
+                </div>
+              </form>
+            </dialog>
           </section>
           <section class="settings-section" id="permissions-section" hidden aria-labelledby="section-permissions">
             <h2 id="section-permissions" data-i18n="permissions">系统权限</h2>

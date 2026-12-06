@@ -40,6 +40,7 @@ TRIANGLE_LIMITS = {
     "taenggeu-baked-egg": 34000, "taenggeu-baked-naked": 22000,
     "yellow-jagged-shell": 8000, "polka-dot-cap": 8000, "round-sunglasses": 6000,
     "sauna-yangmeori": 8000,
+    "music-headphones": 8000,
     "taenggeu-mouse": 7500,
 }
 EXPRESSIONS = ("Idle", "Closed", "Happy", "Cozy", "Surprised", "Shy", "Grumpy")
@@ -1166,14 +1167,39 @@ def generate_mouse(wants_renders):
     remove_tree(root)
 
 
+def generate_headphones():
+    part = empty("MusicHeadphones")
+    enclosure = material("Warm cocoa headphone shell", "5A4038", .42)
+    cushion = material("Dark headphone cushions", "362B2C", .85)
+    accent = material("Custard ear cup inlay", "F1C776", .51)
+    points = []
+    for step in range(29):
+        angle = pi * step / 28
+        points.append((.43 * cos(angle), .01, -.38 + .435 * sin(angle)))
+    tube("Padded headband", points, [.023] * len(points), 1.65, enclosure, part)
+    for sign, side in ((-1, "Right"), (1, "Left")):
+        oval(side + " cushion", (sign * .414, .01, -.39),
+             (.046, .112, .112), cushion, part)
+        oval(side + " shell", (sign * .452, .01, -.39),
+             (.045, .104, .105), enclosure, part)
+        oval(side + " inlay", (sign * .49, .01, -.39),
+             (.011, .065, .065), accent, part)
+    export(part, MODELS / "parts/music-headphones.glb")
+    remove_tree(part)
+
+
 def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     (MODELS / "parts").mkdir(parents=True, exist_ok=True)
     RENDERS.mkdir(parents=True, exist_ok=True)
+    if "--headphones-only" in sys.argv:
+        generate_headphones()
+        return
     if "--character-only" not in sys.argv:
         generate_mouse("--models-only" not in sys.argv)
     if "--mouse-only" in sys.argv:
         return
+    generate_headphones()
     pile = normal_tile()
     mats = {}
     for variant, (fabric, shell, thread) in PALETTE.items():

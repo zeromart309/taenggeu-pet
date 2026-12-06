@@ -11,7 +11,7 @@
 python3 scripts/blender/calibrate_reference.py --measure
 ```
 
-第一条命令重建 8 个 GLB（3 个基模、4 个模块化配件和 1 个桌面鼠标）、Cycles PNG 和一张叠图，并同步官方入门预设的三件常规配件。只生成桌面鼠标及其渲染时，在 Blender 命令末尾加 `-- --mouse-only`。只生成角色和配件时加 `-- --character-only`。跳过渲染时使用 `-- --models-only`，也可以组合为 `-- --mouse-only --models-only`。第二条命令输出从脚底到冠顶的逐百分点轮廓宽度。
+第一条命令重建 9 个 GLB（3 个基模、5 个配件和 1 个桌面鼠标）、Cycles PNG 和一张叠图，并同步官方入门预设的三件常规配件。只生成桌面鼠标及其渲染时，在 Blender 命令末尾加 `-- --mouse-only`。只生成听歌耳机时加 `-- --headphones-only`。只生成角色和配件时加 `-- --character-only`。跳过渲染时使用 `-- --models-only`，也可以组合为 `-- --mouse-only --models-only`。第二条命令输出从脚底到冠顶的逐百分点轮廓宽度。
 
 | GLB | 三角面 / 上限 | 装配点 |
 | --- | ---: | --- |
@@ -22,6 +22,7 @@ python3 scripts/blender/calibrate_reference.py --measure
 | 波点壳帽 [常规](../../assets/models/parts/polka-dot-cap.glb) | 7,260 / 8,000 | `Anchor_HeadTop` |
 | 黑圆墨镜 [常规](../../assets/models/parts/round-sunglasses.glb) | 5,028 / 6,000 | `Anchor_EyeBridge` |
 | 汗蒸房羊角毛巾帽 [常规](../../assets/models/parts/sauna-yangmeori.glb) | 7,744 / 8,000 | `Anchor_HeadTop` |
+| [听歌耳机](../../assets/models/parts/music-headphones.glb) | 3,860 / 8,000 | `Anchor_HeadTop` |
 | [桌面蛋形鼠标](../../assets/models/parts/taenggeu-mouse.glb) | 7,146 / 7,500 | `TaenggeuMouseRoot` |
 
 工坊部件以单位变换挂入对应插槽。换壳时隐藏 `Slot_Shell` 下的原有壳网格，再把新壳挂入仍可见的插槽节点。全装烤蛋已内置波点壳帽和墨镜。需要独立更换时使用裸装烤蛋，或先隐藏对应锚点下的内置配件。GLB 使用 +Y 向上、+Z 朝前。

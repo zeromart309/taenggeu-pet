@@ -1,3 +1,4 @@
+import { invoke } from '@tauri-apps/api/core';
 import { createCameraSelector } from './cameraSelector';
 import '../style.css';
 import { createStage } from '../engine/createStage';
@@ -99,6 +100,17 @@ function cloneSettings(s: AppSettings): AppSettings {
   };
 }
 
+function workshopAppearance(settings: AppSettings) {
+  const {
+    activePreset, scale, opacity, fpsCap, bodyVariant, posture, keyboardScale,
+    mouseScale, slots, tints, keyboardLayout, cameraPreset,
+  } = settings;
+  return {
+    activePreset, scale, opacity, fpsCap, bodyVariant, posture, keyboardScale,
+    mouseScale, slots, tints, keyboardLayout, cameraPreset,
+  };
+}
+
 function appearanceFingerprint(s: AppSettings): string {
   const sortedTints = Object.keys(s.tints ?? {})
     .sort()
@@ -141,7 +153,7 @@ function loadCustomPresets(): CustomPreset[] {
   }
 }
 
-function saveCustomPresets(list: CustomPreset[]): void {
+function saveBrowserPresets(list: CustomPreset[]): void {
   try {
     localStorage.setItem(CUSTOM_PRESETS_KEY, JSON.stringify(list));
   } catch {
@@ -237,6 +249,33 @@ async function bootstrapWorkshop(): Promise<void> {
   camSelector.setTranslator(t);
   const scene = await createStage(canvasHost, { orbit: true });
   let customPresets = loadCustomPresets();
+  let nativePresetsReady = false;
+  let draftReady = false;
+  let recoveredDraft = false;
+  if (isTauriRuntime) {
+    try {
+      const nativePresets = await invoke<CustomPreset[] | null>('read_workshop_data', { kind: 'presets' });
+      if (nativePresets === null && customPresets.length) {
+        await invoke('write_workshop_data', { kind: 'presets', value: customPresets });
+      } else if (nativePresets !== null) {
+        if (!Array.isArray(nativePresets)) throw new Error('Invalid preset library');
+        customPresets = nativePresets;
+      }
+      nativePresetsReady = true;
+    } catch (error) {
+      console.error(error);
+    }
+    try {
+      const stored = await invoke<Partial<AppSettings> | null>('read_workshop_data', { kind: 'draft' });
+      if (stored) {
+        draft = cloneSettings({ ...draft, ...workshopAppearance({ ...draft, ...stored }) });
+        recoveredDraft = appearanceFingerprint(draft) !== appearanceFingerprint(savedSnapshot);
+      }
+      draftReady = true;
+    } catch (error) {
+      console.error(error);
+    }
+  }
   let activeSlot: WorkshopSlotId = 'body_finish';
   let activeExprId: ExpressionId = 'auto';
   let autoRotate = false;
@@ -293,11 +332,43 @@ async function bootstrapWorkshop(): Promise<void> {
     renderNotice();
   };
 
+  let writes = Promise.resolve();
+  const persist = (kind: 'presets' | 'draft', value: unknown) => {
+    writes = writes.then(() => invoke<void>('write_workshop_data', { kind, value })).catch((error) => {
+      console.error(error);
+      setNotice('notice.storageError', 'error');
+    });
+  };
+  const saveCustomPresets = (list: CustomPreset[]) => {
+    if (!isTauriRuntime || !nativePresetsReady) {
+      saveBrowserPresets(list);
+    } else {
+      persist('presets', structuredClone(list));
+    }
+  };
+  let lastDraft = recoveredDraft ? appearanceFingerprint(draft) : '';
+  let draftTimer: number | undefined;
+  let pendingDraft: ReturnType<typeof workshopAppearance> | null = null;
+  const writeDraft = () => {
+    if (draftTimer === undefined) return;
+    window.clearTimeout(draftTimer);
+    draftTimer = undefined;
+    persist('draft', pendingDraft);
+  };
+  window.addEventListener('pagehide', writeDraft);
   const syncDirtyUi = () => {
     const dirty = appearanceFingerprint(draft) !== appearanceFingerprint(savedSnapshot);
     dirtyPill.classList.toggle('hidden', !dirty);
     revertBtn.classList.toggle('hidden', !dirty);
     applyBtn.classList.toggle('is-dirty', dirty);
+    const fingerprint = dirty ? appearanceFingerprint(draft) : '';
+    if (draftReady && fingerprint !== lastDraft) {
+      lastDraft = fingerprint;
+      pendingDraft = dirty ? structuredClone(workshopAppearance(draft)) : null;
+      window.clearTimeout(draftTimer);
+      draftTimer = window.setTimeout(writeDraft, 220);
+      if (!dirty) writeDraft();
+    }
   };
 
   const renderPresets = () => {
@@ -819,6 +890,14 @@ async function bootstrapWorkshop(): Promise<void> {
     });
   });
 
+  const musicPreview = document.getElementById('ws-music-preview')!;
+  musicPreview.addEventListener('click', () => {
+    const playing = musicPreview.getAttribute('aria-pressed') !== 'true';
+    musicPreview.setAttribute('aria-pressed', String(playing));
+    musicPreview.classList.toggle('active', playing);
+    scene.setMusicPlaying(playing);
+  });
+
   document.querySelectorAll<HTMLButtonElement>('[data-ws-state]').forEach((btn) => {
     btn.addEventListener('click', () => {
       document
@@ -1193,6 +1272,8 @@ async function bootstrapWorkshop(): Promise<void> {
 
   await refreshStage();
   await refreshInstalledPacks();
+  if (recoveredDraft) setNotice('notice.draftRecovered');
+  if (isTauriRuntime && (!draftReady || !nativePresetsReady)) setNotice('notice.storageError', 'error');
   window.addEventListener('resize', () => scene.resize());
 }
 

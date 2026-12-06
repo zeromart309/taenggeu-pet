@@ -1,4 +1,6 @@
 import '../settings.css';
+import { bindUsageSettings } from './usageSettings';
+import { bindBackupSettings } from './backupSettings';
 import { renderReleaseNotesMarkdown } from './releaseNotesMarkdown';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
@@ -48,7 +50,7 @@ import {
 type SettingKey = keyof PreferencesPatch;
 type ScaleKey = 'scale' | 'petScale' | 'keyboardScale' | 'mouseScale' | 'mouseGap' | 'opacity';
 type ToggleKey = 'clickThrough' | 'alwaysOnTop' | 'soundEnabled' | 'globalInputEnabled'
-  | 'privacyPasswordGuard' | 'powerSaveFullscreen' | 'hideOnFullscreen'
+  | 'privacyPasswordGuard' | 'powerSaveFullscreen' | 'hideOnFullscreen' | 'musicHeadphones'
   | 'cursorEnabled' | 'cursorRestoreOnQuit' | 'cursorKeepTextBeam';
 
 const defaults = defaultSettings();
@@ -722,6 +724,9 @@ async function refreshPermissions(): Promise<void> {
 async function bootstrap(): Promise<void> {
   void bindAbout().catch(console.error);
   bindTabs();
+  if (isTauriRuntime) {
+    renderControls.push(bindUsageSettings((key) => translate(key)), bindBackupSettings((key) => translate(key)));
+  }
   addRange('scale', 40, 160);
   addRange('petScale', 65, 145);
   addRange('keyboardScale', 65, 145);
@@ -802,6 +807,7 @@ async function bootstrap(): Promise<void> {
     document.getElementById('interaction-help')!.dataset.i18n = 'previewInteractionHelp';
   }
   addToggle('sound-controls', 'soundEnabled', 'sound', 'soundEnabledHint');
+  if (isTauriRuntime) addToggle('sound-controls', 'musicHeadphones', 'musicHeadphones', 'musicHeadphonesHint');
 
   translatePage();
   window.addEventListener('languagechange', render);

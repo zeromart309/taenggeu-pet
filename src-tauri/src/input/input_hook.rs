@@ -1,9 +1,9 @@
 use serde::Serialize;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc;
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
@@ -19,8 +19,12 @@ pub enum InputEvent {
 
 enum RawMsg {
     KeyDown(u32),
+    #[cfg(target_os = "macos")]
+    KeyRepeat(u32),
     KeyUp(u32),
     MouseDown(&'static str),
+    #[cfg(any(target_os = "macos", windows))]
+    OtherMouseDown,
     MouseUp(&'static str),
     MouseWheel(i16),
     MouseMove(f64, f64),
@@ -47,18 +51,34 @@ pub fn alt_held() -> bool {
 static HOOK_TX: OnceLock<mpsc::Sender<RawMsg>> = OnceLock::new();
 static GLOBAL_ENABLED: AtomicBool = AtomicBool::new(true);
 static PAUSED: AtomicBool = AtomicBool::new(false);
+static HOOK_READY: AtomicBool = AtomicBool::new(false);
+static INPUT_GENERATION: AtomicU64 = AtomicU64::new(0);
 static PASSWORD_PRIVACY_ACTIVE: AtomicBool = AtomicBool::new(false);
 
 pub fn set_global_input_enabled(enabled: bool) {
-    GLOBAL_ENABLED.store(enabled, Ordering::SeqCst);
+    if GLOBAL_ENABLED.swap(enabled, Ordering::SeqCst) != enabled {
+        INPUT_GENERATION.fetch_add(1, Ordering::Relaxed);
+    }
 }
 
 pub fn set_paused(paused: bool) {
-    PAUSED.store(paused, Ordering::SeqCst);
+    if PAUSED.swap(paused, Ordering::SeqCst) != paused {
+        INPUT_GENERATION.fetch_add(1, Ordering::Relaxed);
+    }
 }
 
 pub fn set_password_privacy_active(active: bool) {
-    PASSWORD_PRIVACY_ACTIVE.store(active, Ordering::SeqCst);
+    if PASSWORD_PRIVACY_ACTIVE.swap(active, Ordering::SeqCst) != active {
+        INPUT_GENERATION.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
+pub fn statistics_input_available() -> bool {
+    HOOK_READY.load(Ordering::Relaxed)
+        && GLOBAL_ENABLED.load(Ordering::Relaxed)
+        && !PAUSED.load(Ordering::Relaxed)
+        && !PASSWORD_PRIVACY_ACTIVE.load(Ordering::Relaxed)
+        && super::permission::probe_permission_status().ready
 }
 
 pub fn start(app: AppHandle, initial_enabled: bool) {
@@ -71,12 +91,30 @@ pub fn start(app: AppHandle, initial_enabled: bool) {
     std::thread::spawn(move || {
         let mut last_move = Instant::now() - Duration::from_millis(100);
         let mut last_privacy_emit = Instant::now() - Duration::from_millis(500);
+        let usage = app_emit.state::<crate::usage::Usage>();
+        let mut held_keys = std::collections::HashSet::new();
+        let mut generation = INPUT_GENERATION.load(Ordering::Relaxed);
         while let Ok(msg) = rx.recv() {
+            let current_generation = INPUT_GENERATION.load(Ordering::Relaxed);
+            if current_generation != generation {
+                held_keys.clear();
+                generation = current_generation;
+            }
+            let first_press = match &msg {
+                RawMsg::KeyDown(vk) => held_keys.insert(*vk),
+                RawMsg::KeyUp(vk) => {
+                    held_keys.remove(vk);
+                    false
+                }
+                _ => false,
+            };
             if !GLOBAL_ENABLED.load(Ordering::Relaxed) || PAUSED.load(Ordering::Relaxed) {
                 continue;
             }
             if PASSWORD_PRIVACY_ACTIVE.load(Ordering::Relaxed) {
                 let is_typing = matches!(msg, RawMsg::KeyDown(_));
+                #[cfg(target_os = "macos")]
+                let is_typing = is_typing || matches!(msg, RawMsg::KeyRepeat(_));
                 #[cfg(windows)]
                 let is_typing = is_typing || matches!(msg, RawMsg::PrivacyTyping);
                 if is_typing && last_privacy_emit.elapsed() >= Duration::from_millis(120) {
@@ -89,12 +127,22 @@ pub fn start(app: AppHandle, initial_enabled: bool) {
                 #[cfg(windows)]
                 RawMsg::PrivacyTyping => {}
                 RawMsg::KeyDown(vk) => {
+                    if first_press {
+                        usage.count_input(true);
+                    }
                     let _ = app_emit.emit("taeng-input", InputEvent::KeyDown { vk, repeat: false });
+                }
+                #[cfg(target_os = "macos")]
+                RawMsg::KeyRepeat(vk) => {
+                    let _ = app_emit.emit("taeng-input", InputEvent::KeyDown { vk, repeat: true });
                 }
                 RawMsg::KeyUp(vk) => {
                     let _ = app_emit.emit("taeng-input", InputEvent::KeyUp { vk });
                 }
+                #[cfg(any(target_os = "macos", windows))]
+                RawMsg::OtherMouseDown => usage.count_input(false),
                 RawMsg::MouseDown(btn) => {
+                    usage.count_input(false);
                     let _ = app_emit.emit(
                         "taeng-input",
                         InputEvent::MouseDown {
@@ -188,8 +236,10 @@ mod macos_impl {
     const K_CG_EVENT_KEY_UP: u32 = 11;
     const K_CG_EVENT_FLAGS_CHANGED: u32 = 12;
     const K_CG_EVENT_SCROLL_WHEEL: u32 = 22;
+    const K_CG_EVENT_OTHER_MOUSE_DOWN: u32 = 25;
     const K_CG_EVENT_TAP_DISABLED_BY_TIMEOUT: u32 = 0xFFFFFFFE;
     const K_CG_EVENT_TAP_DISABLED_BY_USER_INPUT: u32 = 0xFFFFFFFF;
+    const K_CG_KEYBOARD_EVENT_AUTOREPEAT: u32 = 8;
     const K_CG_KEYBOARD_EVENT_KEYCODE: u32 = 9;
     const K_CG_SCROLL_WHEEL_EVENT_DELTA_AXIS_1: u32 = 11;
     const K_CG_SESSION_EVENT_TAP: u32 = 1;
@@ -237,7 +287,11 @@ mod macos_impl {
         fn CFRunLoopGetCurrent() -> CFRunLoopRef;
         fn CFRunLoopAddSource(rl: CFRunLoopRef, source: CFRunLoopSourceRef, mode: CFStringRef);
         fn CFRunLoopRemoveSource(rl: CFRunLoopRef, source: CFRunLoopSourceRef, mode: CFStringRef);
-        fn CFRunLoopRunInMode(mode: CFStringRef, seconds: f64, return_after_source_handled: bool) -> i32;
+        fn CFRunLoopRunInMode(
+            mode: CFStringRef,
+            seconds: f64,
+            return_after_source_handled: bool,
+        ) -> i32;
         fn CFRelease(cf: *const c_void);
     }
 
@@ -268,7 +322,13 @@ mod macos_impl {
                     crate::cursor::notify_key_down();
                     let kc = CGEventGetIntegerValueField(event, K_CG_KEYBOARD_EVENT_KEYCODE) as u16;
                     if let Some(vk) = macos_keycode_to_vk(kc) {
-                        let _ = tx.send(RawMsg::KeyDown(vk));
+                        let repeat =
+                            CGEventGetIntegerValueField(event, K_CG_KEYBOARD_EVENT_AUTOREPEAT) != 0;
+                        let _ = tx.send(if repeat {
+                            RawMsg::KeyRepeat(vk)
+                        } else {
+                            RawMsg::KeyDown(vk)
+                        });
                     }
                 }
                 K_CG_EVENT_KEY_UP => {
@@ -280,8 +340,14 @@ mod macos_impl {
                 K_CG_EVENT_FLAGS_CHANGED => {
                     let kc = CGEventGetIntegerValueField(event, K_CG_KEYBOARD_EVENT_KEYCODE) as u16;
                     let flags = CGEventGetFlags(event);
-                    if let (Some(vk), Some(down)) = (macos_keycode_to_vk(kc), modifier_down(kc, flags)) {
-                        let _ = tx.send(if down { RawMsg::KeyDown(vk) } else { RawMsg::KeyUp(vk) });
+                    if let (Some(vk), Some(down)) =
+                        (macos_keycode_to_vk(kc), modifier_down(kc, flags))
+                    {
+                        let _ = tx.send(if down {
+                            RawMsg::KeyDown(vk)
+                        } else {
+                            RawMsg::KeyUp(vk)
+                        });
                     }
                 }
                 K_CG_EVENT_LEFT_MOUSE_DOWN => {
@@ -296,8 +362,12 @@ mod macos_impl {
                 K_CG_EVENT_RIGHT_MOUSE_UP => {
                     let _ = tx.send(RawMsg::MouseUp("right"));
                 }
+                K_CG_EVENT_OTHER_MOUSE_DOWN => {
+                    let _ = tx.send(RawMsg::OtherMouseDown);
+                }
                 K_CG_EVENT_SCROLL_WHEEL => {
-                    let delta = CGEventGetIntegerValueField(event, K_CG_SCROLL_WHEEL_EVENT_DELTA_AXIS_1);
+                    let delta =
+                        CGEventGetIntegerValueField(event, K_CG_SCROLL_WHEEL_EVENT_DELTA_AXIS_1);
                     let _ = tx.send(RawMsg::MouseWheel(delta.clamp(-120, 120) as i16));
                 }
                 K_CG_EVENT_MOUSE_MOVED
@@ -344,7 +414,8 @@ mod macos_impl {
             | (1 << K_CG_EVENT_KEY_DOWN)
             | (1 << K_CG_EVENT_KEY_UP)
             | (1 << K_CG_EVENT_FLAGS_CHANGED)
-            | (1 << K_CG_EVENT_SCROLL_WHEEL);
+            | (1 << K_CG_EVENT_SCROLL_WHEEL)
+            | (1 << K_CG_EVENT_OTHER_MOUSE_DOWN);
 
         loop {
             let status = probe_permission_status();
@@ -376,9 +447,11 @@ mod macos_impl {
                 let rl = CFRunLoopGetCurrent();
                 CFRunLoopAddSource(rl, source, kCFRunLoopCommonModes);
                 CGEventTapEnable(tap, true);
+                super::HOOK_READY.store(true, Ordering::Relaxed);
                 while GLOBAL_ENABLED.load(Ordering::Relaxed) {
                     CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.5, false);
                 }
+                super::HOOK_READY.store(false, Ordering::Relaxed);
                 CGEventTapEnable(tap, false);
                 TAP_PTR.store(std::ptr::null_mut(), Ordering::Release);
                 CFRunLoopRemoveSource(rl, source, kCFRunLoopCommonModes);
@@ -407,7 +480,7 @@ mod windows_impl {
         SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN,
         WH_KEYBOARD_LL, WH_MOUSE_LL, WM_KEYDOWN, WM_KEYUP, WM_LBUTTONDOWN, WM_LBUTTONUP,
         WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_RBUTTONDOWN, WM_RBUTTONUP,
-        WM_SYSKEYDOWN, WM_SYSKEYUP,
+        WM_SYSKEYDOWN, WM_SYSKEYUP, WM_XBUTTONDOWN,
     };
 
     thread_local! {
@@ -435,6 +508,7 @@ mod windows_impl {
                         SetWindowsHookExW(WH_KEYBOARD_LL, Some(keyboard_proc), module, 0);
                     let mouse = SetWindowsHookExW(WH_MOUSE_LL, Some(mouse_proc), module, 0);
                     let status = if !keyboard.is_null() && !mouse.is_null() {
+                        super::HOOK_READY.store(true, Ordering::Relaxed);
                         let mut message = MSG::default();
                         loop {
                             let status = GetMessageW(&mut message, null_mut(), 0, 0);
@@ -446,6 +520,7 @@ mod windows_impl {
                     } else {
                         -1
                     };
+                    super::HOOK_READY.store(false, Ordering::Relaxed);
                     unhook(keyboard);
                     unhook(mouse);
                     if status == 0 {
@@ -506,6 +581,7 @@ mod windows_impl {
                     WM_RBUTTONUP => Some(RawMsg::MouseUp("right")),
                     WM_MBUTTONDOWN => Some(RawMsg::MouseDown("middle")),
                     WM_MBUTTONUP => Some(RawMsg::MouseUp("middle")),
+                    WM_XBUTTONDOWN => Some(RawMsg::OtherMouseDown),
                     WM_MOUSEWHEEL => Some(RawMsg::MouseWheel((mouse.mouseData >> 16) as i16)),
                     WM_MOUSEMOVE => normalized_motion(mouse),
                     _ => None,

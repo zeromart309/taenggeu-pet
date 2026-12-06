@@ -1,0 +1,326 @@
+use chrono::{Duration, Local, NaiveDate};
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::BTreeMap,
+    fs,
+    path::PathBuf,
+    sync::Mutex,
+    time::{Duration as StdDuration, Instant, SystemTime},
+};
+use tauri::{AppHandle, Manager, State};
+
+#[derive(Clone, Copy, Default, Deserialize, Serialize)]
+#[serde(default, rename_all = "camelCase")]
+struct Totals {
+    seconds: u64,
+    key_presses: u64,
+    mouse_clicks: u64,
+}
+
+impl Totals {
+    fn add(&mut self, other: Self) {
+        self.seconds = self.seconds.saturating_add(other.seconds);
+        self.key_presses = self.key_presses.saturating_add(other.key_presses);
+        self.mouse_clicks = self.mouse_clicks.saturating_add(other.mouse_clicks);
+    }
+}
+
+#[derive(Clone, Default, Deserialize, Serialize)]
+#[serde(default)]
+struct History {
+    enabled: bool,
+    days: BTreeMap<NaiveDate, Totals>,
+}
+
+struct Recorder {
+    history: History,
+    last_tick: Instant,
+    last_wall: SystemTime,
+    dirty: bool,
+}
+
+pub struct Usage {
+    file: PathBuf,
+    recorder: Mutex<Recorder>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UsageSummary {
+    enabled: bool,
+    input_available: bool,
+    today: Totals,
+    last_seven_days: Totals,
+    all_time: Totals,
+}
+
+impl Usage {
+    pub fn new(file: PathBuf) -> Self {
+        let history = fs::read(&file)
+            .ok()
+            .and_then(|raw| serde_json::from_slice(&raw).ok())
+            .unwrap_or_default();
+        Self {
+            file,
+            recorder: Mutex::new(Recorder {
+                history,
+                last_tick: Instant::now(),
+                last_wall: SystemTime::now(),
+                dirty: false,
+            }),
+        }
+    }
+
+    fn write(&self, history: &History) -> Result<(), String> {
+        crate::config::write_atomic(
+            &self.file,
+            &serde_json::to_vec(history).map_err(|err| err.to_string())?,
+        )
+    }
+
+    fn sample(recorder: &mut Recorder) {
+        let tick = Instant::now();
+        let wall = SystemTime::now();
+        let elapsed = tick.duration_since(recorder.last_tick).as_secs();
+        let wall_elapsed = wall.duration_since(recorder.last_wall);
+        if elapsed < 1 && wall_elapsed.as_ref().is_ok_and(|delta| delta.as_secs() < 3) {
+            return;
+        }
+        recorder.last_tick = tick;
+        recorder.last_wall = wall;
+        // Discard discontinuities caused by sleep, suspension, or clock changes.
+        if recorder.history.enabled
+            && (1..=2).contains(&elapsed)
+            && wall_elapsed.is_ok_and(|delta| delta.as_secs() <= 2)
+        {
+            Self::add(
+                recorder,
+                Totals {
+                    seconds: elapsed,
+                    ..Totals::default()
+                },
+            );
+        }
+    }
+
+    fn add(recorder: &mut Recorder, amount: Totals) {
+        let date = Local::now().date_naive();
+        recorder.history.days.entry(date).or_default().add(amount);
+        recorder.dirty = true;
+    }
+
+    pub fn count_input(&self, keyboard: bool) {
+        let mut recorder = self.recorder.lock().unwrap_or_else(|err| err.into_inner());
+        if recorder.history.enabled {
+            Self::add(
+                &mut recorder,
+                Totals {
+                    key_presses: u64::from(keyboard),
+                    mouse_clicks: u64::from(!keyboard),
+                    ..Totals::default()
+                },
+            );
+        }
+    }
+
+    pub fn flush(&self) -> Result<(), String> {
+        let mut recorder = self.recorder.lock().unwrap_or_else(|err| err.into_inner());
+        Self::sample(&mut recorder);
+        if recorder.dirty {
+            self.write(&recorder.history)?;
+            recorder.dirty = false;
+        }
+        Ok(())
+    }
+
+    pub fn start(app: AppHandle) {
+        std::thread::spawn(move || {
+            let mut ticks = 0;
+            loop {
+                std::thread::sleep(StdDuration::from_secs(1));
+                let usage = app.state::<Self>();
+                ticks += 1;
+                if ticks == 10 {
+                    ticks = 0;
+                    if let Err(error) = usage.flush() {
+                        eprintln!("Unable to save usage totals: {error}");
+                    }
+                } else {
+                    let mut recorder = usage.recorder.lock().unwrap_or_else(|err| err.into_inner());
+                    Self::sample(&mut recorder);
+                }
+            }
+        });
+    }
+
+    pub fn backup_bytes(&self) -> Result<Vec<u8>, String> {
+        let recorder = self.recorder.lock().map_err(|e| e.to_string())?;
+        serde_json::to_vec(&recorder.history).map_err(|e| e.to_string())
+    }
+
+    pub fn validate_backup(bytes: &[u8]) -> Result<(), String> {
+        serde_json::from_slice::<History>(bytes)
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
+
+    pub fn restore_backup(
+        &self,
+        bytes: &[u8],
+        commit: impl FnOnce() -> Result<(), String>,
+    ) -> Result<(), String> {
+        let history = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
+        let mut recorder = self.recorder.lock().map_err(|e| e.to_string())?;
+        self.write(&history)?;
+        if let Err(mut error) = commit() {
+            if let Err(rollback) = self.write(&recorder.history) {
+                error.push_str(&format!("; usage rollback failed: {rollback}"));
+            }
+            return Err(error);
+        }
+        recorder.history = history;
+        recorder.last_tick = Instant::now();
+        recorder.last_wall = SystemTime::now();
+        recorder.dirty = false;
+        Ok(())
+    }
+
+    fn summary(&self) -> UsageSummary {
+        let recorder = self.recorder.lock().unwrap_or_else(|err| err.into_inner());
+        let today = Local::now().date_naive();
+        let week_start = today - Duration::days(6);
+        let mut last_seven_days = Totals::default();
+        let mut all_time = Totals::default();
+        for (date, totals) in &recorder.history.days {
+            all_time.add(*totals);
+            if (week_start..=today).contains(date) {
+                last_seven_days.add(*totals);
+            }
+        }
+        UsageSummary {
+            enabled: recorder.history.enabled,
+            input_available: crate::input::input_hook::statistics_input_available(),
+            today: recorder
+                .history
+                .days
+                .get(&today)
+                .copied()
+                .unwrap_or_default(),
+            last_seven_days,
+            all_time,
+        }
+    }
+}
+
+#[tauri::command]
+pub fn get_usage(
+    window: tauri::WebviewWindow,
+    usage: State<'_, Usage>,
+) -> Result<UsageSummary, String> {
+    crate::ensure_settings_window(&window)?;
+    Ok(usage.summary())
+}
+
+#[tauri::command]
+pub fn set_usage_enabled(
+    window: tauri::WebviewWindow,
+    usage: State<'_, Usage>,
+    enabled: bool,
+) -> Result<UsageSummary, String> {
+    crate::ensure_settings_window(&window)?;
+    {
+        let mut recorder = usage.recorder.lock().unwrap_or_else(|err| err.into_inner());
+        Usage::sample(&mut recorder);
+        let mut history = recorder.history.clone();
+        history.enabled = enabled;
+        usage.write(&history)?;
+        recorder.history = history;
+        recorder.last_tick = Instant::now();
+        recorder.last_wall = SystemTime::now();
+        recorder.dirty = false;
+    }
+    Ok(usage.summary())
+}
+
+#[tauri::command]
+pub fn clear_usage(
+    window: tauri::WebviewWindow,
+    usage: State<'_, Usage>,
+) -> Result<UsageSummary, String> {
+    crate::ensure_settings_window(&window)?;
+    {
+        let mut recorder = usage.recorder.lock().unwrap_or_else(|err| err.into_inner());
+        let history = History {
+            enabled: recorder.history.enabled,
+            ..History::default()
+        };
+        usage.write(&history)?;
+        recorder.history = history;
+        recorder.last_tick = Instant::now();
+        recorder.last_wall = SystemTime::now();
+        recorder.dirty = false;
+    }
+    Ok(usage.summary())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn enabled_history() -> History {
+        History {
+            enabled: true,
+            ..History::default()
+        }
+    }
+
+    #[test]
+    fn counts_opt_in_only_and_round_trips_daily_totals() {
+        let path =
+            std::env::temp_dir().join(format!("taenggeu-usage-test-{}.json", std::process::id()));
+        let _ = fs::remove_file(&path);
+        let usage = Usage::new(path.clone());
+        usage.count_input(true);
+        assert_eq!(usage.summary().today.key_presses, 0);
+        usage.recorder.lock().unwrap().history = enabled_history();
+        usage.count_input(true);
+        usage.count_input(false);
+        usage.flush().unwrap();
+        let restored = Usage::new(path.clone()).summary();
+        assert!(restored.enabled);
+        assert_eq!(restored.today.key_presses, 1);
+        assert_eq!(restored.today.mouse_clicks, 1);
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn limits_week_totals_and_discards_suspend_time() {
+        let usage = Usage::new(PathBuf::new());
+        let today = Local::now().date_naive();
+        {
+            let mut recorder = usage.recorder.lock().unwrap();
+            recorder.history = enabled_history();
+            recorder.history.days.insert(
+                today - Duration::days(7),
+                Totals {
+                    seconds: 20,
+                    ..Totals::default()
+                },
+            );
+            recorder.history.days.insert(
+                today - Duration::days(6),
+                Totals {
+                    seconds: 8,
+                    ..Totals::default()
+                },
+            );
+            recorder.last_tick -= StdDuration::from_secs(3600);
+            recorder.last_wall -= StdDuration::from_secs(3600);
+            Usage::sample(&mut recorder);
+        }
+        let summary = usage.summary();
+        assert_eq!(summary.today.seconds, 0);
+        assert_eq!(summary.last_seven_days.seconds, 8);
+        assert_eq!(summary.all_time.seconds, 28);
+    }
+}

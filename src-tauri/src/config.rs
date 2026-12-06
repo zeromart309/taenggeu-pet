@@ -41,6 +41,7 @@ pub struct AppSettings {
     #[serde(deserialize_with = "deserialize_language")]
     pub language: String,
     pub sound_enabled: bool,
+    pub music_headphones: bool,
     #[serde(default = "default_opacity")]
     pub opacity: f64,
     pub keyboard_scale: f64,
@@ -80,6 +81,7 @@ impl Default for AppSettings {
             theme: "system".to_string(),
             language: SYSTEM.to_string(),
             sound_enabled: false,
+            music_headphones: false,
             opacity: default_opacity(),
             keyboard_scale: 1.0,
             mouse_scale: 1.0,
@@ -131,6 +133,7 @@ pub struct PreferencesPatch {
     pub theme: Option<String>,
     pub language: Option<String>,
     pub sound_enabled: Option<bool>,
+    pub music_headphones: Option<bool>,
     pub always_on_top: Option<bool>,
     pub click_through: Option<bool>,
     pub global_input_enabled: Option<bool>,
@@ -212,6 +215,9 @@ impl PreferencesPatch {
         }
         if let Some(value) = self.power_save_fullscreen {
             settings.power_save_fullscreen = value;
+        }
+        if let Some(value) = self.music_headphones {
+            settings.music_headphones = value;
         }
         if let Some(value) = self.hide_on_fullscreen {
             settings.hide_on_fullscreen = value;
@@ -315,14 +321,18 @@ pub fn config_path(app: &AppHandle) -> PathBuf {
     config_dir(app).join("settings.json")
 }
 
-pub fn load_settings(app: &AppHandle) -> AppSettings {
+pub fn load_settings(app: &AppHandle) -> (AppSettings, bool) {
     let path = config_path(app);
-    let Ok(raw) = fs::read_to_string(&path) else {
-        return AppSettings::default();
-    };
-    let Ok(mut parsed) = serde_json::from_str::<AppSettings>(&raw) else {
-        return AppSettings::default();
-    };
+    if let Some(settings) = read_settings_file(&path) {
+        return (normalize_loaded_settings(settings), false);
+    }
+    match read_settings_file(&path.with_file_name("settings.previous.json")) {
+        Some(settings) => (normalize_loaded_settings(settings), true),
+        None => (AppSettings::default(), false),
+    }
+}
+
+pub fn normalize_loaded_settings(mut parsed: AppSettings) -> AppSettings {
     parsed.scale = clamp_scale(parsed.scale);
     parsed.pet_scale = clamp_desk_scale(parsed.pet_scale);
     parsed.theme = normalize_theme(&parsed.theme);
@@ -341,17 +351,47 @@ pub fn load_settings(app: &AppHandle) -> AppSettings {
     parsed
 }
 
+fn read_settings_file(path: &std::path::Path) -> Option<AppSettings> {
+    serde_json::from_slice(&fs::read(path).ok()?).ok()
+}
+
+pub fn write_atomic(path: &std::path::Path, bytes: &[u8]) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|e| format!("create data directory: {e}"))?;
+    }
+    use std::io::Write;
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static TEMP_ID: AtomicU64 = AtomicU64::new(0);
+    let parent = path.parent().ok_or("Missing data directory")?;
+    let (tmp, mut file) = loop {
+        let id = TEMP_ID.fetch_add(1, Ordering::Relaxed);
+        let tmp = parent.join(format!(".taenggeu-{}-{id}.tmp", std::process::id()));
+        match fs::OpenOptions::new().create_new(true).write(true).open(&tmp) {
+            Ok(file) => break (tmp, file),
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(error) => return Err(error.to_string()),
+        }
+    };
+    let result = file.write_all(bytes).and_then(|()| file.sync_all());
+    drop(file);
+    let result = result.and_then(|()| fs::rename(&tmp, path));
+    if result.is_err() {
+        let _ = fs::remove_file(tmp);
+    }
+    result.map_err(|e| format!("replace data file: {e}"))
+}
+
 pub fn save_settings(app: &AppHandle, settings: &AppSettings) -> Result<(), String> {
     let path = config_path(app);
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|e| format!("create config dir failed: {e}"))?;
+    let json = serde_json::to_vec_pretty(settings).map_err(|e| format!("serialize settings: {e}"))?;
+    if let Ok(previous) = fs::read(&path) {
+        if serde_json::from_slice::<AppSettings>(&previous).is_ok() {
+            // Use a distinct temporary file for the previous version.
+            let backup = path.with_file_name("settings.previous.json");
+            write_atomic(&backup, &previous)?;
+        }
     }
-    let json =
-        serde_json::to_string_pretty(settings).map_err(|e| format!("serialize settings: {e}"))?;
-    let tmp = path.with_extension("json.tmp");
-    fs::write(&tmp, json).map_err(|e| format!("write temp settings: {e}"))?;
-    fs::rename(&tmp, &path).map_err(|e| format!("atomic rename settings: {e}"))?;
-    Ok(())
+    write_atomic(&path, &json)
 }
 
 #[cfg(test)]

@@ -10,6 +10,7 @@ import shellPartUrl from '../../../assets/models/parts/yellow-jagged-shell.glb?u
 import capPartUrl from '../../../assets/models/parts/polka-dot-cap.glb?url';
 import glassesPartUrl from '../../../assets/models/parts/round-sunglasses.glb?url';
 import saunaYangmeoriUrl from '../../../assets/models/parts/sauna-yangmeori.glb?url';
+import headphonesUrl from '../../../assets/models/parts/music-headphones.glb?url';
 import type {
   AppSettings,
   CameraPresetId,
@@ -65,6 +66,10 @@ export class TaenggeuScene implements TaenggeuStage {
   private activeModelRoot: THREE.Object3D | null = null;
   private bodyGroup: THREE.Object3D | null = null;
 
+  private musicPlaying = false;
+  private headphonesLoadingFor: THREE.Object3D | undefined;
+  private headphones: THREE.Object3D | undefined;
+  private hiddenHeadwear = new Map<THREE.Object3D, boolean>();
   private extraHeadwear: THREE.Object3D | null = null;
   private extraEyewear: THREE.Object3D | null = null;
   private extraShell: THREE.Object3D | null = null;
@@ -258,6 +263,49 @@ export class TaenggeuScene implements TaenggeuStage {
       vx ?? (recentPointer ? this.localVelocity.x : 0),
       vy ?? (recentPointer ? this.localVelocity.y : 0),
     );
+  }
+
+  public setMusicPlaying(playing: boolean): void {
+    this.musicPlaying = playing;
+    if (playing) void this.loadHeadphones();
+  }
+
+  private async loadHeadphones(): Promise<void> {
+    const anchor = this.crownAnchor;
+    if (!anchor || this.headphones || this.headphonesLoadingFor === anchor) return;
+    this.headphonesLoadingFor = anchor;
+    try {
+      const { scene } = await this.loader.loadAsync(headphonesUrl);
+      if (this.crownAnchor !== anchor) {
+        this.disposeObjectTree(scene);
+        return;
+      }
+      this.headphones = scene;
+      scene.visible = false;
+      this.enableShadows(scene);
+      this.mountAtAnchor(anchor, scene);
+      this.captureCharacterBounds();
+      this.fitStage();
+    } catch (error) {
+      console.error(error);
+    } finally {
+      if (this.headphonesLoadingFor === anchor) this.headphonesLoadingFor = undefined;
+    }
+  }
+
+  private showHeadphones(show: boolean): void {
+    if (!this.headphones || !this.crownAnchor) return;
+    this.headphones.visible = show;
+    if (show) {
+      for (const part of this.crownAnchor.children) {
+        if (part === this.headphones || this.hiddenHeadwear.has(part)) continue;
+        this.hiddenHeadwear.set(part, part.visible);
+        part.visible = false;
+      }
+    } else if (this.hiddenHeadwear.size) {
+      for (const [part, visible] of this.hiddenHeadwear) part.visible = visible;
+      this.hiddenHeadwear.clear();
+    }
   }
 
   public setForcedPreview(state: PetAnimationState | null): void {
@@ -466,6 +514,7 @@ export class TaenggeuScene implements TaenggeuStage {
       }
       this.applyTints(this.latestSettings ?? settings);
       this.fitStage();
+      if (this.musicPlaying) void this.loadHeadphones();
     }
   }
 
@@ -662,6 +711,8 @@ export class TaenggeuScene implements TaenggeuStage {
         this.disposeObjectTree(extra);
       }
     }
+    this.headphones = undefined;
+    this.hiddenHeadwear.clear();
     this.extraHeadwear = null;
     this.extraEyewear = null;
     this.extraShell = null;
@@ -695,6 +746,7 @@ export class TaenggeuScene implements TaenggeuStage {
       const snap = this.stateMachine.step(elapsed);
       const isPrivacy = snap.state === 'privacy';
       const isSleep = snap.state === 'sleep';
+      const listening = this.musicPlaying && !isPrivacy;
       const petting = snap.state === 'petting';
       const hotTyping = snap.state === 'typing' && snap.typingHeat > .6;
       const posture = this.posture === 'auto' ? snap.recommendedPosture : this.posture;
@@ -735,6 +787,7 @@ export class TaenggeuScene implements TaenggeuStage {
       nextRender = Math.max(now + 1, Math.min(nextRender, now) + interval);
       nextCappedRender = Math.max(now + 1, Math.min(nextCappedRender, now) + capInterval);
       lastRender = now;
+      this.showHeadphones(listening);
       this.keyboard.step(dt);
       if (snap.justTriggeredSurprised) this.sound.play('surprised');
       if (snap.justTriggeredGrumpy) this.sound.play('grumpy');
@@ -786,7 +839,7 @@ export class TaenggeuScene implements TaenggeuStage {
           pivot.scale.set(eyeScaleX, eyeScaleY, 1);
         }
 
-        const leanX = isPrivacy ? 0.2 : snap.state === 'typing' ? 0.09 : isSleep ? 0.14 : 0;
+        const leanX = isPrivacy ? .2 : snap.state === 'typing' ? .09 : listening ? Math.sin(t * 3.4) * .055 : isSleep ? .14 : 0;
         const leanZ = snap.state === 'typing' ? snap.activeSide * -0.04 : Math.sin(t * 1.1) * 0.014;
 
         const dizzy = snap.moodOverride === 'surprised';

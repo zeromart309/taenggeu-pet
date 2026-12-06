@@ -8,6 +8,7 @@ mod macos_menu;
 mod platform;
 mod tray;
 mod updater;
+mod usage;
 mod win_autostart;
 mod windows_elevation;
 mod workshop;
@@ -34,6 +35,7 @@ pub struct AppState {
     pub paused: Arc<AtomicBool>,
     fullscreen_hidden: AtomicBool,
     settings_window: Mutex<()>,
+    settings_recovered: AtomicBool,
     tray_update_requested: AtomicBool,
 }
 
@@ -68,6 +70,12 @@ fn get_settings(state: State<'_, AppState>) -> AppSettings {
         .lock()
         .map(|s| s.clone())
         .unwrap_or_else(|_| AppSettings::default())
+}
+
+#[tauri::command]
+fn settings_recovered(window: tauri::WebviewWindow, state: State<'_, AppState>) -> Result<bool, String> {
+    ensure_settings_window(&window)?;
+    Ok(state.settings_recovered.swap(false, Ordering::Relaxed))
 }
 
 #[tauri::command]
@@ -592,18 +600,27 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let handle = app.handle();
-            let initial_settings = load_settings(handle);
+            let (initial_settings, settings_recovered) = load_settings(handle);
             handle.set_theme(preferred_theme(&initial_settings.theme));
             let settings_arc = Arc::new(Mutex::new(initial_settings.clone()));
             let paused_arc = Arc::new(AtomicBool::new(false));
+
+            app.manage(guards::music::MusicPlayback::default());
+            app.manage(usage::Usage::new(config::config_dir(handle).join("usage.json")));
+            usage::Usage::start(handle.clone());
+            app.manage(workshop::user_data::WorkshopData::default());
+            app.manage(workshop::backup::BackupSelection::default());
 
             app.manage(AppState {
                 settings: settings_arc.clone(),
                 paused: paused_arc.clone(),
                 fullscreen_hidden: AtomicBool::new(false),
                 settings_window: Mutex::new(()),
+                settings_recovered: AtomicBool::new(settings_recovered),
                 tray_update_requested: AtomicBool::new(false),
             });
+
+            guards::music::start(handle.clone());
 
             if let Some(win) = app.get_webview_window("main") {
                 let (w, h) = platform::window_dimensions(
@@ -667,6 +684,17 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             get_settings,
+            settings_recovered,
+            usage::get_usage,
+            guards::music::get_music_playing,
+            usage::set_usage_enabled,
+            usage::clear_usage,
+            workshop::user_data::read_workshop_data,
+            workshop::user_data::write_workshop_data,
+            workshop::backup::export_user_backup,
+            workshop::backup::preview_user_backup,
+            workshop::backup::restore_user_backup,
+            workshop::backup::dismiss_user_backup,
             cursor::apply_cursor_pack,
             cursor::record_cursor_frontend_failure,
             #[cfg(windows)]
@@ -710,6 +738,9 @@ pub fn run() {
                 windows_elevation::startup_ready();
             }
             if matches!(event, tauri::RunEvent::Exit) {
+                if let Err(error) = app.state::<usage::Usage>().flush() {
+                    eprintln!("Unable to save usage totals on exit: {error}");
+                }
                 cursor::on_app_exit(app);
             }
         });

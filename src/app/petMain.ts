@@ -3,7 +3,8 @@ import { getVersion } from '@tauri-apps/api/app';
 import { applyTranslations, normalizeLanguagePreference, resolveLanguage, type Language } from '../i18n';
 import { createDesktopTranslator } from '../i18n/desktop';
 import { observeInstalledVersion, pendingInstalledNotes } from './updateNotes';
-import type { Resource } from '@tauri-apps/api/core';
+import { invoke, type Resource } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 import { LogicalPosition } from '@tauri-apps/api/dpi';
 import type { CheckMenuItem, Menu } from '@tauri-apps/api/menu';
 import { bakeCursorPack, buildCursorPackSignature } from '../cursor/baker';
@@ -253,6 +254,18 @@ async function bootstrap(): Promise<void> {
     privacyActive = active;
     if (active) pressedVks.clear();
     scene.setPrivacy(active);
+  }
+
+  if (isTauriRuntime) {
+    let revision = 0;
+    void listen<boolean>('taeng-music-playing', ({ payload }) => {
+      revision++;
+      scene.setMusicPlaying(payload);
+    }).then(async () => {
+      const before = revision;
+      const playing = await invoke<boolean>('get_music_playing');
+      if (before === revision) scene.setMusicPlaying(playing);
+    }).catch(console.error);
   }
 
   await subscribeRuntimeEvents({

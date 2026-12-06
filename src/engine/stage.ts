@@ -27,6 +27,7 @@ export interface TaenggeuStage {
   setPowerSave(active: boolean): void;
   setDragging(dragging: boolean, vx?: number, vy?: number): void;
   setForcedPreview(state: PetAnimationState | null): void;
+  setMusicPlaying(playing: boolean): void;
   setPosture(posture: PostureId): void;
   setDeskScale(keyboardScale: number, mouseScale: number, mouseGap: number): void;
   setSoundProfile(profile: SoundProfileId): void;
