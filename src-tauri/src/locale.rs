@@ -217,7 +217,7 @@ mod tests {
     }
 
     #[test]
-    fn tray_and_window_labels_share_locale_and_brand_for_both_visibility_states() {
+    fn tray_and_window_labels_use_the_expected_localized_names() {
         for (language, show, hide) in [
             ("zh-CN", "显示泰蛋", "隐藏泰蛋"),
             ("en", "Show TaenggeuPet", "Hide TaenggeuPet"),
@@ -227,15 +227,9 @@ mod tests {
             let labels = DesktopLabels::for_locale(Locale::from_settings(language));
             assert_eq!(labels.visibility(false), show);
             assert_eq!(labels.visibility(true), hide);
-            assert!(labels.settings_title.contains(labels.settings));
+            assert_eq!(labels.settings_title, labels.settings);
             assert!(labels.workshop_title.contains(labels.workshop));
-            for label in [
-                show,
-                hide,
-                labels.quit,
-                labels.settings_title,
-                labels.workshop_title,
-            ] {
+            for label in [show, hide, labels.quit, labels.workshop_title] {
                 assert!(label.contains(labels.brand));
             }
         }

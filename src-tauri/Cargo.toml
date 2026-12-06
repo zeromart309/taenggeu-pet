@@ -1,6 +1,6 @@
 [package]
 name = "taenggeu-pet"
-version = "0.3.3"
+version = "0.4.0"
 description = "Taenggeu 3D desktop typing & workshop companion"
 authors = ["simon1uo"]
 edition = "2021"
