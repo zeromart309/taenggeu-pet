@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { createCameraSelector } from './cameraSelector';
+import { headphonePart } from '../workshop/headphonePalette';
 import '../style.css';
 import { createStage } from '../engine/createStage';
 import {
@@ -238,6 +239,7 @@ async function bootstrapWorkshop(): Promise<void> {
   localizeSound();
   let draft = cloneSettings(savedSnapshot);
   let previewState: PetAnimationState | null = null;
+  let musicPreviewActive = false;
   const camSelector = createCameraSelector({
     labelKey: 'cameraPreset',
     onChange: (preset) => {
@@ -595,9 +597,11 @@ async function bootstrapWorkshop(): Promise<void> {
     const activeIds = Object.values(draft.slots).filter((v): v is string => Boolean(v));
     const equippedParts = BUILTIN_PARTS.filter((p) => activeIds.includes(p.partId));
     const activeSlotPartId = draft.slots[slotToKey(activeSlot)];
-    const activeSlotPart = activeSlotPartId
-      ? BUILTIN_PARTS.find((p) => p.partId === activeSlotPartId) ?? null
-      : null;
+    const headphones = musicPreviewActive ? headphonePart(draft.slots.bodyFinish) : null;
+    if (headphones) equippedParts.unshift(headphones);
+    const activeSlotPart = activeSlot === 'headwear' && headphones
+      ? headphones
+      : equippedParts.find((part) => part.partId === activeSlotPartId) ?? null;
 
     // Sort focused slot's part first so selecting a part on the left surfaces its palette immediately
     const activeParts = [...equippedParts].sort((a, b) => {
@@ -621,7 +625,7 @@ async function bootstrapWorkshop(): Promise<void> {
     let firstFocusedCard: HTMLElement | null = null;
     for (const part of activeParts) {
       if (!part.tintChannels?.length) continue;
-      const isFocusedPart = part.slot === activeSlot;
+      const isFocusedPart = part.slot === activeSlot && (!headphones || activeSlot !== 'headwear' || part === headphones);
       for (const ch of part.tintChannels) {
         const currentHex = (draft.tints[part.partId]?.[ch.id] ?? ch.defaultHex).toLowerCase();
         const card = document.createElement('div');
@@ -892,10 +896,12 @@ async function bootstrapWorkshop(): Promise<void> {
 
   const musicPreview = document.getElementById('ws-music-preview')!;
   musicPreview.addEventListener('click', () => {
-    const playing = musicPreview.getAttribute('aria-pressed') !== 'true';
-    musicPreview.setAttribute('aria-pressed', String(playing));
-    musicPreview.classList.toggle('active', playing);
-    scene.setMusicPlaying(playing);
+    musicPreviewActive = !musicPreviewActive;
+    musicPreview.setAttribute('aria-pressed', String(musicPreviewActive));
+    musicPreview.classList.toggle('active', musicPreviewActive);
+    scene.setMusicPlaying(musicPreviewActive);
+    if (musicPreviewActive) focusSlot('headwear');
+    else renderInspector();
   });
 
   document.querySelectorAll<HTMLButtonElement>('[data-ws-state]').forEach((btn) => {

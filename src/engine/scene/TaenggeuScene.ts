@@ -22,6 +22,7 @@ import type {
 import type { TaenggeuStage } from '../stage';
 import { PetStateMachine } from '../../state/petStateMachine';
 import { BUILTIN_PARTS } from '../../workshop/catalog';
+import { HEADPHONE_CHANNELS, HEADPHONE_PART_ID, headphonePart } from '../../workshop/headphonePalette';
 import { SoundFx } from '../audio/soundFx';
 import { ParticleFx } from './ParticleFx';
 import { KeyboardStage } from './KeyboardStage';
@@ -284,6 +285,7 @@ export class TaenggeuScene implements TaenggeuStage {
       scene.visible = false;
       this.enableShadows(scene);
       this.mountAtAnchor(anchor, scene);
+      if (this.latestSettings) this.applyHeadphoneTints(this.latestSettings);
       this.captureCharacterBounds();
       this.fitStage();
     } catch (error) {
@@ -560,8 +562,23 @@ export class TaenggeuScene implements TaenggeuStage {
     });
   }
 
+  private applyHeadphoneTints(settings: AppSettings): void {
+    if (!this.headphones) return;
+    const channels = headphonePart(settings.slots.bodyFinish).tintChannels!;
+    const overrides = settings.tints[HEADPHONE_PART_ID];
+    this.headphones.traverse((mesh) => {
+      if (!(mesh instanceof THREE.Mesh) || !(mesh.material instanceof THREE.MeshStandardMaterial)) return;
+      const channel = HEADPHONE_CHANNELS.find(({ material }) => material === mesh.material.name);
+      if (!channel) return;
+      const hex = overrides?.[channel.id];
+      const fallback = channels.find(({ id }) => id === channel.id)!.defaultHex;
+      mesh.material.color.set(hex && /^#[0-9a-f]{6}$/i.test(hex) ? hex : fallback);
+    });
+  }
+
   public applyTints(settings: AppSettings): void {
     this.latestSettings = settings;
+    this.applyHeadphoneTints(settings);
     const selected = new THREE.Color();
     const defaults = new THREE.Color();
     this.activeModelRoot?.traverse((mesh) => {
