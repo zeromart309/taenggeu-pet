@@ -252,7 +252,7 @@ jobs:
   build-macos:
     needs: verify
     if: ${{ !inputs.windows_only }}
-    runs-on: macos-15-intel
+    runs-on: macos-15
     steps:
       - name: Require release signing credentials
         if: ${{ github.ref_type == 'tag' || inputs.release_candidate || inputs.release_tag != '' }}
