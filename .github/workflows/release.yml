@@ -255,7 +255,7 @@ jobs:
     runs-on: macos-15-intel
     steps:
       - name: Require release signing credentials
-        if: ${{ inputs.release_candidate || inputs.release_tag != '' }}
+        if: ${{ github.ref_type == 'tag' || inputs.release_candidate || inputs.release_tag != '' }}
         shell: bash
         env:
           MACOS_SIGNING_CERT_P12_BASE64: ${{ secrets.MACOS_SIGNING_CERT_P12_BASE64 }}
@@ -349,7 +349,7 @@ jobs:
           test -s "$archive.sig"
 
       - name: Verify the updater key is embedded
-        if: ${{ inputs.release_candidate || inputs.release_tag != '' }}
+        if: ${{ github.ref_type == 'tag' || inputs.release_candidate || inputs.release_tag != '' }}
         shell: bash
         env:
           TAENGGEU_UPDATER_PUBLIC_KEY: ${{ vars.TAENGGEU_UPDATER_PUBLIC_KEY }}
