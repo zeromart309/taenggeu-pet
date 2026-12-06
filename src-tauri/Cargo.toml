@@ -42,6 +42,6 @@ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Globali
 [profile.release]
 panic = "abort"
 codegen-units = 1
-lto = true
+lto = "thin"
 opt-level = "z"
 strip = true
