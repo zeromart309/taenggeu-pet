@@ -16,6 +16,7 @@
         <div class="settings-tabs" role="tablist" aria-labelledby="settings-title">
           <button id="tab-appearance" type="button" role="tab" aria-controls="panel-appearance" aria-selected="true" tabindex="0" data-i18n="appearance">外观</button>
           <button id="tab-interaction" type="button" role="tab" aria-controls="panel-interaction" aria-selected="false" tabindex="-1" data-i18n="interaction">互动</button>
+          <button id="tab-myTaenggeu" type="button" role="tab" aria-controls="panel-myTaenggeu" aria-selected="false" tabindex="-1" data-i18n="myTaenggeu">我的泰蛋</button>
           <button id="tab-systemTab" type="button" role="tab" aria-controls="panel-systemTab" aria-selected="false" tabindex="-1" data-i18n="systemTab">系统</button>
         </div>
         <div id="panel-appearance" class="settings-grid settings-appearance" role="tabpanel" aria-labelledby="tab-appearance" tabindex="0">
@@ -49,8 +50,89 @@
             <h2 id="section-input" data-i18n="input">输入与隐私</h2>
             <div class="settings-panel" id="privacy-controls"></div>
           </section>
+        </div>
+        <div id="panel-myTaenggeu" class="settings-grid my-panel" role="tabpanel" aria-labelledby="tab-myTaenggeu" tabindex="0" hidden>
           <section id="usage-section" class="settings-section" aria-labelledby="section-usage" hidden>
             <h2 id="section-usage" data-i18n="usageTitle">使用统计</h2>
+            <div class="settings-panel">
+              <div class="settings-row">
+                <label for="usage-period" data-i18n="usagePeriod">统计范围</label>
+                <select id="usage-period">
+                  <option value="today" data-i18n="usageToday">今日</option>
+                  <option value="lastSevenDays" data-i18n="usageWeek">近 7 天</option>
+                  <option value="allTime" data-i18n="usageAll">累计</option>
+                </select>
+              </div>
+              <dl class="my-stats">
+                <div><dt data-i18n="usageTime">陪伴时长</dt><dd id="usage-time">—</dd></div>
+                <div><dt data-i18n="usageKeys">键盘按下</dt><dd id="usage-keys">—</dd></div>
+                <div><dt data-i18n="usageClicks">鼠标点击</dt><dd id="usage-clicks">—</dd></div>
+              </dl>
+              <small class="my-status" id="usage-status" role="status"></small>
+              <div class="settings-row">
+                <label for="usage-chart-metric" data-i18n="usageTrend">近 7 天趋势</label>
+                <select id="usage-chart-metric">
+                  <option value="seconds" data-i18n="usageTime">陪伴时长</option>
+                  <option value="keyPresses" data-i18n="usageKeys">键盘按下次数</option>
+                  <option value="mouseClicks" data-i18n="usageClicks">鼠标点击次数</option>
+                </select>
+              </div>
+              <ol class="my-trend" id="usage-trend" aria-labelledby="usage-chart-metric"></ol>
+            </div>
+            <dialog class="settings-update-dialog" id="usage-clear-dialog" aria-labelledby="usage-clear-question">
+              <form method="dialog">
+                <p id="usage-clear-question" data-i18n="myClearQuestion">清空使用统计和成就进度？</p>
+                <div class="settings-row settings-update-actions">
+                  <button value="cancel" autofocus data-i18n="cancel">取消</button>
+                  <button value="clear" data-i18n="usageClear">清空历史</button>
+                </div>
+              </form>
+            </dialog>
+          </section>
+          <section class="settings-section" aria-labelledby="my-setup-title">
+            <h2 id="my-setup-title" data-i18n="mySetup">当前配置</h2>
+            <div class="settings-panel">
+              <div class="settings-row"><span data-i18n="currentSkin">当前皮肤</span><output id="my-skin">—</output></div>
+              <div class="settings-row"><span data-i18n="cameraPreset">泰蛋视角</span><output id="my-camera">—</output></div>
+              <div class="settings-row">
+                <span data-i18n="myHeadphones">耳机配色</span>
+                <span id="my-headphones" class="my-colors"></span>
+              </div>
+              <div class="settings-row my-actions">
+                <button type="button" id="my-edit-appearance" data-i18n="appearance">外观</button>
+                <button type="button" id="my-open-workshop" data-i18n="myWorkshop">皮肤工坊</button>
+              </div>
+            </div>
+          </section>
+          <section class="settings-section" id="my-profiles" aria-labelledby="my-profiles-title">
+            <h2 id="my-profiles-title" data-i18n="myProfiles">常用方案</h2>
+            <div class="settings-panel">
+              <form class="settings-row my-profile-form" id="my-profile-form">
+                <input type="text" id="my-profile-name" required maxlength="40" data-i18n-placeholder="myProfileName" data-i18n-aria-label="myProfileName" placeholder="方案名称" aria-label="方案名称" />
+                <button type="submit" data-i18n="mySaveProfile">保存当前配置</button>
+              </form>
+              <p class="my-status" id="my-profile-message" role="status"></p>
+              <ul class="my-list" id="my-profile-list"></ul>
+            </div>
+            <dialog class="settings-update-dialog" id="my-profile-delete">
+              <form method="dialog">
+                <p id="my-profile-delete-question"></p>
+                <div class="settings-row settings-update-actions">
+                  <button value="cancel" autofocus data-i18n="cancel">取消</button>
+                  <button value="delete" data-i18n="myDeleteProfile">删除</button>
+                </div>
+              </form>
+            </dialog>
+          </section>
+          <section class="settings-section" id="my-achievements" aria-labelledby="my-achievements-title" hidden>
+            <h2 id="my-achievements-title" data-i18n="myAchievements">陪伴成就</h2>
+            <div class="settings-panel">
+              <p id="my-achievements-status" class="my-status"></p>
+              <ul id="my-achievements-list" class="my-list"></ul>
+            </div>
+          </section>
+          <section class="settings-section" id="backup-section" aria-labelledby="backup-title" hidden>
+            <h2 id="backup-title" data-i18n="backupTitle">数据与备份</h2>
             <div class="settings-panel">
               <label class="settings-row settings-toggle">
                 <span>
@@ -60,41 +142,9 @@
                 <input type="checkbox" role="switch" id="usage-enabled" aria-labelledby="usage-enabled-label" aria-describedby="usage-help" />
               </label>
               <div class="settings-row">
-                <label for="usage-period" data-i18n="usagePeriod">统计范围</label>
-                <select id="usage-period">
-                  <option value="today" data-i18n="usageToday">今日</option>
-                  <option value="lastSevenDays" data-i18n="usageWeek">近 7 天</option>
-                  <option value="allTime" data-i18n="usageAll">累计</option>
-                </select>
+                <span data-i18n="usageTitle">使用统计</span>
+                <button type="button" id="usage-clear" data-i18n="usageClear">清空历史</button>
               </div>
-              <div class="settings-row"><span data-i18n="usageTime">陪伴时长</span><output id="usage-time">—</output></div>
-              <div class="settings-row"><span data-i18n="usageKeys">键盘按下次数</span><output id="usage-keys">—</output></div>
-              <div class="settings-row"><span data-i18n="usageClicks">鼠标点击次数</span><output id="usage-clicks">—</output></div>
-              <div class="settings-row"><small id="usage-status" role="status"></small><button type="button" id="usage-clear" data-i18n="usageClear">清空历史</button></div>
-            </div>
-            <dialog class="settings-update-dialog" id="usage-clear-dialog" aria-labelledby="usage-clear-question">
-              <form method="dialog">
-                <p id="usage-clear-question" data-i18n="usageClearQuestion">清空所有使用统计？</p>
-                <div class="settings-row settings-update-actions">
-                  <button value="cancel" autofocus data-i18n="cancel">取消</button>
-                  <button value="clear" data-i18n="usageClear">清空历史</button>
-                </div>
-              </form>
-            </dialog>
-          </section>
-        </div>
-        <div id="panel-systemTab" class="settings-grid" role="tabpanel" aria-labelledby="tab-systemTab" tabindex="0" hidden>
-          <section class="settings-section" aria-labelledby="section-general">
-            <h2 id="section-general" data-i18n="general">通用</h2>
-            <div class="settings-panel" id="general-controls"></div>
-          </section>
-          <section class="settings-section" aria-labelledby="section-display">
-            <h2 id="section-display" data-i18n="display">显示与性能</h2>
-            <div class="settings-panel" id="display-controls"></div>
-          </section>
-          <section class="settings-section" id="backup-section" aria-labelledby="backup-title" hidden>
-            <h2 id="backup-title" data-i18n="backupTitle">数据与备份</h2>
-            <div class="settings-panel">
               <div class="settings-row">
                 <label for="backup-include-usage" data-i18n="backupIncludeUsage">备份中包含使用统计</label>
                 <input type="checkbox" id="backup-include-usage" />
@@ -116,6 +166,16 @@
                 </div>
               </form>
             </dialog>
+          </section>
+        </div>
+        <div id="panel-systemTab" class="settings-grid" role="tabpanel" aria-labelledby="tab-systemTab" tabindex="0" hidden>
+          <section class="settings-section" aria-labelledby="section-general">
+            <h2 id="section-general" data-i18n="general">通用</h2>
+            <div class="settings-panel" id="general-controls"></div>
+          </section>
+          <section class="settings-section" aria-labelledby="section-display">
+            <h2 id="section-display" data-i18n="display">显示与性能</h2>
+            <div class="settings-panel" id="display-controls"></div>
           </section>
           <section class="settings-section" id="permissions-section" hidden aria-labelledby="section-permissions">
             <h2 id="section-permissions" data-i18n="permissions">系统权限</h2>

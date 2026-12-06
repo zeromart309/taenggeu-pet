@@ -1,3 +1,4 @@
+mod achievements;
 mod config;
 mod cursor;
 mod guards;
@@ -6,6 +7,7 @@ mod locale;
 #[cfg(target_os = "macos")]
 mod macos_menu;
 mod platform;
+mod profiles;
 mod tray;
 mod updater;
 mod usage;
@@ -684,6 +686,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             get_settings,
+            profiles::manage_desk_profile,
             settings_recovered,
             usage::get_usage,
             guards::music::get_music_playing,

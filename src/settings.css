@@ -377,3 +377,161 @@
   font-size: 12px;
   overflow-wrap: anywhere;
 }
+
+.settings-tabs {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.settings-tabs button {
+  overflow-wrap: anywhere;
+}
+
+.my-panel {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 740px;
+  margin-inline: auto;
+}
+
+.my-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 14px 12px;
+}
+
+.my-stats dt,
+.my-trend small {
+  color: var(--desktop-muted);
+  font-size: 0.78rem;
+}
+
+.my-stats dd {
+  margin: 4px 0 0;
+  font-size: 1.2rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.my-trend {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0;
+  padding: 10px 12px 14px;
+  list-style: none;
+}
+
+.my-trend li {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  min-width: 0;
+  text-align: center;
+}
+
+.my-trend-track {
+  display: flex;
+  align-items: end;
+  justify-content: center;
+  width: 100%;
+  height: 60px;
+  border-bottom: 1px solid var(--desktop-border);
+}
+
+.my-trend-bar {
+  width: min(16px, 70%);
+  border-radius: 4px 4px 0 0;
+  background: var(--desktop-accent);
+}
+
+.my-status {
+  display: block;
+  margin: 0;
+  padding: 8px 12px;
+  color: var(--desktop-muted);
+  font-size: 0.8rem;
+}
+
+.my-status:empty {
+  display: none;
+}
+
+.my-actions,
+.my-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.my-profile-form input {
+  min-width: 0;
+  width: 100%;
+  padding: 7px 8px;
+  border: 1px solid var(--desktop-border);
+  border-radius: 7px;
+  background: var(--desktop-panel);
+  color: var(--desktop-text);
+  font: inherit;
+}
+
+.my-profile-form button {
+  flex-shrink: 0;
+}
+
+.my-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.my-list .settings-row {
+  border-top: 1px solid var(--desktop-border);
+}
+
+.my-list .settings-row > span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.my-achievement-copy {
+  display: grid;
+  gap: 3px;
+}
+
+.my-achievement-copy small {
+  color: var(--desktop-muted);
+}
+
+.my-achievement-progress {
+  width: min(120px, 24vw);
+  accent-color: var(--desktop-accent);
+}
+
+.my-colors {
+  display: flex;
+  gap: 5px;
+}
+
+.my-colors i {
+  width: 15px;
+  aspect-ratio: 1;
+  border: 1px solid var(--desktop-border);
+  border-radius: 50%;
+}
+
+@media (max-width: 360px) {
+  .my-stats {
+    gap: 6px;
+  }
+
+  .my-stats dd {
+    font-size: 1rem;
+  }
+
+  .my-profile-form {
+    flex-wrap: wrap;
+  }
+}

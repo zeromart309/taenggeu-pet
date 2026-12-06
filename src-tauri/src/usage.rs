@@ -1,3 +1,4 @@
+use crate::achievements::{self, Measure};
 use chrono::{Duration, Local, NaiveDate};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -18,6 +19,10 @@ struct Totals {
 }
 
 impl Totals {
+    fn is_empty(self) -> bool {
+        self.seconds == 0 && self.key_presses == 0 && self.mouse_clicks == 0
+    }
+
     fn add(&mut self, other: Self) {
         self.seconds = self.seconds.saturating_add(other.seconds);
         self.key_presses = self.key_presses.saturating_add(other.key_presses);
@@ -30,6 +35,7 @@ impl Totals {
 struct History {
     enabled: bool,
     days: BTreeMap<NaiveDate, Totals>,
+    unlocked: BTreeMap<String, NaiveDate>,
 }
 
 struct Recorder {
@@ -52,6 +58,46 @@ pub struct UsageSummary {
     today: Totals,
     last_seven_days: Totals,
     all_time: Totals,
+    daily: Vec<DailyUsage>,
+    achievements: Vec<achievements::Progress>,
+}
+
+#[derive(Serialize)]
+struct DailyUsage {
+    date: NaiveDate,
+    #[serde(flatten)]
+    totals: Totals,
+}
+
+fn metric(measure: Measure, active_days: u64, totals: Totals) -> u64 {
+    match measure {
+        Measure::ActiveDays => active_days,
+        Measure::Seconds => totals.seconds,
+        Measure::KeyPresses => totals.key_presses,
+        Measure::MouseClicks => totals.mouse_clicks,
+    }
+}
+
+fn record_achievements(recorder: &mut Recorder) {
+    let history = &mut recorder.history;
+    if achievements::all_recorded(&history.unlocked) {
+        return;
+    }
+    let mut totals = Totals::default();
+    let mut active_days = 0;
+    for (date, day) in &history.days {
+        if day.is_empty() {
+            continue;
+        }
+        active_days += 1;
+        totals.add(*day);
+        recorder.dirty |= achievements::record(&mut history.unlocked, *date, |measure| {
+            metric(measure, active_days, totals)
+        });
+        if achievements::all_recorded(&history.unlocked) {
+            break;
+        }
+    }
 }
 
 impl Usage {
@@ -127,6 +173,7 @@ impl Usage {
         let mut recorder = self.recorder.lock().unwrap_or_else(|err| err.into_inner());
         Self::sample(&mut recorder);
         if recorder.dirty {
+            record_achievements(&mut recorder);
             self.write(&recorder.history)?;
             recorder.dirty = false;
         }
@@ -154,7 +201,8 @@ impl Usage {
     }
 
     pub fn backup_bytes(&self) -> Result<Vec<u8>, String> {
-        let recorder = self.recorder.lock().map_err(|e| e.to_string())?;
+        let mut recorder = self.recorder.lock().map_err(|e| e.to_string())?;
+        record_achievements(&mut recorder);
         serde_json::to_vec(&recorder.history).map_err(|e| e.to_string())
     }
 
@@ -186,13 +234,16 @@ impl Usage {
     }
 
     fn summary(&self) -> UsageSummary {
-        let recorder = self.recorder.lock().unwrap_or_else(|err| err.into_inner());
+        let mut recorder = self.recorder.lock().unwrap_or_else(|err| err.into_inner());
+        record_achievements(&mut recorder);
         let today = Local::now().date_naive();
         let week_start = today - Duration::days(6);
         let mut last_seven_days = Totals::default();
         let mut all_time = Totals::default();
+        let mut active_days = 0;
         for (date, totals) in &recorder.history.days {
             all_time.add(*totals);
+            active_days += u64::from(!totals.is_empty());
             if (week_start..=today).contains(date) {
                 last_seven_days.add(*totals);
             }
@@ -208,6 +259,23 @@ impl Usage {
                 .unwrap_or_default(),
             last_seven_days,
             all_time,
+            daily: (0..7)
+                .map(|offset| {
+                    let date = week_start + Duration::days(offset);
+                    DailyUsage {
+                        date,
+                        totals: recorder
+                            .history
+                            .days
+                            .get(&date)
+                            .copied()
+                            .unwrap_or_default(),
+                    }
+                })
+                .collect(),
+            achievements: achievements::progress(&recorder.history.unlocked, |measure| {
+                metric(measure, active_days, all_time)
+            }),
         }
     }
 }

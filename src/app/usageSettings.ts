@@ -1,12 +1,16 @@
 import { invoke } from '@tauri-apps/api/core';
 
 type Totals = { seconds: number; keyPresses: number; mouseClicks: number };
+type Daily = Totals & { date: string };
+type Achievement = { id: string; current: number; target: number; unlockedOn: string | null };
 type Summary = {
   enabled: boolean;
   inputAvailable: boolean;
   today: Totals;
   lastSevenDays: Totals;
   allTime: Totals;
+  daily: Daily[];
+  achievements: Achievement[];
 };
 
 export function bindUsageSettings(translate: (key: string) => string): () => void {
@@ -15,10 +19,78 @@ export function bindUsageSettings(translate: (key: string) => string): () => voi
   const clear = document.querySelector<HTMLButtonElement>('#usage-clear')!;
   const period = document.querySelector<HTMLSelectElement>('#usage-period')!;
   const status = document.getElementById('usage-status')!;
+  const trend = document.getElementById('usage-trend')!;
+  const metric = document.querySelector<HTMLSelectElement>('#usage-chart-metric')!;
+  const achievements = document.getElementById('my-achievements-list')!;
+  const achievementsStatus = document.getElementById('my-achievements-status')!;
   const dialog = document.querySelector<HTMLDialogElement>('#usage-clear-dialog')!;
   let summary: Summary | undefined;
   let busy = false;
   let failed = false;
+
+  const formatDate = (date: string) => new Intl.DateTimeFormat(document.documentElement.lang, {
+    month: 'numeric', day: 'numeric', timeZone: 'UTC',
+  }).format(new Date(`${date}T00:00:00Z`));
+
+  function renderTrend(days: Daily[], number: Intl.NumberFormat): void {
+    const key = metric.value as keyof Totals;
+    const max = Math.max(1, ...days.map((day) => day[key]));
+    trend.replaceChildren(...days.map((day) => {
+      const item = document.createElement('li');
+      const track = document.createElement('span');
+      track.className = 'my-trend-track';
+      track.setAttribute('aria-hidden', 'true');
+      const bar = document.createElement('span');
+      bar.className = 'my-trend-bar';
+      bar.style.height = `${(day[key] / max) * 100}%`;
+      track.append(bar);
+      const label = document.createElement('small');
+      label.textContent = formatDate(day.date);
+      const value = key === 'seconds'
+        ? new Intl.NumberFormat(document.documentElement.lang, { style: 'unit', unit: 'minute', maximumFractionDigits: 1 }).format(day.seconds / 60)
+        : number.format(day[key]);
+      const detail = document.createElement('small');
+      detail.textContent = key === 'seconds' ? number.format(Math.round(day.seconds / 60)) : value;
+      item.title = `${label.textContent} · ${value}`;
+      item.setAttribute('aria-label', item.title);
+      item.append(track, label, detail);
+      return item;
+    }));
+  }
+
+  function renderAchievements(data: Summary | undefined, number: Intl.NumberFormat): void {
+    const items = data?.achievements ?? [];
+    achievementsStatus.textContent = data && !data.enabled
+      ? translate('myAchievementsDisabled')
+      : items.length
+        ? translate('myAchievementsCount').replace('{count}', String(items.filter((item) => item.unlockedOn).length)).replace('{total}', String(items.length))
+        : '';
+    achievements.replaceChildren(...items.map((item) => {
+      const row = document.createElement('li');
+      row.className = 'settings-row';
+      const copy = document.createElement('span');
+      copy.className = 'my-achievement-copy';
+      const name = document.createElement('strong');
+      name.textContent = translate(`achievement.${item.id}`);
+      const detail = document.createElement('small');
+      const minutes = item.id.startsWith('together-');
+      const progressText = `${number.format(minutes ? Math.floor(item.current / 60) : item.current)} / ${number.format(minutes ? item.target / 60 : item.target)}`;
+      detail.textContent = item.unlockedOn
+        ? translate('myAchievementUnlocked').replace('{date}', formatDate(item.unlockedOn))
+        : minutes ? translate('myAchievementMinutes').replace('{progress}', progressText) : progressText;
+      copy.append(name, detail);
+      row.append(copy);
+      if (!item.unlockedOn) {
+        const progress = document.createElement('progress');
+        progress.className = 'my-achievement-progress';
+        progress.max = item.target;
+        progress.value = item.current;
+        progress.setAttribute('aria-label', name.textContent);
+        row.append(progress);
+      }
+      return row;
+    }));
+  }
 
   const render = () => {
     const selected = period.value as 'today' | 'lastSevenDays' | 'allTime';
@@ -37,6 +109,8 @@ export function bindUsageSettings(translate: (key: string) => string): () => voi
     status.textContent = failed
       ? translate('usageError')
       : summary?.enabled && !summary.inputAvailable ? translate('usageInputUnavailable') : '';
+    renderTrend(summary?.daily ?? [], number);
+    renderAchievements(summary, number);
   };
 
   const refresh = async (command: string, args?: Record<string, unknown>) => {
@@ -56,6 +130,8 @@ export function bindUsageSettings(translate: (key: string) => string): () => voi
   };
 
   section.hidden = false;
+  document.getElementById('my-achievements')!.hidden = false;
+  metric.addEventListener('change', render);
   enabled.addEventListener('change', () => void refresh('set_usage_enabled', { enabled: enabled.checked }));
   period.addEventListener('change', render);
   clear.addEventListener('click', () => {
@@ -65,6 +141,10 @@ export function bindUsageSettings(translate: (key: string) => string): () => voi
   dialog.addEventListener('close', () => {
     if (dialog.returnValue === 'clear') void refresh('clear_usage');
   });
+  const tab = document.getElementById('tab-myTaenggeu')!;
+  new MutationObserver(() => {
+    if (tab.getAttribute('aria-selected') === 'true') void refresh('get_usage');
+  }).observe(tab, { attributes: true, attributeFilter: ['aria-selected'] });
   void refresh('get_usage');
   window.setInterval(() => {
     if (document.visibilityState === 'visible' && !section.closest('[hidden]')) void refresh('get_usage');

@@ -1,6 +1,7 @@
 import '../settings.css';
 import { bindUsageSettings } from './usageSettings';
 import { bindBackupSettings } from './backupSettings';
+import { bindMyTaenggeu } from './myTaenggeu';
 import { renderReleaseNotesMarkdown } from './releaseNotesMarkdown';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
@@ -724,6 +725,12 @@ async function refreshPermissions(): Promise<void> {
 async function bootstrap(): Promise<void> {
   void bindAbout().catch(console.error);
   bindTabs();
+  renderControls.push(bindMyTaenggeu((key) => translate(key), async (run) => {
+    const revision = settingsRevision;
+    const next = await run();
+    if (revision === settingsRevision) saved = next;
+    render();
+  }));
   if (isTauriRuntime) {
     renderControls.push(bindUsageSettings((key) => translate(key)), bindBackupSettings((key) => translate(key)));
   }

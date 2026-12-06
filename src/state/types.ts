@@ -50,7 +50,10 @@ export interface WorkshopSlotSelection {
   keyboard: string | null;
 }
 
+export interface DeskProfileSummary { id: number; name: string }
+
 export interface AppSettings {
+  deskProfiles?: DeskProfileSummary[];
   x: number | null;
   y: number | null;
   displayId: string | null;
