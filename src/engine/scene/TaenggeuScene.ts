@@ -25,7 +25,7 @@ import { BUILTIN_PARTS } from '../../workshop/catalog';
 import { HEADPHONE_CHANNELS, HEADPHONE_PART_ID, headphonePart } from '../../workshop/headphonePalette';
 import { SoundFx } from '../audio/soundFx';
 import { ParticleFx } from './ParticleFx';
-import { KeyboardStage } from './KeyboardStage';
+import { KeyboardStage, keyBubbleLabel } from './KeyboardStage';
 
 export class TaenggeuScene implements TaenggeuStage {
   private readonly container: HTMLElement;
@@ -187,6 +187,20 @@ export class TaenggeuScene implements TaenggeuStage {
     return this.renderer.domElement;
   }
 
+  public getKeyBubbleLabel(vk: number, macOS: boolean): string | undefined {
+    return keyBubbleLabel(vk, macOS);
+  }
+
+  public getFeedbackAnchor(): { x: number; y: number } {
+    const point = this.crown.clone();
+    this.crownAnchor?.getWorldPosition(point);
+    point.project(this.camera);
+    return {
+      x: THREE.MathUtils.clamp((point.x + 1) / 2, .24, .76),
+      y: THREE.MathUtils.clamp((1 - point.y) / 2, .18, .8),
+    };
+  }
+
   public setCameraPreset(preset: CameraPresetId, force = false): void {
     const spec = getCameraPresetSpec(preset);
     if (!force && this.cameraPreset === spec.id) return;
@@ -199,7 +213,16 @@ export class TaenggeuScene implements TaenggeuStage {
     } else {
       this.camera.lookAt(target);
     }
+    this.syncKeyboardLayout();
     this.fitStage();
+  }
+
+  private syncKeyboardLayout(): void {
+    if (!this.latestSettings) return;
+    const { keyboardLayout, keyboardHorizontal } = this.latestSettings;
+    const { position, target } = getCameraPresetSpec(this.cameraPreset ?? 'classic-desk');
+    const viewerYaw = Math.atan2(position[0] - target[0], position[2] - target[2]);
+    this.keyboard.setLayout(keyboardLayout, keyboardHorizontal, viewerYaw);
   }
 
   public resetCameraView(): void {
@@ -403,9 +426,7 @@ export class TaenggeuScene implements TaenggeuStage {
     this.posture = settings.posture ?? 'standing';
     this.characterSlot.scale.setScalar(PET_BASE_SCALE * (settings.petScale ?? 1));
     this.setCameraPreset(settings.cameraPreset);
-    if (this.keyboard.getLayout() !== settings.keyboardLayout) {
-      this.keyboard.rebuild(settings.keyboardLayout);
-    }
+    this.syncKeyboardLayout();
     this.setDeskScale(settings.keyboardScale ?? 1, settings.mouseScale ?? 1, settings.mouseGap);
 
     const kbSlot = settings.slots.keyboard;

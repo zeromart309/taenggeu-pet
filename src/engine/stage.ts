@@ -19,6 +19,8 @@ export function normalizeMouseGap(value: unknown): number {
 
 export interface TaenggeuStage {
   getDomElement(): HTMLCanvasElement;
+  getKeyBubbleLabel(vk: number, macOS: boolean): string | undefined;
+  getFeedbackAnchor(): { x: number; y: number };
   resize(): void;
   setCameraPreset(preset: CameraPresetId, force?: boolean): void;
   resetCameraView(): void;

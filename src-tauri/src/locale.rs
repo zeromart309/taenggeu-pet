@@ -115,6 +115,8 @@ pub struct DesktopLabels {
     pub workshop_title: &'static str,
     pub show: &'static str,
     pub hide: &'static str,
+    lock_position: &'static str,
+    unlock_position: &'static str,
     pub click_through: &'static str,
     #[cfg(windows)]
     pub restart_as_administrator: &'static str,
@@ -134,6 +136,8 @@ impl DesktopLabels {
                 workshop_title: "泰蛋皮肤工坊",
                 show: "显示泰蛋",
                 hide: "隐藏泰蛋",
+                lock_position: "锁定位置",
+                unlock_position: "解锁位置",
                 click_through: "鼠标穿透",
                 #[cfg(windows)]
                 restart_as_administrator: "以管理员身份重启",
@@ -149,6 +153,8 @@ impl DesktopLabels {
                 workshop_title: "TaenggeuPet Skin Workshop",
                 show: "Show TaenggeuPet",
                 hide: "Hide TaenggeuPet",
+                lock_position: "Lock position",
+                unlock_position: "Unlock position",
                 click_through: "Click-through",
                 #[cfg(windows)]
                 restart_as_administrator: "Restart as administrator",
@@ -164,6 +170,8 @@ impl DesktopLabels {
                 workshop_title: "탱그 스킨 공방",
                 show: "탱그 표시",
                 hide: "탱그 숨기기",
+                lock_position: "위치 잠금",
+                unlock_position: "위치 잠금 해제",
                 click_through: "클릭 통과",
                 #[cfg(windows)]
                 restart_as_administrator: "관리자 권한으로 다시 시작",
@@ -179,6 +187,8 @@ impl DesktopLabels {
                 workshop_title: "テングのスキン工房",
                 show: "テングを表示",
                 hide: "テングを隠す",
+                lock_position: "位置をロック",
+                unlock_position: "位置のロックを解除",
                 click_through: "クリック透過",
                 #[cfg(windows)]
                 restart_as_administrator: "管理者として再起動",
@@ -186,6 +196,14 @@ impl DesktopLabels {
                 cursor: "テングカーソル",
                 quit: "テングを終了",
             },
+        }
+    }
+
+    pub fn position_lock_action(&self, position_locked: bool) -> &'static str {
+        if position_locked {
+            self.unlock_position
+        } else {
+            self.lock_position
         }
     }
 

@@ -17,6 +17,7 @@ struct TrayHandles {
     open_workshop: MenuItem<Wry>,
     quit: MenuItem<Wry>,
     show_hide: MenuItem<Wry>,
+    position_lock: MenuItem<Wry>,
     click_through: CheckMenuItem<Wry>,
     #[cfg(windows)]
     restart_as_administrator: Option<MenuItem<Wry>>,
@@ -33,6 +34,14 @@ const TRAY_ID: &str = "taenggeu-tray";
 
 fn pet_visible(app: &AppHandle) -> bool {
     !app.state::<AppState>().paused.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+fn position_locked(app: &AppHandle) -> bool {
+    app.state::<AppState>()
+        .settings
+        .lock()
+        .map(|settings| settings.position_locked)
+        .unwrap_or(false)
 }
 
 fn click_through_enabled(app: &AppHandle) -> bool {
@@ -60,6 +69,9 @@ pub fn sync_tray_checks(app: &AppHandle) {
         .show_hide
         .set_text(labels.visibility(pet_visible(app)));
     let _ = handles
+        .position_lock
+        .set_text(labels.position_lock_action(position_locked(app)));
+    let _ = handles
         .click_through
         .set_checked(click_through_enabled(app));
     let _ = handles.cursor.set_checked(cursor_enabled(app));
@@ -72,6 +84,9 @@ pub fn sync_tray_language(app: &AppHandle, labels: &DesktopLabels) {
     let _ = handles
         .show_hide
         .set_text(labels.visibility(pet_visible(app)));
+    let _ = handles
+        .position_lock
+        .set_text(labels.position_lock_action(position_locked(app)));
     let _ = handles.open_settings.set_text(labels.settings);
     let _ = handles.open_workshop.set_text(labels.workshop);
     let _ = handles.click_through.set_text(labels.click_through);
@@ -93,6 +108,13 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
         app,
         "tray_show_hide",
         labels.visibility(pet_visible(app)),
+        true,
+        None::<&str>,
+    )?;
+    let position_lock = MenuItem::with_id(
+        app,
+        "tray_position_lock",
+        labels.position_lock_action(position_locked(app)),
         true,
         None::<&str>,
     )?;
@@ -133,6 +155,7 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
         app,
         &[
             &show_hide,
+            &position_lock,
             &open_settings,
             &open_workshop,
             &click_through,
@@ -161,6 +184,7 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
             open_workshop,
             quit,
             show_hide,
+            position_lock,
             click_through,
             #[cfg(windows)]
             restart_as_administrator: restart_as_administrator_item,
@@ -193,7 +217,20 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
             }
         })
         .on_menu_event(|app, event| match event.id().as_ref() {
-            "tray_show_hide" => toggle_pet_visibility(app),
+            "tray_show_hide" => {
+                if let Err(error) = toggle_pet_visibility(app.clone()) {
+                    eprintln!("Toggle pet visibility: {error}");
+                }
+            }
+            "tray_position_lock" => {
+                let patch = crate::config::PreferencesPatch {
+                    position_locked: Some(!position_locked(app)),
+                    ..Default::default()
+                };
+                if let Err(error) = crate::apply_preferences(app, patch) {
+                    eprintln!("Toggle pet position lock: {error}");
+                }
+            }
             "tray_open_settings" => {
                 let app = app.clone();
                 tauri::async_runtime::spawn_blocking(move || {

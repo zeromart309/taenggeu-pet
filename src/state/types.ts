@@ -68,6 +68,10 @@ export interface AppSettings {
   mouseGap: number;
   alwaysOnTop: boolean;
   clickThrough: boolean;
+  showMouseClickHints: boolean;
+  showKeyBubbles: boolean;
+  keyboardHorizontal: boolean;
+  positionLocked: boolean;
   globalInputEnabled: boolean;
   privacyPasswordGuard: boolean;
   powerSaveFullscreen: boolean;

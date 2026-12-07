@@ -50,7 +50,8 @@ import {
 
 type SettingKey = keyof PreferencesPatch;
 type ScaleKey = 'scale' | 'petScale' | 'keyboardScale' | 'mouseScale' | 'mouseGap' | 'opacity';
-type ToggleKey = 'clickThrough' | 'alwaysOnTop' | 'soundEnabled' | 'globalInputEnabled'
+type ToggleKey = 'showMouseClickHints' | 'showKeyBubbles' | 'keyboardHorizontal'
+  | 'clickThrough' | 'alwaysOnTop' | 'soundEnabled' | 'globalInputEnabled'
   | 'privacyPasswordGuard' | 'powerSaveFullscreen' | 'hideOnFullscreen' | 'musicHeadphones'
   | 'cursorEnabled' | 'cursorRestoreOnQuit' | 'cursorKeepTextBeam';
 
@@ -813,6 +814,9 @@ async function bootstrap(): Promise<void> {
     document.getElementById('interaction-help')!.dataset.i18n = 'previewInteractionHelp';
   }
   addSelect('display-controls', 'fpsCap', [[30, '30 FPS', true], [60, '60 FPS', true]]);
+  addToggle('feedback-controls', 'showMouseClickHints', 'showMouseClickHints', 'showMouseClickHintsHint');
+  addToggle('feedback-controls', 'showKeyBubbles', 'showKeyBubbles', 'showKeyBubblesHint');
+  addToggle('feedback-controls', 'keyboardHorizontal', 'keyboardHorizontal', 'keyboardHorizontalHint');
   addToggle('sound-controls', 'soundEnabled', 'sound', 'soundEnabledHint');
   if (isTauriRuntime) addToggle('sound-controls', 'musicHeadphones', 'musicHeadphones', 'musicHeadphonesHint');
 

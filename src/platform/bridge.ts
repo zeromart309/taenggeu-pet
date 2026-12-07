@@ -37,6 +37,10 @@ export function defaultSettings(): AppSettings {
     mouseGap: 1.0,
     alwaysOnTop: true,
     clickThrough: false,
+    showMouseClickHints: false,
+    showKeyBubbles: false,
+    keyboardHorizontal: false,
+    positionLocked: false,
     globalInputEnabled: true,
     privacyPasswordGuard: true,
     powerSaveFullscreen: true,
@@ -223,6 +227,7 @@ export async function updateAppearance(params: {
 
 export type PreferencesPatch = Partial<Pick<AppSettings,
   | 'petScale' | 'scale' | 'keyboardScale' | 'mouseScale' | 'mouseGap' | 'opacity'
+  | 'showMouseClickHints' | 'showKeyBubbles' | 'keyboardHorizontal' | 'positionLocked'
   | 'cameraPreset' | 'keyboardLayout' | 'posture' | 'fpsCap'
   | 'theme' | 'language' | 'soundEnabled' | 'alwaysOnTop' | 'clickThrough' | 'globalInputEnabled'
   | 'privacyPasswordGuard' | 'powerSaveFullscreen' | 'hideOnFullscreen' | 'musicHeadphones'
@@ -352,7 +357,7 @@ export async function saveWindowPosition(x: number, y: number): Promise<void> {
 export async function startWindowDrag(): Promise<{ x: number; y: number } | null> {
   if (!isTauriRuntime) return null;
   const win = getCurrentWindow();
-  await win.startDragging();
+  if (!await invoke<boolean>('start_pet_drag')) return null;
   const pos = await win.outerPosition();
   return { x: pos.x, y: pos.y };
 }

@@ -49,6 +49,10 @@ pub struct AppSettings {
     pub mouse_gap: f64,
     pub always_on_top: bool,
     pub click_through: bool,
+    pub show_mouse_click_hints: bool,
+    pub show_key_bubbles: bool,
+    pub keyboard_horizontal: bool,
+    pub position_locked: bool,
     pub global_input_enabled: bool,
     pub privacy_password_guard: bool,
     pub power_save_fullscreen: bool,
@@ -89,6 +93,10 @@ impl Default for AppSettings {
             mouse_gap: 1.0,
             always_on_top: true,
             click_through: false,
+            show_mouse_click_hints: false,
+            show_key_bubbles: false,
+            keyboard_horizontal: false,
+            position_locked: false,
             global_input_enabled: true,
             privacy_password_guard: true,
             power_save_fullscreen: true,
@@ -138,6 +146,10 @@ pub struct PreferencesPatch {
     pub music_headphones: Option<bool>,
     pub always_on_top: Option<bool>,
     pub click_through: Option<bool>,
+    pub show_mouse_click_hints: Option<bool>,
+    pub show_key_bubbles: Option<bool>,
+    pub keyboard_horizontal: Option<bool>,
+    pub position_locked: Option<bool>,
     pub global_input_enabled: Option<bool>,
     pub privacy_password_guard: Option<bool>,
     pub power_save_fullscreen: Option<bool>,
@@ -208,6 +220,18 @@ impl PreferencesPatch {
         }
         if let Some(value) = self.click_through {
             settings.click_through = value;
+        }
+        if let Some(value) = self.show_mouse_click_hints {
+            settings.show_mouse_click_hints = value;
+        }
+        if let Some(value) = self.show_key_bubbles {
+            settings.show_key_bubbles = value;
+        }
+        if let Some(value) = self.keyboard_horizontal {
+            settings.keyboard_horizontal = value;
+        }
+        if let Some(value) = self.position_locked {
+            settings.position_locked = value;
         }
         if let Some(value) = self.global_input_enabled {
             settings.global_input_enabled = value;
@@ -448,6 +472,44 @@ mod tests {
         assert!(!settings.privacy_password_guard);
         assert!(!settings.power_save_fullscreen);
         assert_eq!(normalize_theme("unknown"), "system");
+    }
+
+    #[test]
+    fn interaction_preferences_default_and_round_trip() {
+        let mut settings: AppSettings = serde_json::from_str(r#"{"fpsCap":75}"#).unwrap();
+        let keys = [
+            "showMouseClickHints",
+            "showKeyBubbles",
+            "keyboardHorizontal",
+            "positionLocked",
+        ];
+        let defaults = serde_json::to_value(&settings).unwrap();
+        for key in keys {
+            assert_eq!(defaults[key], false);
+        }
+
+        let patch: PreferencesPatch = serde_json::from_value(serde_json::json!({
+            "showMouseClickHints": true,
+            "showKeyBubbles": true,
+            "keyboardHorizontal": true,
+            "positionLocked": true,
+        }))
+        .unwrap();
+        patch.apply(&mut settings);
+        let saved = serde_json::to_value(&settings).unwrap();
+        for key in keys {
+            assert_eq!(saved[key], true);
+        }
+        let mut restored: AppSettings = serde_json::from_value(saved).unwrap();
+        assert_eq!(restored, settings);
+
+        let unlock: PreferencesPatch =
+            serde_json::from_value(serde_json::json!({"positionLocked": false})).unwrap();
+        unlock.apply(&mut restored);
+        assert!(!restored.position_locked);
+        assert!(restored.show_mouse_click_hints && restored.show_key_bubbles);
+        assert!(restored.keyboard_horizontal);
+        assert_eq!(restored.fps_cap, 75);
     }
 
     #[test]

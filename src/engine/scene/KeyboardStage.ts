@@ -51,6 +51,22 @@ const NUMPAD: Key[][] = [
   [['0', 96, 2], ['.', 110]],
 ];
 
+const KEY_LABELS = new Map<number, string>(
+  [...MAIN.flat(), ...FUNCTION, ...NUMPAD.flat(), ...NAV.flatMap((key) => key ? [key] : [])]
+    .map(([label, vk]) => [vk, label]),
+);
+for (const [vk, label] of [
+  [35, 'End'], [92, 'Win'], [145, 'Scroll Lock'], [163, 'Ctrl'], [187, '='],
+  [192, '`'], [0x10d, 'Enter'], [0x13f, 'Fn'],
+] as const) KEY_LABELS.set(vk, label);
+
+export function keyBubbleLabel(vk: number, macOS: boolean): string | undefined {
+  const normalized = normalizeVk(vk);
+  if (macOS && (normalized === 91 || normalized === 92)) return '⌘';
+  if (macOS && (normalized === 164 || normalized === 165)) return '⌥';
+  return KEY_LABELS.get(normalized);
+}
+
 interface KeyCapRuntime {
   vk: number;
   side: Side;
@@ -145,6 +161,7 @@ export class KeyboardStage {
   private readonly fallbackKeys = new Map<number, KeyCapRuntime>();
   private keys: KeyCapRuntime[] = [];
   private currentLayout: KeyboardLayoutId = '65';
+  private horizontal = false;
   private trayWidth = 16.2 * PITCH;
   private trayDepth = 5 * ROW + .07;
   private keyboardScale = 1.0;
@@ -222,7 +239,7 @@ export class KeyboardStage {
   private addKey([label, vk, units = 1]: Key, left: number, z: number): void {
     const accent = ['Esc', 'Enter', 'Space', '↑', '↓', '←', '→'].includes(label);
     const width = units * PITCH - .018;
-    const slope = z / ROW * .065;
+    const slope = this.horizontal ? 0 : z / ROW * .065;
     const mesh = new THREE.Mesh(capGeometry(width, slope), accent ? this.accent : this.light);
     const x = left + units * PITCH / 2;
     mesh.position.set(x, BASE_Y, z);
@@ -265,16 +282,31 @@ export class KeyboardStage {
     this.tray.scale.setScalar(effectiveKbScale);
     this.tray.position.y = TRAY_HALF_H * effectiveKbScale;
     // Move oversized trays forward to keep the rear edge clear of the sitting feet.
-    this.tray.position.z = Math.max(0, (effectiveKbScale - DESK_KB_BASE_SCALE) * this.trayDepth * .56);
+    const cos = Math.abs(Math.cos(this.tray.rotation.y));
+    const sin = Math.abs(Math.sin(this.tray.rotation.y));
+    const rotatedWidth = this.trayWidth * cos + this.trayDepth * sin;
+    const rotatedDepth = this.trayDepth * cos + this.trayWidth * sin;
+    const rearClearance = Math.max(0, rotatedDepth - this.trayDepth) * effectiveKbScale / 2;
+    this.tray.position.z = Math.max(0, (effectiveKbScale - DESK_KB_BASE_SCALE) * this.trayDepth * .56) + rearClearance;
     this.mouse.scale.setScalar(effectiveMouseScale);
-    this.mouseBaseX = -(this.trayWidth * effectiveKbScale * .5 + CUTE_MOUSE_RADIUS * effectiveMouseScale + DEFAULT_MOUSE_GAP * this.mouseGap);
+    this.mouseBaseX = -(rotatedWidth * effectiveKbScale * .5 + CUTE_MOUSE_RADIUS * effectiveMouseScale + DEFAULT_MOUSE_GAP * this.mouseGap);
     this.mouseBaseZ = this.tray.position.z + .03;
     if (snapMouse) {
       this.mouse.position.set(this.mouseBaseX + this.mouseTravelX(), this.mouseBaseY, this.mouseBaseZ + this.pointerTarget.y);
     }
   }
 
-  rebuild(layout: KeyboardLayoutId): void {
+  setLayout(layout: KeyboardLayoutId, horizontal: boolean, viewerYaw: number): void {
+    const rebuild = layout !== this.currentLayout || horizontal !== this.horizontal;
+    const yaw = horizontal ? viewerYaw : Math.PI;
+    if (!rebuild && yaw === this.tray.rotation.y) return;
+    this.horizontal = horizontal;
+    this.tray.rotation.y = yaw;
+    if (rebuild) this.rebuild(layout);
+    else this.updateDeskTransform(true);
+  }
+
+  private rebuild(layout: KeyboardLayoutId): void {
     this.clearTray();
     this.currentLayout = layout;
     const full = layout === '108';
@@ -317,10 +349,6 @@ export class KeyboardStage {
     });
     this.tray.add(this.highlightGroup);
     this.updateDeskTransform(true);
-  }
-
-  getLayout(): KeyboardLayoutId {
-    return this.currentLayout;
   }
 
   getFramingBounds(): THREE.Box3 {

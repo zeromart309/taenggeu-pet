@@ -196,8 +196,28 @@ fn update_appearance(
 }
 
 #[tauri::command]
+fn start_pet_drag(window: tauri::WebviewWindow, state: State<'_, AppState>) -> Result<bool, String> {
+    if window.label() != "main" {
+        return Err("pet dragging requires the pet window".into());
+    }
+    let position_locked = state
+        .settings
+        .lock()
+        .map_err(|_| "settings lock poisoned")?
+        .position_locked;
+    if position_locked {
+        return Ok(false);
+    }
+    window.start_dragging().map_err(|error| error.to_string())?;
+    Ok(true)
+}
+
+#[tauri::command]
 fn save_window_position(app: AppHandle, state: State<'_, AppState>, x: i32, y: i32) {
     if let Ok(mut guard) = state.settings.lock() {
+        if guard.position_locked {
+            return;
+        }
         guard.x = Some(x);
         guard.y = Some(y);
         let _ = save_settings(&app, &guard);
@@ -424,9 +444,10 @@ fn set_fullscreen_hidden(app: &AppHandle, hidden: bool) -> bool {
     true
 }
 
-pub fn toggle_pet_visibility(app: &AppHandle) {
+#[tauri::command]
+fn toggle_pet_visibility(app: AppHandle) -> Result<(), String> {
     let handle = app.clone();
-    let _ = app.run_on_main_thread(move || {
+    app.run_on_main_thread(move || {
         let state = handle.state::<AppState>();
         let manual_hidden = !state.paused.load(Ordering::SeqCst);
         if reconcile_pet_visibility(
@@ -439,7 +460,8 @@ pub fn toggle_pet_visibility(app: &AppHandle) {
             cursor::set_paused(&handle, manual_hidden);
             tray::sync_tray_checks(&handle);
         }
-    });
+    })
+    .map_err(|error| error.to_string())
 }
 
 #[tauri::command]
@@ -708,7 +730,9 @@ pub fn run() {
             cursor::export_macos_cape,
             update_appearance,
             update_preferences,
+            start_pet_drag,
             save_window_position,
+            toggle_pet_visibility,
             reset_pet_position,
             open_release_page,
             open_official_website,

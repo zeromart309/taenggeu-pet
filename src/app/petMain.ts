@@ -6,7 +6,7 @@ import { observeInstalledVersion, pendingInstalledNotes } from './updateNotes';
 import { invoke, type Resource } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { LogicalPosition } from '@tauri-apps/api/dpi';
-import type { CheckMenuItem, Menu } from '@tauri-apps/api/menu';
+import type { CheckMenuItem, Menu, MenuItem } from '@tauri-apps/api/menu';
 import { bakeCursorPack, buildCursorPackSignature } from '../cursor/baker';
 import { createStage } from '../engine/createStage';
 import { CAMERA_PRESETS, normalizeCameraPreset } from '../engine/cameraPresets';
@@ -26,7 +26,7 @@ import {
   updatePreferences,
   type PreferencesPatch,
 } from '../platform/bridge';
-import { BUILTIN_PRESETS } from '../workshop/catalog';
+import { BUILTIN_PARTS, BUILTIN_PRESETS } from '../workshop/catalog';
 import type {
   AppSettings,
   CameraPresetId,
@@ -35,6 +35,28 @@ import type {
   PostureId,
   PowerSavePayload,
 } from '../state/types';
+
+function bubbleColor(settings: AppSettings): string {
+  for (const partId of [settings.slots.shell, settings.slots.headwear, settings.slots.bodyFinish]) {
+    if (!partId) continue;
+    const part = BUILTIN_PARTS.find((entry) => entry.partId === partId);
+    const channel = part?.tintChannels?.[0];
+    const hex = channel
+      ? settings.tints[partId]?.[channel.id] ?? channel.defaultHex
+      : Object.values(settings.tints[partId] ?? {})[0] ?? part?.previewHex;
+    if (hex && /^#[0-9a-f]{6}$/i.test(hex)) return hex;
+  }
+  return '#f5e2a8';
+}
+
+function bubbleTextColor(hex: string): string {
+  const channels = [1, 3, 5].map((offset) => {
+    const value = parseInt(hex.slice(offset, offset + 2), 16) / 255;
+    return value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4;
+  });
+  const luminance = .2126 * channels[0] + .7152 * channels[1] + .0722 * channels[2];
+  return luminance > .179 ? '#000' : '#fff';
+}
 
 const POSTURE_CYCLE: PostureId[] = ['standing', 'sitting', 'auto'];
 
@@ -103,6 +125,26 @@ async function bootstrap(): Promise<void> {
   }
 
   let settings = await getSettings();
+  const feedback = document.createElement('div');
+  feedback.className = 'pet-input-feedback';
+  feedback.setAttribute('aria-hidden', 'true');
+  stageHost.append(feedback);
+  type FeedbackKind = 'key' | 'mouse';
+  const clearFeedback = (kind?: FeedbackKind) => {
+    if (kind) feedback.querySelector(`[data-kind="${kind}"]`)?.remove();
+    else feedback.replaceChildren();
+  };
+  const showFeedback = (kind: FeedbackKind, label: string) => {
+    clearFeedback(kind);
+    const anchor = scene.getFeedbackAnchor();
+    feedback.style.left = `${anchor.x * 100}%`;
+    feedback.style.top = `${anchor.y * 100}%`;
+    const bubble = document.createElement('span');
+    bubble.dataset.kind = kind;
+    bubble.textContent = label;
+    bubble.addEventListener('animationend', () => bubble.remove(), { once: true });
+    feedback.append(bubble);
+  };
   let cursorSignature = '';
   let cursorRevision = 0;
   const syncCursor = async (next: AppSettings) => {
@@ -138,6 +180,13 @@ async function bootstrap(): Promise<void> {
       translate = createDesktopTranslator(language);
       applyLocale();
     }
+    const hex = bubbleColor(settings);
+    feedback.style.setProperty('--feedback-bg', hex);
+    feedback.style.setProperty('--feedback-ink', bubbleTextColor(hex));
+    if (!settings.showKeyBubbles) clearFeedback('key');
+    if (!settings.showMouseClickHints) clearFeedback('mouse');
+    if (!settings.globalInputEnabled) clearFeedback();
+    stageHost.classList.toggle('position-locked', settings.positionLocked);
     stageHost.style.opacity = String(settings.opacity);
     document.documentElement.dataset.theme = settings.theme;
     if (!isTauriRuntime) stageHost.style.setProperty('--preview-size', `${settings.scale * 62.5}%`);
@@ -252,7 +301,10 @@ async function bootstrap(): Promise<void> {
 
   function setPrivacy(active: boolean): void {
     privacyActive = active;
-    if (active) pressedVks.clear();
+    if (active) {
+      pressedVks.clear();
+      clearFeedback();
+    }
     scene.setPrivacy(active);
   }
 
@@ -282,6 +334,10 @@ async function bootstrap(): Promise<void> {
         if (privacyActive || forcedPreview === 'privacy' || !menu.classList.contains('hidden')) return;
         pressedVks.add(input.vk);
         scene.triggerKeyDown(input.vk, input.repeat);
+        if (settings.globalInputEnabled && settings.showKeyBubbles && !input.repeat) {
+          const label = scene.getKeyBubbleLabel(input.vk, currentPerms.platform === 'macos');
+          if (label) showFeedback('key', label);
+        }
       } else if (input.kind === 'keyUp') {
         pressedVks.delete(input.vk);
         scene.triggerKeyUp(input.vk);
@@ -289,6 +345,10 @@ async function bootstrap(): Promise<void> {
         scene.triggerMouseMove(input.nx, input.ny);
       } else if (input.kind === 'mouseDown') {
         scene.triggerMouseDown(input.button);
+        if (settings.globalInputEnabled && settings.showMouseClickHints && !privacyActive
+          && forcedPreview !== 'privacy' && menu.classList.contains('hidden')) {
+          showFeedback('mouse', translate(input.button === 'right' ? 'rightMouseClick' : 'leftMouseClick'));
+        }
       } else if (input.kind === 'mouseUp') {
         scene.triggerMouseUp(input.button);
       } else if (input.kind === 'mouseWheel') {
@@ -311,7 +371,10 @@ async function bootstrap(): Promise<void> {
     onPreviewState: (stateName) => {
       const s = stateName as PetAnimationState;
       forcedPreview = s === 'idle' ? null : s;
-      if (forcedPreview === 'privacy') pressedVks.clear();
+      if (forcedPreview === 'privacy') {
+        pressedVks.clear();
+        clearFeedback();
+      }
       scene.setForcedPreview(forcedPreview);
     },
   });
@@ -342,14 +405,14 @@ async function bootstrap(): Promise<void> {
   stageHost.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return;
     const now = performance.now();
-    dragStartPos = { x: e.clientX, y: e.clientY };
+    dragStartPos = settings.positionLocked ? null : { x: e.clientX, y: e.clientY };
     lastDragSample = { x: e.clientX, y: e.clientY, t: now };
     dragVelocity = { vx: 0, vy: 0 };
     scene.triggerDirectPet();
   });
 
   stageHost.addEventListener('pointermove', async (e) => {
-    if (!dragStartPos || !isTauriRuntime) return;
+    if (!dragStartPos || !isTauriRuntime || settings.positionLocked) return;
     const now = performance.now();
     if (lastDragSample) {
       const dtSec = Math.max(0.008, (now - lastDragSample.t) / 1000);
@@ -367,12 +430,15 @@ async function bootstrap(): Promise<void> {
       const domEl = scene.getDomElement();
       domEl.classList.add('dragging');
       scene.setDragging(true, vx, vy);
-      const pos = await startWindowDrag();
-      domEl.classList.remove('dragging');
-      scene.setDragging(false, 0, 0);
-      if (pos) {
-        await saveWindowPosition(pos.x, pos.y);
-      }
+      await runAction(async () => {
+        try {
+          const pos = await startWindowDrag();
+          if (pos) await saveWindowPosition(pos.x, pos.y);
+        } finally {
+          domEl.classList.remove('dragging');
+          scene.setDragging(false, 0, 0);
+        }
+      });
     }
   });
 
@@ -415,6 +481,7 @@ async function bootstrap(): Promise<void> {
     language: Language;
     menu: Menu;
     clickThrough: CheckMenuItem;
+    positionLock: MenuItem;
     cameras: Array<[CameraPresetId, CheckMenuItem]>;
     resources: Resource[];
   };
@@ -467,10 +534,12 @@ async function bootstrap(): Promise<void> {
         text: label('clickThrough'),
         action: () => void runAction(toggleClickThrough),
       }));
+      const positionLock = await item('lockPosition', () => applyPreferences({ positionLocked: !settings.positionLocked }));
+      const hide = await item('hidePet', () => invoke<void>('toggle_pet_visibility'));
       const menu = track(await Menu.new({
-        items: [settingsItem, skins, cameraMenu, workshop, { item: 'Separator' }, clickThrough],
+        items: [settingsItem, skins, cameraMenu, workshop, { item: 'Separator' }, clickThrough, positionLock, hide],
       }));
-      return { language: locale, menu, clickThrough, cameras, resources };
+      return { language: locale, menu, clickThrough, positionLock, cameras, resources };
     } catch (error) {
       await releaseResources(resources);
       throw error;
@@ -492,6 +561,7 @@ async function bootstrap(): Promise<void> {
         nativeMenu = await createNativeMenu(locale);
       }
       await nativeMenu.clickThrough.setChecked(settings.clickThrough);
+      await nativeMenu.positionLock.setText(translate(settings.positionLocked ? 'unlockPosition' : 'lockPosition'));
       await Promise.all(nativeMenu.cameras.map(([id, entry]) => entry.setChecked(id === settings.cameraPreset)));
       if (request !== nativePopupRequest) return;
       if (locale !== language) {
