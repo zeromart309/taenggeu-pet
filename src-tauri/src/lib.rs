@@ -196,7 +196,10 @@ fn update_appearance(
 }
 
 #[tauri::command]
-fn start_pet_drag(window: tauri::WebviewWindow, state: State<'_, AppState>) -> Result<bool, String> {
+async fn start_pet_drag(
+    window: tauri::WebviewWindow,
+    state: State<'_, AppState>,
+) -> Result<bool, String> {
     if window.label() != "main" {
         return Err("pet dragging requires the pet window".into());
     }
@@ -209,6 +212,10 @@ fn start_pet_drag(window: tauri::WebviewWindow, state: State<'_, AppState>) -> R
         return Ok(false);
     }
     window.start_dragging().map_err(|error| error.to_string())?;
+    #[cfg(target_os = "macos")]
+    tauri::async_runtime::spawn_blocking(platform::macos_window::wait_for_drag_completion)
+        .await
+        .map_err(|error| error.to_string())?;
     Ok(true)
 }
 

@@ -20,6 +20,22 @@ extern "C" {
     fn CGDisplayCreateUUIDFromDisplayID(display: u32) -> Option<NonNull<CFUUID>>;
 }
 
+#[link(name = "CoreGraphics", kind = "framework")]
+extern "C" {
+    fn CGEventSourceButtonState(state_id: i32, button: u32) -> bool;
+}
+
+pub fn wait_for_drag_completion() {
+    // Tauri queues the native drag and returns before the window finishes moving.
+    const COMBINED_SESSION_STATE: i32 = 0;
+    const LEFT_MOUSE_BUTTON: u32 = 0;
+    while unsafe { CGEventSourceButtonState(COMBINED_SESSION_STATE, LEFT_MOUSE_BUTTON) } {
+        std::thread::sleep(std::time::Duration::from_millis(16));
+    }
+    // AppKit can still apply the final window frame after the button goes up.
+    std::thread::sleep(std::time::Duration::from_millis(400));
+}
+
 struct DisplayInfo {
     id: String,
     visible_frame: NSRect,
