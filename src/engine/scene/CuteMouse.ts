@@ -42,38 +42,6 @@ function collectStandardMaterials(root: THREE.Object3D, clone: boolean): THREE.M
   return [...seen.values()];
 }
 
-function makeWheelSparkleTexture(): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 128;
-  canvas.height = 128;
-  const ctx = canvas.getContext('2d')!;
-  ctx.clearRect(0, 0, 128, 128);
-
-  const grad = ctx.createRadialGradient(64, 64, 6, 64, 64, 58);
-  grad.addColorStop(0, 'rgba(255, 248, 210, 0.92)');
-  grad.addColorStop(0.32, 'rgba(255, 226, 122, 0.56)');
-  grad.addColorStop(0.66, 'rgba(255, 212, 92, 0.18)');
-  grad.addColorStop(1, 'rgba(255, 212, 92, 0)');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 128, 128);
-
-  // One soft glint, kept inside the mouse silhouette.
-  ctx.beginPath();
-  ctx.moveTo(64, 14);
-  ctx.quadraticCurveTo(69, 59, 106, 64);
-  ctx.quadraticCurveTo(69, 69, 64, 114);
-  ctx.quadraticCurveTo(59, 69, 22, 64);
-  ctx.quadraticCurveTo(59, 59, 64, 14);
-  ctx.fillStyle = '#fffbea';
-  ctx.shadowColor = '#e99c31';
-  ctx.shadowBlur = 9;
-  ctx.fill();
-
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  return texture;
-}
-
 export class CuteEggMouse {
   readonly group = new THREE.Group();
   private modelRoot: THREE.Object3D | null = null;
@@ -84,15 +52,6 @@ export class CuteEggMouse {
   private wheelNode: THREE.Object3D | null = null;
   private wheelBaseY = 0;
   private wheelGlow = 0;
-  private readonly wheelSparkleTex = makeWheelSparkleTexture();
-  private readonly wheelSparkleMat = new THREE.SpriteMaterial({
-    map: this.wheelSparkleTex,
-    transparent: true,
-    depthTest: false,
-    depthWrite: false,
-    toneMapped: false,
-  });
-  private readonly wheelSparkle = new THREE.Sprite(this.wheelSparkleMat);
   private leftPart: ButtonPart | null = null;
   private rightPart: ButtonPart | null = null;
   private readonly buttonRestColor = new THREE.Color(0xf7f4ec);
@@ -107,10 +66,6 @@ export class CuteEggMouse {
   private disposed = false;
 
   constructor(onReady?: () => void) {
-    this.wheelSparkle.visible = false;
-    this.wheelSparkle.scale.setScalar(0.19);
-    this.wheelSparkle.renderOrder = 10;
-
     const loader = new GLTFLoader();
     void loader.loadAsync(mouseGlbUrl).then((gltf) => {
       if (this.disposed) {
@@ -130,8 +85,6 @@ export class CuteEggMouse {
       const wheelWellNode = this.modelRoot.getObjectByName('MouseWheelWell');
       this.wheelNode = this.modelRoot.getObjectByName('MouseWheel') ?? null;
       this.wheelBaseY = this.wheelNode?.position.y ?? 0;
-      // The GLB pivot is the axle. A sprite follows its travel without tilting with the wheel.
-      this.wheelNode?.add(this.wheelSparkle);
       const leftNode = this.modelRoot.getObjectByName('MouseLeftBtn');
       const rightNode = this.modelRoot.getObjectByName('MouseRightBtn');
 
@@ -183,6 +136,10 @@ export class CuteEggMouse {
     }
   }
 
+  get wheelAnchor(): THREE.Object3D | null {
+    return this.wheelNode;
+  }
+
   onWheel(delta: number): void {
     if (!Number.isFinite(delta) || delta === 0) return;
     const normalized = Math.abs(delta) > 15 ? delta / 40 : delta;
@@ -209,8 +166,6 @@ export class CuteEggMouse {
     for (const mat of this.wheelMats) {
       mat.emissiveIntensity = glow * 0.42;
     }
-    this.wheelSparkle.visible = glow > 0.02;
-    this.wheelSparkleMat.opacity = glow * 0.85;
     this.wheelSpin = THREE.MathUtils.damp(this.wheelSpin, 0, 10, dt);
   }
 
@@ -248,9 +203,6 @@ export class CuteEggMouse {
 
   dispose(): void {
     this.disposed = true;
-    this.wheelSparkle.removeFromParent();
-    this.wheelSparkleMat.dispose();
-    this.wheelSparkleTex.dispose();
     if (this.modelRoot) {
       this.disposeTree(this.modelRoot);
       this.modelRoot = null;

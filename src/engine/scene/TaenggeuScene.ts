@@ -412,6 +412,7 @@ export class TaenggeuScene implements TaenggeuStage {
     if (this.stateMachine.isPrivacyActive()) return;
     this.stateMachine.onActivity();
     this.keyboard.mouseDown(button);
+    if (button === 'middle') this.particles.wheel(this.keyboard.wheelAnchor);
     this.sound.play('mouse');
   }
 
@@ -423,6 +424,7 @@ export class TaenggeuScene implements TaenggeuStage {
     if (this.stateMachine.isPrivacyActive()) return;
     this.stateMachine.onActivity();
     this.keyboard.mouseWheel(delta);
+    if (Number.isFinite(delta) && delta !== 0) this.particles.wheel(this.keyboard.wheelAnchor);
   }
 
   public triggerMouseClick(): void {

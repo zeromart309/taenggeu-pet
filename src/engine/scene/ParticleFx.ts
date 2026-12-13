@@ -70,10 +70,22 @@ export class ParticleFx {
   private state: PetStateSnapshot['state'] = 'idle';
   private cooldown = 0;
   private keyCooldown = 0;
+  private wheelCooldown = 0;
+  private readonly wheelPosition = new THREE.Vector3();
   private pendingKey?: THREE.Vector3;
 
   keyDown(target: THREE.Vector3): void {
     this.pendingKey = target;
+  }
+
+  private inputSparkle({ x, y, z }: THREE.Vector3, offsetX = 0): void {
+    this.spawn('key', x + offsetX, y + .10, z, .38, .14);
+  }
+
+  wheel(anchor: THREE.Object3D | null): void {
+    if (!anchor || this.wheelCooldown > 0) return;
+    this.inputSparkle(anchor.getWorldPosition(this.wheelPosition));
+    this.wheelCooldown = .20;
   }
 
   hasActiveParticles(): boolean {
@@ -102,6 +114,7 @@ export class ParticleFx {
     }
     this.cooldown -= dt;
     this.keyCooldown -= dt;
+    this.wheelCooldown -= dt;
     if (snap.justTriggeredSurprised) {
       for (let i = 0; i < 6; i++) {
         this.spawn('sparkle', crown.x, crown.y + .14, crown.z, .95, .19, i * Math.PI / 3);
@@ -121,8 +134,7 @@ export class ParticleFx {
       this.cooldown = .9;
     }
     if (this.pendingKey && snap.state === 'typing' && this.keyCooldown <= 0) {
-      const { x, y, z } = this.pendingKey;
-      this.spawn('key', x + snap.activeSide * .045, y + .10, z, .38, .14);
+      this.inputSparkle(this.pendingKey, snap.activeSide * .045);
       this.keyCooldown = .075;
     }
     this.pendingKey = undefined;

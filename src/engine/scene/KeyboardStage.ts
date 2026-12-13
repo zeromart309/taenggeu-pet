@@ -451,6 +451,10 @@ export class KeyboardStage {
     state.held = false;
   }
 
+  get wheelAnchor(): THREE.Object3D | null {
+    return this.cuteMouse.wheelAnchor;
+  }
+
   mouseWheel(delta: number): void {
     this.cuteMouse.onWheel(delta);
   }
