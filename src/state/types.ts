@@ -69,6 +69,7 @@ export interface AppSettings {
   alwaysOnTop: boolean;
   clickThrough: boolean;
   showMouseClickHints: boolean;
+  showMouseWheelHints: boolean;
   showKeyBubbles: boolean;
   keyboardHorizontal: boolean;
   positionLocked: boolean;

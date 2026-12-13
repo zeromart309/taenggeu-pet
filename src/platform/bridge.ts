@@ -38,6 +38,7 @@ export function defaultSettings(): AppSettings {
     alwaysOnTop: true,
     clickThrough: false,
     showMouseClickHints: false,
+    showMouseWheelHints: false,
     showKeyBubbles: false,
     keyboardHorizontal: false,
     positionLocked: false,
@@ -227,7 +228,7 @@ export async function updateAppearance(params: {
 
 export type PreferencesPatch = Partial<Pick<AppSettings,
   | 'petScale' | 'scale' | 'keyboardScale' | 'mouseScale' | 'mouseGap' | 'opacity'
-  | 'showMouseClickHints' | 'showKeyBubbles' | 'keyboardHorizontal' | 'positionLocked'
+  | 'showMouseClickHints' | 'showMouseWheelHints' | 'showKeyBubbles' | 'keyboardHorizontal' | 'positionLocked'
   | 'cameraPreset' | 'keyboardLayout' | 'posture' | 'fpsCap'
   | 'theme' | 'language' | 'soundEnabled' | 'alwaysOnTop' | 'clickThrough' | 'globalInputEnabled'
   | 'privacyPasswordGuard' | 'powerSaveFullscreen' | 'hideOnFullscreen' | 'musicHeadphones'

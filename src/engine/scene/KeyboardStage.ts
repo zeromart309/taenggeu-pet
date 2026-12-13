@@ -172,6 +172,7 @@ export class KeyboardStage {
   private mouseBaseZ = 0;
   private readonly leftBtnState: CuteMouseButtonState = { held: false, dwell: 0, press: 0 };
   private readonly rightBtnState: CuteMouseButtonState = { held: false, dwell: 0, press: 0 };
+  private readonly middleBtnState: CuteMouseButtonState = { held: false, dwell: 0, press: 0 };
   private readonly pointerTarget = new THREE.Vector2();
 
   constructor(onReady?: () => void) {
@@ -419,26 +420,34 @@ export class KeyboardStage {
     }
     this.fallbackKeys.clear();
     for (const { mesh } of this.highlightPool) mesh.visible = false;
-    for (const button of [this.leftBtnState, this.rightBtnState]) {
+    for (const button of [this.leftBtnState, this.rightBtnState, this.middleBtnState]) {
       button.held = false;
       button.dwell = button.press = 0;
     }
     // Settle the mouse's wheel inertia while preserving its current orientation.
     const wheel = this.mouse.getObjectByName('MouseWheel');
     const wheelAngle = wheel?.rotation.x ?? 0;
-    this.cuteMouse.step(10, this.leftBtnState, this.rightBtnState);
+    this.cuteMouse.step(10, this.leftBtnState, this.rightBtnState, this.middleBtnState);
     if (wheel) wheel.rotation.x = wheelAngle;
   }
 
   mouseDown(button = 'left'): void {
-    const state = button === 'right' ? this.rightBtnState : this.leftBtnState;
+    const state = button === 'right'
+      ? this.rightBtnState
+      : button === 'middle'
+        ? this.middleBtnState
+        : this.leftBtnState;
     state.held = true;
     state.dwell = MIN_PRESS_DWELL;
     state.press = 1;
   }
 
   mouseUp(button = 'left'): void {
-    const state = button === 'right' ? this.rightBtnState : this.leftBtnState;
+    const state = button === 'right'
+      ? this.rightBtnState
+      : button === 'middle'
+        ? this.middleBtnState
+        : this.leftBtnState;
     state.held = false;
   }
 
@@ -525,7 +534,7 @@ export class KeyboardStage {
     this.mouse.position.z = THREE.MathUtils.damp(this.mouse.position.z, this.mouseBaseZ + this.pointerTarget.y, 12, dt);
     this.mouse.position.y = this.mouseBaseY;
 
-    this.cuteMouse.step(dt, this.leftBtnState, this.rightBtnState);
+    this.cuteMouse.step(dt, this.leftBtnState, this.rightBtnState, this.middleBtnState);
   }
 
   dispose(): void {

@@ -204,6 +204,8 @@ const copy = {
   inputFeedback: ["键鼠反馈", "Keyboard and mouse feedback", "키보드 및 마우스 피드백", "キーボードとマウスの反応"],
   showMouseClickHints: ["显示鼠标点击提示", "Show mouse clicks", "마우스 클릭 표시", "マウスクリックを表示"],
   showMouseClickHintsHint: ["点击鼠标时，在泰蛋旁短暂显示提示。", "Briefly show a bubble beside the pet when you click.", "마우스를 클릭하면 펫 옆에 잠시 말풍선을 표시합니다.", "クリックするとペットのそばに短く吹き出しを表示します。"],
+  showMouseWheelHints: ["显示滚轮方向", "Show scroll direction", "스크롤 방향 표시", "スクロール方向を表示"],
+  showMouseWheelHintsHint: ["滚动滚轮时，在鼠标上方显示极简箭头提示。", "Show a minimal arrow above the mouse while scrolling.", "휠을 스크롤할 때 마우스 위에 화살표를 표시합니다.", "ホイールを回すとマウスの上に矢印を表示します。"],
   showKeyBubbles: ["显示键盘字符", "Show pressed keys", "누른 키 표시", "押したキーを表示"],
   showKeyBubblesHint: ["按键时短暂显示键帽字符。", "Briefly show the label of each key you press.", "누른 키의 표기를 잠시 표시합니다.", "押したキーのラベルを短く表示します。"],
   keyboardHorizontal: ["键盘水平摆放", "Lay keyboard flat", "키보드를 평평하게 배치", "キーボードを水平に置く"],

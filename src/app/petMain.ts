@@ -129,10 +129,24 @@ async function bootstrap(): Promise<void> {
   feedback.className = 'pet-input-feedback';
   feedback.setAttribute('aria-hidden', 'true');
   stageHost.append(feedback);
-  type FeedbackKind = 'key' | 'mouse';
+  type FeedbackKind = 'key' | 'mouse' | 'wheel';
   const clearFeedback = (kind?: FeedbackKind) => {
     if (kind) feedback.querySelectorAll(`[data-kind="${kind}"]`).forEach((el) => el.remove());
     else feedback.replaceChildren();
+  };
+  const MODIFIER_VKS = new Set([16, 17, 18, 91, 92, 160, 161, 162, 163, 164, 165]);
+  const hasAnyVk = (vks: number[]) => vks.some((vk) => pressedVks.has(vk));
+  const formatChordPrefix = (macOS: boolean): { prefix: string; isChord: boolean } => {
+    const parts: string[] = [];
+    if (hasAnyVk([17, 162, 163])) parts.push('Ctrl');
+    if (hasAnyVk([18, 164, 165])) parts.push(macOS ? '⌥' : 'Alt');
+    if (hasAnyVk([16, 160, 161])) parts.push(macOS ? '⇧' : 'Shift');
+    if (hasAnyVk([91, 92])) parts.push(macOS ? '⌘' : 'Win');
+    if (parts.length === 0) return { prefix: '', isChord: false };
+    return {
+      prefix: macOS ? parts.join('') : `${parts.join('+')}+`,
+      isChord: true,
+    };
   };
   const localizeKeyLabel = (raw: string): string => {
     switch (raw) {
@@ -145,27 +159,76 @@ async function bootstrap(): Promise<void> {
   };
   const MAX_KEY_BUBBLES = 5;
   const MAX_MOUSE_BUBBLES = 3;
+  const COMBO_WINDOW_MS: Record<FeedbackKind, number> = {
+    key: 380,
+    mouse: 450,
+    wheel: 520,
+  };
   let keyBurstIndex = 0;
   let mouseBurstIndex = 0;
-  const showFeedback = (kind: FeedbackKind, label: string, vk?: number) => {
-    const maxCount = kind === 'key' ? MAX_KEY_BUBBLES : MAX_MOUSE_BUBBLES;
-    const existing = feedback.querySelectorAll(`[data-kind="${kind}"]`);
-    if (existing.length >= maxCount) {
-      for (let i = 0; i <= existing.length - maxCount; i++) {
-        existing[i]?.remove();
+  const restartBubbleAnimation = (bubble: HTMLElement) => {
+    bubble.style.animation = 'none';
+    void bubble.offsetWidth;
+    bubble.style.animation = '';
+  };
+  const formatComboText = (baseLabel: string, count: number): string => {
+    if (count <= 1) return baseLabel;
+    return `${baseLabel} ×${count > 99 ? '99+' : count}`;
+  };
+  const showFeedback = (
+    kind: FeedbackKind,
+    label: string,
+    options?: { vk?: number; comboKey?: string; isChord?: boolean },
+  ) => {
+    const now = performance.now();
+    const comboKey = options?.comboKey ?? `${kind}:${label}`;
+
+    if (kind === 'wheel') {
+      const existingWheel = feedback.querySelector<HTMLElement>('[data-kind="wheel"]');
+      if (existingWheel && existingWheel.dataset.comboKey === comboKey) {
+        const anchor = scene.getFeedbackAnchor({ kind: 'mouse' });
+        existingWheel.style.left = `${anchor.x * 100}%`;
+        existingWheel.style.top = `${anchor.y * 100}%`;
+        existingWheel.dataset.lastAt = String(now);
+        restartBubbleAnimation(existingWheel);
+        return;
+      }
+      clearFeedback('wheel');
+    } else {
+      const candidates = feedback.querySelectorAll<HTMLElement>(`[data-kind="${kind}"]`);
+      const last = candidates[candidates.length - 1];
+      const lastAt = Number(last?.dataset.lastAt ?? 0);
+      if (last && last.dataset.comboKey === comboKey && now - lastAt <= COMBO_WINDOW_MS[kind]) {
+        const nextCount = Number(last.dataset.count ?? 1) + 1;
+        last.dataset.count = String(nextCount);
+        last.dataset.lastAt = String(now);
+        last.textContent = formatComboText(label, nextCount);
+        restartBubbleAnimation(last);
+        return;
+      }
+      const maxCount = kind === 'key' ? MAX_KEY_BUBBLES : MAX_MOUSE_BUBBLES;
+      if (candidates.length >= maxCount) {
+        for (let i = 0; i <= candidates.length - maxCount; i++) {
+          candidates[i]?.remove();
+        }
       }
     }
-    const target = kind === 'mouse'
+
+    const target = kind === 'mouse' || kind === 'wheel'
       ? { kind: 'mouse' as const }
-      : vk !== undefined
-        ? { kind: 'key' as const, vk }
+      : options?.vk !== undefined
+        ? { kind: 'key' as const, vk: options.vk }
         : undefined;
     const anchor = scene.getFeedbackAnchor(target);
     const bubble = document.createElement('span');
     bubble.dataset.kind = kind;
+    bubble.dataset.comboKey = comboKey;
+    bubble.dataset.count = '1';
+    bubble.dataset.lastAt = String(now);
+    if (options?.isChord) bubble.dataset.chord = 'true';
     const burstIndex = kind === 'key' ? keyBurstIndex++ : mouseBurstIndex++;
     // Subtle alternating horizontal drift keeps rapid bursts readable in a stream.
-    const drift = ((burstIndex % 5) - 2) * (kind === 'key' ? 4 : 7);
+    const drift = kind === 'wheel' ? 0 : ((burstIndex % 5) - 2) * (kind === 'key' ? 4 : 7);
     bubble.style.left = `${anchor.x * 100}%`;
     bubble.style.top = `${anchor.y * 100}%`;
     bubble.style.setProperty('--drift-x', `${drift}px`);
@@ -214,6 +277,7 @@ async function bootstrap(): Promise<void> {
     feedback.style.setProperty('--feedback-ink', bubbleTextColor(hex));
     if (!settings.showKeyBubbles) clearFeedback('key');
     if (!settings.showMouseClickHints) clearFeedback('mouse');
+    if (!settings.showMouseWheelHints) clearFeedback('wheel');
     if (!settings.globalInputEnabled) clearFeedback();
     stageHost.classList.toggle('position-locked', settings.positionLocked);
     stageHost.style.opacity = String(settings.opacity);
@@ -363,9 +427,14 @@ async function bootstrap(): Promise<void> {
         if (privacyActive || forcedPreview === 'privacy' || !menu.classList.contains('hidden')) return;
         pressedVks.add(input.vk);
         scene.triggerKeyDown(input.vk, input.repeat);
-        if (settings.globalInputEnabled && settings.showKeyBubbles && !input.repeat) {
-          const label = scene.getKeyBubbleLabel(input.vk, currentPerms.platform === 'macos');
-          if (label) showFeedback('key', localizeKeyLabel(label), input.vk);
+        if (settings.globalInputEnabled && settings.showKeyBubbles && !input.repeat && !MODIFIER_VKS.has(input.vk)) {
+          const macOS = currentPerms.platform === 'macos';
+          const rawLabel = scene.getKeyBubbleLabel(input.vk, macOS);
+          if (rawLabel) {
+            const { prefix, isChord } = formatChordPrefix(macOS);
+            const label = `${prefix}${localizeKeyLabel(rawLabel)}`;
+            showFeedback('key', label, { vk: input.vk, comboKey: `key:${label}`, isChord });
+          }
         }
       } else if (input.kind === 'keyUp') {
         pressedVks.delete(input.vk);
@@ -389,6 +458,11 @@ async function bootstrap(): Promise<void> {
         scene.triggerMouseUp(input.button);
       } else if (input.kind === 'mouseWheel') {
         scene.triggerMouseWheel(input.delta);
+        if (settings.globalInputEnabled && settings.showMouseWheelHints && input.delta !== 0
+          && !privacyActive && forcedPreview !== 'privacy' && menu.classList.contains('hidden')) {
+          const arrow = input.delta > 0 ? '↑' : '↓';
+          showFeedback('wheel', arrow, { comboKey: `wheel:${arrow}` });
+        }
       } else if (input.kind === 'privacyTyping') {
         setPrivacy(true);
       }

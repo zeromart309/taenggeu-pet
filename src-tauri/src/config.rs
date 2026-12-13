@@ -50,6 +50,7 @@ pub struct AppSettings {
     pub always_on_top: bool,
     pub click_through: bool,
     pub show_mouse_click_hints: bool,
+    pub show_mouse_wheel_hints: bool,
     pub show_key_bubbles: bool,
     pub keyboard_horizontal: bool,
     pub position_locked: bool,
@@ -94,6 +95,7 @@ impl Default for AppSettings {
             always_on_top: true,
             click_through: false,
             show_mouse_click_hints: false,
+            show_mouse_wheel_hints: false,
             show_key_bubbles: false,
             keyboard_horizontal: false,
             position_locked: false,
@@ -147,6 +149,7 @@ pub struct PreferencesPatch {
     pub always_on_top: Option<bool>,
     pub click_through: Option<bool>,
     pub show_mouse_click_hints: Option<bool>,
+    pub show_mouse_wheel_hints: Option<bool>,
     pub show_key_bubbles: Option<bool>,
     pub keyboard_horizontal: Option<bool>,
     pub position_locked: Option<bool>,
@@ -223,6 +226,9 @@ impl PreferencesPatch {
         }
         if let Some(value) = self.show_mouse_click_hints {
             settings.show_mouse_click_hints = value;
+        }
+        if let Some(value) = self.show_mouse_wheel_hints {
+            settings.show_mouse_wheel_hints = value;
         }
         if let Some(value) = self.show_key_bubbles {
             settings.show_key_bubbles = value;
