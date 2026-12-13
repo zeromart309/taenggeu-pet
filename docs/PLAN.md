@@ -11,7 +11,9 @@
 | **3D 角色与周边外设体系** | 已完成 | Blender 5.2.1 LTS 产出 3 套校准蛋身基模（`taenggeu-fresh`、`taenggeu-baked-egg`、`taenggeu-baked-naked`，含站/坐双姿态脚部与 7 款官方表情）、4 套独立部件（`yellow-jagged-shell`、`polka-dot-cap`、`round-sunglasses`、`sauna-yangmeori`）及无表情圆润后掌锯齿鼠标 `taenggeu-mouse.glb`（[scripts/blender/README.md](../scripts/blender/README.md)） |
 | **3D 引擎与互动状态机** | 已完成 | `TaenggeuScene` + `KeyboardStage` + `CuteMouse` + `PetStateMachine`：支持视线跟随、双眨眼、晃鼠惊讶、连戳鼓气 `💢`、拖拽惯性、站/坐姿切换与双轴体音效；已修正各相态（含捂眼/打盹）蛋形保真与 3D Fresh 原皮官方乳白/奶黄校色 |
 | **TAENG-GEU STUDIO 皮肤工坊** | 已完成 | 极简周边化 UI（[workshop.html](../workshop.html)）、双向聚焦配色定制（[src/app/workshopMain.ts](../src/app/workshopMain.ts)）、7 款表情试戴、键盘/鼠标 `65%–145%` 独立缩放、`.json` / `.taengpack` 皮肤导出与导入闭环 |
-| **Tauri 原生基础模块** | 待实机联调 | Rust 侧已编写窗口/托盘/键鼠 Hook/隐私/全屏降耗模块（`src-tauri/src/`），macOS 实机闭环与 Windows/Linux 跨平台及更新发布流待推进 |
+| **原生桌面与分发** | 双平台已交付，部分场景待实机验收 | macOS Universal 与 Windows x64 支持托盘、全局输入、隐私保护、安装与更新。详见[发布手册](RELEASE.md) |
+| **v0.4.0 数据与陪伴** | 已发布 | 本地备份、外观方案、统计、六项成就与听歌联动 |
+| **v0.4.1 输入与窗口** | 功能已完成 | [键鼠反馈与位置控制](#v041桌宠输入反馈与窗口控制) · [更新说明](releases/v0.4.1.zh-CN.md) |
 
 ---
 
@@ -23,17 +25,20 @@
 - [x] 修复 3D「捂眼」及全部相态的蛋形压扁变形问题，保持官方轮廓零形变
 - [x] 校准 3D Fresh 原皮照明、`NeutralToneMapping` 与绒毛材质色彩，消除偏灰现象
 
-### 下一阶段待确认规划：P0（桌面原生闭环）& P3（跨平台、签名与更新基础设施）
+### 桌面与分发基础
+
+勾选表示该项所述的实现或验证已完成。实机验收单独列出，CI 通过仅覆盖对应自动化场景。
 
 #### P0：macOS 原生桌面闭环与操控细节
 - [x] **P0-1 窗口缩放、透明度与穿透临时拖动**：开放 `scale`（40%–160%）、`opacity`（30%–100%）与 `fpsCap`（30/60 FPS）热更新，并在开启鼠标穿透时支持按住 `Option` 临时拖拽解锁（`src/app/` + `src-tauri/`）
 - [x] **P0-2 隐私态增强与键盘隐身**：`privacy` 捂眼态彻底清除并静默 3D 键盘与鼠标高亮反馈，保持蛋形零变形且不叠加额外遮罩（[src/app/petMain.ts](../src/app/petMain.ts) + 3D 舞台）
-- [x] **P0-3 macOS AX 隐私探测熔断与 `tauri dev` 实机联调**：为 [src-tauri/src/guards/privacy.rs](../src-tauri/src/guards/privacy.rs) 增加 50ms AX 超时与指数退避熔断；实机运行 `pnpm tauri dev` 并修复 [src-tauri/src/input/input_hook.rs](../src-tauri/src/input/input_hook.rs) 中 `CFRunLoopRunInMode(kCFRunLoopCommonModes)` 导致 100% CPU 空转的问题，确认 `NSStatusWindowLevel` 浮窗正常驻留（交互式密码框/Option 拖拽待授权后实操复测）
+- [x] **P0-3 macOS AX 隐私探测熔断与 `tauri dev` 实机联调**：为 [src-tauri/src/guards/privacy.rs](../src-tauri/src/guards/privacy.rs) 增加 50ms AX 超时与指数退避熔断；实机运行 `pnpm tauri dev` 并修复 [src-tauri/src/input/input_hook.rs](../src-tauri/src/input/input_hook.rs) 中 `CFRunLoopRunInMode(kCFRunLoopCommonModes)` 导致 100% CPU 空转的问题，确认 `NSStatusWindowLevel` 浮窗正常驻留。
+- [ ] 在真实密码输入框复核隐私状态切换和输入反馈清理。
 
 #### P3：跨平台、打包签名与自动更新
-- [x] **P3-1 Windows 跨平台底层补全**：已实现 [windows_display.rs](../src-tauri/src/platform/windows_display.rs)、[win_autostart.rs](../src-tauri/src/win_autostart.rs)、以及 [input_hook.rs](../src-tauri/src/input/input_hook.rs) / [privacy.rs](../src-tauri/src/guards/privacy.rs) / [game_detect.rs](../src-tauri/src/guards/game_detect.rs) 的 `#[cfg(windows)]` 分支与接线（待 Windows Runner/真机编译运行验收）
+- [x] **P3-1 Windows 跨平台底层补全**：已实现 [windows_display.rs](../src-tauri/src/platform/windows_display.rs)、[win_autostart.rs](../src-tauri/src/win_autostart.rs)、以及 [input_hook.rs](../src-tauri/src/input/input_hook.rs) / [privacy.rs](../src-tauri/src/guards/privacy.rs) / [game_detect.rs](../src-tauri/src/guards/game_detect.rs) 的 `#[cfg(windows)]` 分支与接线。
 - [x] **P3-2 应用内检查更新与校验**：已实现并接入 [updater.rs](../src-tauri/src/updater.rs)（语义化版本比较、HTTPS + SHA-256 校验下载、后台静默巡检与托盘「检查更新」入口）
-- [x] **P3-3 签名脚本与 CI 打包**：保留 [macOS 签名脚本](../scripts/macos-codesign.sh)，[GitHub Actions 工作流](../.github/workflows/release.yml)用于手动构建和收集 macOS Universal 与 Windows x64 artifacts。
+- [x] **P3-3 签名脚本与 CI 打包**：保留 [macOS 签名脚本](../scripts/macos-codesign.sh)，[GitHub Actions 工作流](../.github/workflows/release.yml)支持正式版本标签触发、手动构建和收集 macOS Universal 与 Windows x64 artifacts。
 
 #### 泰蛋光标皮肤
 
@@ -53,19 +58,20 @@
 - [x] 官网生产部署至 [taenggeu-pet.pages.dev](https://taenggeu-pet.pages.dev/)，首页、下载页、在线工坊及清单接口已验证。
 - [x] 在 Pages 同时发布 macOS Universal、Windows x64 安装包和 v0.1.0 更新清单，逐包验证线上 SHA-256。
 - [x] 在独立 [GitHub 公开发行仓](https://github.com/zeromart309/taenggeu-pet-releases/releases/tag/v0.1.0) 发布相同附件。
-- [ ] 配置 CNB 国内镜像并验证匿名下载。
+- [ ] 评估 CNB、AtomGit 或 OSS，配置国内镜像，验证匿名下载及 `TAENGGEU_UPDATE_URL` 镜像更新。
 - [ ] 在干净的 macOS 和 Windows 环境验收首次安装、权限与升级。
-- [ ] 评估 CNB、AtomGit 或 OSS 镜像，验证国内下载和 `TAENGGEU_UPDATE_URL` 镜像更新。
+
 
 #### v0.2.0：Windows 安装体验与桌面应用内更新
 
-- [ ] Windows NSIS 默认仅当前用户安装，用户选择所有用户时请求 UAC。复用泰蛋图标，安装器支持简体中文、英语、韩语和日语，默认使用 Windows 语言并允许自选。
-- [ ] Windows 已安装版支持查看更新、确认安装、校验 SHA-256、覆盖升级和重启，保留安装范围、安装位置和用户设置。
-- [ ] macOS 支持应用内下载、验证发布签名、替换应用并重启。验证安装位置不可写时的下载回退及升级后的辅助功能与输入监控授权。
-- [ ] Windows x64 便携版复用安装包的同一次编译，发布独立 ZIP、SHA-256 和运行说明。便携版可检查版本并手动下载新版。
-- [ ] 官网、GitHub Release 和应用共用中文与英文发布说明。校验版本号、Git Tag、安装包和清单一致。
+- [x] Windows NSIS 默认仅当前用户安装，用户选择所有用户时请求 UAC。复用泰蛋图标，安装器支持简体中文、英语、韩语和日语，默认使用 Windows 语言并允许自选。
+- [x] Windows 已安装版支持查看更新、确认安装、校验 SHA-256、覆盖升级和重启，保留安装范围、安装位置和用户设置。
+- [x] macOS 支持应用内下载、验证发布签名、替换应用并重启。
+- [ ] 在 macOS 验证安装位置不可写时的下载回退。
+- [x] Windows x64 便携版复用安装包的同一次编译，发布独立 ZIP、SHA-256 和运行说明。便携版可检查版本并手动下载新版。
+- [x] 官网、GitHub Release 和应用共用中文与英文发布说明。校验版本号、Git Tag、安装包和清单一致。
 - [x] 正式 tag 触发双平台构建，发布命令按 CI run 校验产物并支持重跑。
-- [ ] 在 Actions 实测 macOS 的完整缓存与仅依赖缓存，并记录冷、热缓存耗时。
+- [ ] 在 Actions 单独对比 macOS 完整缓存与仅依赖缓存，记录两种策略的冷、热耗时。
 - [x] 优化 GitHub Actions 的 Rust 缓存及并行构建。[旧版基线](https://github.com/zeromart309/taenggeu-pet/actions/runs/47293903386) 用时 18 分 59 秒。[冷缓存](https://github.com/zeromart309/taenggeu-pet/actions/runs/47328262363) 10 分 06 秒，[热缓存](https://github.com/zeromart309/taenggeu-pet/actions/runs/47329797985) 3 分 53 秒，三个 Rust 缓存均命中。
 - [x] 在本机用隔离包验证 macOS 签名更新、覆盖安装和重启。从 0.1.99 升级到 0.2.0 后，同证书签名的测试包保留了辅助功能与输入监控授权。
 - [x] 验收 GitHub CI 的 Universal macOS 签名产物、更新归档签名和内嵌公钥。
@@ -73,7 +79,7 @@
 - [x] 在 Windows x64 CI 验收当前用户静默安装、保留 v0.1.0 自定义目录的覆盖升级和卸载清理。
 - [ ] 在 Windows 上验收交互式 UAC、应用内安装后重启和便携版普通权限启动。
 
-#### 下一版：Windows 安装路径、托盘图标与设置
+#### Windows 安装路径、托盘图标与设置
 
 - [x] 全用户安装通过 UAC 后可选择受保护的本地目录。Windows CI 已验证默认目录、自定义目录、重装保持路径与卸载清理。
 - [x] 托盘图标沿用 App 母版的无描边白蛋、金黄蛋壳和弧形高光。
@@ -84,15 +90,18 @@
 - [x] 外观设置可调整键鼠间距（50%–175%），3D 即时更新，100% 保留原始布局。
 - [x] 桌宠、工坊和官网试玩统一为 3D。旧版渲染模式字段不再影响启动。
 - [x] 设置与工坊共用十个可点选的 3D 机位，桌宠右键菜单可直达并显示当前机位。
-- [ ] 实机验收 Windows UAC 批准、取消和替代凭据，macOS 与 Windows 全屏切换，以及实际升级后的更新说明。
+- [ ] 实机复核 Windows UAC 批准、取消和替代凭据，Windows 全屏切换，以及两端实际升级后的更新说明。
 
-#### 桌宠输入反馈与窗口控制
+#### v0.4.1：桌宠输入反馈与窗口控制
 
 - [x] 互动设置可独立切换鼠标点击提示、按键字符气泡和键盘水平摆放。气泡跟随皮肤颜色，隐私状态会立即清除气泡。
 - [x] 桌宠右键菜单和托盘提供位置锁定／解锁及手动隐藏。通过托盘恢复显示，手动隐藏与全屏自动隐藏分别处理。
 - [x] macOS 实机验证托盘隐藏／显示、全屏自动隐藏及退出后恢复。进入全屏前手动隐藏的桌宠在退出全屏后仍保持隐藏。 系统事件自动化验证了 Option 临时拖动、位置锁定，以及重启恢复拖动后的坐标。
 - [x] 键鼠气泡改为 3D 键帽与鼠标模型动态锚点队列（键盘最多 5 个、鼠标最多 3 个并带错落上浮动画），常用大键（`Space`/`Enter`/`Backspace`/`Del`）支持四语显示；macOS 补全鼠标中键点击提示，设置页同步「锁定位置」开关，macOS 拖拽收尾增加超时保护。
 - [x] 组合键合并显示，单按修饰键不弹气泡，连续同键或同按钮聚合计数。滚轮方向箭头可独立开启，滚动与中键按压在滚轮中心触发星芒。
+- [x] 浏览器同屏对比按键与滚轮反馈，两者共用金色上浮粒子。
+- [ ] 在 macOS 和 Windows 原生窗口复核组合键、连击聚合、中键和滚轮反馈，验证隐私状态下无气泡或粒子残留。
+- [ ] 在 Windows 验证位置锁定、拖动后重启恢复与托盘隐藏。
 
 #### 桌面设置与交互修复
 
