@@ -51,7 +51,7 @@ import {
 type SettingKey = keyof PreferencesPatch;
 type ScaleKey = 'scale' | 'petScale' | 'keyboardScale' | 'mouseScale' | 'mouseGap' | 'opacity';
 type ToggleKey = 'showMouseClickHints' | 'showKeyBubbles' | 'keyboardHorizontal'
-  | 'clickThrough' | 'alwaysOnTop' | 'soundEnabled' | 'globalInputEnabled'
+  | 'positionLocked' | 'clickThrough' | 'alwaysOnTop' | 'soundEnabled' | 'globalInputEnabled'
   | 'privacyPasswordGuard' | 'powerSaveFullscreen' | 'hideOnFullscreen' | 'musicHeadphones'
   | 'cursorEnabled' | 'cursorRestoreOnQuit' | 'cursorKeepTextBeam';
 
@@ -794,6 +794,7 @@ async function bootstrap(): Promise<void> {
     bindCursorControls();
     renderControls.push(bindSkinDirectory(document.getElementById('skin-controls')!, translate, showError));
     addToggle('display-controls', 'alwaysOnTop', 'alwaysOnTop', 'alwaysOnTopHint');
+    addToggle('display-controls', 'positionLocked', 'lockPosition', 'lockPositionHint');
     addToggle('display-controls', 'clickThrough', 'clickThrough', 'clickThroughHint');
     addToggle('display-controls', 'powerSaveFullscreen', 'powerSaveFullscreen', 'powerSaveFullscreenHint');
     addToggle('display-controls', 'hideOnFullscreen', 'hideOnFullscreen', 'hideOnFullscreenHint');

@@ -17,10 +17,14 @@ export function normalizeMouseGap(value: unknown): number {
     : 1;
 }
 
+export type FeedbackAnchorTarget =
+  | { kind: 'mouse' }
+  | { kind: 'key'; vk: number };
+
 export interface TaenggeuStage {
   getDomElement(): HTMLCanvasElement;
   getKeyBubbleLabel(vk: number, macOS: boolean): string | undefined;
-  getFeedbackAnchor(): { x: number; y: number };
+  getFeedbackAnchor(target?: FeedbackAnchorTarget): { x: number; y: number };
   resize(): void;
   setCameraPreset(preset: CameraPresetId, force?: boolean): void;
   resetCameraView(): void;

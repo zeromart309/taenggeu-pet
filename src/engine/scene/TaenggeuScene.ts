@@ -191,7 +191,23 @@ export class TaenggeuScene implements TaenggeuStage {
     return keyBubbleLabel(vk, macOS);
   }
 
-  public getFeedbackAnchor(): { x: number; y: number } {
+  public getFeedbackAnchor(target?: { kind: 'mouse' } | { kind: 'key'; vk: number }): { x: number; y: number } {
+    if (target?.kind === 'mouse') {
+      const point = this.keyboard.getMouseWorldPosition();
+      point.project(this.camera);
+      return {
+        x: THREE.MathUtils.clamp((point.x + 1) / 2, .14, .86),
+        y: THREE.MathUtils.clamp((1 - point.y) / 2, .14, .88),
+      };
+    }
+    if (target?.kind === 'key') {
+      const point = this.keyboard.getKeyWorldPosition(target.vk);
+      point.project(this.camera);
+      return {
+        x: THREE.MathUtils.clamp((point.x + 1) / 2, .12, .88),
+        y: THREE.MathUtils.clamp((1 - point.y) / 2, .14, .86),
+      };
+    }
     const point = this.crown.clone();
     this.crownAnchor?.getWorldPosition(point);
     point.project(this.camera);

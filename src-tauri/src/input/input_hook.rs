@@ -237,6 +237,8 @@ mod macos_impl {
     const K_CG_EVENT_FLAGS_CHANGED: u32 = 12;
     const K_CG_EVENT_SCROLL_WHEEL: u32 = 22;
     const K_CG_EVENT_OTHER_MOUSE_DOWN: u32 = 25;
+    const K_CG_EVENT_OTHER_MOUSE_UP: u32 = 26;
+    const K_CG_MOUSE_EVENT_BUTTON_NUMBER: u32 = 3;
     const K_CG_EVENT_TAP_DISABLED_BY_TIMEOUT: u32 = 0xFFFFFFFE;
     const K_CG_EVENT_TAP_DISABLED_BY_USER_INPUT: u32 = 0xFFFFFFFF;
     const K_CG_KEYBOARD_EVENT_AUTOREPEAT: u32 = 8;
@@ -363,7 +365,16 @@ mod macos_impl {
                     let _ = tx.send(RawMsg::MouseUp("right"));
                 }
                 K_CG_EVENT_OTHER_MOUSE_DOWN => {
-                    let _ = tx.send(RawMsg::OtherMouseDown);
+                    if CGEventGetIntegerValueField(event, K_CG_MOUSE_EVENT_BUTTON_NUMBER) == 2 {
+                        let _ = tx.send(RawMsg::MouseDown("middle"));
+                    } else {
+                        let _ = tx.send(RawMsg::OtherMouseDown);
+                    }
+                }
+                K_CG_EVENT_OTHER_MOUSE_UP => {
+                    if CGEventGetIntegerValueField(event, K_CG_MOUSE_EVENT_BUTTON_NUMBER) == 2 {
+                        let _ = tx.send(RawMsg::MouseUp("middle"));
+                    }
                 }
                 K_CG_EVENT_SCROLL_WHEEL => {
                     let delta =
@@ -415,7 +426,8 @@ mod macos_impl {
             | (1 << K_CG_EVENT_KEY_UP)
             | (1 << K_CG_EVENT_FLAGS_CHANGED)
             | (1 << K_CG_EVENT_SCROLL_WHEEL)
-            | (1 << K_CG_EVENT_OTHER_MOUSE_DOWN);
+            | (1 << K_CG_EVENT_OTHER_MOUSE_DOWN)
+            | (1 << K_CG_EVENT_OTHER_MOUSE_UP);
 
         loop {
             let status = probe_permission_status();

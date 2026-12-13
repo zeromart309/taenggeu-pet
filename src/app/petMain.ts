@@ -131,16 +131,45 @@ async function bootstrap(): Promise<void> {
   stageHost.append(feedback);
   type FeedbackKind = 'key' | 'mouse';
   const clearFeedback = (kind?: FeedbackKind) => {
-    if (kind) feedback.querySelector(`[data-kind="${kind}"]`)?.remove();
+    if (kind) feedback.querySelectorAll(`[data-kind="${kind}"]`).forEach((el) => el.remove());
     else feedback.replaceChildren();
   };
-  const showFeedback = (kind: FeedbackKind, label: string) => {
-    clearFeedback(kind);
-    const anchor = scene.getFeedbackAnchor();
-    feedback.style.left = `${anchor.x * 100}%`;
-    feedback.style.top = `${anchor.y * 100}%`;
+  const localizeKeyLabel = (raw: string): string => {
+    switch (raw) {
+      case 'Space': return translate('keySpace');
+      case 'Enter': return translate('keyEnter');
+      case 'Backspace': return translate('keyBackspace');
+      case 'Del': return translate('keyDelete');
+      default: return raw;
+    }
+  };
+  const MAX_KEY_BUBBLES = 5;
+  const MAX_MOUSE_BUBBLES = 3;
+  let keyBurstIndex = 0;
+  let mouseBurstIndex = 0;
+  const showFeedback = (kind: FeedbackKind, label: string, vk?: number) => {
+    const maxCount = kind === 'key' ? MAX_KEY_BUBBLES : MAX_MOUSE_BUBBLES;
+    const existing = feedback.querySelectorAll(`[data-kind="${kind}"]`);
+    if (existing.length >= maxCount) {
+      for (let i = 0; i <= existing.length - maxCount; i++) {
+        existing[i]?.remove();
+      }
+    }
+    const target = kind === 'mouse'
+      ? { kind: 'mouse' as const }
+      : vk !== undefined
+        ? { kind: 'key' as const, vk }
+        : undefined;
+    const anchor = scene.getFeedbackAnchor(target);
     const bubble = document.createElement('span');
     bubble.dataset.kind = kind;
+    const burstIndex = kind === 'key' ? keyBurstIndex++ : mouseBurstIndex++;
+    // Subtle alternating horizontal drift keeps rapid bursts readable in a stream.
+    const drift = ((burstIndex % 5) - 2) * (kind === 'key' ? 4 : 7);
+    bubble.style.left = `${anchor.x * 100}%`;
+    bubble.style.top = `${anchor.y * 100}%`;
+    bubble.style.setProperty('--drift-x', `${drift}px`);
+    bubble.style.zIndex = String(10 + (burstIndex % 100));
     bubble.textContent = label;
     bubble.addEventListener('animationend', () => bubble.remove(), { once: true });
     feedback.append(bubble);
@@ -336,7 +365,7 @@ async function bootstrap(): Promise<void> {
         scene.triggerKeyDown(input.vk, input.repeat);
         if (settings.globalInputEnabled && settings.showKeyBubbles && !input.repeat) {
           const label = scene.getKeyBubbleLabel(input.vk, currentPerms.platform === 'macos');
-          if (label) showFeedback('key', label);
+          if (label) showFeedback('key', localizeKeyLabel(label), input.vk);
         }
       } else if (input.kind === 'keyUp') {
         pressedVks.delete(input.vk);
@@ -347,7 +376,14 @@ async function bootstrap(): Promise<void> {
         scene.triggerMouseDown(input.button);
         if (settings.globalInputEnabled && settings.showMouseClickHints && !privacyActive
           && forcedPreview !== 'privacy' && menu.classList.contains('hidden')) {
-          showFeedback('mouse', translate(input.button === 'right' ? 'rightMouseClick' : 'leftMouseClick'));
+          const buttonLabel = input.button === 'left'
+            ? 'leftMouseClick'
+            : input.button === 'right'
+              ? 'rightMouseClick'
+              : input.button === 'middle'
+                ? 'middleMouseClick'
+                : null;
+          if (buttonLabel) showFeedback('mouse', translate(buttonLabel));
         }
       } else if (input.kind === 'mouseUp') {
         scene.triggerMouseUp(input.button);

@@ -446,6 +446,30 @@ export class KeyboardStage {
     this.cuteMouse.onWheel(delta);
   }
 
+  getMouseWorldPosition(): THREE.Vector3 {
+    const pos = new THREE.Vector3();
+    this.mouse.updateWorldMatrix(true, false);
+    this.mouse.getWorldPosition(pos);
+    pos.y += .22;
+    return pos;
+  }
+
+  getKeyWorldPosition(vk: number): THREE.Vector3 {
+    const normalized = normalizeVk(vk);
+    const key = this.keys.find((entry) => entry.vk === normalized) ?? this.fallbackKeys.get(normalized);
+    const pos = new THREE.Vector3();
+    if (key) {
+      key.mesh.updateWorldMatrix(true, false);
+      key.mesh.getWorldPosition(pos);
+      pos.y += .14;
+      return pos;
+    }
+    this.tray.updateWorldMatrix(true, false);
+    this.tray.getWorldPosition(pos);
+    pos.y += .22;
+    return pos;
+  }
+
   private mouseTravelX(): number {
     return Math.min(this.pointerTarget.x, DEFAULT_MOUSE_GAP * this.mouseGap - .005);
   }
