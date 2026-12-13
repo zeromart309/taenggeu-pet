@@ -57,28 +57,17 @@ function makeWheelSparkleTexture(): THREE.CanvasTexture {
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 128, 128);
 
-  ctx.strokeStyle = '#d47b12';
-  ctx.lineJoin = 'round';
-  ctx.lineWidth = 8;
-  const drawStar = (cx: number, cy: number, outer: number, inner: number) => {
-    ctx.fillStyle = 'rgba(255, 252, 232, 0.98)';
-    ctx.beginPath();
-    for (let i = 0; i < 8; i++) {
-      const r = i % 2 === 0 ? outer : inner;
-      const angle = (i * Math.PI) / 4;
-      const x = cx + Math.cos(angle) * r;
-      const y = cy + Math.sin(angle) * r;
-      if (i === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
-    }
-    ctx.closePath();
-    ctx.stroke();
-    ctx.fill();
-  };
-
-  drawStar(64, 64, 35, 11);
-  drawStar(103, 26, 17, 6);
-  drawStar(26, 99, 13, 5);
+  // One soft glint, kept inside the mouse silhouette.
+  ctx.beginPath();
+  ctx.moveTo(64, 14);
+  ctx.quadraticCurveTo(69, 59, 106, 64);
+  ctx.quadraticCurveTo(69, 69, 64, 114);
+  ctx.quadraticCurveTo(59, 69, 22, 64);
+  ctx.quadraticCurveTo(59, 59, 64, 14);
+  ctx.fillStyle = '#fffbea';
+  ctx.shadowColor = '#e99c31';
+  ctx.shadowBlur = 9;
+  ctx.fill();
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
@@ -95,8 +84,6 @@ export class CuteEggMouse {
   private wheelNode: THREE.Object3D | null = null;
   private wheelBaseY = 0;
   private wheelGlow = 0;
-  private wheelGlowDir = 1;
-  private wheelPulsePhase = 0;
   private readonly wheelSparkleTex = makeWheelSparkleTexture();
   private readonly wheelSparkleMat = new THREE.SpriteMaterial({
     map: this.wheelSparkleTex,
@@ -121,6 +108,7 @@ export class CuteEggMouse {
 
   constructor(onReady?: () => void) {
     this.wheelSparkle.visible = false;
+    this.wheelSparkle.scale.setScalar(0.19);
     this.wheelSparkle.renderOrder = 10;
 
     const loader = new GLTFLoader();
@@ -199,7 +187,6 @@ export class CuteEggMouse {
     if (!Number.isFinite(delta) || delta === 0) return;
     const normalized = Math.abs(delta) > 15 ? delta / 40 : delta;
     this.wheelSpin = THREE.MathUtils.clamp(this.wheelSpin + normalized * 0.44, -10, 10);
-    this.wheelGlowDir = delta > 0 ? -1 : 1;
     this.wheelGlow = 1;
   }
 
@@ -217,22 +204,13 @@ export class CuteEggMouse {
       this.wheelNode.rotation.x += this.wheelSpin * dt * 8.5;
       this.wheelNode.position.y = this.wheelBaseY - middlePress * 0.007;
     }
-    this.wheelGlow = Math.max(0, this.wheelGlow - dt * 2.4);
-    const glow = Math.max(this.wheelGlow, middlePress * 0.95);
+    this.wheelGlow = Math.max(0, this.wheelGlow - dt / 0.26);
+    const glow = Math.max(this.wheelGlow, middlePress * 0.65);
     for (const mat of this.wheelMats) {
-      mat.emissiveIntensity = glow * 0.95;
+      mat.emissiveIntensity = glow * 0.42;
     }
-    if (glow > 0.02) {
-      this.wheelPulsePhase += dt * (glow * 3.8 + 1.2) * this.wheelGlowDir;
-      this.wheelSparkle.visible = true;
-      const scale = 0.42 + (1 - glow) * 0.16;
-      this.wheelSparkle.scale.setScalar(scale);
-      this.wheelSparkleMat.rotation = this.wheelPulsePhase;
-      this.wheelSparkleMat.opacity = glow * 0.92;
-    } else {
-      this.wheelSparkle.visible = false;
-      this.wheelSparkleMat.opacity = 0;
-    }
+    this.wheelSparkle.visible = glow > 0.02;
+    this.wheelSparkleMat.opacity = glow * 0.85;
     this.wheelSpin = THREE.MathUtils.damp(this.wheelSpin, 0, 10, dt);
   }
 
