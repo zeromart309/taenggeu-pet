@@ -80,7 +80,6 @@ async function bootstrap(): Promise<void> {
     }).catch(console.error);
   }
   const stageHost = document.getElementById('pet-stage-host') as HTMLDivElement;
-  const webBar = document.getElementById('web-preview-bar') as HTMLDivElement;
   const permissionPill = document.getElementById('permission-pill') as HTMLDivElement;
   const btnGrant = document.getElementById('btn-grant-permission') as HTMLButtonElement;
   const btnDismiss = document.getElementById('btn-dismiss-permission') as HTMLButtonElement;
@@ -147,11 +146,6 @@ async function bootstrap(): Promise<void> {
       actionError.hidden = false;
     }
   };
-
-  if (!isTauriRuntime) {
-    document.body.classList.add('web-preview-mode');
-    webBar.classList.remove('hidden');
-  }
 
   let settings = await getSettings();
   const feedback = document.createElement('div');
@@ -311,7 +305,6 @@ async function bootstrap(): Promise<void> {
     stageHost.classList.toggle('position-locked', settings.positionLocked);
     stageHost.style.opacity = String(settings.opacity);
     document.documentElement.dataset.theme = settings.theme;
-    if (!isTauriRuntime) stageHost.style.setProperty('--preview-size', `${settings.scale * 62.5}%`);
     clickThroughButton.textContent = translate(settings.clickThrough ? 'disableClickThrough' : 'enableClickThrough');
     for (const button of soundButtons) {
       const menuToggle = menu.contains(button);
@@ -450,7 +443,8 @@ async function bootstrap(): Promise<void> {
     }
   }
   function refreshMusic() {
-    const allowed = (settings.musicHeadphones || settings.audioBeat) && !privacyActive && !powerSaveActive
+    const headphones = settings.musicHeadphones || (import.meta.env.DEV && !isTauriRuntime);
+    const allowed = (headphones || settings.audioBeat) && !privacyActive && !powerSaveActive
       && forcedPreview !== 'privacy' && forcedPreview !== 'sleep';
     const active = allowed ? track : null;
     if (paused && (!allowed || active || !keepPausedSticker(paused.at, performance.now(), bubble.classList.contains('expanded')))) {
@@ -458,7 +452,7 @@ async function bootstrap(): Promise<void> {
       window.clearTimeout(pauseTimer);
     }
     const displayed = active ?? paused?.track;
-    scene.setMusicPlaying(!!active, !!active?.isTaeyeon, settings.musicHeadphones);
+    scene.setMusicPlaying(!!active, !!active?.isTaeyeon, headphones);
     if (!settings.audioBeat) scene.setAudioBeat(null);
     title.textContent = displayed?.title || displayed?.artist || '';
     artist.textContent = displayed?.title && displayed.artist.trim() ? `\u00a0· ${displayed.artist.trim()}` : '';
@@ -520,7 +514,6 @@ async function bootstrap(): Promise<void> {
     if (revision === eventRevision) await applySettings(next);
   };
 
-  let syncWebPostureBtn = () => {};
   let appliedSettings = settings;
   let privacyStatus = false;
   let powerSaveStatus: PowerSavePayload | undefined;
@@ -536,7 +529,6 @@ async function bootstrap(): Promise<void> {
   let eventRevision = 0;
   const syncPresentation = () => {
     syncStageHost();
-    syncWebPostureBtn();
     syncStatus();
   };
   const applySettings = async (next: AppSettings) => {
@@ -557,36 +549,6 @@ async function bootstrap(): Promise<void> {
     if (revision === eventRevision) await applySettings(next);
   };
   const togglePosture = () => applyPreferences({ posture: nextPosture(settings.posture) });
-
-  if (!isTauriRuntime) {
-    const postureBtn = document.getElementById('web-posture-btn') as HTMLButtonElement | null;
-    const privBtn = document.getElementById('web-privacy-btn') as HTMLButtonElement;
-    const sleepBtn = document.getElementById('web-sleep-btn') as HTMLButtonElement;
-    syncWebPostureBtn = () => {
-      if (!postureBtn) return;
-      const cur = settings.posture ?? 'standing';
-      postureBtn.classList.toggle('active', cur !== 'standing');
-      postureBtn.textContent = translate('postureLabel', { posture: translate(cur) });
-    };
-    syncWebPostureBtn();
-
-    postureBtn?.addEventListener('click', () => void runAction(togglePosture));
-
-    document.querySelectorAll<HTMLButtonElement>('[data-web-preset]').forEach((btn) => {
-      btn.addEventListener('click', () => void runAction(() => applyPresetById(btn.dataset.webPreset!)));
-    });
-    privBtn?.addEventListener('click', () => {
-      setPrivacy(!privacyActive);
-      privBtn.classList.toggle('active', privacyActive);
-    });
-    sleepBtn?.addEventListener('click', () => {
-      powerSaveActive = !powerSaveActive;
-      sleepBtn.classList.toggle('active', powerSaveActive);
-      scene.setPowerSave(powerSaveActive);
-      void focus.tick();
-      refreshMusic();
-    });
-  }
 
   function setPrivacy(active: boolean): void {
     privacyActive = active;
@@ -617,6 +579,18 @@ async function bootstrap(): Promise<void> {
         refreshMusic();
       }
     }).catch(console.error);
+  }
+
+  function onPreviewState(stateName: string) {
+    const s = stateName as PetAnimationState;
+    forcedPreview = s === 'idle' ? null : s;
+    if (forcedPreview === 'privacy') {
+      pressedVks.clear();
+      clearFeedback();
+    }
+    scene.setForcedPreview(forcedPreview);
+    void focus.tick();
+    refreshMusic();
   }
 
   await subscribeRuntimeEvents({
@@ -686,17 +660,7 @@ async function bootstrap(): Promise<void> {
       powerSaveStatus = payload;
       syncStatus();
     },
-    onPreviewState: (stateName) => {
-      const s = stateName as PetAnimationState;
-      forcedPreview = s === 'idle' ? null : s;
-      if (forcedPreview === 'privacy') {
-        pressedVks.clear();
-        clearFeedback();
-      }
-      scene.setForcedPreview(forcedPreview);
-      void focus.tick();
-      refreshMusic();
-    },
+    onPreviewState,
   });
   void runAction(() => syncCursor(settings));
 
@@ -778,7 +742,7 @@ async function bootstrap(): Promise<void> {
   stageHost.addEventListener('pointerdown', (e) => {
     const targetNode = e.target as Node | null;
     const isOverlay = Boolean(
-      targetNode && (webBar.contains(targetNode) || permissionPill.contains(targetNode) || menu.contains(targetNode)),
+      targetNode && (permissionPill.contains(targetNode) || menu.contains(targetNode)),
     );
     const hit = syncHoverState(e.clientX, e.clientY, e.target);
     let rejectReason: string | null = null;
@@ -1089,7 +1053,7 @@ async function bootstrap(): Promise<void> {
   });
 
   window.addEventListener('contextmenu', (e) => {
-    if (e.defaultPrevented || webBar.contains(e.target as Node) || permissionPill.contains(e.target as Node)) return;
+    if (e.defaultPrevented || permissionPill.contains(e.target as Node)) return;
     e.preventDefault();
     openContextMenu(e.clientX, e.clientY);
   });
@@ -1155,6 +1119,21 @@ async function bootstrap(): Promise<void> {
     button.addEventListener('click', () => {
       closeMenu(true);
       void runAction(action);
+    });
+  }
+
+  if (import.meta.env.DEV && !isTauriRuntime) {
+    const { mountWorkbench } = await import('./devWorkbench');
+    mountWorkbench({
+      stageHost, scene, focus, applyPresetById, applyPreferences, runAction, onPreviewState,
+      settings: () => settings,
+      playing: () => track,
+      play(next) {
+        track = next;
+        paused = null;
+        window.clearTimeout(pauseTimer);
+        refreshMusic();
+      },
     });
   }
 
