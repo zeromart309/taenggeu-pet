@@ -32,21 +32,15 @@ enum RawMsg {
     PrivacyTyping,
 }
 
-#[cfg(target_os = "macos")]
+// Updated by the macOS Option and Windows Alt hooks. Other platforms keep false.
 static OPTION_HELD: AtomicBool = AtomicBool::new(false);
 
-#[cfg(target_os = "macos")]
 pub fn option_held() -> bool {
     OPTION_HELD.load(Ordering::Relaxed)
 }
 
 #[cfg(windows)]
-static OPTION_HELD: AtomicBool = AtomicBool::new(false);
-
-#[cfg(windows)]
-pub fn alt_held() -> bool {
-    OPTION_HELD.load(Ordering::Relaxed)
-}
+pub use self::option_held as alt_held;
 
 static HOOK_TX: OnceLock<mpsc::Sender<RawMsg>> = OnceLock::new();
 static GLOBAL_ENABLED: AtomicBool = AtomicBool::new(true);
