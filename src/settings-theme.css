@@ -1,14 +1,15 @@
 /* ==========================================================================
-   TaenggeuPet Unified Design System Tokens
-   Brand Palette: Eggshell Cream + Baked-Egg Caramel + Purple Ocean Lavender
+   TaenggeuPet Unified Design System Tokens — Style D
+   Modern Cream Micro-Skeuomorphic Cozy (Nintendo / Spirit City / Soft Journal)
    ========================================================================== */
 
 :root {
   /* Radius Scale */
-  --radius-xs: 6px;
-  --radius-sm: 8px;
-  --radius-md: 12px;
-  --radius-lg: 16px;
+  --radius-xs: 8px;
+  --radius-sm: 12px;
+  --radius-md: 14px;
+  --radius-lg: 18px;
+  --radius-xl: 20px;
   --radius-pill: 999px;
 
   /* Motion & Easing */
@@ -24,121 +25,139 @@
 }
 
 :root[data-theme] {
-  /* Core Surfaces — Eggshell Cream */
-  --desktop-bg: #f5efe4;
-  --desktop-bg-elevated: #faf6ee;
-  --desktop-panel: #fffdf8;
-  --desktop-surface-soft: #f3ebdc;
-  --desktop-text: #2c2119;
-  --desktop-muted: #705b4b;
+  /* Core Surfaces — Warm Cream & Pure Card */
+  --desktop-bg: #fffaf2;
+  --desktop-bg-elevated: #fdf2df;
+  --desktop-panel: #ffffff;
+  --desktop-surface-soft: #fdf2df;
+  --desktop-surface-inset: #f9ebd2;
+  --desktop-text: #3e3128;
+  --desktop-muted: #7c6655;
 
   /* Borders & Controls */
-  --desktop-border: rgba(112, 91, 75, 0.16);
-  --desktop-border-strong: rgba(112, 91, 75, 0.28);
-  --desktop-control-border: rgba(112, 91, 75, 0.3);
-  --desktop-hover: rgba(143, 81, 27, 0.08);
+  --desktop-border: #f0e2cc;
+  --desktop-border-strong: #e7d3b4;
+  --desktop-control-border: #e7d3b4;
+  --desktop-hover: #fff6e6;
 
-  /* Brand Accents — Baked-Egg Caramel & Restrained Lavender */
-  --desktop-accent: #8f511b;
-  --desktop-accent-hover: #a86122;
-  --desktop-emphasis: #f7e6c4;
-  --desktop-lavender: #7b61b5;
-  --desktop-lavender-soft: rgba(123, 97, 181, 0.12);
-  --desktop-lavender-border: rgba(123, 97, 181, 0.28);
+  /* Brand Accents — Warm Egg Yolk & Restrained Taeyeon Lavender */
+  --desktop-accent: #f59e0b;
+  --desktop-accent-hover: #d97706;
+  --desktop-accent-lip: #d97706;
+  --desktop-accent-ink: #3e3128;
+  --desktop-emphasis: #fef3c7;
+  --desktop-lavender: #7c3aed;
+  --desktop-lavender-soft: #f3e8ff;
+  --desktop-lavender-border: #ddd6fe;
+  --desktop-lavender-lip: #c4b5fd;
 
   /* Semantic & Interactive */
-  --desktop-focus: #7b61b5;
-  --desktop-error: #b43325;
-  --desktop-success: #256f49;
-  --desktop-switch: #c4b5a2;
-  --desktop-switch-knob: #fffdf8;
+  --desktop-focus: #7c3aed;
+  --desktop-error: #dc2626;
+  --desktop-success: #16a34a;
+  --desktop-switch: #e7d3b4;
+  --desktop-switch-knob: #ffffff;
 
-  /* Glassmorphism & Elevation */
-  --glass-bg: rgba(255, 253, 248, 0.82);
-  --glass-bg-strong: rgba(255, 253, 248, 0.92);
-  --glass-border: rgba(255, 255, 255, 0.72);
-  --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.85);
-  --desktop-shadow: rgba(54, 34, 18, 0.16);
-  --shadow-card: 0 1px 2px rgba(54, 34, 18, 0.04), 0 6px 18px rgba(54, 34, 18, 0.05);
-  --shadow-menu: 0 12px 32px rgba(44, 33, 25, 0.18), 0 2px 6px rgba(44, 33, 25, 0.08);
+  /* Micro-Skeuomorphic Tactile Elevation */
+  --glass-bg: rgba(255, 250, 242, 0.92);
+  --glass-bg-strong: rgba(255, 255, 255, 0.96);
+  --glass-border: #f0e2cc;
+  --glass-highlight: inset 0 1.5px 0 rgba(255, 255, 255, 0.95);
+  --desktop-shadow: rgba(62, 49, 40, 0.14);
+  --shadow-control: 0 2px 0 #f0e2cc;
+  --shadow-control-active: 0 3px 0 #e7d3b4;
+  --shadow-card: 0 3px 0 #f0e2cc, 0 8px 20px rgba(62, 49, 40, 0.05);
+  --shadow-menu: 0 4px 0 #e7d3b4, 0 14px 32px rgba(62, 49, 40, 0.14);
   color-scheme: light;
 }
 
 :root[data-theme='dark'] {
-  /* Core Surfaces — Warm Espresso */
-  --desktop-bg: #1c1613;
-  --desktop-bg-elevated: #231c18;
-  --desktop-panel: #29211c;
-  --desktop-surface-soft: #332922;
-  --desktop-text: #f8efe4;
-  --desktop-muted: #bfa995;
+  /* Core Surfaces — Warm Roasted Cocoa & Caramel Charcoal */
+  --desktop-bg: #1f1a17;
+  --desktop-bg-elevated: #28211d;
+  --desktop-panel: #302823;
+  --desktop-surface-soft: #251f1b;
+  --desktop-surface-inset: #191411;
+  --desktop-text: #fbf3e8;
+  --desktop-muted: #c4b09d;
 
   /* Borders & Controls */
-  --desktop-border: rgba(248, 239, 228, 0.11);
-  --desktop-border-strong: rgba(248, 239, 228, 0.22);
-  --desktop-control-border: rgba(248, 239, 228, 0.24);
-  --desktop-hover: rgba(240, 190, 116, 0.11);
+  --desktop-border: #443831;
+  --desktop-border-strong: #56473e;
+  --desktop-control-border: #56473e;
+  --desktop-hover: #3a302a;
 
-  /* Brand Accents — Warm Honey Caramel & Soft Lavender */
-  --desktop-accent: #f0be74;
-  --desktop-accent-hover: #f6cd8c;
-  --desktop-emphasis: rgba(240, 190, 116, 0.18);
-  --desktop-lavender: #b49ee3;
-  --desktop-lavender-soft: rgba(180, 158, 227, 0.15);
-  --desktop-lavender-border: rgba(180, 158, 227, 0.3);
+  /* Brand Accents — Soft Glow Egg Yolk & Soft Lavender */
+  --desktop-accent: #fbbf24;
+  --desktop-accent-hover: #fcd34d;
+  --desktop-accent-lip: #b45309;
+  --desktop-accent-ink: #28211d;
+  --desktop-emphasis: rgba(251, 191, 36, 0.16);
+  --desktop-lavender: #c4b5fd;
+  --desktop-lavender-soft: rgba(196, 181, 253, 0.16);
+  --desktop-lavender-border: rgba(196, 181, 253, 0.34);
+  --desktop-lavender-lip: #5b4690;
 
   /* Semantic & Interactive */
-  --desktop-focus: #b49ee3;
-  --desktop-error: #ff9f8e;
-  --desktop-success: #6ee7b7;
-  --desktop-switch: #57483d;
+  --desktop-focus: #c4b5fd;
+  --desktop-error: #fca5a5;
+  --desktop-success: #86efac;
+  --desktop-switch: #4a3d35;
   --desktop-switch-knob: #fffaf2;
 
-  /* Glassmorphism & Elevation */
-  --glass-bg: rgba(38, 30, 25, 0.8);
-  --glass-bg-strong: rgba(41, 33, 28, 0.9);
-  --glass-border: rgba(255, 255, 255, 0.1);
-  --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.07);
-  --desktop-shadow: rgba(0, 0, 0, 0.45);
-  --shadow-card: 0 2px 6px rgba(0, 0, 0, 0.24), 0 10px 24px rgba(0, 0, 0, 0.18);
-  --shadow-menu: 0 16px 38px rgba(0, 0, 0, 0.52), 0 2px 8px rgba(0, 0, 0, 0.28);
+  /* Micro-Skeuomorphic Tactile Elevation */
+  --glass-bg: rgba(40, 33, 29, 0.92);
+  --glass-bg-strong: rgba(48, 40, 35, 0.96);
+  --glass-border: #443831;
+  --glass-highlight: inset 0 1.5px 0 rgba(255, 248, 238, 0.08);
+  --desktop-shadow: rgba(0, 0, 0, 0.42);
+  --shadow-control: 0 2px 0 #15110f;
+  --shadow-control-active: 0 3px 0 #120e0c;
+  --shadow-card: 0 3px 0 #15110f, 0 10px 24px rgba(0, 0, 0, 0.28);
+  --shadow-menu: 0 4px 0 #15110f, 0 16px 36px rgba(0, 0, 0, 0.48);
   color-scheme: dark;
 }
 
 @media (prefers-color-scheme: dark) {
   :root[data-theme='system'] {
-    --desktop-bg: #1c1613;
-    --desktop-bg-elevated: #231c18;
-    --desktop-panel: #29211c;
-    --desktop-surface-soft: #332922;
-    --desktop-text: #f8efe4;
-    --desktop-muted: #bfa995;
+    --desktop-bg: #1f1a17;
+    --desktop-bg-elevated: #28211d;
+    --desktop-panel: #302823;
+    --desktop-surface-soft: #251f1b;
+    --desktop-surface-inset: #191411;
+    --desktop-text: #fbf3e8;
+    --desktop-muted: #c4b09d;
 
-    --desktop-border: rgba(248, 239, 228, 0.11);
-    --desktop-border-strong: rgba(248, 239, 228, 0.22);
-    --desktop-control-border: rgba(248, 239, 228, 0.24);
-    --desktop-hover: rgba(240, 190, 116, 0.11);
+    --desktop-border: #443831;
+    --desktop-border-strong: #56473e;
+    --desktop-control-border: #56473e;
+    --desktop-hover: #3a302a;
 
-    --desktop-accent: #f0be74;
-    --desktop-accent-hover: #f6cd8c;
-    --desktop-emphasis: rgba(240, 190, 116, 0.18);
-    --desktop-lavender: #b49ee3;
-    --desktop-lavender-soft: rgba(180, 158, 227, 0.15);
-    --desktop-lavender-border: rgba(180, 158, 227, 0.3);
+    --desktop-accent: #fbbf24;
+    --desktop-accent-hover: #fcd34d;
+    --desktop-accent-lip: #b45309;
+    --desktop-accent-ink: #28211d;
+    --desktop-emphasis: rgba(251, 191, 36, 0.16);
+    --desktop-lavender: #c4b5fd;
+    --desktop-lavender-soft: rgba(196, 181, 253, 0.16);
+    --desktop-lavender-border: rgba(196, 181, 253, 0.34);
+    --desktop-lavender-lip: #5b4690;
 
-    --desktop-focus: #b49ee3;
-    --desktop-error: #ff9f8e;
-    --desktop-success: #6ee7b7;
-    --desktop-switch: #57483d;
+    --desktop-focus: #c4b5fd;
+    --desktop-error: #fca5a5;
+    --desktop-success: #86efac;
+    --desktop-switch: #4a3d35;
     --desktop-switch-knob: #fffaf2;
 
-    --glass-bg: rgba(38, 30, 25, 0.8);
-    --glass-bg-strong: rgba(41, 33, 28, 0.9);
-    --glass-border: rgba(255, 255, 255, 0.1);
-    --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.07);
-    --desktop-shadow: rgba(0, 0, 0, 0.45);
-    --shadow-card: 0 2px 6px rgba(0, 0, 0, 0.24), 0 10px 24px rgba(0, 0, 0, 0.18);
-    --shadow-menu: 0 16px 38px rgba(0, 0, 0, 0.52), 0 2px 8px rgba(0, 0, 0, 0.28);
+    --glass-bg: rgba(40, 33, 29, 0.92);
+    --glass-bg-strong: rgba(48, 40, 35, 0.96);
+    --glass-border: #443831;
+    --glass-highlight: inset 0 1.5px 0 rgba(255, 248, 238, 0.08);
+    --desktop-shadow: rgba(0, 0, 0, 0.42);
+    --shadow-control: 0 2px 0 #15110f;
+    --shadow-control-active: 0 3px 0 #120e0c;
+    --shadow-card: 0 3px 0 #15110f, 0 10px 24px rgba(0, 0, 0, 0.28);
+    --shadow-menu: 0 4px 0 #15110f, 0 16px 36px rgba(0, 0, 0, 0.48);
     color-scheme: dark;
   }
 }
