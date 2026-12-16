@@ -1817,8 +1817,8 @@ body.web-preview-mode {
 }
 
 .now-playing.stars::before {
-  color: #945bc4;
-  text-shadow: 0 0 6px #bf87ffbf;
+  color: #cd963e;
+  text-shadow: 0 0 3px #fff8dc, 0 0 7px #ffc75b99;
 }
 
 .now-playing span,

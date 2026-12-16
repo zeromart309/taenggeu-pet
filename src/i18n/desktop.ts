@@ -85,8 +85,6 @@ const copy = {
   beat_unavailable: ["音频设备不可用，暂用 100 BPM。请检查设备后重新开启。", "Using 100 BPM. Check your audio device and toggle this setting again.", "오디오 장치를 사용할 수 없어 100 BPM을 사용해요. 장치를 확인하고 다시 켜 주세요.", "音声機器を使用できないため 100 BPM を使用中です。機器を確認して再度オンにしてください。"],
   musicHeadphones: ["听歌时戴耳机", "Headphones while music plays", "음악 재생 시 헤드폰", "音楽再生中にヘッドホンを着用"],
   musicHeadphonesHint: ["支持 Windows 媒体会话。Mac 上音乐和 Spotify 可能请求自动化权限，安装 media-control 可读取系统媒体会话。", "Windows media sessions. On Mac, Music and Spotify may request Automation access. Install media-control for system sessions.", "Windows 미디어 세션 지원. Mac 음악 및 Spotify는 자동화 권한이 필요할 수 있습니다. 시스템 세션은 media-control을 설치하세요.", "Windows メディアセッションに対応。Mac のミュージックと Spotify はオートメーション権限が必要な場合があります。システム連携には media-control をインストールしてください。"],
-  taeyeonStars: ["TAEYEON 紫海星光", "TAEYEON starlight", "태연 보랏빛 별빛", "TAEYEON の紫の星明かり"],
-  taeyeonStarsHint: ["听泰妍的歌时，泰蛋会露出陶醉表情，周围闪烁紫银星光。", "Add violet and silver stars and a blissful look during TAEYEON songs.", "태연의 노래에 맞춰 행복한 표정과 보라색·은색 별빛을 표시합니다.", "テヨンの曲でうっとりした表情と紫と銀の星を表示します。"],
   nowPlaying: ["正在播放", "Now playing", "재생 중", "再生中"],
   usageTitle: ["使用统计", "Usage statistics", "사용 통계", "利用統計"],
   usageEnable: ["记录使用统计", "Record usage", "사용 통계 기록", "利用状況を記録"],

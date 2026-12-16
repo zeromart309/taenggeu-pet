@@ -159,10 +159,10 @@ test('music nods every beat and sways over two beats through typing and tempo ch
   assert.equal(pet.step(.5).musicSway, -left.musicSway);
 });
 
-test('purple sea expressions cycle and rhythm freezes during privacy and sleep', () => {
+test('Taeyeon keeps a cozy expression and rhythm freezes during privacy and sleep', () => {
   const pet = new PetStateMachine();
   pet.setMusic('taeyeon', 120);
-  assert.equal(pet.step(.25).musicExpression, 'heart');
+  assert.equal(pet.step(.25).musicExpression, 'cozy');
   assert.equal(pet.step(.5).musicExpression, 'cozy');
   for (const setter of ['setPrivacy', 'setPowerSave']) {
     pet[setter](true);
@@ -174,6 +174,7 @@ test('purple sea expressions cycle and rhythm freezes during privacy and sleep',
     pet[setter](false);
     assert.equal(pet.step(0).musicBeat, 1.5);
   }
+  assert.equal(pet.step(2).musicExpression, 'cozy');
   assert.equal(pet.step(42).musicBeat, null);
   pet.onKeyDown(1);
   assert.equal(pet.step(.1).musicMode, 'taeyeon');

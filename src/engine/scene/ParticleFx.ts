@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import type { PetStateSnapshot } from '../../state/petStateMachine';
 
-type Kind = 'heart' | 'sparkle' | 'sleep' | 'key' | 'anger' | 'note' | 'purpleNote' | 'violet' | 'silver';
+type Kind = 'heart' | 'sparkle' | 'sleep' | 'key' | 'anger' | 'note' | 'warmNote' | 'glint';
 
 const noteShapes = ['quarter', 'eighth', 'pair', 'sixteenths'] as const;
 type NoteShape = typeof noteShapes[number];
 
-function drawNote(ctx: CanvasRenderingContext2D, shape: NoteShape, purple: boolean): void {
+function drawNote(ctx: CanvasRenderingContext2D, shape: NoteShape, warm: boolean): void {
   const path = new Path2D();
   function stem(x: number, y: number, top: number): void {
     path.moveTo(x, y);
@@ -32,22 +32,12 @@ function drawNote(ctx: CanvasRenderingContext2D, shape: NoteShape, purple: boole
     }
   }
   ctx.fillStyle = '#1f1a17';
-  if (purple) {
-    const ink = ctx.createLinearGradient(-14, 28, 12, -27);
-    ink.addColorStop(0, '#6524cf');
-    ink.addColorStop(.55, '#a052f5');
-    ink.addColorStop(.82, '#d6aaff');
-    ink.addColorStop(1, '#8433ed');
-    ctx.fillStyle = ink;
-    ctx.shadowColor = '#a141ff';
-    ctx.shadowBlur = 18;
+  if (warm) {
+    ctx.shadowColor = '#ffc457';
+    ctx.shadowBlur = 15;
     ctx.fill(path);
-    ctx.shadowBlur = 7;
-    ctx.fill(path);
-    ctx.shadowBlur = 0;
-    ctx.strokeStyle = '#f7eaff';
-    ctx.lineWidth = 1.5;
-    ctx.stroke(path);
+    ctx.shadowColor = '#fff2c6';
+    ctx.shadowBlur = 5;
   }
   ctx.fill(path);
 }
@@ -66,8 +56,8 @@ function texture(kind: Kind, shape: NoteShape = 'quarter'): THREE.CanvasTexture 
     ctx.bezierCurveTo(8, -31, 25, -33, 33, -17);
     ctx.bezierCurveTo(44, 1, 9, 21, 0, 31);
     ctx.fill();
-  } else if (kind === 'note' || kind === 'purpleNote') {
-    drawNote(ctx, shape, kind === 'purpleNote');
+  } else if (kind === 'note' || kind === 'warmNote') {
+    drawNote(ctx, shape, kind === 'warmNote');
   } else if (kind === 'anger') {
     ctx.lineCap = 'round';
     for (let i = 0; i < 4; i++) {
@@ -89,8 +79,11 @@ function texture(kind: Kind, shape: NoteShape = 'quarter'): THREE.CanvasTexture 
     ctx.textBaseline = 'middle';
     ctx.fillText('Zzz', 0, 0);
   } else {
-    ctx.fillStyle = kind === 'key' ? '#f1b66a' : kind === 'silver' ? '#d4def6'
-      : kind === 'violet' ? '#b18bea' : '#c6a3e6';
+    ctx.fillStyle = kind === 'key' ? '#f1b66a' : kind === 'glint' ? '#fff5cf' : '#c6a3e6';
+    if (kind === 'glint') {
+      ctx.shadowColor = '#ffb632';
+      ctx.shadowBlur = 10;
+    }
     for (let i = 0; i < 4; i++) {
       ctx.moveTo(0, 0);
       ctx.quadraticCurveTo(5, -7, 0, -36);
@@ -111,11 +104,11 @@ export class ParticleFx {
   readonly group = new THREE.Group();
   private readonly textures = {
     heart: texture('heart'), sparkle: texture('sparkle'), sleep: texture('sleep'), key: texture('key'),
-    anger: texture('anger'), violet: texture('violet'), silver: texture('silver'),
+    anger: texture('anger'), glint: texture('glint'),
   };
   private readonly notes = {
     note: noteShapes.map(shape => texture('note', shape)),
-    purpleNote: noteShapes.map(shape => texture('purpleNote', shape)),
+    warmNote: noteShapes.map(shape => texture('warmNote', shape)),
   };
   private readonly pool = Array.from({ length: 16 }, () => {
     const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ depthWrite: false, toneMapped: false }));
@@ -152,14 +145,14 @@ export class ParticleFx {
     return this.pendingKey !== undefined || this.pool.some(({ sprite }) => sprite.visible);
   }
 
-  private spawn(kind: Kind, x: number, y: number, z: number, life: number, size: number, orbitAngle: number | null = null): void {
+  private spawn(kind: Kind, x: number, y: number, z: number, life: number, size: number, orbitAngle: number | null = null, drift = (Math.random() - 0.5) * .23): void {
     const p = this.pool.find(({ sprite }) => !sprite.visible)
       ?? (kind === 'anger' || orbitAngle !== null
         ? this.pool.find((entry) => entry.kind !== 'anger' && entry.orbitAngle === null)
         : undefined);
     if (!p) return;
-    Object.assign(p, { kind, age: 0, life, size, orbitAngle, drift: (Math.random() - 0.5) * .23 });
-    if (kind === 'note' || kind === 'purpleNote') {
+    Object.assign(p, { kind, age: 0, life, size, orbitAngle, drift });
+    if (kind === 'note' || kind === 'warmNote') {
       const choices = this.notes[kind];
       const count = this.lastShape < 0 ? choices.length : choices.length - 1;
       this.lastShape = (this.lastShape + 1 + Math.floor(Math.random() * count)) % choices.length;
@@ -181,17 +174,16 @@ export class ParticleFx {
       this.cooldown = 0;
     }
     const beat = snap.musicBeat === null ? -1 : Math.floor(snap.musicBeat);
-    const purple = snap.musicMode === 'taeyeon';
+    const warm = snap.musicMode === 'taeyeon';
     if (beat >= 0 && (snap.musicPulse ?? (beat !== this.lastBeat || snap.musicMode !== this.musicMode))) {
       const side = beat % 2 ? -1 : 1;
       const x = crown.x + side * (.48 + Math.random() * .09);
       const y = crown.y - .16;
       const z = crown.z + .12;
-      this.spawn(purple ? 'purpleNote' : 'note', x, y, z, purple ? 1.65 : 1.35, .23 + snap.musicEnergy * .06 + Math.random() * .04);
-      if (purple) {
-        this.spawn(beat % 2 ? 'violet' : 'silver', x + side * .13, y - .04, z, 1.12, .12);
-        if (Math.random() < .5) this.spawn('violet', x - side * .11, y + .09, z, .9, .08);
-      }
+      const drift = (Math.random() - .5) * .23;
+      const size = .23 + snap.musicEnergy * .06 + Math.random() * .04;
+      this.spawn(warm ? 'warmNote' : 'note', x, y, z, 1.35, size, null, drift);
+      if (warm) this.spawn('glint', x + side * size * .42, y + size * .26, z, 1.35, size * .42, null, drift);
     }
     this.lastBeat = beat;
     this.musicMode = snap.musicMode;
@@ -237,8 +229,8 @@ export class ParticleFx {
       p.age += dt;
       const progress = p.age / p.life;
       if (progress >= 1 || snap.state === 'privacy' || (p.kind === 'sleep' && snap.state !== 'sleep')
-          || (p.kind === 'note' && (beat < 0 || purple))
-          || ((p.kind === 'purpleNote' || p.kind === 'violet' || p.kind === 'silver') && (beat < 0 || !purple))
+          || (p.kind === 'note' && (beat < 0 || warm))
+          || ((p.kind === 'warmNote' || p.kind === 'glint') && (beat < 0 || !warm))
           || (p.kind === 'anger' && snap.moodOverride !== 'grumpy')
           || ((p.kind === 'heart' || p.orbitAngle !== null) &&
             (snap.moodOverride === 'grumpy' || snap.moodOverride === 'sad' || snap.moodOverride === 'broken-heart'))) {
@@ -247,13 +239,18 @@ export class ParticleFx {
       }
       p.sprite.material.opacity = .9 * Math.min(1, progress * 9, (1 - progress) * 2.6);
       p.sprite.scale.setScalar(p.size * (.85 + progress * .32));
-      if (p.kind === 'note' || p.kind === 'purpleNote') {
+      if (p.kind === 'note' || p.kind === 'warmNote' || p.kind === 'glint') {
         const wave = Math.sin(progress * 6 + p.drift * 16);
         const fade = Math.min(1, progress * 7, (1 - progress) * 2.6);
         p.sprite.material.opacity = fade * fade * (3 - 2 * fade);
         p.sprite.material.rotation = p.drift + wave * .16;
-        p.sprite.position.x += (p.drift + wave * (purple ? .16 : .07)) * dt;
-        p.sprite.position.y += (purple ? .28 : .33) * dt;
+        p.sprite.position.x += (p.drift + wave * .07) * dt;
+        p.sprite.position.y += .33 * dt;
+        if (p.kind === 'glint') {
+          const twinkle = Math.sin(progress * Math.PI * 2) ** 2;
+          p.sprite.material.opacity *= twinkle;
+          p.sprite.scale.setScalar(p.size * (.55 + .45 * twinkle));
+        }
       } else if (p.orbitAngle !== null) {
         const angle = p.orbitAngle + progress * 4;
         const radius = .15 + progress * .45;

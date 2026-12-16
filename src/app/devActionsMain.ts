@@ -123,7 +123,7 @@ stageHost.addEventListener('pointerup', (e) => {
 });
 
 const teleMusic = document.getElementById('tele-music')!;
-const musicLabels = { off: '关', normal: '普通听歌', taeyeon: '泰妍紫海彩蛋' };
+const musicLabels = { off: '关', normal: '普通听歌', taeyeon: '泰妍暖金微光' };
 let musicMode: MusicMode = 'off';
 let musicBpm = 100;
 

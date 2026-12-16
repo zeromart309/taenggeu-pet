@@ -21,7 +21,7 @@ export interface PetStateSnapshot {
   musicEnergy: number;
   musicSway: number;
   musicNod: number;
-  musicExpression: 'heart' | 'cozy' | null;
+  musicExpression: 'cozy' | null;
   state: PetAnimationState;
   blinking: boolean;
   blinkClose: number;
@@ -609,7 +609,7 @@ export class PetStateMachine {
     if (dancing) this.musicBeat = (this.musicBeat + dt * this.tempo / 60 + correction) % 8;
     const angle = this.musicBeat * Math.PI;
     const musicExpression = dancing && this.musicMode === 'taeyeon' && state === 'idle' && !dragging
-      ? this.musicBeat < 1 ? 'heart' : this.musicBeat < 3 ? 'cozy' : null
+      ? 'cozy'
       : null;
 
     return {

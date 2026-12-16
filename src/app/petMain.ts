@@ -382,7 +382,8 @@ async function bootstrap(): Promise<void> {
   function refreshMusic() {
     const active = (settings.musicHeadphones || settings.audioBeat) && !privacyActive && !powerSaveActive
       && forcedPreview !== 'privacy' && forcedPreview !== 'sleep' ? track : null;
-    const stars = !!active?.isTaeyeon && settings.taeyeonStars;
+    // Legacy taeyeonStars is retained for backup compatibility only.
+    const stars = !!active?.isTaeyeon;
     scene.setMusicPlaying(!!active, stars, settings.musicHeadphones);
     if (!settings.audioBeat) scene.setAudioBeat(null);
     title.textContent = active?.title || active?.artist || '';
