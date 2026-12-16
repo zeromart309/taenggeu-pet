@@ -14,7 +14,7 @@ import { LogicalPosition } from '@tauri-apps/api/dpi';
 import type { CheckMenuItem, Menu, MenuItem } from '@tauri-apps/api/menu';
 import { bakeCursorPack, buildCursorPackSignature } from '../cursor/baker';
 import { createStage } from '../engine/createStage';
-import { CAMERA_PRESETS, normalizeCameraPreset } from '../engine/cameraPresets';
+import { CAMERA_PRESETS, MiddleOrbitGesture, normalizeCameraPreset } from '../engine/cameraPresets';
 import { initDragDebug, logDragDebug } from './dragDebug';
 import {
   applyBuiltinPreset,
@@ -350,6 +350,7 @@ async function bootstrap(): Promise<void> {
   const scene = await createStage(stageHost, { orbit: !isTauriRuntime, soundPreferences: true });
   scene.setStrokingEnabled(true);
   await scene.applySettings(settings);
+  if (settings.customCameraOrbit) scene.setCameraOrbit(settings.customCameraOrbit, true);
   const focus = mountFocusPet(stageHost, scene, () => language,
     () => privacyActive || powerSaveActive || forcedPreview === 'privacy' || document.hidden,
     async () => isTauriRuntime && invoke<boolean>('reminders_muted'));
@@ -539,8 +540,16 @@ async function bootstrap(): Promise<void> {
     if (!menu.classList.contains('hidden')) positionMenu();
     updatePermissionBanner(currentPerms);
     if (settings !== next || appliedSettings === next) return;
+    const previous = appliedSettings.customCameraOrbit;
+    const presetChanged = appliedSettings.cameraPreset !== next.cameraPreset;
     appliedSettings = next;
     await scene.applySettings(next);
+    if (appliedSettings !== next) return;
+    const orbit = next.customCameraOrbit;
+    if (presetChanged || previous?.yaw !== orbit?.yaw || previous?.pitch !== orbit?.pitch) {
+      if (orbit) scene.setCameraOrbit(orbit, presetChanged);
+      else if (!presetChanged) scene.resetCameraView();
+    }
   };
 
   const applyPreferences = async (patch: PreferencesPatch) => {
@@ -593,6 +602,20 @@ async function bootstrap(): Promise<void> {
     refreshMusic();
   }
 
+  // The native hook can arrive before or after the webview event. Let the
+  // local gesture own feedback whenever the press started on the stage.
+  let middlePointer: number | null = null;
+  let localMiddle = false;
+  let globalMiddle = false;
+  const middleClick = () => {
+    if (privacyActive || forcedPreview === 'privacy') return;
+    scene.triggerMouseDown('middle');
+    scene.triggerMouseUp('middle');
+    if (settings.globalInputEnabled && settings.showMouseClickHints && menu.classList.contains('hidden')) {
+      showFeedback('mouse', translate('middleMouseClick'));
+    }
+  };
+
   await subscribeRuntimeEvents({
     onSettings: (next) => {
       eventRevision++;
@@ -622,6 +645,10 @@ async function bootstrap(): Promise<void> {
       } else if (input.kind === 'mouseMove') {
         scene.triggerMouseMove(input.nx, input.ny);
       } else if (input.kind === 'mouseDown') {
+        if (input.button === 'middle') {
+          globalMiddle = true;
+          return;
+        }
         scene.triggerMouseDown(input.button);
         if (settings.globalInputEnabled && settings.showMouseClickHints && !privacyActive
           && forcedPreview !== 'privacy' && menu.classList.contains('hidden')) {
@@ -629,12 +656,15 @@ async function bootstrap(): Promise<void> {
             ? 'leftMouseClick'
             : input.button === 'right'
               ? 'rightMouseClick'
-              : input.button === 'middle'
-                ? 'middleMouseClick'
-                : null;
+              : null;
           if (buttonLabel) showFeedback('mouse', translate(buttonLabel));
         }
       } else if (input.kind === 'mouseUp') {
+        if (input.button === 'middle') {
+          if (globalMiddle && !localMiddle) middleClick();
+          globalMiddle = localMiddle = false;
+          return;
+        }
         scene.triggerMouseUp(input.button);
       } else if (input.kind === 'mouseWheel') {
         scene.triggerMouseWheel(input.delta);
@@ -739,6 +769,53 @@ async function bootstrap(): Promise<void> {
     return hit;
   };
 
+  const gesture = new MiddleOrbitGesture();
+  const cancelOrbit = () => {
+    if (middlePointer === null) return;
+    middlePointer = null;
+    scene.setStrokingEnabled(menu.classList.contains('hidden'));
+    gesture.cancel();
+    if (settings.customCameraOrbit) scene.setCameraOrbit(settings.customCameraOrbit);
+    else scene.resetCameraView();
+  };
+  // Capture before OrbitControls can start its default middle-button zoom.
+  stageHost.addEventListener('pointerdown', (e) => {
+    if (e.button !== 1 || (e.target !== scene.getDomElement() && e.target !== stageHost)
+      || dragInProgress || dragPointerId !== null || !menu.classList.contains('hidden')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    middlePointer = e.pointerId;
+    scene.setStrokingEnabled(false);
+    localMiddle = isTauriRuntime && settings.globalInputEnabled;
+    gesture.down(e.clientX, e.clientY, scene.getCameraOrbit());
+    try { stageHost.setPointerCapture(e.pointerId); } catch { /* window listeners still work */ }
+  }, true);
+  window.addEventListener('pointermove', (e) => {
+    if (middlePointer !== e.pointerId) return;
+    const orbit = gesture.move(e.clientX, e.clientY);
+    if (orbit) scene.setCameraOrbit(orbit);
+  });
+  window.addEventListener('pointerup', (e) => {
+    if (middlePointer !== e.pointerId) return;
+    middlePointer = null;
+    scene.setStrokingEnabled(menu.classList.contains('hidden'));
+    const result = gesture.up(e.clientX, e.clientY, e.timeStamp);
+    if (result === 'click') middleClick();
+    else if (result === 'reset') {
+      scene.resetCameraView();
+      void runAction(() => applyPreferences({ cameraPreset: settings.cameraPreset }));
+    } else if (result) {
+      scene.setCameraOrbit(result);
+      void runAction(() => applyPreferences({ customCameraOrbit: result }));
+    }
+  });
+  for (const name of ['pointercancel', 'lostpointercapture'] as const) {
+    stageHost.addEventListener(name, (e) => {
+      if (middlePointer === e.pointerId) cancelOrbit();
+    });
+  }
+  window.addEventListener('blur', cancelOrbit);
+
   stageHost.addEventListener('pointerdown', (e) => {
     const targetNode = e.target as Node | null;
     const isOverlay = Boolean(
@@ -769,7 +846,7 @@ async function bootstrap(): Promise<void> {
       rejectReason,
     });
 
-    if (e.button !== 0 || isOverlay) return;
+    if (e.button !== 0 || isOverlay || middlePointer !== null) return;
     if (!accepted && rejectReason !== 'position_locked') return;
     if (!hit.hit || dragInProgress || dragPointerId !== null) return;
 
@@ -786,6 +863,7 @@ async function bootstrap(): Promise<void> {
   });
 
   stageHost.addEventListener('pointermove', async (e) => {
+    if (middlePointer !== null) return;
     if (!dragInProgress) {
       syncHoverState(e.clientX, e.clientY, e.target);
     }

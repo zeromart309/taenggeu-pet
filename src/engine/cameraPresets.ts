@@ -32,3 +32,55 @@ export function getCameraPresetSpec(value: unknown): CameraPreset {
 export function normalizeCameraPreset(value: unknown): CameraPresetId {
   return getCameraPresetSpec(value).id;
 }
+
+// Absolute angles in radians about the selected preset's target.
+export type CameraOrbit = { yaw: number; pitch: number };
+
+export function normalizeOrbit(value?: CameraOrbit | null): CameraOrbit | null {
+  if (!value || !Number.isFinite(value.yaw) || !Number.isFinite(value.pitch)) return null;
+  return {
+    yaw: value.yaw % (2 * Math.PI),
+    pitch: Math.max(.04, Math.min(1.45, value.pitch)),
+  };
+}
+
+export class MiddleOrbitGesture {
+  private click?: { x: number; y: number; time: number };
+  private start?: { x: number; y: number; orbit: CameraOrbit };
+  private dragged = false;
+
+  down(x: number, y: number, orbit: CameraOrbit) {
+    this.start = { x, y, orbit };
+    this.dragged = false;
+  }
+
+  move(x: number, y: number) {
+    if (!this.start) return null;
+    const dx = x - this.start.x;
+    const dy = y - this.start.y;
+    if (!this.dragged && Math.hypot(dx, dy) <= 5) return null;
+    this.dragged = true;
+    this.click = undefined;
+    return normalizeOrbit({
+      yaw: this.start.orbit.yaw - dx * .012,
+      pitch: this.start.orbit.pitch + dy * .009,
+    });
+  }
+
+  up(x: number, y: number, time: number) {
+    if (!this.start) return null;
+    const orbit = this.move(x, y);
+    this.start = undefined;
+    if (orbit) return orbit;
+    if (this.click && time - this.click.time <= 350 && Math.hypot(x - this.click.x, y - this.click.y) <= 5) {
+      this.click = undefined;
+      return 'reset' as const;
+    }
+    this.click = { x, y, time };
+    return 'click' as const;
+  }
+
+  cancel() {
+    this.start = this.click = undefined;
+  }
+}

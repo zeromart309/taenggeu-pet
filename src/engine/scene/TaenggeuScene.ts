@@ -1,6 +1,6 @@
 import { MusicCadence } from './MusicCadence';
 import { FocusBase } from './FocusBase';
-import { getCameraPresetSpec } from '../cameraPresets';
+import { getCameraPresetSpec, type CameraOrbit } from '../cameraPresets';
 import { PET_BASE_SCALE } from '../stage';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -58,6 +58,7 @@ export class TaenggeuScene implements TaenggeuStage {
   private forcedExpression: ExpressionId = 'auto';
   private blush = 0;
   private latestSettings?: AppSettings;
+  private orbitGoal?: CameraOrbit;
   private cameraPreset?: CameraPresetId;
   private readonly stateMachine = new PetStateMachine();
 
@@ -337,6 +338,7 @@ export class TaenggeuScene implements TaenggeuStage {
   public setCameraPreset(preset: CameraPresetId, force = false): void {
     const spec = getCameraPresetSpec(preset);
     if (!force && this.cameraPreset === spec.id) return;
+    this.orbitGoal = undefined;
     this.cameraPreset = spec.id;
     const target = new THREE.Vector3(...spec.target);
     this.camera.position.set(...spec.position);
@@ -350,11 +352,42 @@ export class TaenggeuScene implements TaenggeuStage {
     this.fitStage();
   }
 
+  public getCameraOrbit(): CameraOrbit {
+    const { target } = getCameraPresetSpec(this.cameraPreset);
+    const offset = this.camera.position.clone().sub(new THREE.Vector3(...target));
+    return { yaw: Math.atan2(offset.x, offset.z), pitch: Math.atan2(offset.y, Math.hypot(offset.x, offset.z)) };
+  }
+
+  public setCameraOrbit(orbit: CameraOrbit, immediate = false): void {
+    this.orbitGoal = orbit;
+    if (immediate) this.stepOrbit(1);
+  }
+
+  private stepOrbit(dt: number): void {
+    if (!this.orbitGoal) return;
+    const current = this.getCameraOrbit();
+    const delta = this.orbitGoal.yaw - current.yaw;
+    const dy = Math.atan2(Math.sin(delta), Math.cos(delta));
+    const dp = this.orbitGoal.pitch - current.pitch;
+    const settled = Math.hypot(dy, dp) < .0005 || dt >= 1;
+    const weight = settled ? 1 : 1 - Math.exp(-18 * dt);
+    const yaw = current.yaw + dy * weight;
+    const pitch = current.pitch + dp * weight;
+    const spec = getCameraPresetSpec(this.cameraPreset);
+    const target = new THREE.Vector3(...spec.target);
+    const radius = new THREE.Vector3(...spec.position).distanceTo(target);
+    this.camera.position.setFromSphericalCoords(radius, Math.PI / 2 - pitch, yaw).add(target);
+    this.controls?.target.copy(target);
+    this.camera.lookAt(target);
+    this.syncKeyboardLayout();
+    this.fitStage();
+    if (settled) this.orbitGoal = undefined;
+  }
+
   private syncKeyboardLayout(): void {
     if (!this.latestSettings) return;
     const { keyboardLayout, keyboardHorizontal } = this.latestSettings;
-    const { position, target } = getCameraPresetSpec(this.cameraPreset ?? 'classic-desk');
-    const viewerYaw = Math.atan2(position[0] - target[0], position[2] - target[2]);
+    const viewerYaw = this.getCameraOrbit().yaw;
     this.keyboard.setLayout(keyboardLayout, keyboardHorizontal, viewerYaw);
   }
 
@@ -1079,7 +1112,7 @@ export class TaenggeuScene implements TaenggeuStage {
       this.lastExpression = expression;
       const blushGoal = { idle: 0, closed: 0, happy: .76, cozy: .64, surprised: .08, shy: .82, grumpy: .07, heart: .85, 'broken-heart': .16, sad: .13, focused: .62, thirsty: .98, gulp: .75 }[expression];
       const interacting =
-        this.isOrbitStage || (snap.musicBeat !== null && !snap.powerSaveActive) || snap.focusMotion || snap.state === 'typing' || petting || snap.dragging ||
+        this.isOrbitStage || this.orbitGoal || (snap.musicBeat !== null && !snap.powerSaveActive) || snap.focusMotion || snap.state === 'typing' || petting || snap.dragging ||
         snap.moodOverride === 'surprised' || snap.moodOverride === 'grumpy' || expression === 'broken-heart' || snap.idleSeconds < .45 ||
         snap.blinkClose > .01 || Math.abs(this.eyeLookX - snap.gazeTargetX) > .015 ||
         Math.abs(this.bodyLookX - snap.gazeTargetX) > .015 ||
@@ -1207,6 +1240,7 @@ export class TaenggeuScene implements TaenggeuStage {
 
       this.crownAnchor?.getWorldPosition(this.crown);
       this.particles.step(dt, snap, this.crown);
+      this.stepOrbit(dt);
       this.controls?.update();
       if (this.focusHud && this.activeModelRoot && !isPrivacy) {
         if (!this.focusBase) {

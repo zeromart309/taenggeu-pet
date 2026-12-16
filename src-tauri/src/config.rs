@@ -29,6 +29,21 @@ impl Default for WorkshopSlotSelection {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct CameraOrbit {
+    yaw: f64,
+    pitch: f64,
+}
+
+impl CameraOrbit {
+    fn normalized(self) -> Self {
+        Self {
+            yaw: self.yaw % std::f64::consts::TAU,
+            pitch: self.pitch.clamp(0.04, 1.45),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct AppSettings {
@@ -66,6 +81,7 @@ pub struct AppSettings {
     pub skin_directory: Option<PathBuf>,
     pub keyboard_layout: String,
     pub camera_preset: String,
+    pub custom_camera_orbit: Option<CameraOrbit>,
     pub body_variant: String,
     pub posture: String,
     pub active_preset: String,
@@ -115,6 +131,7 @@ impl Default for AppSettings {
             hide_on_fullscreen: false,
             skin_directory: None,
             keyboard_layout: "65".to_string(),
+            custom_camera_orbit: None,
             camera_preset: "classic-desk".to_string(),
             body_variant: "regular".to_string(),
             posture: "standing".to_string(),
@@ -143,6 +160,7 @@ pub struct PreferencesPatch {
     pub mouse_gap: Option<f64>,
     pub opacity: Option<f64>,
     pub camera_preset: Option<String>,
+    pub custom_camera_orbit: Option<CameraOrbit>,
     pub keyboard_layout: Option<String>,
     pub posture: Option<String>,
     pub fps_cap: Option<u32>,
@@ -214,6 +232,9 @@ impl PreferencesPatch {
         }
         if let Some(value) = self.camera_preset {
             settings.camera_preset = normalize_camera_preset(&value);
+            settings.custom_camera_orbit = None;
+        } else if let Some(orbit) = self.custom_camera_orbit {
+            settings.custom_camera_orbit = Some(orbit.normalized());
         }
         if let Some(value) = self.keyboard_layout {
             settings.keyboard_layout = normalize_keyboard_layout(&value);
@@ -413,6 +434,7 @@ pub fn normalize_loaded_settings(mut parsed: AppSettings) -> AppSettings {
     parsed.mouse_scale = clamp_desk_scale(parsed.mouse_scale);
     parsed.mouse_gap = clamp_mouse_gap(parsed.mouse_gap);
     parsed.keyboard_layout = normalize_keyboard_layout(&parsed.keyboard_layout);
+    parsed.custom_camera_orbit = parsed.custom_camera_orbit.map(CameraOrbit::normalized);
     parsed.camera_preset = normalize_camera_preset(&parsed.camera_preset);
     parsed.body_variant = normalize_body_variant(&parsed.body_variant);
     parsed.posture = normalize_posture(&parsed.posture);
@@ -630,6 +652,31 @@ mod tests {
         assert_eq!(clamp_fps_cap(0), 12);
         assert_eq!(clamp_fps_cap(75), 75);
         assert_eq!(clamp_fps_cap(144), 120);
+    }
+
+    #[test]
+    fn orbit_round_trip_and_preset_reset() {
+        let mut settings: AppSettings = serde_json::from_str("{}").unwrap();
+        assert_eq!(settings.custom_camera_orbit, None);
+        let patch: PreferencesPatch =
+            serde_json::from_str(r#"{"customCameraOrbit":{"yaw":-2.5,"pitch":8}}"#).unwrap();
+        patch.apply(&mut settings);
+        let mut restored: AppSettings =
+            serde_json::from_str(&serde_json::to_string(&settings).unwrap()).unwrap();
+        PreferencesPatch::default().apply(&mut restored);
+        assert_eq!(
+            restored.custom_camera_orbit,
+            Some(CameraOrbit {
+                yaw: -2.5,
+                pitch: 1.45
+            })
+        );
+        PreferencesPatch {
+            camera_preset: Some(restored.camera_preset.clone()),
+            ..Default::default()
+        }
+        .apply(&mut restored);
+        assert_eq!(restored.custom_camera_orbit, None);
     }
 
     #[test]

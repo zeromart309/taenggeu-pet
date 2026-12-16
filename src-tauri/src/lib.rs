@@ -188,7 +188,7 @@ fn update_appearance(
     PreferencesPatch {
         posture,
         keyboard_layout,
-        camera_preset,
+        camera_preset: camera_preset.filter(|id| *id != snapshot.camera_preset),
         keyboard_scale,
         mouse_scale,
         scale,

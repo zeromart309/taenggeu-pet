@@ -93,6 +93,7 @@ export interface AppSettings {
   skinDirectory: string | null;
   keyboardLayout: KeyboardLayoutId;
   cameraPreset: CameraPresetId;
+  customCameraOrbit?: import('../engine/cameraPresets').CameraOrbit | null;
   bodyVariant: BodyVariantId;
   posture: PostureId;
   activePreset: string;

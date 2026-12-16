@@ -1,4 +1,4 @@
-import { normalizeCameraPreset } from '../engine/cameraPresets';
+import { normalizeCameraPreset, normalizeOrbit } from '../engine/cameraPresets';
 import { normalizeMouseGap } from '../engine/stage';
 import { normalizeLanguagePreference } from '../i18n';
 import { invoke } from '@tauri-apps/api/core';
@@ -122,6 +122,7 @@ function normalizeStageSettings(settings: AppSettings): AppSettings {
       settings.keyboardLayout === '75' || settings.keyboardLayout === '108'
         ? settings.keyboardLayout
         : '65',
+    customCameraOrbit: normalizeOrbit(settings.customCameraOrbit),
     cameraPreset: normalizeCameraPreset(settings.cameraPreset),
     fpsCap: normalizeFpsCap(settings.fpsCap),
     cursorEnabled: settings.cursorEnabled === true,
@@ -220,6 +221,7 @@ export async function updateAppearance(params: {
     slots: params.slots,
     tints: params.tints,
     keyboardLayout: params.keyboardLayout ?? cur.keyboardLayout,
+    customCameraOrbit: params.cameraPreset && params.cameraPreset !== cur.cameraPreset ? null : cur.customCameraOrbit,
     cameraPreset: params.cameraPreset ?? cur.cameraPreset,
     keyboardScale:
       params.keyboardScale !== undefined
@@ -237,7 +239,7 @@ export async function updateAppearance(params: {
 export type PreferencesPatch = Partial<Pick<AppSettings,
   | 'petScale' | 'scale' | 'keyboardScale' | 'mouseScale' | 'mouseGap' | 'opacity'
   | 'showMouseClickHints' | 'showMouseWheelHints' | 'showKeyBubbles' | 'keyboardHorizontal' | 'positionLocked'
-  | 'cameraPreset' | 'keyboardLayout' | 'posture' | 'fpsCap'
+  | 'customCameraOrbit' | 'cameraPreset' | 'keyboardLayout' | 'posture' | 'fpsCap'
   | 'keyboardVolume' | 'interactionVolume' | 'soundProfile'
   | 'theme' | 'language' | 'soundEnabled' | 'alwaysOnTop' | 'clickThrough' | 'globalInputEnabled'
   | 'privacyPasswordGuard' | 'powerSaveFullscreen' | 'hideOnFullscreen' | 'musicHeadphones' | 'audioBeat' | 'taeyeonStars'
@@ -249,6 +251,7 @@ export async function updatePreferences(patch: PreferencesPatch): Promise<AppSet
     return normalizeStageSettings(await invoke<AppSettings>('update_preferences', { patch }));
   }
   const next = normalizeStageSettings({ ...loadBrowserSettings(), ...patch });
+  if (patch.cameraPreset !== undefined) next.customCameraOrbit = null;
   if (patch.soundEnabled !== undefined) {
     localStorage.setItem(SOUND_KEY, String(next.soundEnabled));
   }
