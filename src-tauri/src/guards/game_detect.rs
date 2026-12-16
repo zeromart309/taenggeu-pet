@@ -54,11 +54,15 @@ pub fn start_fullscreen_power_watcher(
         loop {
             std::thread::sleep(Duration::from_millis(1800));
             let options = FullscreenOptions::read(&settings, &paused);
-            let detected = options
-                .needs_detection()
+            let greetings = settings.lock().unwrap_or_else(|e| e.into_inner()).greetings;
+            let detected = (options.needs_detection() || greetings)
                 .then(detect_fullscreen_frontmost)
                 .flatten();
             let fullscreen = detected.is_some();
+            if greetings {
+                // Refresh even after the pet webview reloads during a game.
+                let _ = app.emit("taeng-greeting-quiet", fullscreen);
+            }
             let (reason, hidden) = options.effects(detected);
             crate::cursor::set_fullscreen_hidden(&app, hidden || reason.is_some());
 

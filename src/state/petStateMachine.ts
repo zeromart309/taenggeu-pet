@@ -1,5 +1,6 @@
 import type { ExpressionId, PetAnimationState } from './types';
 
+type Zone = 'head' | 'cheek' | 'belly';
 type Mood = Exclude<ExpressionId, 'auto' | 'idle' | 'closed'>;
 type Reaction = 'surprised' | 'grumpy';
 type PointerDelta = { time: number; dx: number; dy: number; distance: number };
@@ -24,6 +25,8 @@ export interface PetStateSnapshot {
   dragTiltX: number;
   dragTiltZ: number;
   idleSeconds: number;
+  yawning: boolean;
+  roll: number;
   idleTiltX: number;
   idleTiltY: number;
   idleLookCozy: boolean;
@@ -63,6 +66,8 @@ export class PetStateMachine {
   private nextIdleLook = 7 + Math.random() * 4;
   private idleLookStart = -Infinity;
   private idleLookSide = 1;
+  private zone: Zone = 'head';
+  private gesture = 0;
   private lastInput = 0;
   private elapsed = 0;
 
@@ -172,7 +177,7 @@ export class PetStateMachine {
     }
   }
 
-  public onDirectPet(): boolean {
+  public onDirectPet(zone: Zone = 'head'): boolean {
     if (this.interactionsBlocked()) return false;
     this.onActivity();
     this.taps = this.taps.filter((time) => this.elapsed - time <= 2.6);
@@ -189,8 +194,8 @@ export class PetStateMachine {
 
     this.pettingUntil = this.elapsed + .85;
     this.petBounce = 1;
-    const recentTaps = this.taps.filter((time) => this.elapsed - time <= 2.4).length;
-    this.setMood(recentTaps >= 2 ? 'happy' : 'cozy', .85);
+    this.zone = zone;
+    this.setMood(zone === 'cheek' ? 'shy' : 'happy', .85);
     return true;
   }
 
@@ -243,14 +248,22 @@ export class PetStateMachine {
     if (naturallyIdle && this.elapsed >= this.nextIdleLook) {
       this.idleLookStart = this.elapsed;
       this.idleLookSide *= -1;
+      // Quiet glance, yawn, stretch or humming sway.
+      this.gesture = Math.floor(Math.random() * 4);
       this.nextIdleLook = this.elapsed + 7 + Math.random() * 4;
     }
     const lookProgress = (this.elapsed - this.idleLookStart) / 1.9;
     const look = naturallyIdle && lookProgress < 1 ? Math.sin(Math.PI * lookProgress) : 0;
+    const phase = Math.PI * Math.max(0, 1 - (this.pettingUntil - this.elapsed) / .85);
+    const roll = state === 'petting'
+      ? this.zone === 'cheek' ? .13 * Math.sin(phase)
+        : this.zone === 'belly' ? .20 * Math.sin(phase * 5) * (1 - phase / Math.PI)
+          : .055 * Math.sin(phase * 2)
+      : this.gesture === 3 && look ? .095 * look * Math.sin(lookProgress * Math.PI * 4) : 0;
     const idleLookCozy = idleSeconds >= 18 || look > .6;
     const moodOverride = this.interactionsBlocked() || state === 'sleep'
       ? null
-      : this.elapsed < this.moodUntil ? this.mood : naturallyIdle && idleLookCozy ? 'cozy' : null;
+      : this.elapsed < this.moodUntil ? this.mood : look > .55 && this.gesture === 3 ? 'happy' : naturallyIdle && idleLookCozy ? 'cozy' : null;
     const recommendedPosture = state === 'privacy' || state === 'sleep' || (naturallyIdle && idleSeconds > 12)
       ? 'sitting'
       : 'standing';
@@ -320,7 +333,9 @@ export class PetStateMachine {
       dragTiltX: this.dragTiltX,
       dragTiltZ: this.dragTiltZ,
       idleSeconds,
-      idleTiltX: -.05 * look,
+      yawning: this.gesture === 1 && look > .6,
+      roll,
+      idleTiltX: (this.gesture === 2 ? -.15 : this.gesture === 1 ? .10 : -.05) * look,
       idleTiltY: .15 * look * this.idleLookSide,
       idleLookCozy: naturallyIdle && idleLookCozy,
       recommendedPosture,

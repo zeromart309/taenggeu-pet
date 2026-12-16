@@ -424,7 +424,10 @@ export class TaenggeuScene implements TaenggeuStage {
     if (this.stateMachine.isPrivacyActive()) return;
     this.stateMachine.onActivity();
     this.keyboard.mouseWheel(delta);
-    if (Number.isFinite(delta) && delta !== 0) this.particles.wheel(this.keyboard.wheelAnchor);
+    if (Number.isFinite(delta) && delta !== 0) {
+      this.particles.wheel(this.keyboard.wheelAnchor);
+      this.sound.play('sparkle');
+    }
   }
 
   public triggerMouseClick(): void {
@@ -432,13 +435,41 @@ export class TaenggeuScene implements TaenggeuStage {
     this.triggerMouseUp('left');
   }
 
-  public triggerDirectPet(): void {
-    if (this.stateMachine.onDirectPet()) this.sound.play('pet');
+  private canGreet = false;
+
+  public greet(): boolean {
+    if (!this.canGreet || this.stateMachine.isPrivacyActive()) return false;
+    this.sound.play('bubble');
+    return true;
+  }
+
+  public triggerDirectPet(event?: PointerEvent): void {
+    let zone: 'head' | 'cheek' | 'belly' = 'head';
+    if (event) {
+      const body = this.bodyGroup?.getObjectByName('BodyMesh');
+      if (!(body instanceof THREE.Mesh)) return;
+      const rect = this.renderer.domElement.getBoundingClientRect();
+      const ray = new THREE.Raycaster();
+      ray.setFromCamera(new THREE.Vector2(
+        2 * (event.clientX - rect.left) / rect.width - 1,
+        1 - 2 * (event.clientY - rect.top) / rect.height,
+      ), this.camera);
+      const hit = ray.intersectObject(body, false)[0];
+      if (!hit) return;
+      const geometry = body.geometry;
+      if (!geometry.boundingBox) geometry.computeBoundingBox();
+      const height = geometry.boundingBox.getParameter(body.worldToLocal(hit.point), new THREE.Vector3()).y;
+      zone = height > .64 ? 'head' : height > .39 ? 'cheek' : 'belly';
+    }
+    if (this.stateMachine.onDirectPet(zone)) {
+      this.sound.play(zone === 'head' ? 'pet' : zone === 'cheek' ? 'cheek' : 'bubble');
+    }
   }
 
   public async applySettings(settings: AppSettings): Promise<void> {
     this.latestSettings = settings;
     if (this.useSoundPreferences) {
+      this.sound.configure(settings);
       this.sound.setEnabled(settings.soundEnabled);
     }
     this.posture = settings.posture ?? 'standing';
@@ -508,6 +539,13 @@ export class TaenggeuScene implements TaenggeuStage {
     this.expressions = ['Idle', 'Closed', 'Happy', 'Cozy', 'Surprised', 'Shy', 'Grumpy'].map((state) =>
       root.getObjectByName(`Expr_${state}`),
     );
+    // Pair sleepy crescents with the existing round mouth for a yawn.
+    const yawn = this.expressions[4]?.getObjectByName('SurprisedMouth')?.clone();
+    if (yawn && this.expressions[3]) {
+      yawn.name = 'YawnMouth';
+      yawn.visible = false;
+      this.expressions[3].add(yawn);
+    }
     this.eyePivots = [];
     this.cheeks = [];
     this.standFeet = [];
@@ -800,6 +838,7 @@ export class TaenggeuScene implements TaenggeuStage {
       const elapsed = Math.max(0, (now - lastTick) / 1000);
       lastTick = now;
       const snap = this.stateMachine.step(elapsed);
+      this.canGreet = snap.state === 'idle' && snap.idleSeconds >= 3 && snap.idleSeconds < 35 && !snap.dragging;
       const isPrivacy = snap.state === 'privacy';
       const isSleep = snap.state === 'sleep';
       const listening = this.musicPlaying && !isPrivacy;
@@ -852,6 +891,14 @@ export class TaenggeuScene implements TaenggeuStage {
       const visibleExpression = this.expressions[expressionIndex] ?? this.expressions[0];
       for (const group of this.expressions) {
         if (group) group.visible = group === visibleExpression;
+      }
+      if (expression === 'cozy') {
+        const smile = visibleExpression?.getObjectByName('CozySmile');
+        const yawn = visibleExpression?.getObjectByName('YawnMouth');
+        if (smile && yawn) {
+          smile.visible = !snap.yawning;
+          yawn.visible = snap.yawning;
+        }
       }
       this.blush = THREE.MathUtils.damp(this.blush, blushGoal, 9, dt);
       for (const cheek of this.cheeks) {
@@ -916,7 +963,7 @@ export class TaenggeuScene implements TaenggeuStage {
         );
         this.bodyGroup.rotation.z = THREE.MathUtils.damp(
           this.bodyGroup.rotation.z,
-          leanZ - this.bodyLookX * .055 + snap.dragTiltZ + wobble,
+          leanZ - this.bodyLookX * .055 + snap.dragTiltZ + snap.roll + wobble,
           dizzy || grumpy ? 24 : 9,
           dt,
         );

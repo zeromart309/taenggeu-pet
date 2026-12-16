@@ -17,7 +17,7 @@ export type CameraPresetId =
   | 'low-angle';
 export type BodyVariantId = 'regular';
 export type PostureId = 'standing' | 'sitting' | 'auto';
-export type SoundProfileId = 'cream' | 'walnut';
+export type SoundProfileId = 'cream' | 'walnut' | 'thock';
 export type CursorSkinMode = 'follow-pet' | 'preset';
 export type CursorPresetId =
   | 'classic-fresh-cursor'
@@ -61,6 +61,10 @@ export interface AppSettings {
   petScale: number;
   theme: ThemePreference;
   language: LanguagePreference;
+  greetings: boolean;
+  keyboardVolume: number;
+  interactionVolume: number;
+  soundProfile: SoundProfileId;
   soundEnabled: boolean;
   opacity: number;
   keyboardScale: number;

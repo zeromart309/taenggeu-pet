@@ -40,6 +40,10 @@ pub struct AppSettings {
     pub theme: String,
     #[serde(deserialize_with = "deserialize_language")]
     pub language: String,
+    pub greetings: bool,
+    pub keyboard_volume: f64,
+    pub interaction_volume: f64,
+    pub sound_profile: String,
     pub sound_enabled: bool,
     pub music_headphones: bool,
     #[serde(default = "default_opacity")]
@@ -86,6 +90,10 @@ impl Default for AppSettings {
             pet_scale: 1.0,
             theme: "system".to_string(),
             language: SYSTEM.to_string(),
+            greetings: true,
+            keyboard_volume: 1.0,
+            interaction_volume: 0.65,
+            sound_profile: "cream".into(),
             sound_enabled: false,
             music_headphones: false,
             opacity: default_opacity(),
@@ -144,6 +152,10 @@ pub struct PreferencesPatch {
     pub cursor_keep_text_beam: Option<bool>,
     pub theme: Option<String>,
     pub language: Option<String>,
+    pub greetings: Option<bool>,
+    pub keyboard_volume: Option<f64>,
+    pub interaction_volume: Option<f64>,
+    pub sound_profile: Option<String>,
     pub sound_enabled: Option<bool>,
     pub music_headphones: Option<bool>,
     pub always_on_top: Option<bool>,
@@ -214,6 +226,18 @@ impl PreferencesPatch {
         }
         if let Some(value) = self.language {
             settings.language = normalize_language(&value).to_string();
+        }
+        if let Some(value) = self.greetings {
+            settings.greetings = value;
+        }
+        if let Some(value) = self.keyboard_volume {
+            settings.keyboard_volume = value.clamp(0.0, 1.0);
+        }
+        if let Some(value) = self.interaction_volume {
+            settings.interaction_volume = value.clamp(0.0, 1.0);
+        }
+        if let Some(value) = self.sound_profile {
+            settings.sound_profile = normalize_profile(value);
         }
         if let Some(value) = self.sound_enabled {
             settings.sound_enabled = value;
@@ -364,7 +388,17 @@ pub fn load_settings(app: &AppHandle) -> (AppSettings, bool) {
     }
 }
 
+fn normalize_profile(value: String) -> String {
+    match value.as_str() {
+        "walnut" | "thock" => value,
+        _ => "cream".into(),
+    }
+}
+
 pub fn normalize_loaded_settings(mut parsed: AppSettings) -> AppSettings {
+    parsed.sound_profile = normalize_profile(parsed.sound_profile);
+    parsed.keyboard_volume = parsed.keyboard_volume.clamp(0.0, 1.0);
+    parsed.interaction_volume = parsed.interaction_volume.clamp(0.0, 1.0);
     parsed.scale = clamp_scale(parsed.scale);
     parsed.pet_scale = clamp_desk_scale(parsed.pet_scale);
     parsed.theme = normalize_theme(&parsed.theme);

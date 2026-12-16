@@ -72,6 +72,7 @@ const messages: Record<string, readonly [zh: string, en: string, ko: string, ja:
   "opacity": ["窗口不透明度", "Window opacity", "창 불투명도", "ウィンドウの不透明度"],
   "soundProfile": ["敲击音色", "Typing sound", "타건음", "打鍵音"],
   "profile.cream": ["奶黄脆轴", "Crisp Cream", "크림 경쾌음", "クリームの軽快音"],
+  "profile.thock": ["麻将音", "Thocky", "도각도각", "コトコト"],
   "profile.walnut": ["胡桃闷轴", "Muted Walnut", "월넛 저음", "ウォールナットの低音"],
   "scales": ["尺寸缩放", "Scale", "크기 조절", "サイズ調整"],
   "petScale": ["宠物缩放", "Pet scale", "펫 크기", "ペットのサイズ"],
