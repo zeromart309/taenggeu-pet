@@ -384,17 +384,6 @@
         animation-duration: 760ms;
       }
 
-      .pet-input-feedback span[data-kind="greeting"] {
-        left: 50%;
-        top: 22%;
-        max-width: 85%;
-        white-space: normal;
-        font-size: 14px;
-        padding: 0.42em 0.9em;
-        --drift-x: 0px;
-        animation-duration: 4s;
-      }
-
       @keyframes pet-input-float {
         0% {
           opacity: 0;
@@ -438,13 +427,12 @@
           <div class="tele-pill"><span class="label">表情</span><span id="tele-expression" class="value">idle</span></div>
           <div class="tele-pill"><span class="label">小动作</span><span id="tele-gesture" class="value">none</span></div>
           <div class="tele-pill"><span class="label">射线命中</span><span id="tele-zone" class="value">未点击</span></div>
-          <div class="tele-pill"><span class="label">配置</span><span id="tele-audio" class="value">zh-CN · cream · 100%/65%</span></div>
+          <div class="tele-pill"><span class="label">配置</span><span id="tele-audio" class="value">cream · 100%/65%</span></div>
         </div>
 
         <div class="stage-card">
           <div class="stage-overlay-top">
             <span class="dev-badge">DEV ONLY · 真实 TaenggeuScene + PetStateMachine</span>
-            <span id="silence-pill" class="silence-pill hidden">静默拦截中</span>
           </div>
           <div id="stage-host" class="stage-host" tabindex="0"></div>
           <div id="feedback-layer" class="pet-input-feedback" aria-live="polite"></div>
@@ -494,41 +482,10 @@
           </div>
         </article>
 
-        <!-- 3. Time-of-day Greetings -->
+        <!-- 3. Audio & Volume Lab -->
         <article class="card">
           <div class="card-header">
-            <h2 class="card-title">3. 时段温柔问候气泡</h2>
-            <span class="card-sub">四语切换 + 全屏/隐私静默拦截验证</span>
-          </div>
-          <div class="row" role="group" aria-label="语言切换">
-            <button data-lang="zh-CN" class="btn small active" type="button">简体中文</button>
-            <button data-lang="en" class="btn small" type="button">English</button>
-            <button data-lang="ko" class="btn small" type="button">한국어</button>
-            <button data-lang="ja" class="btn small" type="button">日本語</button>
-          </div>
-          <div class="row">
-            <button data-greeting="morning" class="btn" type="button">早安问候</button>
-            <button data-greeting="noon" class="btn" type="button">午休问候</button>
-            <button data-greeting="evening" class="btn" type="button">傍晚问候</button>
-            <button data-greeting="night" class="btn" type="button">深夜问候</button>
-          </div>
-          <div class="row">
-            <label class="toggle-chip">
-              <input id="toggle-fullscreen-quiet" type="checkbox" />
-              <span>模拟全屏/静默拦截</span>
-            </label>
-            <label class="toggle-chip">
-              <input id="toggle-privacy" type="checkbox" />
-              <span>模拟隐私捂眼</span>
-            </label>
-          </div>
-          <div id="greeting-status" class="status-note">点击上方时段按钮，在左侧 3D 舞台弹出真实问候气泡。</div>
-        </article>
-
-        <!-- 4. Audio & Volume Lab -->
-        <article class="card">
-          <div class="card-header">
-            <h2 class="card-title">4. 音效与音量实验室</h2>
+            <h2 class="card-title">3. 音效与音量实验室</h2>
             <span class="card-sub">SoundFx 音包切换 + 实时音量滑块</span>
           </div>
           <div class="row">

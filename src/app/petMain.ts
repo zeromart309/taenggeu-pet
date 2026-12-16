@@ -329,30 +329,6 @@ async function bootstrap(): Promise<void> {
 
   let syncWebPostureBtn = () => {};
   let appliedSettings = settings;
-  let quiet = isTauriRuntime;
-  const removeGreeting = () => feedback.querySelector('[data-kind="greeting"]')?.remove();
-  if (isTauriRuntime) {
-    void listen<boolean>('taeng-greeting-quiet', ({ payload }) => {
-      quiet = payload;
-      if (quiet) removeGreeting();
-    });
-  }
-  let nextGreeting = Date.now() + 8000 + Math.random() * 18000;
-  window.setInterval(() => {
-    if (!settings.greetings || quiet || powerSaveActive || privacyActive || forcedPreview ||
-        document.hidden || document.fullscreenElement || !menu.classList.contains('hidden')) {
-      removeGreeting();
-      return;
-    }
-    if (Date.now() < nextGreeting || feedback.childElementCount || !scene.greet()) return;
-    const hour = new Date().getHours();
-    const bubble = document.createElement('span');
-    bubble.dataset.kind = 'greeting';
-    bubble.textContent = translate(hour < 5 || hour >= 22 ? 'night' : hour < 11 ? 'morning' : hour < 16 ? 'noon' : 'evening');
-    feedback.append(bubble);
-    window.setTimeout(() => bubble.remove(), 4200);
-    nextGreeting = Date.now() + (45 + Math.random() * 45) * 60000;
-  }, 1000);
   let privacyStatus = false;
   let powerSaveStatus: PowerSavePayload | undefined;
   const syncStatus = () => {

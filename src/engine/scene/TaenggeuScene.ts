@@ -439,14 +439,6 @@ export class TaenggeuScene implements TaenggeuStage {
     this.triggerMouseUp('left');
   }
 
-  private canGreet = false;
-
-  public greet(): boolean {
-    if (!this.canGreet || this.stateMachine.isPrivacyActive()) return false;
-    this.sound.play('bubble');
-    return true;
-  }
-
   public triggerDirectPet(target?: PointerEvent | 'head' | 'cheek' | 'belly'): void {
     let zone: 'head' | 'cheek' | 'belly' = typeof target === 'string' ? target : 'head';
     if (typeof target === 'string') {
@@ -873,7 +865,6 @@ export class TaenggeuScene implements TaenggeuStage {
       lastTick = now;
       const snap = this.stateMachine.step(elapsed);
       this.lastSnapshot = snap;
-      this.canGreet = snap.state === 'idle' && snap.idleSeconds >= 3 && snap.idleSeconds < 35 && !snap.dragging;
       const isPrivacy = snap.state === 'privacy';
       const isSleep = snap.state === 'sleep';
       const listening = this.musicPlaying && !isPrivacy;

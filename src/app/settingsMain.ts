@@ -50,7 +50,7 @@ import {
 
 type SettingKey = keyof PreferencesPatch;
 type ScaleKey = 'keyboardVolume' | 'interactionVolume' | 'scale' | 'petScale' | 'keyboardScale' | 'mouseScale' | 'mouseGap' | 'opacity';
-type ToggleKey = 'greetings' | 'showMouseClickHints' | 'showMouseWheelHints' | 'showKeyBubbles' | 'keyboardHorizontal'
+type ToggleKey = 'showMouseClickHints' | 'showMouseWheelHints' | 'showKeyBubbles' | 'keyboardHorizontal'
   | 'positionLocked' | 'clickThrough' | 'alwaysOnTop' | 'soundEnabled' | 'globalInputEnabled'
   | 'privacyPasswordGuard' | 'powerSaveFullscreen' | 'hideOnFullscreen' | 'musicHeadphones'
   | 'cursorEnabled' | 'cursorRestoreOnQuit' | 'cursorKeepTextBeam';
@@ -820,7 +820,6 @@ async function bootstrap(): Promise<void> {
   addToggle('feedback-controls', 'showKeyBubbles', 'showKeyBubbles', 'showKeyBubblesHint');
   addToggle('feedback-controls', 'keyboardHorizontal', 'keyboardHorizontal', 'keyboardHorizontalHint');
   addToggle('sound-controls', 'soundEnabled', 'sound', 'soundEnabledHint');
-  addToggle('feedback-controls', 'greetings', 'greetings', 'greetingsHint');
   addSelect('sound-controls', 'soundProfile', [['cream', 'creamSound'], ['walnut', 'walnutSound'], ['thock', 'thockSound']]);
   addRange('keyboardVolume', 0, 100, 'sound-controls');
   addRange('interactionVolume', 0, 100, 'sound-controls');

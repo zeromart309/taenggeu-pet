@@ -40,7 +40,6 @@ pub struct AppSettings {
     pub theme: String,
     #[serde(deserialize_with = "deserialize_language")]
     pub language: String,
-    pub greetings: bool,
     pub keyboard_volume: f64,
     pub interaction_volume: f64,
     pub sound_profile: String,
@@ -90,7 +89,6 @@ impl Default for AppSettings {
             pet_scale: 1.0,
             theme: "system".to_string(),
             language: SYSTEM.to_string(),
-            greetings: true,
             keyboard_volume: 1.0,
             interaction_volume: 0.65,
             sound_profile: "cream".into(),
@@ -152,7 +150,6 @@ pub struct PreferencesPatch {
     pub cursor_keep_text_beam: Option<bool>,
     pub theme: Option<String>,
     pub language: Option<String>,
-    pub greetings: Option<bool>,
     pub keyboard_volume: Option<f64>,
     pub interaction_volume: Option<f64>,
     pub sound_profile: Option<String>,
@@ -226,9 +223,6 @@ impl PreferencesPatch {
         }
         if let Some(value) = self.language {
             settings.language = normalize_language(&value).to_string();
-        }
-        if let Some(value) = self.greetings {
-            settings.greetings = value;
         }
         if let Some(value) = self.keyboard_volume {
             settings.keyboard_volume = value.clamp(0.0, 1.0);
@@ -550,6 +544,16 @@ mod tests {
         assert!(restored.show_mouse_click_hints && restored.show_key_bubbles);
         assert!(restored.keyboard_horizontal);
         assert_eq!(restored.fps_cap, 75);
+    }
+
+    #[test]
+    fn legacy_greetings_field_in_settings_json_is_ignored() {
+        let settings: AppSettings = serde_json::from_str(
+            r#"{"greetings":false,"keyboardVolume":0.7,"soundProfile":"thock"}"#,
+        )
+        .unwrap();
+        assert_eq!(settings.keyboard_volume, 0.7);
+        assert_eq!(settings.sound_profile, "thock");
     }
 
     #[test]

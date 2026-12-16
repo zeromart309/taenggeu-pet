@@ -46,7 +46,6 @@ export interface TaenggeuStage {
   triggerMouseWheel(delta: number): void;
   triggerMouseClick(): void;
   triggerDirectPet(event?: PointerEvent): void;
-  greet(): boolean;
   applySettings(settings: AppSettings): Promise<void>;
   applyTints(settings: AppSettings): void;
   dispose(): void;

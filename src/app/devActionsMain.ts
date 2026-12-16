@@ -1,13 +1,10 @@
 import { TaenggeuScene } from '../engine/scene/TaenggeuScene';
-import type { Language } from '../i18n';
-import { createDesktopTranslator } from '../i18n/desktop';
 import { defaultSettings } from '../platform/bridge';
 import type { AppSettings, SoundProfileId } from '../state/types';
 import { BUILTIN_PRESETS } from '../workshop/catalog';
 
 const stageHost = document.getElementById('stage-host') as HTMLElement;
 const feedbackLayer = document.getElementById('feedback-layer') as HTMLElement;
-const silencePill = document.getElementById('silence-pill') as HTMLElement;
 
 const teleState = document.getElementById('tele-state') as HTMLElement;
 const teleExpression = document.getElementById('tele-expression') as HTMLElement;
@@ -28,10 +25,6 @@ const actSurprised = document.getElementById('act-surprised') as HTMLButtonEleme
 const actTyping = document.getElementById('act-typing') as HTMLButtonElement;
 const actSleep = document.getElementById('act-sleep') as HTMLButtonElement;
 
-const toggleFullscreenQuiet = document.getElementById('toggle-fullscreen-quiet') as HTMLInputElement;
-const togglePrivacy = document.getElementById('toggle-privacy') as HTMLInputElement;
-const greetingStatus = document.getElementById('greeting-status') as HTMLElement;
-
 const btnSoundToggle = document.getElementById('btn-sound-toggle') as HTMLButtonElement;
 const sndSingleKey = document.getElementById('snd-single-key') as HTMLButtonElement;
 const sndRhythmKeys = document.getElementById('snd-rhythm-keys') as HTMLButtonElement;
@@ -42,11 +35,8 @@ const sliderFxVol = document.getElementById('slider-fx-vol') as HTMLInputElement
 const valKbVol = document.getElementById('val-kb-vol') as HTMLElement;
 const valFxVol = document.getElementById('val-fx-vol') as HTMLElement;
 
-let currentLang: Language = 'zh-CN';
-let translate = createDesktopTranslator(currentLang);
 let settings: AppSettings = {
   ...defaultSettings(),
-  language: currentLang,
   soundEnabled: true,
   keyboardVolume: 1,
   interactionVolume: 0.65,
@@ -56,22 +46,11 @@ let settings: AppSettings = {
 };
 
 let powerSaveSleep = false;
-let privacyActive = false;
-let fullscreenQuiet = false;
-let greetingTimer: number | undefined;
 
 const scene = new TaenggeuScene(stageHost, { orbit: true, soundPreferences: true });
 
 async function syncSettings(): Promise<void> {
   await scene.applySettings(settings);
-}
-
-function removeGreetingBubble(): void {
-  if (greetingTimer) {
-    window.clearTimeout(greetingTimer);
-    greetingTimer = undefined;
-  }
-  feedbackLayer.querySelector('[data-kind="greeting"]')?.remove();
 }
 
 function spawnInputBubble(text: string, kind: 'key' | 'mouse', target?: { kind: 'mouse' } | { kind: 'key'; vk: number }): void {
@@ -84,23 +63,6 @@ function spawnInputBubble(text: string, kind: 'key' | 'mouse', target?: { kind: 
   bubble.style.setProperty('--drift-x', `${((Math.random() - 0.5) * 26).toFixed(1)}px`);
   feedbackLayer.append(bubble);
   window.setTimeout(() => bubble.remove(), kind === 'mouse' ? 800 : 880);
-}
-
-function setGreetingStatus(message: string, mode: 'neutral' | 'ok' | 'blocked' = 'neutral'): void {
-  greetingStatus.textContent = message;
-  greetingStatus.classList.remove('ok', 'blocked');
-  if (mode !== 'neutral') greetingStatus.classList.add(mode);
-}
-
-function syncSilenceIndicators(): void {
-  const blocked = fullscreenQuiet || privacyActive;
-  silencePill.classList.toggle('hidden', !blocked);
-  if (privacyActive) {
-    silencePill.textContent = '隐私捂眼静默中';
-  } else if (fullscreenQuiet) {
-    silencePill.textContent = '模拟全屏静默拦截中';
-  }
-  if (blocked) removeGreetingBubble();
 }
 
 function ensureAwakeForAction(): void {
@@ -222,7 +184,6 @@ actSleep.addEventListener('click', () => {
   scene.setPowerSave(powerSaveSleep);
   actSleep.setAttribute('aria-pressed', String(powerSaveSleep));
   actSleep.classList.toggle('active', powerSaveSleep);
-  if (powerSaveSleep) removeGreetingBubble();
 });
 
 // 2. Idle gestures
@@ -234,76 +195,7 @@ for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-gesture]')
   });
 }
 
-// 3. Time-of-day greetings & silence interception
-for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-lang]')) {
-  btn.addEventListener('click', () => {
-    currentLang = btn.dataset.lang as Language;
-    translate = createDesktopTranslator(currentLang);
-    settings = { ...settings, language: currentLang };
-    for (const item of document.querySelectorAll<HTMLButtonElement>('[data-lang]')) {
-      item.classList.toggle('active', item === btn);
-    }
-    setGreetingStatus(`已切换语言为 ${currentLang}，可点击时段问候测试气泡。`);
-  });
-}
-
-for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-greeting]')) {
-  btn.addEventListener('click', () => {
-    const slot = btn.dataset.greeting as 'morning' | 'noon' | 'evening' | 'night';
-    if (fullscreenQuiet) {
-      removeGreetingBubble();
-      setGreetingStatus(`已拦截 [${slot}] 问候：当前开启了「模拟全屏/静默拦截」。`, 'blocked');
-      return;
-    }
-    if (privacyActive) {
-      removeGreetingBubble();
-      setGreetingStatus(`已拦截 [${slot}] 问候：当前处于「隐私捂眼」模式。`, 'blocked');
-      return;
-    }
-    if (powerSaveSleep) {
-      removeGreetingBubble();
-      setGreetingStatus(`已拦截 [${slot}] 问候：当前处于「打盹/节能」状态。`, 'blocked');
-      return;
-    }
-    removeGreetingBubble();
-    const text = translate(slot);
-    const bubble = document.createElement('span');
-    bubble.dataset.kind = 'greeting';
-    bubble.textContent = text;
-    feedbackLayer.append(bubble);
-    scene.playSound('bubble');
-    setGreetingStatus(`已弹出 [${currentLang} · ${slot}] 问候气泡：“${text}”`, 'ok');
-    greetingTimer = window.setTimeout(() => {
-      bubble.remove();
-      greetingTimer = undefined;
-    }, 4000);
-  });
-}
-
-toggleFullscreenQuiet.addEventListener('change', () => {
-  fullscreenQuiet = toggleFullscreenQuiet.checked;
-  syncSilenceIndicators();
-  setGreetingStatus(
-    fullscreenQuiet
-      ? '已开启全屏静默拦截：此时触发任何时段问候都会被静默拦截。'
-      : '已关闭全屏静默拦截，可正常弹出时段问候。',
-    fullscreenQuiet ? 'blocked' : 'neutral',
-  );
-});
-
-togglePrivacy.addEventListener('change', () => {
-  privacyActive = togglePrivacy.checked;
-  scene.setPrivacy(privacyActive);
-  syncSilenceIndicators();
-  setGreetingStatus(
-    privacyActive
-      ? '已开启隐私捂眼：互动与时段问候均已静默。'
-      : '已关闭隐私捂眼。',
-    privacyActive ? 'blocked' : 'neutral',
-  );
-});
-
-// 4. Audio & Volume Lab
+// 3. Audio & Volume Lab
 function updateAudioLabels(): void {
   btnSoundToggle.textContent = settings.soundEnabled ? '音效：开' : '音效：关';
   btnSoundToggle.setAttribute('aria-pressed', String(settings.soundEnabled));
@@ -421,7 +313,7 @@ function updateTelemetry(now: number): void {
       ? `${ZONE_LABELS[t.lastHitZone]} · y=${t.lastHitHeight.toFixed(2)}`
       : ZONE_LABELS[t.lastHitZone]
     : '未点击';
-  teleAudio.textContent = `${currentLang} · ${t.soundProfile} · ${Math.round(settings.keyboardVolume * 100)}%/${Math.round(settings.interactionVolume * 100)}%`;
+  teleAudio.textContent = `${t.soundProfile} · ${Math.round(settings.keyboardVolume * 100)}%/${Math.round(settings.interactionVolume * 100)}%`;
 }
 
 updateAudioLabels();

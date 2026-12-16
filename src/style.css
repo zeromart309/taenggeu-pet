@@ -1457,12 +1457,3 @@ body.web-preview-mode {
     }
   }
 }
-
-.pet-input-feedback span[data-kind="greeting"] {
-  left: 50%;
-  top: 24%;
-  max-width: 90%;
-  white-space: normal;
-  --drift-x: 0px;
-  animation-duration: 4s;
-}

@@ -61,7 +61,6 @@ export interface AppSettings {
   petScale: number;
   theme: ThemePreference;
   language: LanguagePreference;
-  greetings: boolean;
   keyboardVolume: number;
   interactionVolume: number;
   soundProfile: SoundProfileId;
