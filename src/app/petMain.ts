@@ -2,7 +2,7 @@ import { actionLabel, mountFocusPet } from './focusPet';
 import { actions as focusActions, type Action } from '../state/focus';
 import { copy } from './focusCopy';
 import type { AudioBeat } from '../state/petStateMachine';
-import { keepPausedSticker, parseTrack, pauseHoldMs, playerName, type Track } from '../state/music';
+import { keepPausedSticker, parseTrack, pauseHoldMs, trackSubtitle, type Track } from '../state/music';
 import '../style.css';
 import { getVersion } from '@tauri-apps/api/app';
 import { applyTranslations, normalizeLanguagePreference, resolveLanguage, type Language } from '../i18n';
@@ -367,7 +367,7 @@ async function bootstrap(): Promise<void> {
   bubble.className = 'now-playing';
   bubble.hidden = true;
   const title = document.createElement('span');
-  const artist = document.createElement('small');
+  const subtitle = document.createElement('small');
   const controls = document.createElement('div');
   controls.className = 'music-controls';
   let paused: { track: Track; at: number } | null = null;
@@ -415,7 +415,7 @@ async function bootstrap(): Promise<void> {
   for (const event of ['pointerdown', 'pointerup', 'click', 'dblclick']) {
     bubble.addEventListener(event, e => e.stopPropagation());
   }
-  bubble.append(title, artist, controls);
+  bubble.append(title, subtitle, controls);
   stageHost.append(bubble);
 
   let anchorTimer: number | undefined;
@@ -438,8 +438,8 @@ async function bootstrap(): Promise<void> {
     scene.setMusicPlaying(!!active, !!active?.isTaeyeon, settings.musicHeadphones);
     if (!settings.audioBeat) scene.setAudioBeat(null);
     title.textContent = displayed?.title || displayed?.artist || '';
-    artist.textContent = displayed
-      ? [displayed.title && displayed.artist, playerName(displayed.app)].filter(Boolean).join(' · ') : '';
+    subtitle.textContent = displayed ? trackSubtitle(displayed) : '';
+    subtitle.hidden = !subtitle.textContent;
     bubble.classList.toggle('suppressed', !allowed);
     bubble.hidden = !title.textContent;
     bubble.classList.toggle('stars', !!displayed?.isTaeyeon);

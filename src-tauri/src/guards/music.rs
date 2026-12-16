@@ -10,6 +10,8 @@ pub struct Track {
     playing: bool,
     title: String,
     artist: String,
+    album: String,
+    #[serde(skip)]
     app: String,
     is_taeyeon: bool,
 }
@@ -26,7 +28,7 @@ fn matches_name(value: &str) -> bool {
         })
 }
 
-fn track(title: &str, artist: &str, app: &str) -> Track {
+fn track(title: &str, artist: &str, album: &str, app: &str) -> Track {
     let clean = |s: &str| {
         s.trim()
             .chars()
@@ -42,6 +44,7 @@ fn track(title: &str, artist: &str, app: &str) -> Track {
         is_taeyeon: matches_name(&title) || matches_name(&artist),
         title,
         artist,
+        album: clean(album),
         app: clean(app),
     }
 }
@@ -187,6 +190,7 @@ fn parse(bytes: &[u8]) -> Option<Track> {
         playing: bool,
         title: Option<String>,
         artist: Option<String>,
+        album: Option<String>,
         bundle_identifier: Option<String>,
         is_advertisement: Option<bool>,
     }
@@ -197,6 +201,7 @@ fn parse(bytes: &[u8]) -> Option<Track> {
     Some(track(
         s.title.as_deref().unwrap_or_default(),
         s.artist.as_deref().unwrap_or_default(),
+        s.album.as_deref().unwrap_or_default(),
         s.bundle_identifier.as_deref().unwrap_or("NowPlaying"),
     ))
 }
@@ -385,14 +390,15 @@ fn read_track(manager: &SessionManager) -> Option<Track> {
                 .TryGetMediaPropertiesAsync()
                 .and_then(|op| op.join())
             else {
-                return kind.is_some().then(|| track("", "", &app));
+                return kind.is_some().then(|| track("", "", "", &app));
             };
             let artist = props.Artist().unwrap_or_default().to_string_lossy();
             let title = props.Title().unwrap_or_default().to_string_lossy();
             if kind.is_none() && artist.trim().is_empty() {
                 return None;
             }
-            Some(track(&title, &artist, &app))
+            let album = props.AlbumTitle().unwrap_or_default().to_string_lossy();
+            Some(track(&title, &artist, &album, &app))
         };
     manager
         .GetCurrentSession()
@@ -441,9 +447,9 @@ mod tests {
             "金泰妍、IU",
             "泰妍 & KEY",
         ] {
-            assert!(track("", name, "").is_taeyeon)
+            assert!(track("", name, "", "").is_taeyeon)
         }
-        assert!(track("INVU [TAEYEON]", "", "").is_taeyeon);
+        assert!(track("INVU [TAEYEON]", "", "", "").is_taeyeon);
         for name in [
             "Taeyeong",
             "NotTaeyeon",
@@ -467,10 +473,15 @@ mod tests {
         ] {
             assert!(parse(invalid.as_bytes()).is_none())
         }
-        let fixture = r#"{"playing":true,"title":" INVU\n","artist":"태연","bundleIdentifier":"com.spotify.client"}"#;
+        let fixture = r#"{"playing":true,"title":" INVU\n","artist":"태연","album":" INVU - The 3rd Album ","bundleIdentifier":"com.spotify.client"}"#;
+        let parsed = parse(fixture.as_bytes()).unwrap();
         assert_eq!(
-            parse(fixture.as_bytes()).unwrap(),
-            track("INVU", "태연", "com.spotify.client")
+            parsed,
+            track("INVU", "태연", "INVU - The 3rd Album", "com.spotify.client")
         );
+        let payload = serde_json::to_value(parsed).unwrap();
+        assert_eq!(payload["album"], "INVU - The 3rd Album");
+        assert!(payload.get("app").is_none());
+        assert!(parse(br#"{"playing":true}"#).unwrap().album.is_empty());
     }
 }

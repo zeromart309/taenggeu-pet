@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { keepPausedSticker, parseTrack, playerName } from '../src/state/music.ts';
+import { keepPausedSticker, parseTrack, trackSubtitle } from '../src/state/music.ts';
 
 test('only accepts structured playing events and drops unrelated data', () => {
-  const track = { playing: true, artist: '태연', title: 'INVU', app: 'Spotify', isTaeyeon: true };
-  assert.deepEqual(parseTrack({ ...track, artwork: 'unused' }), track);
+  const track = { playing: true, artist: '태연', title: 'INVU', album: 'INVU', isTaeyeon: true };
+  assert.deepEqual(parseTrack({ ...track, app: 'Spotify', artwork: 'unused' }), track);
   for (const value of [false, null, {}, { ...track, playing: false }, { ...track, title: 1 },
-    { ...track, app: 'x'.repeat(321) }, { ...track, isTaeyeon: 'false' }]) {
+    { ...track, album: 'x'.repeat(321) }, { ...track, isTaeyeon: 'false' }]) {
     assert.equal(parseTrack(value), null);
   }
 });
@@ -25,7 +25,7 @@ test('listening postpones natural sleep and respects forced quiet states', () =>
 
 test('localized artist names preserve the native starlight decision', () => {
   for (const artist of ['太妍', '金太妍', '김태연']) {
-    const track = { playing: true, artist, title: 'INVU', app: 'Music', isTaeyeon: true };
+    const track = { playing: true, artist, title: 'INVU', album: '', isTaeyeon: true };
     assert.deepEqual(parseTrack(track), track);
     assert.equal(parseTrack({ ...track, isTaeyeon: false }).isTaeyeon, false);
   }
@@ -94,8 +94,12 @@ test('paused sticker expires after five seconds unless still hovered', () => {
   assert.equal(keepPausedSticker(100, 9001, false), false);
 });
 
-test('sticker labels known players and preserves other session names', () => {
-  assert.equal(playerName('com.spotify.client'), 'Spotify');
-  assert.equal(playerName('com.apple.Music'), 'Apple Music');
-  assert.equal(playerName('Browser'), 'Browser');
+test('sticker shows artist and album without empty separators or repeated fallback title', () => {
+  const track = { playing: true, title: 'Weekend', artist: '태연', album: 'INVU', isTaeyeon: true };
+  assert.equal(trackSubtitle(track), '태연 · INVU');
+  assert.equal(trackSubtitle({ ...track, title: '' }), 'INVU');
+  assert.equal(trackSubtitle({ ...track, artist: '' }), 'INVU');
+  assert.equal(trackSubtitle({ ...track, album: '  ' }), '태연');
+  assert.equal(trackSubtitle({ ...track, artist: '', album: '' }), '');
+  assert.equal(trackSubtitle(parseTrack({ ...track, album: undefined, app: 'Spotify' })), '태연');
 });

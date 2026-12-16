@@ -5,7 +5,9 @@ function run(players) {
       const player = Application(id);
       if (player.running() && player.playerState() === 'playing') {
         const track = player.currentTrack;
-        return JSON.stringify({playing: true, title: track.name(), artist: track.artist(), bundleIdentifier: id});
+        let album = '';
+        try { album = track.album() || ''; } catch (_) {}
+        return JSON.stringify({playing: true, title: track.name(), artist: track.artist(), album, bundleIdentifier: id});
       }
     } catch (_) {}
   }
