@@ -37,7 +37,7 @@ import {
 import type { AppSettings, PermissionStatus } from '../state/types';
 import { bakeCursorPack, CURSOR_FRAME_MS, CURSOR_ROLES, drawCursorPreviewCanvas, type CursorRole } from '../cursor/baker';
 import { BUILTIN_CURSOR_PRESETS } from '../cursor/catalog';
-import { BUILTIN_PRESETS } from '../workshop/catalog';
+import { BUILTIN_PRESETS, lockedPresetPart } from '../workshop/catalog';
 import { bindSkinDirectory } from './skinDirectorySettings';
 import { createCameraSelector } from './cameraSelector';
 import { createSkinPreview } from './skinPreview';
@@ -782,13 +782,34 @@ async function bootstrap(): Promise<void> {
   addSelect('appearance-controls', 'posture', [['standing', 'standing'], ['sitting', 'sitting'], ['auto', 'auto']]);
   addSelect('size-controls', 'keyboardLayout', [['65', 'layout65'], ['75', 'layout75'], ['108', 'layout108']]);
 
+  let collected = new Set<string>();
+  const syncCollection = async () => {
+    if (!isTauriRuntime || import.meta.env.DEV) return;
+    try {
+      const [, ids] = await invoke<[string[], string[]]>('reward_state');
+      collected = new Set(ids);
+      render();
+    } catch (error) {
+      console.error(error);
+    }
+  };
+
   const skin = document.querySelector<HTMLSelectElement>('#skin-preset')!;
-  for (const preset of BUILTIN_PRESETS) {
+  const skinOptions = BUILTIN_PRESETS.map((preset) => {
     const option = new Option('', preset.presetId);
     option.dataset.i18n = preset.presetId;
     skin.add(option);
-  }
+    return [preset, option] as const;
+  });
+  renderControls.push((settings) => {
+    for (const [preset, option] of skinOptions) {
+      const locked = Boolean(lockedPresetPart(preset, collected, isTauriRuntime));
+      option.disabled = locked;
+      option.hidden = locked && settings.activePreset !== preset.presetId;
+    }
+  });
   const applySkinPreset = async (preset: (typeof BUILTIN_PRESETS)[number]) => {
+    if (!preset || lockedPresetPart(preset, collected, isTauriRuntime)) return;
     skin.disabled = true;
     skinPreview.setBusy(true);
     errorMessage.hidden = true;
@@ -832,6 +853,11 @@ async function bootstrap(): Promise<void> {
     const preset = BUILTIN_PRESETS.find(({ presetId }) => presetId === skin.value);
     if (preset) void applySkinPreset(preset);
   });
+  if (isTauriRuntime && !import.meta.env.DEV) {
+    window.addEventListener('taenggeu:collection-changed', () => void syncCollection());
+    window.addEventListener('focus', () => void syncCollection());
+    void syncCollection();
+  }
 
   if (isTauriRuntime) {
     bindMaintenance();

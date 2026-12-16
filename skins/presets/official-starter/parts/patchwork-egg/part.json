@@ -1,0 +1,8 @@
+{
+  "partId": "patchwork-egg",
+  "slot": "shell",
+  "displayName": "Patchwork Egg",
+  "bodyScaleTarget": "regular",
+  "model": "model.glb",
+  "anchor": "Slot_Shell"
+}

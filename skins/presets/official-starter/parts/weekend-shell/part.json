@@ -1,0 +1,8 @@
+{
+  "partId": "weekend-shell",
+  "slot": "shell",
+  "displayName": "Strawberry cream shell",
+  "bodyScaleTarget": "regular",
+  "model": "model.glb",
+  "anchor": "Slot_Shell"
+}

@@ -1,0 +1,8 @@
+{
+  "partId": "weekend-scarf",
+  "slot": "headwear",
+  "displayName": "Pink kerchief",
+  "bodyScaleTarget": "regular",
+  "model": "model.glb",
+  "anchor": "Anchor_HeadTop"
+}

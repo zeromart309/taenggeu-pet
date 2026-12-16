@@ -1,3 +1,5 @@
+import rewards from '../workshop/rewards.json';
+import { createDesktopTranslator } from '../i18n/desktop';
 import { invoke } from '@tauri-apps/api/core';
 import { createCameraSelector } from './cameraSelector';
 import { headphonePart } from '../workshop/headphonePalette';
@@ -31,6 +33,8 @@ import {
   BUILTIN_PARTS,
   BUILTIN_PRESETS,
   SLOT_LABELS,
+  isPartLocked,
+  lockedPresetPart,
 } from '../workshop/catalog';
 import type {
   AppSettings,
@@ -373,13 +377,36 @@ async function bootstrapWorkshop(): Promise<void> {
     }
   };
 
+  const goals = new Map(Object.entries(rewards));
+  let collected = new Set<string>();
+  const locked = (id: string) => isPartLocked(id, collected, isTauriRuntime);
+  const condition = (id: string) => {
+    const label = createDesktopTranslator(language);
+    return '🔒 ' + label('achievement.' + goals.get(id)) + ' · ' + label('claimHint');
+  };
   const renderPresets = () => {
     presetList.innerHTML = '';
     for (const p of BUILTIN_PRESETS) {
+      const lockedPart = lockedPresetPart(p, collected, isTauriRuntime);
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = `ws-choice-btn ${draft.activePreset === p.presetId ? 'active' : ''}`;
-      btn.innerHTML = `<span class="ws-choice-title">${escapeHtml(presetName(p.presetId))}</span>${p.tag ? `<span class="ws-custom-tag">${escapeHtml(p.tag)}</span>` : ''}`;
+      btn.disabled = Boolean(lockedPart);
+      const meta = document.createElement('span');
+      meta.className = 'ws-part-meta';
+      meta.textContent = presetName(p.presetId);
+      if (lockedPart) {
+        const hint = document.createElement('small');
+        hint.textContent = condition(lockedPart);
+        meta.append(hint);
+      }
+      btn.append(meta);
+      if (p.tag) {
+        const tag = document.createElement('span');
+        tag.className = 'ws-custom-tag';
+        tag.textContent = p.tag;
+        btn.append(tag);
+      }
       btn.addEventListener('click', () => {
         draft.activePreset = p.presetId;
         draft.bodyVariant = p.bodyVariant;
@@ -391,7 +418,6 @@ async function bootstrapWorkshop(): Promise<void> {
       });
       presetList.appendChild(btn);
     }
-
     for (const cp of customPresets) {
       const wrap = document.createElement('div');
       wrap.className = `ws-custom-preset ${draft.activePreset === cp.presetId ? 'active' : ''}`;
@@ -476,6 +502,13 @@ async function bootstrapWorkshop(): Promise<void> {
     }
   };
 
+  const syncCollection = async () => {
+    if (!isTauriRuntime) return;
+    const [, ids] = await invoke<[string[], string[]]>('reward_state');
+    collected = new Set(ids);
+    renderPresets();
+    renderSlotPanel();
+  };
   const renderSlotPanel = () => {
     slotPanel.innerHTML = '';
     const header = document.createElement('div');
@@ -523,6 +556,18 @@ async function bootstrapWorkshop(): Promise<void> {
           <strong>${escapeHtml(partName(part.partId))}</strong>
         </span>
       `;
+      if (part.description) card.title = t(part.description);
+      if (locked(part.partId)) {
+        card.disabled = true;
+        const hint = document.createElement('small');
+        hint.textContent = condition(part.partId);
+        card.querySelector('.ws-part-meta')!.append(hint);
+        const swatch = card.querySelector<HTMLElement>('.ws-part-swatch')!;
+        swatch.style.background = 'linear-gradient(145deg,#a6a3b0,#575769)';
+        swatch.style.clipPath = part.slot === 'shell'
+          ? 'polygon(0 25%,25% 42%,50% 22%,75% 42%,100% 25%,85% 85%,50% 100%,15% 85%)'
+          : 'polygon(0 60%,15% 25%,50% 10%,85% 25%,100% 60%,90% 90%,50% 70%,10% 90%)';
+      }
       card.addEventListener('click', () => {
         draft.slots[key] = part.partId;
         draft.activePreset = 'custom';
@@ -642,7 +687,7 @@ async function bootstrapWorkshop(): Promise<void> {
 
         const lbl = document.createElement('label');
         lbl.className = 'ws-tint-label';
-        lbl.textContent = `${partName(part.partId)} · ${t(`tint.${part.partId}.${ch.id}`)}`;
+        lbl.textContent = `${partName(part.partId)} · ${t(`tint.${part.slot === 'keyboard' ? 'keyboard' : part.partId}.${ch.id}`)}`;
 
         const badge = document.createElement('span');
         badge.className = `ws-tint-badge ${isFocusedPart ? '' : 'hidden'}`;
@@ -1126,7 +1171,19 @@ async function bootstrapWorkshop(): Promise<void> {
     setNotice('notice.mouseReset');
   });
 
+  if (isTauriRuntime) {
+    const update = () => void syncCollection().catch(console.error);
+    window.addEventListener('focus', update);
+    window.addEventListener('storage', e => {
+      if (e.key === 'taenggeu.collectionChanged') update();
+    });
+    update();
+  }
   applyBtn.addEventListener('click', async () => {
+    if (Object.values(draft.slots).some(id => id && locked(id) && !Object.values(savedSnapshot.slots).includes(id))) {
+      setNotice(() => createDesktopTranslator(language)('claimHint'));
+      return;
+    }
     let updated: AppSettings;
     try {
       updated = await updateAppearance({

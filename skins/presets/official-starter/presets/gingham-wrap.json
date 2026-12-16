@@ -1,0 +1,13 @@
+{
+  "presetId": "gingham-wrap",
+  "name": "Picnic · Red Gingham",
+  "bodyVariant": "regular",
+  "slots": {
+    "body_finish": "fresh-ivory",
+    "shell": "gingham-shell",
+    "face": "official-omega",
+    "headwear": "gingham-wrap",
+    "eyewear": null,
+    "keyboard": "gingham-desk"
+  }
+}

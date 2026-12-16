@@ -386,6 +386,9 @@ export function createSkinPreview(options: SkinPreviewOptions): SkinPreviewHandl
 
     // Update skin cards
     for (const [presetId, btn] of presetCards) {
+      const locked = Array.from(selectElement.options).some(option => option.value === presetId && option.disabled);
+      btn.disabled = selectElement.disabled || locked;
+      btn.querySelector('.skin-card-tag')!.textContent = locked ? translate('skinLocked') : translate(`${presetId}.tag`);
       const active = presetId === settings.activePreset;
       btn.classList.toggle('is-active', active);
       btn.setAttribute('aria-checked', String(active));

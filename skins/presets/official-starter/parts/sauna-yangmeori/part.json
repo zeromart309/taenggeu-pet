@@ -1,0 +1,8 @@
+{
+  "partId": "sauna-yangmeori",
+  "slot": "headwear",
+  "displayName": "羊角毛巾帽",
+  "bodyScaleTarget": "regular",
+  "model": "model.glb",
+  "anchor": "Anchor_HeadTop"
+}

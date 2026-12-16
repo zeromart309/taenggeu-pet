@@ -11,7 +11,7 @@
 python3 scripts/blender/calibrate_reference.py --measure
 ```
 
-第一条命令重建 9 个 GLB（3 个基模、5 个配件和 1 个桌面鼠标）、Cycles PNG 和一张叠图，并同步官方入门预设的三件常规配件。只生成桌面鼠标及其渲染时，在 Blender 命令末尾加 `-- --mouse-only`。只生成听歌耳机时加 `-- --headphones-only`。只生成角色和配件时加 `-- --character-only`。跳过渲染时使用 `-- --models-only`，也可以组合为 `-- --mouse-only --models-only`。第二条命令输出从脚底到冠顶的逐百分点轮廓宽度。
+第一条命令重建 11 个 GLB（3 个基模、7 个配件和 1 个桌面鼠标）、Cycles PNG 和一张叠图，并同步官方入门预设的六件配件。只生成桌面鼠标及其渲染时，在 Blender 命令末尾加 `-- --mouse-only`。只生成听歌耳机时加 `-- --headphones-only`。只生成角色和配件时加 `-- --character-only`。跳过渲染时使用 `-- --models-only`，也可以组合为 `-- --mouse-only --models-only`。第二条命令输出从脚底到冠顶的逐百分点轮廓宽度。
 
 | GLB | 三角面 / 上限 | 装配点 |
 | --- | ---: | --- |
@@ -20,6 +20,7 @@ python3 scripts/blender/calibrate_reference.py --measure
 | [裸装烤蛋](../../assets/models/taenggeu-baked-naked.glb) | 21,436 / 22,000 | `TaenggeuRoot` |
 | 奶黄锯齿壳 [常规](../../assets/models/parts/yellow-jagged-shell.glb) | 5,152 / 8,000 | `Slot_Shell` |
 | 波点壳帽 [常规](../../assets/models/parts/polka-dot-cap.glb) | 7,260 / 8,000 | `Anchor_HeadTop` |
+| [冬日椭圆眼镜](../../assets/models/parts/winter-glasses.glb) | 5,364 / 8,000 | `Anchor_EyeBridge` |
 | 黑圆墨镜 [常规](../../assets/models/parts/round-sunglasses.glb) | 5,028 / 6,000 | `Anchor_EyeBridge` |
 | 汗蒸房羊角毛巾帽 [常规](../../assets/models/parts/sauna-yangmeori.glb) | 7,744 / 8,000 | `Anchor_HeadTop` |
 | [听歌耳机](../../assets/models/parts/music-headphones.glb) | 3,860 / 8,000 | `Anchor_HeadTop` |

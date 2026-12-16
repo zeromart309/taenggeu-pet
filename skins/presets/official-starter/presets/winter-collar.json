@@ -1,0 +1,13 @@
+{
+  "presetId": "winter-collar",
+  "name": "Letter To Myself",
+  "bodyVariant": "regular",
+  "slots": {
+    "body_finish": "fresh-ivory",
+    "shell": "yellow-jagged-shell",
+    "face": "official-omega",
+    "headwear": "winter-collar",
+    "eyewear": "winter-glasses",
+    "keyboard": "winter-desk"
+  }
+}

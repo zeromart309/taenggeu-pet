@@ -1,0 +1,13 @@
+{
+  "presetId": "sauna-yangmeori",
+  "name": "羊角毛巾帽",
+  "bodyVariant": "regular",
+  "slots": {
+    "body_finish": "fresh-ivory",
+    "shell": "yellow-jagged-shell",
+    "face": "official-omega",
+    "headwear": "sauna-yangmeori",
+    "eyewear": null,
+    "keyboard": "sauna-desk"
+  }
+}

@@ -90,6 +90,13 @@ taenggeu-baked-studio/
 
 ---
 
+### 内置眼镜的装配和染色
+
+- 在 Blender 中用 `BRIDGE = (0, front(0, 1.016) - 0.082, 1.016)` 作为局部原点。当前导出的 glTF 坐标约为 `(0, 1.016, 0.372675)`。墨镜位于额头，冬日眼镜按左右眼标记定位。款式间的高度、弧度和镜腿长度差异都在建模时处理。
+- 将独立 GLB 的根节点以零位移、零旋转、单位缩放挂到 `BodyGroup/Anchor_EyeBridge`。它跟随站坐、倾斜和离地补偿，七组表情在同级 `Slot_Face` 内切换。生成时用 `verify_fit` 检查原皮和裸装烤蛋的身体、全部面部网格及蛋壳，再用工坊正面和斜视角检查遮挡。
+- 在官方包登记 `part.json` 和 manifest，在 `src/workshop/catalog.ts` 注册 `eyewear`、`modelUrl` 和通道。每个可染部位使用独立的命名材质，`tintChannels[].materialName` 与 GLB 精确匹配，未匹配的材质保持原色。参考 `winter-glasses` 的 `frame` 和 `lens`。镜片透明度由模型固定，工坊只改颜色。
+- 套装在 preset 的 `slots.eyewear` 中引用部件 ID。奖励部件在 `rewards.json` 中关联成就，工坊按整套所需部件检查领取状态。新增款式需补齐四语名称、说明和通道标签。
+
 ## 3. 工坊校验脚手架与性能安全门禁
 
 桌面宠物长期常驻后台，所有工坊创意包在导入或 CI 检查（`scripts/validate-workshop-pack`）时必须通过以下硬性门禁：

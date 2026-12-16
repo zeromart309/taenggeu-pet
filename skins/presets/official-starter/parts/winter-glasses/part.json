@@ -1,0 +1,12 @@
+{
+  "partId": "winter-glasses",
+  "slot": "eyewear",
+  "displayName": "冬日椭圆眼镜",
+  "bodyScaleTarget": "regular",
+  "model": "model.glb",
+  "anchor": "Anchor_EyeBridge",
+  "tintChannels": [
+    { "id": "frame", "label": "镜框色", "materialName": "WinterFrame", "defaultHex": "#201e26" },
+    { "id": "lens", "label": "镜片色", "materialName": "WinterLens", "defaultHex": "#c4e5f7" }
+  ]
+}

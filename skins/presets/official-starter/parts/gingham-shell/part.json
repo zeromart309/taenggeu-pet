@@ -1,0 +1,8 @@
+{
+  "partId": "gingham-shell",
+  "slot": "shell",
+  "displayName": "Picnic shell",
+  "bodyScaleTarget": "regular",
+  "model": "model.glb",
+  "anchor": "Slot_Shell"
+}

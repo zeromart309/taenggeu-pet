@@ -7,9 +7,6 @@ import freshGlbUrl from '../../../assets/models/taenggeu-fresh.glb?url';
 import bakedGlbUrl from '../../../assets/models/taenggeu-baked-egg.glb?url';
 import bakedNakedGlbUrl from '../../../assets/models/taenggeu-baked-naked.glb?url';
 import shellPartUrl from '../../../assets/models/parts/yellow-jagged-shell.glb?url';
-import capPartUrl from '../../../assets/models/parts/polka-dot-cap.glb?url';
-import glassesPartUrl from '../../../assets/models/parts/round-sunglasses.glb?url';
-import saunaYangmeoriUrl from '../../../assets/models/parts/sauna-yangmeori.glb?url';
 import headphonesUrl from '../../../assets/models/parts/music-headphones.glb?url';
 import type {
   AppSettings,
@@ -521,11 +518,6 @@ export class TaenggeuScene implements TaenggeuStage {
     this.syncKeyboardLayout();
     this.setDeskScale(settings.keyboardScale ?? 1, settings.mouseScale ?? 1, settings.mouseGap);
 
-    const kbSlot = settings.slots.keyboard;
-    if (kbSlot === 'walnut-65') this.keyboard.setTheme('walnut-65');
-    else if (kbSlot === 'dark-geek') this.keyboard.setTheme('dark-geek');
-    else this.keyboard.setTheme('cream-65');
-
     const { bodyFinish, shell, headwear, eyewear } = settings.slots;
     const modelKey = JSON.stringify([bodyFinish, shell, headwear, eyewear]);
     if (modelKey === this.currentSettingsKey) {
@@ -666,11 +658,12 @@ export class TaenggeuScene implements TaenggeuStage {
 
   private registerTint(root: THREE.Object3D | undefined, partId: string | null): void {
     if (!root || !partId) return;
-    const channel = BUILTIN_PARTS.find((part) => part.partId === partId)?.tintChannels?.[0];
-    if (!channel) return;
+    const channels = BUILTIN_PARTS.find((part) => part.partId === partId)?.tintChannels;
+    if (!channels?.length) return;
     root.traverse((mesh) => {
       if (!(mesh instanceof THREE.Mesh) || !(mesh.material instanceof THREE.MeshStandardMaterial)) return;
-      if (partId === 'round-sunglasses' && mesh.name.startsWith('SmokeLens')) return;
+      const channel = channels.find(c => !c.materialName || c.materialName === mesh.material.name);
+      if (!channel) return;
       mesh.userData.tint = { partId, channel, base: mesh.material.color.clone(), textured: Boolean(mesh.material.map) };
     });
   }
@@ -691,6 +684,8 @@ export class TaenggeuScene implements TaenggeuStage {
 
   public applyTints(settings: AppSettings): void {
     this.latestSettings = settings;
+    const keyboard = settings.slots.keyboard ?? 'cream-65';
+    this.keyboard.setTheme(keyboard, settings.tints[keyboard]);
     this.applyHeadphoneTints(settings);
     const selected = new THREE.Color();
     const defaults = new THREE.Color();
@@ -750,35 +745,34 @@ export class TaenggeuScene implements TaenggeuStage {
     const eyeAnchor = root.getObjectByName('Anchor_EyeBridge') ?? this.bodyGroup ?? root;
     const shellSlot = root.getObjectByName('Slot_Shell') ?? root;
 
-    if (settings.slots.headwear === 'polka-dot-cap' && !hasBakedFull) {
-      const capGltf = await this.loader.loadAsync(capPartUrl);
+    const headwear = BUILTIN_PARTS.find(part => part.slot === 'headwear' && part.partId === settings.slots.headwear);
+    if (headwear?.modelUrl && !hasBakedFull) {
+      const hat = await this.loader.loadAsync(headwear.modelUrl);
       if (seq !== this.loadSeq) {
-        this.disposeObjectTree(capGltf.scene);
+        this.disposeObjectTree(hat.scene);
         return;
       }
-      this.enableShadows(capGltf.scene);
-      this.registerTint(capGltf.scene, settings.slots.headwear);
-      this.extraHeadwear = capGltf.scene;
-      this.mountAtAnchor(headAnchor, this.extraHeadwear);
-    } else if (settings.slots.headwear === 'sauna-yangmeori') {
-      const towelGltf = await this.loader.loadAsync(saunaYangmeoriUrl);
-      if (seq !== this.loadSeq) {
-        this.disposeObjectTree(towelGltf.scene);
-        return;
-      }
-      this.enableShadows(towelGltf.scene);
-      this.registerTint(towelGltf.scene, settings.slots.headwear);
-      this.extraHeadwear = towelGltf.scene;
+      this.enableShadows(hat.scene);
+      this.registerTint(hat.scene, settings.slots.headwear);
+      this.extraHeadwear = hat.scene;
       this.mountAtAnchor(headAnchor, this.extraHeadwear);
     }
 
-    if (settings.slots.eyewear === 'round-sunglasses' && !hasBakedFull) {
-      const gl = await this.loader.loadAsync(glassesPartUrl);
+    const eyewear = BUILTIN_PARTS.find(part => part.slot === 'eyewear' && part.partId === settings.slots.eyewear);
+    if (eyewear?.modelUrl && !hasBakedFull) {
+      const gl = await this.loader.loadAsync(eyewear.modelUrl);
       if (seq !== this.loadSeq) {
         this.disposeObjectTree(gl.scene);
         return;
       }
       this.enableShadows(gl.scene);
+      gl.scene.traverse(mesh => {
+        if (mesh instanceof THREE.Mesh && mesh.material.transparent) {
+          mesh.castShadow = false;
+          mesh.material.depthWrite = false;
+          mesh.material.side = THREE.FrontSide;
+        }
+      });
       this.registerTint(gl.scene, settings.slots.eyewear);
       this.extraEyewear = gl.scene;
       this.mountAtAnchor(eyeAnchor, this.extraEyewear);
@@ -793,11 +787,13 @@ export class TaenggeuScene implements TaenggeuStage {
       for (const child of shellSlot.children) {
         child.visible = false;
       }
+      const shell = BUILTIN_PARTS.find(part => part.slot === 'shell' && part.partId === settings.slots.shell);
       if (
+        shell?.modelUrl ||
         settings.slots.shell === 'yellow-jagged-shell' ||
         settings.slots.shell === 'baked-caramel-shell'
       ) {
-        const sh = await this.loader.loadAsync(shellPartUrl);
+        const sh = await this.loader.loadAsync(shell?.modelUrl ?? shellPartUrl);
         if (seq !== this.loadSeq) {
           this.disposeObjectTree(sh.scene);
           return;
