@@ -140,7 +140,7 @@ const messages: Record<string, readonly [zh: string, en: string, ko: string, ja:
   "expr.grumpy": ["傲娇鼓气", "Grumpy puff", "볼 부풀리기", "ほっぺをふくらませる"],
   "expr.heart": ["爱心眼", "Heart eyes", "하트 눈", "ハートの目"],
   "expr.broken-heart": ["碎心眼", "Broken heart eyes", "깨진 하트 눈", "割れたハートの目"],
-  "expr.focused": ["认真眉眼", "Focused eyes", "집중한 눈빛", "真剣なまなざし"],
+  "expr.focused": ["星芒专注眼", "Starry focus", "별빛 집중 눈", "星きらめく集中の瞳"],
   "exprTag.focused": ["专注", "Focused", "집중", "集中"],
   "expr.sad": ["委屈泪眼", "Teary eyes", "울먹이는 눈", "涙ぐんだ目"],
   "expr.closed": ["闭眼打盹", "Eyes closed", "눈 감고 꾸벅", "目を閉じてうとうと"],

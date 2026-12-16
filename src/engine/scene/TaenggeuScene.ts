@@ -944,7 +944,7 @@ export class TaenggeuScene implements TaenggeuStage {
         : isSleep ? 'closed'
         : snap.moodOverride ?? snap.musicExpression ?? (snap.blinking ? 'closed' : petting || hotTyping ? 'cozy' : 'idle');
       this.lastExpression = expression;
-      const blushGoal = { idle: 0, closed: 0, happy: .76, cozy: .64, surprised: .08, shy: .82, grumpy: .07, heart: .85, 'broken-heart': .16, sad: .13, focused: 0 }[expression];
+      const blushGoal = { idle: 0, closed: 0, happy: .76, cozy: .64, surprised: .08, shy: .82, grumpy: .07, heart: .85, 'broken-heart': .16, sad: .13, focused: .62 }[expression];
       const interacting =
         this.isOrbitStage || snap.focusMotion || snap.state === 'typing' || petting || snap.dragging ||
         snap.moodOverride === 'surprised' || snap.moodOverride === 'grumpy' || expression === 'broken-heart' || snap.idleSeconds < .45 ||

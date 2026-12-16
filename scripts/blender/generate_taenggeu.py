@@ -396,14 +396,20 @@ def face(parent, mat, blush, tongue, skin):
         ((0,.026), (.020,.065), (.062,.049), (.058,.013)),
         ((.058,.013), (.056,-.014), (.019,-.038), (0,-.054)),
     ), steps=8)) + [(0,-.054)]
+    pupil = material("Focused black felt", "130F0E", .84)
+    starlight = material("Focused starlight", "FFF7D6", .52)
+    star = [(0,.036), (.010,.010), (.033,0), (.010,-.010),
+            (0,-.036), (-.010,-.010), (-.033,0), (-.010,.010)]
     for sign, label in ((-1, "EyeLeft"), (1, "EyeRight")):
         cx, z = point("left_eye" if sign < 0 else "right_eye")
         xs, zs = (.94, .96)
         appliqué(label, [(cx+sign*x*xs, z+h*zs) for x,h in outline],
                  (cx, z), idle, mat, face_front)
-        # Narrow the almond and lift the outer lash, keeping the brow in the silhouette.
-        inlay("Focused"+label, [(cx+sign*x, z+h*.62+x*.26)
-                               for x,h in outline[1::2]], mat, focused)
+        # Keep both layers on the same blink and gaze pivot.
+        eye = empty("Focused"+label, focused)
+        inlay("FocusedPupil"+label[3:], [(cx+.052*cos(a), z+.054*sin(a))
+                                        for a in np.arange(16)*pi/8], pupil, eye)
+        inlay("FocusedStar"+label[3:], [(cx+x, z+y) for x,y in star], starlight, eye, .012)
         arc = [(-.048,.020), (-.039,.011), (-.030,.015), (-.023,.001),
                (-.012,-.010), (0,-.014), (.014,-.010), (.026,0), (.037,.016)]
         squint = [(-.045,.031), (-.032,.022), (-.014,.013), (.004,.004),
@@ -452,11 +458,11 @@ def face(parent, mat, blush, tongue, skin):
         ((.044, .67), (.056, .667), (.063, .678), (.074, .689)),
     )
     cx, cz = point("mouth_center")
-    stitch("FocusedMouth", [(cx+x*.82, cz+(z-.683)*.68)
-                            for x,z in [*bezier_path(knots, steps=3), knots[-1][-1]]], .013, focused)
     profile = [(cx+x*1.12, cz+(z-.683)*1.24)
                for x,z in [*bezier_path(knots, steps=5), knots[-1][-1]]]
     points = [(x, face_front(x,z)-0.005, z) for x,z in profile]
+    stitch("FocusedMouth", [(cx+x*1.12, cz+(z-.683)*1.24)
+                            for x,z in [*bezier_path(knots, steps=2), knots[-1][-1]]], .0145, focused)
     for group in (idle, closed):
         suffix = "" if group == idle else "Relaxed"
         tube(suffix+"OmegaSmile", points, [0.0145]*len(points), 0.60, mat, group, sides=8)
@@ -489,7 +495,7 @@ def face(parent, mat, blush, tongue, skin):
 def render_expression(root, expression="Idle", blush=False):
     for ob in root.children_recursive:
         if ob.name.startswith("Expr_"):
-            for detail in ob.children:
+            for detail in ob.children_recursive:
                 detail.hide_render = ob.name != "Expr_"+expression
         elif ob.name.startswith("CheekBlush"):
             ob.hide_render = not blush
@@ -1318,7 +1324,7 @@ def main():
                     render(scene, camera, filename+"-closed", 0,.10)
                     if variant == "fresh":
                         for expression in EXPRESSIONS[3:]:
-                            render_expression(root, expression, blush=expression == "Shy")
+                            render_expression(root, expression, blush=expression in ("Shy", "Focused"))
                             render(scene, camera, filename+"-"+expression.lower(), 0,.10)
                     render_expression(root)
                 floor.hide_render = scene.render.film_transparent = True
