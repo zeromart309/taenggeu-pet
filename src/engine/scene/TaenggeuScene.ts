@@ -1,3 +1,4 @@
+import { FocusBase } from './FocusBase';
 import { getCameraPresetSpec } from '../cameraPresets';
 import { PET_BASE_SCALE } from '../stage';
 import * as THREE from 'three';
@@ -467,7 +468,8 @@ export class TaenggeuScene implements TaenggeuStage {
     this.triggerMouseUp('left');
   }
 
-  public onFocusFrame?: TaenggeuStage['onFocusFrame'];
+  private focusBase?: FocusBase;
+  public focusHud?: TaenggeuStage['focusHud'];
   private readonly focusCenter = new THREE.Vector3();
   private readonly focusSize = new THREE.Vector3();
   private readonly viewport = new THREE.Vector2();
@@ -485,7 +487,7 @@ export class TaenggeuScene implements TaenggeuStage {
     const { x: width, y: height } = this.renderer.getSize(this.viewport);
     const radius = diameter * .5 * height * this.camera.projectionMatrix.elements[5] / (-2 * center.z);
     center.applyMatrix4(this.camera.projectionMatrix);
-    this.onFocusFrame?.((1 + center.x) * width / 2, (1 - center.y) * height / 2, radius);
+    this.focusHud?.position((1 + center.x) * width / 2, (1 - center.y) * height / 2, radius);
   }
 
   public setFocused(active: boolean): void {
@@ -1096,8 +1098,18 @@ export class TaenggeuScene implements TaenggeuStage {
       this.crownAnchor?.getWorldPosition(this.crown);
       this.particles.step(dt, snap, this.crown);
       this.controls?.update();
+      if (this.focusHud && this.activeModelRoot && !isPrivacy) {
+        if (!this.focusBase) {
+          this.focusBase = new FocusBase();
+          this.scene.add(this.focusBase.mesh);
+        }
+        this.focusBase.mesh.visible = true;
+        this.focusBase.update(this.characterSlot, this.focusHud.progress(), !this.stateMachine.focused);
+      } else if (this.focusBase) {
+        this.focusBase.mesh.visible = false;
+      }
       this.renderer.render(this.scene, this.camera);
-      if (this.onFocusFrame) this.projectFocusFrame();
+      if (this.focusHud) this.projectFocusFrame();
     };
     this.rafId = requestAnimationFrame(tick);
   }
@@ -1115,6 +1127,7 @@ export class TaenggeuScene implements TaenggeuStage {
     this.renderer.domElement.removeEventListener('pointerdown', this.onLocalMouseDown);
     this.renderer.domElement.removeEventListener('wheel', this.onLocalWheel);
     this.disposeCurrentModel();
+    if (this.focusBase) this.disposeObjectTree(this.focusBase.mesh);
     this.renderer.dispose();
     if (this.renderer.domElement.parentElement === this.container) {
       this.renderer.domElement.remove();

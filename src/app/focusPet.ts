@@ -14,20 +14,14 @@ export function mountFocusPet(host: HTMLElement, scene: TaenggeuStage, language:
   const clock = new FocusClock();
   const bar = document.createElement('div');
   const bubble = document.createElement('div');
-  const ring = document.createElement('div');
-  ring.className = 'focus-ring';
-  ring.hidden = true;
-  ring.innerHTML = `<svg aria-hidden="true" viewBox="0 0 100 100" fill="none" stroke-width="1.65">
-    <circle cx="50" cy="50" r="48" stroke="#f0e2cc"/>
-    <circle cx="50" cy="50" r="48" stroke="#f59e0b" stroke-linecap="round"
-      transform="rotate(-90 50 50)" pathLength="1" stroke-dasharray="1"/>
-  </svg>`;
-  const arc = ring.querySelector('circle:last-child') as SVGCircleElement;
-  host.prepend(ring);
+  const glow = document.createElement('div');
+  glow.className = 'focus-glow';
+  glow.hidden = true;
+  host.prepend(glow);
   bar.className = 'focus-timer';
   bubble.className = 'focus-pill focus-message';
   bar.hidden = bubble.hidden = true;
-  bar.innerHTML = '<strong></strong><div><button></button><button>■</button></div>';
+  bar.innerHTML = '<strong></strong><div><button></button><button>■</button></div><i aria-hidden="true"></i>';
   bubble.innerHTML = '<span></span><div><button></button><button></button></div>';
   host.append(bar, bubble);
   for (const el of [bar, bubble]) el.onpointerdown = e => e.stopPropagation();
@@ -42,13 +36,23 @@ export function mountFocusPet(host: HTMLElement, scene: TaenggeuStage, language:
     centerX = x;
     centerY = y;
     bodyRadius = radius;
-    ring.style.left = x + 'px';
-    ring.style.top = y + 'px';
-    ring.style.width = radius * 2.56 + 'px';
-    bar.style.setProperty('--x', (x + radius * 1.12 + 12) + 'px');
+    glow.style.left = x + 'px';
+    glow.style.top = y + 'px';
+    glow.style.width = radius * 3.8 + 'px';
+    bar.style.setProperty('--x', (x + radius * 1.16 + 16) + 'px');
     bar.style.setProperty('--y', (y - radius * 1.06 + 6) + 'px');
-    ring.hidden = bar.hidden = false;
+    glow.hidden = bar.hidden = false;
   }
+  const focusHud = {
+    position,
+    progress() {
+      const remaining = clock.paused || clock.deadline - Date.now();
+      // Subpixel steps keep both indicators synchronized without uploading a texture each frame.
+      const fraction = Math.round(Math.max(0, Math.min(1, remaining / clock.duration)) * 4096) / 4096;
+      bar.style.setProperty('--remaining', String(fraction));
+      return fraction;
+    },
+  };
   host.addEventListener('pointermove', e => {
     if (bar.hidden) return;
     const bounds = host.getBoundingClientRect();
@@ -86,14 +90,13 @@ export function mountFocusPet(host: HTMLElement, scene: TaenggeuStage, language:
     const remaining = clock.paused || clock.deadline - now;
     scene.setFocused(clock.deadline > now);
     if (remaining <= 0 || quiet()) {
-      scene.onFocusFrame = undefined;
-      ring.hidden = bar.hidden = true;
+      scene.focusHud = undefined;
+      glow.hidden = bar.hidden = true;
       bar.classList.remove('near');
     } else {
-      scene.onFocusFrame = position;
-      ring.classList.toggle('paused', !!clock.paused);
+      scene.focusHud = focusHud;
+      glow.classList.toggle('paused', !!clock.paused);
       bar.classList.toggle('paused', !!clock.paused);
-      arc.style.strokeDashoffset = String(Math.max(0, 1 - remaining / clock.duration));
       const seconds = Math.ceil(remaining / 1000);
       bar.firstElementChild!.textContent = String(Math.floor(seconds / 60)).padStart(2, '0') + ':' + String(seconds % 60).padStart(2, '0');
       pause.textContent = clock.paused ? '▶' : 'Ⅱ';
