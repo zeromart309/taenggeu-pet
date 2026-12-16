@@ -6,6 +6,7 @@ export const actions = ['25', '45', 'custom', 'toggle', 'stop'] as const;
 export type Action = typeof actions[number];
 
 export class FocusClock {
+  duration = 0;
   deadline = 0;
   paused = 0;
   due = new Map<Habit, number>();
@@ -23,7 +24,8 @@ export class FocusClock {
       return;
     }
     this.paused = 0;
-    this.deadline = action === 'stop' ? 0 : now + minute * (action === 'custom' ? custom : Number(action));
+    this.duration = action === 'stop' ? 0 : minute * (action === 'custom' ? custom : Number(action));
+    this.deadline = this.duration ? now + this.duration : 0;
   }
 
   pending(now: number): Habit | 'complete' | undefined {

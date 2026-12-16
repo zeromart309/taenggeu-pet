@@ -10,13 +10,16 @@ test('focus preserves exact remainder across pause and clock jumps', () => {
   assert.equal(clock.paused, 25 * minute - 1500);
   assert.equal(clock.pending(80 * minute), undefined);
   clock.command('toggle', 3, 80 * minute);
+  assert.equal(clock.duration, 25 * minute);
   assert.equal(clock.pending(105 * minute - 1501), undefined);
   assert.equal(clock.pending(105 * minute - 1500), 'complete');
   clock.command('custom', 3, 0);
+  assert.equal(clock.duration, 3 * minute);
   assert.equal(clock.deadline, 3 * minute);
   clock.command('45', 3, 0);
   assert.equal(clock.deadline, 45 * minute);
   clock.command('stop', 3, 1);
+  assert.equal(clock.duration, 0);
   assert.equal(clock.pending(50 * minute), undefined);
 });
 

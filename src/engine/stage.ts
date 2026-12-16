@@ -23,6 +23,7 @@ export type FeedbackAnchorTarget =
   | { kind: 'key'; vk: number };
 
 export interface TaenggeuStage {
+  onFocusFrame?: (x: number, y: number, radius: number) => void;
   getDomElement(): HTMLCanvasElement;
   getKeyBubbleLabel(vk: number, macOS: boolean): string | undefined;
   getFeedbackAnchor(target?: FeedbackAnchorTarget): { x: number; y: number };

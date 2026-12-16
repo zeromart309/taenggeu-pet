@@ -510,6 +510,7 @@ async function bootstrap(): Promise<void> {
         clearFeedback();
       }
       scene.setForcedPreview(forcedPreview);
+      void focus.tick();
     },
   });
   void runAction(() => syncCursor(settings));

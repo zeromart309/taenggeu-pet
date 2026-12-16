@@ -467,6 +467,27 @@ export class TaenggeuScene implements TaenggeuStage {
     this.triggerMouseUp('left');
   }
 
+  public onFocusFrame?: TaenggeuStage['onFocusFrame'];
+  private readonly focusCenter = new THREE.Vector3();
+  private readonly focusSize = new THREE.Vector3();
+  private readonly viewport = new THREE.Vector2();
+
+  private projectFocusFrame() {
+    const body = this.bodyGroup?.getObjectByName('BodyMesh');
+    if (!(body instanceof THREE.Mesh)) return;
+    // GLTF bounding spheres may use the full box diagonal, leaving a large halo gap.
+    if (!body.geometry.boundingBox) body.geometry.computeBoundingBox();
+    const box: THREE.Box3 = body.geometry.boundingBox;
+    const size = box.getSize(this.focusSize);
+    const diameter = Math.max(size.x, size.y, size.z) * body.matrixWorld.getMaxScaleOnAxis();
+    const center = box.getCenter(this.focusCenter).applyMatrix4(body.matrixWorld)
+      .applyMatrix4(this.camera.matrixWorldInverse);
+    const { x: width, y: height } = this.renderer.getSize(this.viewport);
+    const radius = diameter * .5 * height * this.camera.projectionMatrix.elements[5] / (-2 * center.z);
+    center.applyMatrix4(this.camera.projectionMatrix);
+    this.onFocusFrame?.((1 + center.x) * width / 2, (1 - center.y) * height / 2, radius);
+  }
+
   public setFocused(active: boolean): void {
     if (this.stateMachine.focused !== active) this.stateMachine.onActivity();
     this.stateMachine.focused = active;
@@ -1076,6 +1097,7 @@ export class TaenggeuScene implements TaenggeuStage {
       this.particles.step(dt, snap, this.crown);
       this.controls?.update();
       this.renderer.render(this.scene, this.camera);
+      if (this.onFocusFrame) this.projectFocusFrame();
     };
     this.rafId = requestAnimationFrame(tick);
   }

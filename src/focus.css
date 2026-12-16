@@ -25,11 +25,88 @@
   cursor: pointer;
 }
 .focus-pill button:hover { background: #ffd0d9; }
-.focus-timer { bottom: 4%; font-variant-numeric: tabular-nums; }
-.focus-timer strong { margin: 0 5px; }
-.pet-stage-host:not(:hover) .focus-timer { display: none; }
 .focus-message { top: 2%; animation: focus-fade 12s both; }
 @keyframes focus-fade {
   0%, 100% { opacity: 0; }
   3%, 90% { opacity: 1; }
+}
+
+.pet-stage-host, .stage-host {
+  position: relative;
+  isolation: isolate;
+}
+.focus-ring {
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  filter: drop-shadow(0 0 5px #fbbf2466);
+}
+.focus-ring svg { display: block; width: 100%; }
+.focus-ring circle:last-child { transition: stroke-dashoffset 1s linear; }
+.focus-ring.paused { filter: saturate(.45); opacity: .78; }
+.focus-ring.paused circle { transition: none; }
+.focus-timer {
+  position: absolute;
+  z-index: 490;
+  left: clamp(44px, var(--x), 100% - 44px);
+  top: clamp(6px, var(--y) - 14px, 100% - 62px);
+  transform: translateX(-50%) rotate(2.5deg);
+  transition: transform .2s ease;
+  width: 78px;
+  box-sizing: border-box;
+  text-align: center;
+  padding: 5px 0;
+  background: #fffdf7;
+  border: 1.5px solid #f0e2cc;
+  box-shadow: 0 2px 0 #e7d3b4;
+  border-radius: 10px;
+  color: #794416;
+  font: 14px/17px ui-monospace, monospace;
+  cursor: default;
+}
+.focus-timer strong::before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin: 0 7px 1px 0;
+  border-radius: 50%;
+  background: #f59e0b;
+  animation: focus-pulse 2.4s ease-in-out infinite;
+}
+@keyframes focus-pulse {
+  50% { box-shadow: 0 0 0 3px #ffda7770; }
+}
+.focus-timer.paused strong::before { background: #c49956; animation: none; }
+.focus-timer div {
+  overflow: hidden;
+  height: 0;
+  opacity: 0;
+  transition: height .18s .15s, opacity .18s .15s;
+}
+.focus-timer:is(:hover, :focus-visible, :has(:focus-visible), .near) {
+  transform: translateX(-50%);
+}
+.focus-timer:is(:hover, :has(:focus-visible), .near) div {
+  height: 27px;
+  opacity: 1;
+  transition-delay: 0s;
+}
+.focus-timer button {
+  margin: 3px 2px 0;
+  width: 29px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 7px;
+  background: #fff0ce;
+  color: inherit;
+  font: bold 12px system-ui;
+  cursor: pointer;
+}
+.focus-timer button:hover { background: #ffda84; }
+@media (prefers-reduced-motion: reduce) {
+  .focus-timer strong::before { animation: none; }
+  .focus-timer, .focus-timer div, .focus-ring circle:last-child { transition: none; }
 }

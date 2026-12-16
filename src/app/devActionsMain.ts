@@ -79,7 +79,7 @@ function ensureAwakeForAction(): void {
   }
 }
 
-const focusPet = mountFocusPet(stageHost, scene, () => 'zh-CN', () => powerSaveSleep, async () => false);
+const focusPet = mountFocusPet(stageHost, scene, () => 'zh-CN', () => powerSaveSleep || document.hidden, async () => false);
 const teleFocus = document.getElementById('tele-focus')!;
 const focusLabels = {
   running: '专注中', paused: '已暂停', off: '关', complete: '完成欢呼',
@@ -273,6 +273,7 @@ actSleep.addEventListener('click', () => {
   scene.setForcedExpression('auto');
   powerSaveSleep = !powerSaveSleep;
   scene.setPowerSave(powerSaveSleep);
+  void focusPet.tick();
   actSleep.setAttribute('aria-pressed', String(powerSaveSleep));
   actSleep.classList.toggle('active', powerSaveSleep);
 });

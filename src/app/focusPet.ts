@@ -14,10 +14,20 @@ export function mountFocusPet(host: HTMLElement, scene: TaenggeuStage, language:
   const clock = new FocusClock();
   const bar = document.createElement('div');
   const bubble = document.createElement('div');
-  bar.className = 'focus-pill focus-timer';
+  const ring = document.createElement('div');
+  ring.className = 'focus-ring';
+  ring.hidden = true;
+  ring.innerHTML = `<svg aria-hidden="true" viewBox="0 0 100 100" fill="none" stroke-width="1.65">
+    <circle cx="50" cy="50" r="48" stroke="#f0e2cc"/>
+    <circle cx="50" cy="50" r="48" stroke="#f59e0b" stroke-linecap="round"
+      transform="rotate(-90 50 50)" pathLength="1" stroke-dasharray="1"/>
+  </svg>`;
+  const arc = ring.querySelector('circle:last-child') as SVGCircleElement;
+  host.prepend(ring);
+  bar.className = 'focus-timer';
   bubble.className = 'focus-pill focus-message';
   bar.hidden = bubble.hidden = true;
-  bar.innerHTML = '<strong></strong><button></button><button>■</button>';
+  bar.innerHTML = '<strong></strong><div><button></button><button>■</button></div>';
   bubble.innerHTML = '<span></span><div><button></button><button></button></div>';
   host.append(bar, bubble);
   for (const el of [bar, bubble]) el.onpointerdown = e => e.stopPropagation();
@@ -26,6 +36,26 @@ export function mountFocusPet(host: HTMLElement, scene: TaenggeuStage, language:
   let showing: Habit | 'complete' | undefined;
   let expires = 0;
   let checking = false;
+
+  let centerX = 0, centerY = 0, bodyRadius = 0;
+  function position(x: number, y: number, radius: number) {
+    centerX = x;
+    centerY = y;
+    bodyRadius = radius;
+    ring.style.left = x + 'px';
+    ring.style.top = y + 'px';
+    ring.style.width = radius * 2.56 + 'px';
+    bar.style.setProperty('--x', (x + radius * 1.12 + 12) + 'px');
+    bar.style.setProperty('--y', (y - radius * 1.06 + 6) + 'px');
+    ring.hidden = bar.hidden = false;
+  }
+  host.addEventListener('pointermove', e => {
+    if (bar.hidden) return;
+    const bounds = host.getBoundingClientRect();
+    bar.classList.toggle('near', Math.hypot(e.clientX - bounds.left - centerX,
+      e.clientY - bounds.top - centerY) <= bodyRadius);
+  });
+  host.addEventListener('pointerleave', () => bar.classList.remove('near'));
 
   function hide() {
     showing = undefined;
@@ -55,10 +85,17 @@ export function mountFocusPet(host: HTMLElement, scene: TaenggeuStage, language:
     const t = copy[language()];
     const remaining = clock.paused || clock.deadline - now;
     scene.setFocused(clock.deadline > now);
-    bar.hidden = remaining <= 0 || quiet();
-    if (!bar.hidden) {
+    if (remaining <= 0 || quiet()) {
+      scene.onFocusFrame = undefined;
+      ring.hidden = bar.hidden = true;
+      bar.classList.remove('near');
+    } else {
+      scene.onFocusFrame = position;
+      ring.classList.toggle('paused', !!clock.paused);
+      bar.classList.toggle('paused', !!clock.paused);
+      arc.style.strokeDashoffset = String(Math.max(0, 1 - remaining / clock.duration));
       const seconds = Math.ceil(remaining / 1000);
-      bar.firstElementChild!.textContent = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+      bar.firstElementChild!.textContent = String(Math.floor(seconds / 60)).padStart(2, '0') + ':' + String(seconds % 60).padStart(2, '0');
       pause.textContent = clock.paused ? '▶' : 'Ⅱ';
       pause.title = t.toggle.split(' / ')[clock.paused ? 1 : 0];
       stop.title = t.stop;
@@ -92,7 +129,7 @@ export function mountFocusPet(host: HTMLElement, scene: TaenggeuStage, language:
     expires = now + 12000;
     clock.nextBubble = now + minute;
     if (event === 'complete') {
-      clock.deadline = clock.paused = 0;
+      clock.command('stop', 0, now);
     } else {
       clock.schedule(event, preference(event).minutes, now);
     }
