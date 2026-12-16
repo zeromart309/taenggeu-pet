@@ -562,7 +562,7 @@ export class TaenggeuScene implements TaenggeuStage {
     this.activeModelRoot = root;
     this.bodyGroup = root.getObjectByName('BodyGroup') ?? root;
     this.crownAnchor = root.getObjectByName('Anchor_HeadTop');
-    this.expressions = ['Idle', 'Closed', 'Happy', 'Cozy', 'Surprised', 'Shy', 'Grumpy'].map((state) =>
+    this.expressions = ['Idle', 'Closed', 'Happy', 'Cozy', 'Surprised', 'Shy', 'Grumpy', 'Heart', 'BrokenHeart', 'Sad'].map((state) =>
       root.getObjectByName(`Expr_${state}`),
     );
     // Pair sleepy crescents with the existing round mouth for a yawn.
@@ -877,10 +877,10 @@ export class TaenggeuScene implements TaenggeuStage {
         : isSleep ? 'closed'
         : snap.moodOverride ?? (snap.blinking ? 'closed' : petting || hotTyping ? 'cozy' : 'idle');
       this.lastExpression = expression;
-      const blushGoal = { idle: 0, closed: 0, happy: .76, cozy: .64, surprised: .08, shy: .82, grumpy: .07 }[expression];
+      const blushGoal = { idle: 0, closed: 0, happy: .76, cozy: .64, surprised: .08, shy: .82, grumpy: .07, heart: .85, 'broken-heart': .16, sad: .13 }[expression];
       const interacting =
         this.isOrbitStage || snap.state === 'typing' || petting || snap.dragging ||
-        snap.moodOverride === 'surprised' || snap.moodOverride === 'grumpy' || snap.idleSeconds < .45 ||
+        snap.moodOverride === 'surprised' || snap.moodOverride === 'grumpy' || expression === 'broken-heart' || snap.idleSeconds < .45 ||
         snap.blinkClose > .01 || Math.abs(this.eyeLookX - snap.gazeTargetX) > .015 ||
         Math.abs(this.bodyLookX - snap.gazeTargetX) > .015 ||
         Math.abs(this.postureBlend - sitGoal) > .01 || Math.abs(this.blush - blushGoal) > .025 ||
@@ -914,7 +914,7 @@ export class TaenggeuScene implements TaenggeuStage {
       if (snap.justTriggeredSurprised) this.sound.play('surprised');
       if (snap.justTriggeredGrumpy) this.sound.play('grumpy');
 
-      const expressionIndex = ['idle', 'closed', 'happy', 'cozy', 'surprised', 'shy', 'grumpy'].indexOf(expression);
+      const expressionIndex = ['idle', 'closed', 'happy', 'cozy', 'surprised', 'shy', 'grumpy', 'heart', 'broken-heart', 'sad'].indexOf(expression);
       const visibleExpression = this.expressions[expressionIndex] ?? this.expressions[0];
       for (const group of this.expressions) {
         if (group) group.visible = group === visibleExpression;
@@ -974,7 +974,8 @@ export class TaenggeuScene implements TaenggeuStage {
 
         const dizzy = snap.moodOverride === 'surprised';
         const grumpy = snap.moodOverride === 'grumpy';
-        const wobble = dizzy ? Math.sin(t * 15) * .19 : grumpy ? Math.sin(t * 34) * .032 : 0;
+        const hurt = expression === 'broken-heart';
+        const wobble = hurt ? Math.sin(t * 22) * .023 : dizzy ? Math.sin(t * 15) * .19 : grumpy ? Math.sin(t * 34) * .032 : 0;
 
         this.bodyGroup.rotation.x = THREE.MathUtils.damp(
           this.bodyGroup.rotation.x,
@@ -991,7 +992,7 @@ export class TaenggeuScene implements TaenggeuStage {
         this.bodyGroup.rotation.z = THREE.MathUtils.damp(
           this.bodyGroup.rotation.z,
           leanZ - this.bodyLookX * .055 + snap.dragTiltZ + snap.roll + wobble,
-          dizzy || grumpy ? 24 : 9,
+          dizzy || grumpy || hurt ? 24 : 9,
           dt,
         );
 

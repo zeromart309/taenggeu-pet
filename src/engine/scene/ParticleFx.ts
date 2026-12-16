@@ -123,7 +123,7 @@ export class ParticleFx {
     if (snap.justTriggeredGrumpy) {
       this.spawn('anger', crown.x + .19, crown.y + .14, crown.z + .25, 1.35, .29);
     }
-    if (this.cooldown <= 0 && snap.state === 'petting') {
+    if (this.cooldown <= 0 && (snap.state === 'petting' || snap.moodOverride === 'heart')) {
       const x = crown.x + (Math.random() - .5) * .55;
       this.spawn('heart', x, crown.y - .03, crown.z + .21, 1.15, .18);
       this.spawn('sparkle', 2 * crown.x - x, crown.y + .06, crown.z + .24, .80, .14);
@@ -143,7 +143,9 @@ export class ParticleFx {
       p.age += dt;
       const progress = p.age / p.life;
       if (progress >= 1 || snap.state === 'privacy' || (p.kind === 'sleep' && snap.state !== 'sleep')
-          || ((p.kind === 'heart' || p.orbitAngle !== null) && snap.moodOverride === 'grumpy')) {
+          || (p.kind === 'anger' && snap.moodOverride !== 'grumpy')
+          || ((p.kind === 'heart' || p.orbitAngle !== null) &&
+            (snap.moodOverride === 'grumpy' || snap.moodOverride === 'sad' || snap.moodOverride === 'broken-heart'))) {
         p.sprite.visible = false;
         continue;
       }

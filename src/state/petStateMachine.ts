@@ -53,7 +53,7 @@ export class PetStateMachine {
   private hasPointerSample = false;
   private pointerDeltas: PointerDelta[] = [];
   private shakeCooldownUntil = 0;
-  private taps: number[] = [];
+  private taps: { time: number; zone: Zone }[] = [];
   private mood: Mood | null = null;
   private moodUntil = 0;
   private reaction: Reaction | null = null;
@@ -198,14 +198,17 @@ export class PetStateMachine {
   public onDirectPet(zone: Zone = 'head'): boolean {
     if (this.interactionsBlocked()) return false;
     this.onActivity();
-    this.taps = this.taps.filter((time) => this.elapsed - time <= 2.6);
-    this.taps.push(this.elapsed);
-    if (this.mood === 'grumpy' && this.activeReaction()) return false;
-    if (this.taps.length >= 4) {
+    if (this.mood === 'broken-heart' && this.activeReaction()) return false;
+    this.taps = this.taps.filter(({ time }) => this.elapsed - time <= 2.6);
+    this.taps.push({ time: this.elapsed, zone });
+    const count = this.taps.length;
+    if (this.activeReaction() && (this.mood === 'sad' && count < 6 || this.mood === 'grumpy' && count < 5)) return false;
+    if (count >= 4) {
       this.pettingUntil = this.petBounce = 0;
-      this.setMood('grumpy', 2.6);
-      this.reaction = 'grumpy';
-      this.taps = [];
+      const mood = count >= 6 ? 'broken-heart' : count === 5 ? 'sad' : 'grumpy';
+      this.setMood(mood, 2.6);
+      this.reaction = mood === 'grumpy' ? mood : null;
+      if (count >= 6) this.taps = [];
       return false;
     }
     if (this.activeReaction()) return false;
@@ -213,7 +216,8 @@ export class PetStateMachine {
     this.pettingUntil = this.elapsed + .85;
     this.petBounce = 1;
     this.zone = zone;
-    this.setMood(zone === 'cheek' ? 'shy' : 'happy', .85);
+    const adored = count === 3 && this.taps.every((tap) => tap.zone === 'head');
+    this.setMood(adored ? 'heart' : zone === 'cheek' ? 'shy' : 'happy', adored ? 2.2 : .85);
     return true;
   }
 
@@ -222,7 +226,9 @@ export class PetStateMachine {
   }
 
   private activeReaction(): boolean {
-    return this.elapsed < this.moodUntil && (this.mood === 'grumpy' || this.mood === 'surprised');
+    return this.elapsed < this.moodUntil && (
+      this.mood === 'grumpy' || this.mood === 'surprised' || this.mood === 'sad' || this.mood === 'broken-heart'
+    );
   }
 
   private setMood(mood: Mood, duration: number): void {

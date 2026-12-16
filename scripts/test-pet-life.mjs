@@ -31,3 +31,31 @@ test('idle gestures yield to input and never defer sleep', () => {
   assert.equal(pet.onDirectPet('cheek'), false);
   assert.equal(pet.step(.1).state, 'privacy');
 });
+
+test('head taps progress through affection, grumpy, teary and broken heart', () => {
+  const pet = new PetStateMachine();
+  for (const mood of ['happy', 'happy', 'heart', 'grumpy', 'sad', 'broken-heart', 'broken-heart']) {
+    pet.onDirectPet('head');
+    const snap = pet.step(.3);
+    assert.equal(snap.moodOverride, mood);
+    assert.equal(snap.justTriggeredGrumpy, mood === 'grumpy');
+  }
+  assert.equal(pet.step(3).moodOverride, null);
+  pet.onDirectPet();
+  assert.equal(pet.step(.1).moodOverride, 'happy');
+});
+
+test('preview and long pauses clear affection streaks', () => {
+  const pet = new PetStateMachine();
+  pet.onDirectPet();
+  pet.onDirectPet();
+  pet.setExpressionPreview(true);
+  assert.equal(pet.onDirectPet(), false);
+  pet.setExpressionPreview(false);
+  pet.onDirectPet();
+  assert.equal(pet.step(.1).moodOverride, 'happy');
+  pet.onDirectPet();
+  pet.step(3);
+  pet.onDirectPet();
+  assert.equal(pet.step(.1).moodOverride, 'happy');
+});

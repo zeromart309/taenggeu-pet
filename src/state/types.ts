@@ -31,7 +31,10 @@ export type ExpressionId =
   | 'cozy'
   | 'surprised'
   | 'shy'
-  | 'grumpy';
+  | 'grumpy'
+  | 'heart'
+  | 'broken-heart'
+  | 'sad';
 
 export type WorkshopSlotId =
   | 'body_finish'

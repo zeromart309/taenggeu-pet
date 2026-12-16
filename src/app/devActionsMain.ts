@@ -1,6 +1,6 @@
 import { TaenggeuScene } from '../engine/scene/TaenggeuScene';
 import { defaultSettings } from '../platform/bridge';
-import type { AppSettings, SoundProfileId } from '../state/types';
+import type { AppSettings, ExpressionId, SoundProfileId } from '../state/types';
 import { BUILTIN_PRESETS } from '../workshop/catalog';
 
 const stageHost = document.getElementById('stage-host') as HTMLElement;
@@ -20,7 +20,6 @@ const btnResetCam = document.getElementById('btn-reset-cam') as HTMLButtonElemen
 const actHead = document.getElementById('act-head') as HTMLButtonElement;
 const actCheek = document.getElementById('act-cheek') as HTMLButtonElement;
 const actBelly = document.getElementById('act-belly') as HTMLButtonElement;
-const actGrumpy = document.getElementById('act-grumpy') as HTMLButtonElement;
 const actSurprised = document.getElementById('act-surprised') as HTMLButtonElement;
 const actTyping = document.getElementById('act-typing') as HTMLButtonElement;
 const actSleep = document.getElementById('act-sleep') as HTMLButtonElement;
@@ -66,6 +65,7 @@ function spawnInputBubble(text: string, kind: 'key' | 'mouse', target?: { kind: 
 }
 
 function ensureAwakeForAction(): void {
+  scene.setForcedExpression('auto');
   if (powerSaveSleep) {
     powerSaveSleep = false;
     scene.setPowerSave(false);
@@ -84,6 +84,7 @@ stageHost.addEventListener('pointerup', (e) => {
   const dist = Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y);
   downPos = null;
   if (dist < 5) {
+    ensureAwakeForAction();
     scene.triggerDirectPet(e);
   }
 });
@@ -132,12 +133,21 @@ actBelly.addEventListener('click', () => {
   scene.triggerDirectPet('belly');
 });
 
-actGrumpy.addEventListener('click', () => {
-  ensureAwakeForAction();
-  for (let i = 0; i < 4; i++) {
-    scene.triggerDirectPet('head');
-  }
-});
+for (const button of document.querySelectorAll<HTMLButtonElement>('[data-preview]')) {
+  button.addEventListener('click', () => {
+    ensureAwakeForAction();
+    scene.setForcedExpression(button.dataset.preview as ExpressionId);
+  });
+}
+
+for (const button of document.querySelectorAll<HTMLButtonElement>('[data-taps]')) {
+  button.addEventListener('click', () => {
+    // Enter and leave preview to clear the preceding demo's tap history.
+    scene.setForcedExpression('idle');
+    ensureAwakeForAction();
+    for (let i = 0; i < Number(button.dataset.taps); i++) scene.triggerDirectPet('head');
+  });
+}
 
 actSurprised.addEventListener('click', () => {
   ensureAwakeForAction();
@@ -180,6 +190,7 @@ actTyping.addEventListener('click', () => {
 });
 
 actSleep.addEventListener('click', () => {
+  scene.setForcedExpression('auto');
   powerSaveSleep = !powerSaveSleep;
   scene.setPowerSave(powerSaveSleep);
   actSleep.setAttribute('aria-pressed', String(powerSaveSleep));
