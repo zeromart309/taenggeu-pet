@@ -1,3 +1,5 @@
+import type { MusicMode } from '../state/petStateMachine';
+import { HEADPHONE_PART_ID, headphonePart } from '../workshop/headphonePalette';
 import { TaenggeuScene } from '../engine/scene/TaenggeuScene';
 import { defaultSettings } from '../platform/bridge';
 import type { AppSettings, ExpressionId, SoundProfileId, Zone } from '../state/types';
@@ -91,6 +93,44 @@ stageHost.addEventListener('pointerup', (e) => {
   }
 });
 
+const teleMusic = document.getElementById('tele-music')!;
+const musicLabels = { off: '关', normal: '普通听歌', taeyeon: '泰妍紫海彩蛋' };
+let musicMode: MusicMode = 'off';
+let musicBpm = 100;
+
+function musicOptions(attribute: string, change: (value: string) => void): void {
+  const buttons = document.querySelectorAll<HTMLButtonElement>(`[data-music-${attribute}]`);
+  for (const button of buttons) {
+    button.addEventListener('click', () => {
+      for (const option of buttons) {
+        option.classList.toggle('active', option === button);
+        option.setAttribute('aria-pressed', String(option === button));
+      }
+      change(button.getAttribute(`data-music-${attribute}`)!);
+    });
+  }
+}
+
+musicOptions('mode', value => {
+  musicMode = value as MusicMode;
+  if (musicMode !== 'off') ensureAwakeForAction();
+  scene.setMusicMode(musicMode, musicBpm);
+});
+musicOptions('bpm', value => {
+  musicBpm = Number(value);
+  scene.setMusicMode(musicMode, musicBpm);
+});
+musicOptions('palette', value => {
+  const tints = { ...settings.tints };
+  if (value === 'auto') delete tints[HEADPHONE_PART_ID];
+  else {
+    const channels = headphonePart(value).tintChannels!;
+    tints[HEADPHONE_PART_ID] = Object.fromEntries(channels.map(c => [c.id, c.defaultHex]));
+  }
+  settings = { ...settings, tints };
+  void syncSettings();
+});
+
 // Stage footer controls
 async function selectPreset(presetId: string): Promise<void> {
   const preset = BUILTIN_PRESETS.find((p) => p.presetId === presetId) ?? BUILTIN_PRESETS[0];
@@ -98,7 +138,6 @@ async function selectPreset(presetId: string): Promise<void> {
     ...settings,
     activePreset: preset.presetId,
     slots: { ...preset.slots },
-    tints: {},
   };
   btnPresetFresh.classList.toggle('active', preset.presetId === 'classic-fresh-taenggeu');
   btnPresetBaked.classList.toggle('active', preset.presetId === 'baked-egg-official');
@@ -338,6 +377,8 @@ function updateTelemetry(now: number): void {
   if (now - lastTeleAt < 80) return;
   lastTeleAt = now;
   const t = scene.getDevTelemetry();
+  teleMusic.textContent = t.musicMode === 'off' ? '关'
+    : `${musicLabels[t.musicMode]} · ${t.musicPaused ? '暂停' : t.musicBpm + ' BPM'}${t.headphones ? ' · 已佩戴' : ''}`;
   teleState.textContent = t.state;
   teleExpression.textContent = t.moodOverride ? `${t.expression} (${t.moodOverride})` : t.expression;
   teleGesture.textContent = GESTURE_LABELS[t.idleGesture] ?? t.idleGesture;

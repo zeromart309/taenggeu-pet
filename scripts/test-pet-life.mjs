@@ -141,3 +141,42 @@ test('tickling bridges toe gaps but requires reversal and respects cooldown and 
   assert.equal(pet.onDirectPet('feet'), false);
   assert.equal(stroke(pet, 'feet', 1500), 0);
 });
+
+test('music nods every beat and sways over two beats through typing and tempo changes', () => {
+  const pet = new PetStateMachine();
+  assert.equal(pet.step(0).musicBeat, null);
+  pet.setMusic('normal', 120);
+  const dip = pet.step(0).musicNod;
+  assert.ok(dip > 0);
+  const left = pet.step(.25);
+  assert.ok(left.musicSway > 0 && left.musicNod < .001);
+  assert.equal(left.musicExpression, null);
+  pet.onKeyDown(1);
+  const typing = pet.step(.25);
+  assert.equal(typing.state, 'typing');
+  assert.equal(typing.musicNod, dip);
+  pet.setMusic('normal', 60);
+  assert.equal(pet.step(.5).musicSway, -left.musicSway);
+});
+
+test('purple sea expressions cycle and rhythm freezes during privacy and sleep', () => {
+  const pet = new PetStateMachine();
+  pet.setMusic('taeyeon', 120);
+  assert.equal(pet.step(.25).musicExpression, 'heart');
+  assert.equal(pet.step(.5).musicExpression, 'cozy');
+  for (const setter of ['setPrivacy', 'setPowerSave']) {
+    pet[setter](true);
+    const paused = pet.step(1);
+    assert.equal(paused.musicBeat, null);
+    assert.equal(paused.musicExpression, null);
+    assert.equal(paused.musicSway, 0);
+    assert.equal(paused.musicNod, 0);
+    pet[setter](false);
+    assert.equal(pet.step(0).musicBeat, 1.5);
+  }
+  assert.equal(pet.step(42).musicBeat, null);
+  pet.onKeyDown(1);
+  assert.equal(pet.step(.1).musicMode, 'taeyeon');
+  pet.setMusic('off');
+  assert.equal(pet.step(.1).musicBeat, null);
+});

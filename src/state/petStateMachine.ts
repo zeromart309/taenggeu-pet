@@ -6,7 +6,15 @@ type Mood = Exclude<ExpressionId, 'auto' | 'idle' | 'closed'>;
 type Reaction = 'surprised' | 'grumpy';
 type PointerDelta = { time: number; dx: number; dy: number; distance: number };
 
+export type MusicMode = 'off' | 'normal' | 'taeyeon';
+
 export interface PetStateSnapshot {
+  musicMode: MusicMode;
+  musicBpm: number;
+  musicBeat: number | null;
+  musicSway: number;
+  musicNod: number;
+  musicExpression: 'heart' | 'cozy' | null;
   state: PetAnimationState;
   blinking: boolean;
   blinkClose: number;
@@ -38,6 +46,20 @@ export interface PetStateSnapshot {
 }
 
 export class PetStateMachine {
+  private musicMode: MusicMode = 'off';
+  private musicBpm = 100;
+  private musicBeat = 0;
+
+  public get musicPlaying(): boolean {
+    return this.musicMode !== 'off';
+  }
+
+  public setMusic(mode: MusicMode, bpm = 100): void {
+    if (mode !== this.musicMode) this.musicBeat = 0;
+    this.musicMode = mode;
+    this.musicBpm = bpm;
+  }
+
   private privacyActive = false;
   private powerSaveActive = false;
   private dragging = false;
@@ -420,7 +442,21 @@ export class PetStateMachine {
       ? Math.min(1, (idleSeconds - 12) / 6)
       : 0;
 
+    // One sway per two beats, with a short dip on each downbeat.
+    const dancing = this.musicPlaying && state !== 'sleep' && state !== 'privacy';
+    if (dancing) this.musicBeat = (this.musicBeat + dt * this.musicBpm / 60) % 8;
+    const angle = this.musicBeat * Math.PI;
+    const musicExpression = dancing && this.musicMode === 'taeyeon' && state === 'idle' && !dragging
+      ? this.musicBeat < 1 ? 'heart' : this.musicBeat < 3 ? 'cozy' : null
+      : null;
+
     return {
+      musicMode: this.musicMode,
+      musicBpm: this.musicBpm,
+      musicBeat: dancing ? this.musicBeat : null,
+      musicSway: dancing ? .064 * Math.sin(angle) : 0,
+      musicNod: dancing ? .082 * Math.cos(angle) ** 4 : 0,
+      musicExpression,
       state,
       blinking: allowBlink && blinkClose > 0.56,
       blinkClose,

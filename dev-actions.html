@@ -428,6 +428,7 @@
           <div class="tele-pill"><span class="label">小动作</span><span id="tele-gesture" class="value">none</span></div>
           <div class="tele-pill"><span class="label">射线命中</span><span id="tele-zone" class="value">未点击</span></div>
           <div class="tele-pill"><span class="label">滑动</span><span id="tele-stroke" class="value">未触发</span></div>
+          <div class="tele-pill"><span class="label">听歌</span><span id="tele-music" class="value">关</span></div>
           <div class="tele-pill"><span class="label">配置</span><span id="tele-audio" class="value">cream · 100%/65%</span></div>
         </div>
 
@@ -492,10 +493,35 @@
           </div>
         </article>
 
-        <!-- 3. Audio & Volume Lab -->
         <article class="card">
           <div class="card-header">
-            <h2 class="card-title">3. 音效与音量实验室</h2>
+            <h2 class="card-title">3. 听歌律动体验</h2>
+            <span class="card-sub">模拟节拍 · 不播放音乐</span>
+          </div>
+          <div class="row" role="group" aria-label="听歌模式">
+            <span class="card-sub">听歌模式</span>
+            <button data-music-mode="off" class="btn small active" type="button" aria-pressed="true">关</button>
+            <button data-music-mode="normal" class="btn small" type="button" aria-pressed="false">普通听歌</button>
+            <button data-music-mode="taeyeon" class="btn small" type="button" aria-pressed="false">泰妍紫海彩蛋</button>
+          </div>
+          <div class="row" role="group" aria-label="节拍速度">
+            <span class="card-sub">节拍速度</span>
+            <button data-music-bpm="72" class="btn small" type="button" aria-pressed="false">慢速抒情</button>
+            <button data-music-bpm="100" class="btn small active" type="button" aria-pressed="true">标准流行</button>
+            <button data-music-bpm="132" class="btn small" type="button" aria-pressed="false">轻快节拍</button>
+          </div>
+          <div class="row" role="group" aria-label="耳机配色">
+            <span class="card-sub">耳机配色</span>
+            <button data-music-palette="auto" class="btn small active" type="button" aria-pressed="true">跟随皮肤</button>
+            <button data-music-palette="fresh" class="btn small" type="button" aria-pressed="false">奶油</button>
+            <button data-music-palette="baked-caramel" class="btn small" type="button" aria-pressed="false">焦糖</button>
+          </div>
+        </article>
+
+        <!-- 4. Audio & Volume Lab -->
+        <article class="card">
+          <div class="card-header">
+            <h2 class="card-title">4. 音效与音量实验室</h2>
             <span class="card-sub">SoundFx 音包切换 + 实时音量滑块</span>
           </div>
           <div class="row">

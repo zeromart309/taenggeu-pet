@@ -20,7 +20,7 @@ import type {
   SoundProfileId,
 } from '../../state/types';
 import type { TaenggeuStage } from '../stage';
-import { PetStateMachine, type PetStateSnapshot, type Zone } from '../../state/petStateMachine';
+import { PetStateMachine, type MusicMode, type PetStateSnapshot, type Zone } from '../../state/petStateMachine';
 import { BUILTIN_PARTS } from '../../workshop/catalog';
 import { HEADPHONE_CHANNELS, HEADPHONE_PART_ID, headphonePart } from '../../workshop/headphonePalette';
 import { SoundFx } from '../audio/soundFx';
@@ -68,7 +68,6 @@ export class TaenggeuScene implements TaenggeuStage {
   private activeModelRoot: THREE.Object3D | null = null;
   private bodyGroup: THREE.Object3D | null = null;
 
-  private musicPlaying = false;
   private headphonesLoadingFor: THREE.Object3D | undefined;
   private headphones: THREE.Object3D | undefined;
   private hiddenHeadwear = new Map<THREE.Object3D, boolean>();
@@ -334,8 +333,13 @@ export class TaenggeuScene implements TaenggeuStage {
   }
 
   public setMusicPlaying(playing: boolean): void {
-    this.musicPlaying = playing;
-    if (playing) void this.loadHeadphones();
+    this.setMusicMode(playing ? 'normal' : 'off');
+  }
+
+  public setMusicMode(mode: MusicMode, bpm?: number): void {
+    if (this.isOrbitStage && mode !== 'off') this.stateMachine.onActivity();
+    this.stateMachine.setMusic(mode, bpm);
+    if (this.stateMachine.musicPlaying) void this.loadHeadphones();
   }
 
   private async loadHeadphones(): Promise<void> {
@@ -516,6 +520,10 @@ export class TaenggeuScene implements TaenggeuStage {
 
   public getDevTelemetry() {
     return {
+      musicMode: this.lastSnapshot?.musicMode ?? 'off',
+      musicBpm: this.lastSnapshot?.musicBpm,
+      musicPaused: this.lastSnapshot?.musicBeat === null,
+      headphones: this.headphones?.visible ?? false,
       state: this.lastSnapshot?.state ?? 'idle',
       expression: this.lastExpression,
       moodOverride: this.lastSnapshot?.moodOverride ?? null,
@@ -661,7 +669,7 @@ export class TaenggeuScene implements TaenggeuStage {
       }
       this.applyTints(this.latestSettings ?? settings);
       this.fitStage();
-      if (this.musicPlaying) void this.loadHeadphones();
+      if (this.stateMachine.musicPlaying) void this.loadHeadphones();
     }
   }
 
@@ -910,7 +918,7 @@ export class TaenggeuScene implements TaenggeuStage {
       this.lastSnapshot = snap;
       const isPrivacy = snap.state === 'privacy';
       const isSleep = snap.state === 'sleep';
-      const listening = this.musicPlaying && !isPrivacy;
+      const listening = this.stateMachine.musicPlaying && !isPrivacy;
       const petting = snap.state === 'petting';
       const hotTyping = snap.state === 'typing' && snap.typingHeat > .6;
       const posture = this.posture === 'auto' ? snap.recommendedPosture : this.posture;
@@ -918,7 +926,7 @@ export class TaenggeuScene implements TaenggeuStage {
       const expression = isPrivacy ? 'closed'
         : this.forcedExpression !== 'auto' ? this.forcedExpression
         : isSleep ? 'closed'
-        : snap.moodOverride ?? (snap.blinking ? 'closed' : petting || hotTyping ? 'cozy' : 'idle');
+        : snap.moodOverride ?? snap.musicExpression ?? (snap.blinking ? 'closed' : petting || hotTyping ? 'cozy' : 'idle');
       this.lastExpression = expression;
       const blushGoal = { idle: 0, closed: 0, happy: .76, cozy: .64, surprised: .08, shy: .82, grumpy: .07, heart: .85, 'broken-heart': .16, sad: .13 }[expression];
       const interacting =
@@ -1014,7 +1022,7 @@ export class TaenggeuScene implements TaenggeuStage {
           pivot.scale.set(eyeScaleX, eyeScaleY, 1);
         }
 
-        const leanX = isPrivacy ? .2 : snap.state === 'typing' ? .09 : listening ? Math.sin(t * 3.4) * .055 : isSleep ? .14 : 0;
+        const leanX = isPrivacy ? .2 : snap.state === 'typing' ? .09 : isSleep ? .14 : 0;
         const leanZ = snap.state === 'typing' ? snap.activeSide * -0.04 : Math.sin(t * 1.1) * 0.014;
 
         const dizzy = snap.moodOverride === 'surprised';
@@ -1024,7 +1032,7 @@ export class TaenggeuScene implements TaenggeuStage {
 
         this.bodyGroup.rotation.x = THREE.MathUtils.damp(
           this.bodyGroup.rotation.x,
-          leanX - this.bodyLookY * .085 + snap.idleTiltX + snap.dragTiltX,
+          leanX + snap.musicNod - this.bodyLookY * .085 + snap.idleTiltX + snap.dragTiltX,
           9,
           dt,
         );
@@ -1036,7 +1044,7 @@ export class TaenggeuScene implements TaenggeuStage {
         );
         this.bodyGroup.rotation.z = THREE.MathUtils.damp(
           this.bodyGroup.rotation.z,
-          leanZ - this.bodyLookX * .055 + snap.dragTiltZ + snap.roll + wobble,
+          leanZ + snap.musicSway - this.bodyLookX * .055 + snap.dragTiltZ + snap.roll + wobble,
           dizzy || grumpy || hurt ? 24 : 9,
           dt,
         );
