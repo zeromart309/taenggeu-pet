@@ -1,3 +1,4 @@
+import { badgeIcon, badgeView, badgeIds } from './badges';
 import rewards from '../workshop/rewards.json';
 import { createDesktopTranslator } from '../i18n/desktop';
 import { invoke } from '@tauri-apps/api/core';
@@ -377,14 +378,29 @@ async function bootstrapWorkshop(): Promise<void> {
     }
   };
 
+  const wall = document.createElement('details');
+  wall.className = 'ws-badges';
+  presetList.after(wall);
+  let earned = new Set<string>();
   const goals = new Map(Object.entries(rewards));
   let collected = new Set<string>();
   const locked = (id: string) => isPartLocked(id, collected, isTauriRuntime);
   const condition = (id: string) => {
     const label = createDesktopTranslator(language);
-    return '🔒 ' + label('achievement.' + goals.get(id)) + ' · ' + label('claimHint');
+    const goal = goals.get(id)!;
+    if (badgeView(goal, earned.has(goal)).secret) return '??? · ' + label('hint.' + goal);
+    return '🔒 ' + label('achievement.' + goal) + ' · ' + label('claimHint');
   };
   const renderPresets = () => {
+    const label = createDesktopTranslator(language);
+    const summary = document.createElement('summary');
+    summary.textContent = label('myAchievements') + ' · ' + badgeIds.filter(id => earned.has(id)).length + ' / ' + badgeIds.length;
+    wall.replaceChildren(summary, ...badgeIds.map(id => {
+      const badge = badgeView(id, earned.has(id));
+      const row = document.createElement('div');
+      row.append(badgeIcon(badge.src), badge.secret ? '??? · ' + label('hint.' + id) : label(badge.label));
+      return row;
+    }));
     presetList.innerHTML = '';
     for (const p of BUILTIN_PRESETS) {
       const lockedPart = lockedPresetPart(p, collected, isTauriRuntime);
@@ -504,7 +520,8 @@ async function bootstrapWorkshop(): Promise<void> {
 
   const syncCollection = async () => {
     if (!isTauriRuntime) return;
-    const [, ids] = await invoke<[string[], string[]]>('reward_state');
+    const [unlocked, ids] = await invoke<[string[], string[]]>('reward_state');
+    earned = new Set(unlocked);
     collected = new Set(ids);
     renderPresets();
     renderSlotPanel();
@@ -1173,6 +1190,7 @@ async function bootstrapWorkshop(): Promise<void> {
   if (isTauriRuntime) {
     const update = () => void syncCollection().catch(console.error);
     window.addEventListener('focus', update);
+    wall.addEventListener('toggle', () => { if (wall.open) update(); });
     window.addEventListener('storage', e => {
       if (e.key === 'taenggeu.collectionChanged') update();
     });

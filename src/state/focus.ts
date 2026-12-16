@@ -12,6 +12,14 @@ export class FocusClock {
   due = new Map<Habit, number>();
   nextBubble = 0;
 
+  private counted = false;
+
+  takeCompletion(now: number) {
+    if (!this.deadline || now < this.deadline || this.counted) return false;
+    this.counted = true;
+    return true;
+  }
+
   command(action: Action, custom: number, now: number) {
     if (action === 'toggle') {
       if (this.paused) {
@@ -24,6 +32,7 @@ export class FocusClock {
       return;
     }
     this.paused = 0;
+    this.counted = false;
     this.duration = action === 'stop' ? 0 : minute * (action === 'custom' ? custom : Number(action));
     this.deadline = this.duration ? now + this.duration : 0;
   }

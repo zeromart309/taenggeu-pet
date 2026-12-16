@@ -10,7 +10,7 @@ export function actionLabel(language: Language, action: Action) {
 }
 
 export function mountFocusPet(host: HTMLElement, scene: TaenggeuStage, language: () => Language,
-  quiet: () => boolean, nativeMuted: () => Promise<boolean>) {
+  quiet: () => boolean, nativeMuted: () => Promise<boolean>, onComplete: () => void) {
   const clock = new FocusClock();
   const bar = document.createElement('div');
   const bubble = document.createElement('div');
@@ -96,6 +96,7 @@ export function mountFocusPet(host: HTMLElement, scene: TaenggeuStage, language:
   async function tick() {
     const now = Date.now();
     const t = copy[language()];
+    if (clock.takeCompletion(now)) onComplete();
     const remaining = clock.paused || clock.deadline - now;
     scene.setFocused(clock.deadline > now);
     if (remaining <= 0 || quiet()) {

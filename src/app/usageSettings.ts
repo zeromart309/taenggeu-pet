@@ -1,3 +1,4 @@
+import { badgeIcon, badgeView } from './badges';
 import rewards from '../workshop/rewards.json';
 import { invoke } from '@tauri-apps/api/core';
 
@@ -78,6 +79,9 @@ export function bindUsageSettings(translate: (key: string) => string): () => voi
       : items.length
         ? translate('myAchievementsCount').replace('{count}', String(items.filter((item) => item.unlockedOn).length)).replace('{total}', String(items.length))
         : '';
+    if (items.some(item => item.id.startsWith('album-') && !item.unlockedOn)) {
+      achievementsStatus.textContent += ' · ' + translate('albumTracking');
+    }
     claim.textContent = translate('claimAll');
     reset.textContent = translate('clearCollection');
     reset.hidden = !Object.keys(data?.collection ?? {}).length;
@@ -90,23 +94,25 @@ export function bindUsageSettings(translate: (key: string) => string): () => voi
       const copy = document.createElement('span');
       copy.className = 'my-achievement-copy';
       const name = document.createElement('strong');
-      name.textContent = translate(`achievement.${item.id}`);
+      const badge = badgeView(item.id, !!item.unlockedOn);
+      row.append(badgeIcon(badge.src));
+      name.textContent = badge.secret ? badge.label : translate(badge.label);
       const detail = document.createElement('small');
       const minutes = item.id.startsWith('together-');
       const progressText = `${number.format(minutes ? Math.floor(item.current / 60) : item.current)} / ${number.format(minutes ? item.target / 60 : item.target)}`;
-      detail.textContent = item.unlockedOn
+      detail.textContent = badge.secret ? translate("hint." + item.id) : item.unlockedOn
         ? translate('myAchievementUnlocked').replace('{date}', formatDate(item.unlockedOn))
         : minutes ? translate('myAchievementMinutes').replace('{progress}', progressText) : progressText;
       copy.append(name, detail);
       for (const [id, goal] of Object.entries(rewards)) {
-        if (goal !== item.id) continue;
+        if (badge.secret || goal !== item.id) continue;
         const reward = document.createElement('small');
         const state = data?.collection[id] ? translate('claimed') : item.unlockedOn ? translate('availableReward') : '🔒';
         reward.textContent = state + ' · ' + translate('part.' + id);
         copy.append(reward);
       }
       row.append(copy);
-      if (!item.unlockedOn) {
+      if (!item.unlockedOn && !badge.secret) {
         const progress = document.createElement('progress');
         progress.className = 'my-achievement-progress';
         progress.max = item.target;
@@ -172,6 +178,18 @@ export function bindUsageSettings(translate: (key: string) => string): () => voi
     if (dialog.returnValue === 'clear') void refresh('clear_usage');
   });
   const tab = document.getElementById('tab-myTaenggeu')!;
+  // The settings window may already exist or still be starting.
+  function openWall() {
+    const key = 'taenggeu.openAchievements';
+    const requested = Number(localStorage.getItem(key));
+    if (!requested) return;
+    localStorage.removeItem(key);
+    if (Date.now() - requested > 30000) return;
+    tab.click();
+    requestAnimationFrame(() => achievements.scrollIntoView({ block: 'start' }));
+  }
+  window.addEventListener('storage', openWall);
+  openWall();
   new MutationObserver(() => {
     if (tab.getAttribute('aria-selected') === 'true') void refresh('get_usage');
   }).observe(tab, { attributes: true, attributeFilter: ['aria-selected'] });

@@ -16,14 +16,24 @@ struct Totals {
     seconds: u64,
     key_presses: u64,
     mouse_clicks: u64,
+    focus_sessions: u64,
+    album_ms: [u64; 3],
 }
 
 impl Totals {
     fn is_empty(self) -> bool {
-        self.seconds == 0 && self.key_presses == 0 && self.mouse_clicks == 0
+        self.seconds == 0
+            && self.key_presses == 0
+            && self.mouse_clicks == 0
+            && self.focus_sessions == 0
+            && self.album_ms == [0; 3]
     }
 
     fn add(&mut self, other: Self) {
+        self.focus_sessions = self.focus_sessions.saturating_add(other.focus_sessions);
+        for (total, delta) in self.album_ms.iter_mut().zip(other.album_ms) {
+            *total = total.saturating_add(delta);
+        }
         self.seconds = self.seconds.saturating_add(other.seconds);
         self.key_presses = self.key_presses.saturating_add(other.key_presses);
         self.mouse_clicks = self.mouse_clicks.saturating_add(other.mouse_clicks);
@@ -77,6 +87,8 @@ fn metric(measure: Measure, active_days: u64, totals: Totals) -> u64 {
         Measure::Seconds => totals.seconds,
         Measure::KeyPresses => totals.key_presses,
         Measure::MouseClicks => totals.mouse_clicks,
+        Measure::Focus => totals.focus_sessions,
+        Measure::Album(i) => totals.album_ms[i],
     }
 }
 
@@ -87,11 +99,17 @@ fn record_achievements(recorder: &mut Recorder) {
     }
     let mut totals = Totals::default();
     let mut active_days = 0;
+    let mut expected = None;
     for (date, day) in &history.days {
         if day.is_empty() {
             continue;
         }
-        active_days += 1;
+        active_days = if expected == Some(*date) {
+            active_days + 1
+        } else {
+            1
+        };
+        expected = date.succ_opt();
         totals.add(*day);
         recorder.dirty |= achievements::record(&mut history.unlocked, *date, |measure| {
             metric(measure, active_days, totals)
@@ -109,6 +127,9 @@ fn complete_outfits(history: &mut History) {
         ("winter-collar", "winter-desk"),
         ("sauna-yangmeori", "sauna-desk"),
         ("patchwork-egg", "patchwork-desk"),
+        ("weekend-scarf", "weekend-glasses"),
+        ("weekend-scarf", "weekend-shell"),
+        ("weekend-scarf", "weekend-desk"),
     ] {
         if let Some(&time) = history.collection.get(owner) {
             history.collection.entry(accessory.into()).or_insert(time);
@@ -170,6 +191,32 @@ impl Usage {
         let date = Local::now().date_naive();
         recorder.history.days.entry(date).or_default().add(amount);
         recorder.dirty = true;
+    }
+
+    pub fn count_album(&self, index: usize, elapsed: u64) {
+        let mut recorder = self.recorder.lock().unwrap_or_else(|err| err.into_inner());
+        if recorder.history.enabled {
+            let mut amount = Totals::default();
+            amount.album_ms[index] = elapsed;
+            Self::add(&mut recorder, amount);
+        }
+    }
+
+    fn finish_focus(&self) -> Result<(), String> {
+        {
+            let mut recorder = self.recorder.lock().map_err(|e| e.to_string())?;
+            if !recorder.history.enabled {
+                return Ok(());
+            }
+            Self::add(
+                &mut recorder,
+                Totals {
+                    focus_sessions: 1,
+                    ..Totals::default()
+                },
+            );
+        }
+        self.flush()
     }
 
     pub fn count_input(&self, keyboard: bool) {
@@ -263,12 +310,23 @@ impl Usage {
         let mut last_seven_days = Totals::default();
         let mut all_time = Totals::default();
         let mut active_days = 0;
+        let mut expected = None;
         for (date, totals) in &recorder.history.days {
             all_time.add(*totals);
-            active_days += u64::from(!totals.is_empty());
+            if !totals.is_empty() {
+                active_days = if expected == Some(*date) {
+                    active_days + 1
+                } else {
+                    1
+                };
+                expected = date.succ_opt();
+            }
             if (week_start..=today).contains(date) {
                 last_seven_days.add(*totals);
             }
+        }
+        if expected.is_none_or(|next| next < today) {
+            active_days = 0;
         }
         UsageSummary {
             enabled: recorder.history.enabled,
@@ -301,6 +359,14 @@ impl Usage {
             }),
         }
     }
+}
+
+#[tauri::command]
+pub fn complete_focus(window: tauri::WebviewWindow, usage: State<'_, Usage>) -> Result<(), String> {
+    if window.label() != "main" {
+        return Err("Pet window only".into());
+    }
+    usage.finish_focus()
 }
 
 #[tauri::command]
@@ -409,7 +475,7 @@ mod tests {
         let mut history = History::default();
         history
             .unlocked
-            .insert("together-hour".into(), Local::now().date_naive());
+            .insert("album-letter-to-myself".into(), Local::now().date_naive());
         claim(&mut history, 42).unwrap();
         assert_eq!(history.collection["winter-collar"], 42);
         assert_eq!(history.collection.remove("winter-desk"), Some(42));
@@ -438,6 +504,68 @@ mod tests {
         usage.restore_backup(b"{}", || Ok(())).unwrap();
         assert_eq!(usage.summary().collection["sauna-yangmeori"], 2);
         fs::remove_file(file).unwrap();
+    }
+
+    #[test]
+    fn opt_in_focus_and_album_thresholds_survive_backup() {
+        let file = std::env::temp_dir().join(format!("album-focus-{}.json", std::process::id()));
+        let _ = fs::remove_file(&file);
+        let usage = Usage::new(file.clone());
+        usage.finish_focus().unwrap();
+        usage.count_album(0, 2000);
+        assert!(usage.summary().today.is_empty());
+        usage.recorder.lock().unwrap().history.enabled = true;
+        usage.finish_focus().unwrap();
+        usage.count_album(0, 8000);
+        usage.count_album(1, 9000);
+        usage.count_album(0, 6999);
+        let backup = usage.backup_bytes().unwrap();
+        let before: History = serde_json::from_slice(&backup).unwrap();
+        assert!(before.unlocked.contains_key("focus-first"));
+        assert!(!before.unlocked.contains_key("album-letter-to-myself"));
+        usage.restore_backup(&backup, || Ok(())).unwrap();
+        for _ in 1..9 {
+            usage.finish_focus().unwrap();
+        }
+        assert!(!usage
+            .recorder
+            .lock()
+            .unwrap()
+            .history
+            .unlocked
+            .contains_key("focus-ten"));
+        usage.count_album(0, 1);
+        usage.finish_focus().unwrap();
+        let saved = Usage::new(file.clone());
+        let summary = saved.summary();
+        assert_eq!(summary.achievements.len(), 11);
+        assert_eq!(summary.all_time.focus_sessions, 10);
+        let history: History = serde_json::from_slice(&saved.backup_bytes().unwrap()).unwrap();
+        assert!(history.unlocked.contains_key("focus-ten"));
+        assert!(history.unlocked.contains_key("album-letter-to-myself"));
+        assert!(!history.unlocked.contains_key("album-weekend"));
+        fs::remove_file(file).unwrap();
+    }
+
+    #[test]
+    fn old_claims_stay_without_revealing_albums() {
+        let mut history: History = serde_json::from_str(
+            r#"{"collection":{"winter-collar":1,"weekend-scarf":2,"patchwork-egg":3}}"#,
+        )
+        .unwrap();
+        complete_outfits(&mut history);
+        assert_eq!(history.collection["winter-desk"], 1);
+        assert_eq!(history.collection["weekend-desk"], 2);
+        assert_eq!(history.collection["patchwork-desk"], 3);
+        assert!(history.unlocked.is_empty());
+        let mut history = History::default();
+        for id in ["together-hour", "together-ten-hours", "active-seven-days"] {
+            history
+                .unlocked
+                .insert(id.into(), Local::now().date_naive());
+        }
+        claim(&mut history, 4).unwrap();
+        assert!(history.collection.is_empty());
     }
 
     fn enabled_history() -> History {

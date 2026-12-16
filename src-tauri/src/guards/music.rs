@@ -16,6 +16,58 @@ pub struct Track {
     is_taeyeon: bool,
 }
 
+// Match whole names, allowing the release suffixes supplied by music services.
+fn album_index(track: &Track) -> Option<usize> {
+    if !track.playing || !track.is_taeyeon {
+        return None;
+    }
+    [&track.album, &track.title].into_iter().find_map(|field| {
+        let name: String = field
+            .to_lowercase()
+            .chars()
+            .filter(|c| c.is_alphanumeric())
+            .collect();
+        let name = name
+            .strip_prefix("taeyeon")
+            .or_else(|| name.strip_prefix("태연"))
+            .unwrap_or(&name);
+        let name = ["the6thminialbum", "single", "ep", "officialmv", "mv"]
+            .iter()
+            .find_map(|suffix| name.strip_suffix(suffix))
+            .unwrap_or(name);
+        match name {
+            "lettertomyself"
+            | "写给自己的信"
+            | "寫給自己的信"
+            | "나에게쓰는편지"
+            | "내게쓰는편지"
+            | "레터투마이셀프" => Some(0),
+            "weekend" | "周末" | "週末" | "주말" | "위켄드" => Some(1),
+            "unspecial" | "不特别" | "不特別" | "平凡" | "언스페셜" | "특별하지않은" => {
+                Some(2)
+            }
+            _ => None,
+        }
+    })
+}
+
+#[derive(Default)]
+struct Listening {
+    last: Option<(usize, std::time::Instant)>,
+}
+
+impl Listening {
+    fn sample(&mut self, next: &Track, now: std::time::Instant) -> Option<(usize, u64)> {
+        let previous = self.last.take();
+        let index = album_index(next)?;
+        self.last = Some((index, now));
+        let (prior, then) = previous?;
+        let elapsed = now.duration_since(then);
+        (prior == index && elapsed <= Duration::from_secs(5))
+            .then_some((index, elapsed.as_millis() as u64))
+    }
+}
+
 fn matches_name(value: &str) -> bool {
     value
         .split(|c: char| c != '_' && !c.is_alphanumeric())
@@ -120,6 +172,7 @@ pub fn start(app: AppHandle) {
         #[cfg(target_os = "macos")]
         let mut source = String::new();
         let mut refresh = false;
+        let mut listening = Listening::default();
         #[cfg(windows)]
         let mut manager = None;
         loop {
@@ -140,6 +193,9 @@ pub fn start(app: AppHandle) {
             #[cfg(target_os = "macos")]
             if next.playing || !enabled(&app) {
                 source.clone_from(&next.app);
+            }
+            if let Some((index, ms)) = listening.sample(&next, std::time::Instant::now()) {
+                app.state::<crate::usage::Usage>().count_album(index, ms);
             }
             app.state::<super::audio_beat::Monitor>()
                 .update(next.playing);
@@ -483,5 +539,48 @@ mod tests {
         assert_eq!(payload["album"], "INVU - The 3rd Album");
         assert!(payload.get("app").is_none());
         assert!(parse(br#"{"playing":true}"#).unwrap().album.is_empty());
+    }
+}
+
+#[cfg(test)]
+mod album_tests {
+    use super::*;
+
+    #[test]
+    fn whole_album_or_song_by_taeyeon() {
+        for (i, names) in [
+            [
+                "Letter To Myself - The 6th Mini Album",
+                "写给自己的信",
+                "寫給自己的信",
+                "나에게 쓰는 편지",
+            ],
+            ["wEeKeNd - Single", "周末", "週末", "주말"],
+            ["UNSPECIAL", "不特别", "不特別", "언스페셜"],
+        ]
+        .iter()
+        .enumerate()
+        {
+            for name in names {
+                assert_eq!(album_index(&track(name, "태연", "", "")), Some(i));
+                assert_eq!(album_index(&track("song", "TAEYEON", name, "")), Some(i));
+            }
+        }
+        assert_eq!(album_index(&track("Weekend", "other", "", "")), None);
+        assert_eq!(album_index(&track("Last Weekend", "泰妍", "", "")), None);
+    }
+
+    #[test]
+    fn ignore_pauses_track_changes_and_sleep() {
+        let mut clock = Listening::default();
+        let start = std::time::Instant::now();
+        let mut sample =
+            |s, name| clock.sample(&track(name, "太妍", "", ""), start + Duration::from_secs(s));
+        assert_eq!(sample(0, "Weekend"), None);
+        assert_eq!(sample(2, "Weekend"), Some((1, 2000)));
+        assert_eq!(sample(4, ""), None);
+        assert_eq!(sample(6, "Weekend"), None);
+        assert_eq!(sample(8, "Unspecial"), None);
+        assert_eq!(sample(60, "Unspecial"), None);
     }
 }

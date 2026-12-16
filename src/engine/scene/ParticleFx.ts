@@ -212,7 +212,7 @@ export class ParticleFx {
     if (this.cooldown <= 0 && (snap.state === 'petting' || snap.moodOverride === 'heart' || snap.focusMotion === 'complete')) {
       const x = crown.x + (Math.random() - .5) * .55;
       if (snap.moodOverride !== 'happy' || snap.focusMotion !== 'complete') this.spawn('heart', x, crown.y - .03, crown.z + .21, 1.15, .18);
-      this.spawn('sparkle', 2 * crown.x - x, crown.y + .06, crown.z + .24, .80, .14);
+      this.spawn(snap.focusMotion === 'complete' ? 'key' : 'sparkle', 2 * crown.x - x, crown.y + .06, crown.z + .24, .80, .14);
       this.cooldown = .32;
     }
     if (this.cooldown <= 0 && snap.state === 'sleep') {

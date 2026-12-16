@@ -9,6 +9,7 @@ import { HEADPHONE_PART_ID, headphonePart } from '../workshop/headphonePalette';
 import type { mountFocusPet } from './focusPet';
 
 interface Preview {
+  unlock(id: string): void;
   stageHost: HTMLElement;
   scene: TaenggeuStage;
   focus: ReturnType<typeof mountFocusPet>;
@@ -163,6 +164,11 @@ export function mountWorkbench(app: Preview) {
       preview = next;
       app.onPreviewState(next);
     }, () => preview === state);
+  }
+
+  const albums = row(0, '模拟专辑解锁', 3);
+  for (const [id, label] of Object.entries({ 'letter-to-myself': '伦敦蛋', weekend: '周末蛋', unspecial: '补丁蛋' })) {
+    button(albums, label, () => app.unlock('album-' + id));
   }
 
   const timer = row(1, '番茄钟 · 25 分钟', 4);

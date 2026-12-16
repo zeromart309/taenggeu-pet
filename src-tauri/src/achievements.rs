@@ -8,6 +8,8 @@ pub enum Measure {
     Seconds,
     KeyPresses,
     MouseClicks,
+    Focus,
+    Album(usize),
 }
 
 struct Goal {
@@ -46,6 +48,31 @@ const GOALS: &[Goal] = &[
         id: "active-seven-days",
         measure: Measure::ActiveDays,
         target: 7,
+    },
+    Goal {
+        id: "focus-first",
+        measure: Measure::Focus,
+        target: 1,
+    },
+    Goal {
+        id: "focus-ten",
+        measure: Measure::Focus,
+        target: 10,
+    },
+    Goal {
+        id: "album-letter-to-myself",
+        measure: Measure::Album(0),
+        target: 15000,
+    },
+    Goal {
+        id: "album-weekend",
+        measure: Measure::Album(1),
+        target: 15000,
+    },
+    Goal {
+        id: "album-unspecial",
+        measure: Measure::Album(2),
+        target: 15000,
     },
 ];
 
