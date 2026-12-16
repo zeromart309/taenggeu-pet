@@ -1795,7 +1795,8 @@ body.web-preview-mode {
   --pill-text: #fffaf2;
   --pill-accent: #f59e0b;
   position: absolute;
-  right: var(--sticker-right, 8px);
+  right: 8px;
+  translate: min(0px, 100% - var(--sticker-room, 0px)) 0;
   top: var(--sticker-top, 7px);
   pointer-events: auto;
   user-select: none;
@@ -1803,7 +1804,7 @@ body.web-preview-mode {
   display: flex;
   align-items: center;
   width: fit-content;
-  max-width: min(160px, 100% - var(--sticker-right, 8px) - 8px);
+  max-width: min(160px, 100% - 16px);
   padding: 4px 10px;
   border-radius: 999px;
   background: var(--pill-bg);
@@ -1863,7 +1864,7 @@ body.web-preview-mode {
 }
 
 .now-playing.expanded {
-  max-width: min(300px, 100% - var(--sticker-right, 8px) - 8px);
+  max-width: min(300px, 100% - 16px);
 }
 
 .now-playing::before {
@@ -1948,14 +1949,26 @@ body.web-preview-mode {
   transform: scale(.9);
 }
 
-/* Reserve the timer's expanded controls even while the pointer changes targets. */
+/* Grow the timer upwards so its controls keep the same gap above the pill. */
 .focus-timer:not([hidden]):has(~ .now-playing:not([hidden])) {
   left: auto;
-  right: var(--sticker-right, 8px);
-  top: max(7px, var(--sticker-top, 7px) - 74px);
-  translate: 50% 0;
+  right: 8px;
+  translate: min(0px, 100% - var(--sticker-room, 0px)) 0;
+  transform: none;
+  top: auto;
+  bottom: calc(100% - var(--sticker-top, 7px) + 9px);
 }
 
-.focus-timer:not([hidden]) ~ .now-playing {
-  top: max(81px, var(--sticker-top, 7px));
+.timer-below .focus-timer:not([hidden]):has(~ .now-playing:not([hidden])) {
+  left: 5px;
+  right: auto;
+  translate: none;
+  top: calc(var(--sticker-top, 7px) + 28px + 9px);
+  bottom: auto;
+}
+
+@media (max-width: 225px) {
+  .now-playing.expanded small {
+    display: none;
+  }
 }

@@ -422,9 +422,14 @@ async function bootstrap(): Promise<void> {
   function positionMusic() {
     // Keep the hover target still while reading the expanded sticker.
     if (bubble.classList.contains('expanded')) return;
-    const { x, y } = scene.getFeedbackAnchor();
-    stageHost.style.setProperty('--sticker-right', `clamp(8px, ${(1 - x) * 100}% - 148px, 36%)`);
-    stageHost.style.setProperty('--sticker-top', `clamp(7px, ${y * 100}% - 40px, 50%)`);
+    const { x, y } = scene.getMusicAnchor();
+    // Start the rounded end just left of the crown, leaving 8px at the window edge.
+    const room = stageHost.clientWidth * (1 - x) + 6 - 8;
+    stageHost.style.setProperty('--sticker-room', `${Math.round(room)}px`);
+    const top = Math.max(7, Math.round(y * stageHost.clientHeight) - 28 - 8);
+    stageHost.style.setProperty('--sticker-top', `${top}px`);
+    // The expanded timer needs 63px plus its gap and the window inset.
+    stageHost.classList.toggle('timer-below', top < 79);
   }
   function refreshMusic() {
     const allowed = (settings.musicHeadphones || settings.audioBeat) && !privacyActive && !powerSaveActive

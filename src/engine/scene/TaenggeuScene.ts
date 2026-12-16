@@ -276,6 +276,28 @@ export class TaenggeuScene implements TaenggeuStage {
     return keyBubbleLabel(vk, macOS);
   }
 
+  public getMusicAnchor(): { x: number; y: number } {
+    const crown = this.getFeedbackAnchor();
+    if (!this.activeModelRoot) return crown;
+    // Sample the visible silhouette, including tilted headwear and headphones.
+    // Projecting box corners would leave extra space above rounded accessories.
+    const view = new THREE.Matrix4().multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse);
+    const projection = new THREE.Matrix4();
+    const point = new THREE.Vector3();
+    let top = -Infinity;
+    this.activeModelRoot.traverseVisible(mesh => {
+      if (!(mesh instanceof THREE.Mesh)) return;
+      const positions = mesh.geometry.attributes.position;
+      projection.multiplyMatrices(view, mesh.matrixWorld);
+      const stride = Math.ceil(positions.count / 512);
+      for (let i = 0; i < positions.count; i += stride) {
+        point.fromBufferAttribute(positions, i).applyMatrix4(projection);
+        top = Math.max(top, point.y);
+      }
+    });
+    return { x: crown.x, y: Number.isFinite(top) ? (1 - top) / 2 : crown.y };
+  }
+
   public getFeedbackAnchor(target?: { kind: 'mouse' } | { kind: 'key'; vk: number }): { x: number; y: number } {
     if (target?.kind === 'mouse') {
       const point = this.keyboard.getMouseWorldPosition();

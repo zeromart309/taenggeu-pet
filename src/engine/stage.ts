@@ -38,6 +38,7 @@ export interface TaenggeuStage {
   getDomElement(): HTMLCanvasElement;
   hitTestInteractive(clientX: number, clientY: number): InteractiveHitResult;
   getKeyBubbleLabel(vk: number, macOS: boolean): string | undefined;
+  getMusicAnchor(): { x: number; y: number };
   getFeedbackAnchor(target?: FeedbackAnchorTarget): { x: number; y: number };
   resize(): void;
   setCameraPreset(preset: CameraPresetId, force?: boolean): void;
