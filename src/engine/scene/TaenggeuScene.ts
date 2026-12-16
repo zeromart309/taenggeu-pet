@@ -76,6 +76,8 @@ export class TaenggeuScene implements TaenggeuStage {
   private extraShell: THREE.Object3D | null = null;
 
   private rafId = 0;
+  private paused = false;
+  private disposed = false;
   private globalPointer?: { x: number; y: number; time: number };
   private windowDragging = false;
   private localPointer?: { x: number; y: number; time: number };
@@ -351,6 +353,20 @@ export class TaenggeuScene implements TaenggeuStage {
 
   public setPowerSave(active: boolean): void {
     this.stateMachine.setPowerSave(active);
+  }
+
+  public setPaused(paused: boolean): void {
+    if (this.disposed || this.paused === paused) return;
+    this.paused = paused;
+    if (paused) {
+      if (this.rafId) {
+        cancelAnimationFrame(this.rafId);
+        this.rafId = 0;
+      }
+      return;
+    }
+    this.resize();
+    if (!this.rafId) this.startLoop();
   }
 
   public setDragging(dragging: boolean, vx?: number, vy?: number): void {
@@ -846,6 +862,7 @@ export class TaenggeuScene implements TaenggeuStage {
   }
 
   private startLoop(): void {
+    if (this.paused || this.disposed) return;
     let lastTick = performance.now();
     let lastRender = lastTick;
     let nextRender = lastTick;
@@ -995,7 +1012,9 @@ export class TaenggeuScene implements TaenggeuStage {
   }
 
   public dispose(): void {
+    this.disposed = true;
     cancelAnimationFrame(this.rafId);
+    this.rafId = 0;
     this.resizeObserver?.disconnect();
     this.loadSeq++;
     this.particles.dispose();

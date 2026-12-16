@@ -40,6 +40,7 @@ export interface TaenggeuStage {
   setAutoRotate(enabled: boolean): void;
   setPrivacy(active: boolean): void;
   setPowerSave(active: boolean): void;
+  setPaused(paused: boolean): void;
   setDragging(dragging: boolean, vx?: number, vy?: number): void;
   setForcedPreview(state: PetAnimationState | null): void;
   setMusicPlaying(playing: boolean): void;

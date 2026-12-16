@@ -40,6 +40,7 @@ import { BUILTIN_CURSOR_PRESETS } from '../cursor/catalog';
 import { BUILTIN_PRESETS } from '../workshop/catalog';
 import { bindSkinDirectory } from './skinDirectorySettings';
 import { createCameraSelector } from './cameraSelector';
+import { createSkinPreview } from './skinPreview';
 import {
   localizeReleaseNotes,
   markInstalledNotesShown,
@@ -74,7 +75,7 @@ let errorKey = '';
 let permissions: PermissionStatus | undefined;
 let renderUpdates = () => {};
 
-function bindTabs(): void {
+function bindTabs(onSelect?: (tabId: string) => void): void {
   const tabs = [...controls.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
   const pageTitle = document.getElementById('settings-page-title');
   const syncPageTitle = (selected: HTMLButtonElement) => {
@@ -93,6 +94,7 @@ function bindTabs(): void {
       document.getElementById(tab.getAttribute('aria-controls')!)!.hidden = !active;
     }
     syncPageTitle(selected);
+    onSelect?.(selected.id);
   };
   tabs.forEach((tab, index) => {
     tab.addEventListener('click', () => select(tab));
@@ -742,7 +744,8 @@ async function refreshPermissions(): Promise<void> {
 
 async function bootstrap(): Promise<void> {
   void bindAbout().catch(console.error);
-  bindTabs();
+  let onAppearanceVisibility = (_visible: boolean) => {};
+  bindTabs((tabId) => onAppearanceVisibility(tabId === 'tab-appearance'));
   renderControls.push(bindMyTaenggeu((key) => translate(key), async (run) => {
     const revision = settingsRevision;
     const next = await run();
@@ -785,15 +788,20 @@ async function bootstrap(): Promise<void> {
     option.dataset.i18n = preset.presetId;
     skin.add(option);
   }
-  renderControls.push((settings) => {
-    skin.value = BUILTIN_PRESETS.some(({ presetId }) => presetId === settings.activePreset)
-      ? settings.activePreset : '';
-  });
-  skin.addEventListener('change', async () => {
-    const preset = BUILTIN_PRESETS.find(({ presetId }) => presetId === skin.value);
-    if (!preset) return;
+  const applySkinPreset = async (preset: (typeof BUILTIN_PRESETS)[number]) => {
     skin.disabled = true;
+    skinPreview.setBusy(true);
     errorMessage.hidden = true;
+    // Optimistically update the live preview before IPC completes
+    skinPreview.update({
+      ...saved,
+      ...inFlight,
+      ...pending,
+      activePreset: preset.presetId,
+      bodyVariant: preset.bodyVariant,
+      slots: { ...preset.slots },
+      tints: {},
+    });
     const revision = settingsRevision;
     try {
       const next = await applyBuiltinPreset(preset);
@@ -802,8 +810,27 @@ async function bootstrap(): Promise<void> {
       showError('skinError', error);
     } finally {
       skin.disabled = false;
+      skinPreview.setBusy(false);
       render();
     }
+  };
+  const skinPreview = createSkinPreview({
+    previewHost: document.getElementById('skin-preview-host')!,
+    cardsHost: document.getElementById('skin-cards-host')!,
+    selectElement: skin,
+    onSelectPreset: applySkinPreset,
+    onChangePosture: (posture) => change('posture', posture),
+  });
+  onAppearanceVisibility = (visible) => skinPreview.setVisible(visible);
+  renderControls.push((settings) => {
+    skin.value = BUILTIN_PRESETS.some(({ presetId }) => presetId === settings.activePreset)
+      ? settings.activePreset : '';
+    skinPreview.setTranslator(translate);
+    skinPreview.update(settings);
+  });
+  skin.addEventListener('change', () => {
+    const preset = BUILTIN_PRESETS.find(({ presetId }) => presetId === skin.value);
+    if (preset) void applySkinPreset(preset);
   });
 
   if (isTauriRuntime) {
