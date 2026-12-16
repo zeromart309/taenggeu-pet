@@ -43,7 +43,7 @@ TRIANGLE_LIMITS = {
     "music-headphones": 8000,
     "taenggeu-mouse": 7500,
 }
-EXPRESSIONS = ("Idle", "Closed", "Happy", "Cozy", "Surprised", "Shy", "Grumpy", "Heart", "BrokenHeart", "Sad")
+EXPRESSIONS = ("Idle", "Closed", "Happy", "Cozy", "Surprised", "Shy", "Grumpy", "Heart", "BrokenHeart", "Sad", "Focused")
 PALETTE = {
     "fresh": ("FEFCF8", "FBE7AA", "130F0E"),
     "baked": ("DDA36D", "B06424", "522A17"),
@@ -329,9 +329,9 @@ def face(parent, mat, blush, tongue, skin):
         hit, _, _, _ = surface.ray_cast(Vector((x,-1,z)), Vector((0,1,0)))
         return hit.y if hit is not None else front(x, z)
 
-    idle, closed, happy, cozy, surprised, shy, grumpy, heart, broken, sad = (
+    idle, closed, happy, cozy, surprised, shy, grumpy, heart, broken, sad, focused = (
         empty("Expr_"+name, parent) for name in EXPRESSIONS)
-    for group in (closed, happy, cozy, surprised, shy, grumpy, heart, broken, sad):
+    for group in (closed, happy, cozy, surprised, shy, grumpy, heart, broken, sad, focused):
         group["hiddenByDefault"] = True
 
     def stroke(name, profile, width, group):
@@ -401,6 +401,9 @@ def face(parent, mat, blush, tongue, skin):
         xs, zs = (.94, .96)
         appliqué(label, [(cx+sign*x*xs, z+h*zs) for x,h in outline],
                  (cx, z), idle, mat, face_front)
+        # Narrow the almond and lift the outer lash, keeping the brow in the silhouette.
+        inlay("Focused"+label, [(cx+sign*x, z+h*.62+x*.26)
+                               for x,h in outline[1::2]], mat, focused)
         arc = [(-.048,.020), (-.039,.011), (-.030,.015), (-.023,.001),
                (-.012,-.010), (0,-.014), (.014,-.010), (.026,0), (.037,.016)]
         squint = [(-.045,.031), (-.032,.022), (-.014,.013), (.004,.004),
@@ -449,6 +452,8 @@ def face(parent, mat, blush, tongue, skin):
         ((.044, .67), (.056, .667), (.063, .678), (.074, .689)),
     )
     cx, cz = point("mouth_center")
+    stitch("FocusedMouth", [(cx+x*.82, cz+(z-.683)*.68)
+                            for x,z in [*bezier_path(knots, steps=3), knots[-1][-1]]], .013, focused)
     profile = [(cx+x*1.12, cz+(z-.683)*1.24)
                for x,z in [*bezier_path(knots, steps=5), knots[-1][-1]]]
     points = [(x, face_front(x,z)-0.005, z) for x,z in profile]
@@ -478,7 +483,7 @@ def face(parent, mat, blush, tongue, skin):
         (-.049,-.015), (-.038,-.011), (-.019,.003), (0,.009),
         (.019,.003), (.038,-.011), (.049,-.015))], .013, sad)
     x, z = point("mole")
-    oval("SignatureMole", (x,face_front(x,z)-.003,z), (.009,.006,.0095), mat, parent)
+    oval("SignatureMole", (x,face_front(x,z)-.003,z), (.009,.006,.0095), mat, parent, trim=True)
 
 
 def render_expression(root, expression="Idle", blush=False):

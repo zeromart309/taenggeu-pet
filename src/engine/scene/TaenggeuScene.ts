@@ -475,7 +475,6 @@ export class TaenggeuScene implements TaenggeuStage {
   public playFocusMotion(motion: FocusMotion | null): void {
     if (!this.stateMachine.playFocusMotion(motion)) return;
     if (motion === 'complete') this.sound.play('celebrate');
-    if (motion === 'water-done') this.sound.play('bubble');
     if (motion === 'stretch-done') this.sound.play('pet');
     if (motion === 'eyes-done') this.sound.play('cheek');
   }
@@ -623,7 +622,7 @@ export class TaenggeuScene implements TaenggeuStage {
     this.activeModelRoot = root;
     this.bodyGroup = root.getObjectByName('BodyGroup') ?? root;
     this.crownAnchor = root.getObjectByName('Anchor_HeadTop');
-    this.expressions = ['Idle', 'Closed', 'Happy', 'Cozy', 'Surprised', 'Shy', 'Grumpy', 'Heart', 'BrokenHeart', 'Sad'].map((state) =>
+    this.expressions = ['Idle', 'Closed', 'Happy', 'Cozy', 'Surprised', 'Shy', 'Grumpy', 'Heart', 'BrokenHeart', 'Sad', 'Focused'].map((state) =>
       root.getObjectByName(`Expr_${state}`),
     );
     // Pair sleepy crescents with the existing round mouth for a yawn.
@@ -641,6 +640,7 @@ export class TaenggeuScene implements TaenggeuStage {
     root.updateMatrixWorld(true);
     for (const side of ['Left', 'Right']) {
       this.wrapCenteredEyePivot(this.expressions[0]?.getObjectByName(`Eye${side}`));
+      this.wrapCenteredEyePivot(this.expressions[10]?.getObjectByName(`FocusedEye${side}`));
       this.wrapCenteredEyePivot(this.expressions[4]?.getObjectByName(`RoundEye${side}`));
       const stand = root.getObjectByName(`Foot${side}`);
       if (stand) this.standFeet.push(stand);
@@ -929,6 +929,8 @@ export class TaenggeuScene implements TaenggeuStage {
       const elapsed = Math.max(0, (now - lastTick) / 1000);
       lastTick = now;
       const snap = this.stateMachine.step(elapsed);
+      if (snap.focusMotion === 'water-done' && snap.moodOverride === 'cozy'
+          && this.lastSnapshot?.moodOverride === 'closed') this.sound.play('bubble');
       this.lastSnapshot = snap;
       const isPrivacy = snap.state === 'privacy';
       const isSleep = snap.state === 'sleep';
@@ -942,7 +944,7 @@ export class TaenggeuScene implements TaenggeuStage {
         : isSleep ? 'closed'
         : snap.moodOverride ?? snap.musicExpression ?? (snap.blinking ? 'closed' : petting || hotTyping ? 'cozy' : 'idle');
       this.lastExpression = expression;
-      const blushGoal = { idle: 0, closed: 0, happy: .76, cozy: .64, surprised: .08, shy: .82, grumpy: .07, heart: .85, 'broken-heart': .16, sad: .13 }[expression];
+      const blushGoal = { idle: 0, closed: 0, happy: .76, cozy: .64, surprised: .08, shy: .82, grumpy: .07, heart: .85, 'broken-heart': .16, sad: .13, focused: 0 }[expression];
       const interacting =
         this.isOrbitStage || snap.focusMotion || snap.state === 'typing' || petting || snap.dragging ||
         snap.moodOverride === 'surprised' || snap.moodOverride === 'grumpy' || expression === 'broken-heart' || snap.idleSeconds < .45 ||
@@ -979,7 +981,7 @@ export class TaenggeuScene implements TaenggeuStage {
       if (snap.justTriggeredSurprised) this.sound.play('surprised');
       if (snap.justTriggeredGrumpy) this.sound.play('grumpy');
 
-      const expressionIndex = ['idle', 'closed', 'happy', 'cozy', 'surprised', 'shy', 'grumpy', 'heart', 'broken-heart', 'sad'].indexOf(expression);
+      const expressionIndex = ['idle', 'closed', 'happy', 'cozy', 'surprised', 'shy', 'grumpy', 'heart', 'broken-heart', 'sad', 'focused'].indexOf(expression);
       const visibleExpression = this.expressions[expressionIndex] ?? this.expressions[0];
       for (const group of this.expressions) {
         if (group) group.visible = group === visibleExpression;
@@ -1026,7 +1028,7 @@ export class TaenggeuScene implements TaenggeuStage {
         this.bodyLookX = THREE.MathUtils.damp(this.bodyLookX, snap.gazeTargetX, 6.8, dt);
         this.bodyLookY = THREE.MathUtils.damp(this.bodyLookY, snap.gazeTargetY, 6.8, dt);
 
-        const blinkSquish = expression === 'idle' ? Math.max(snap.blinkClose * .84, snap.dozeClose * .36) : 0;
+        const blinkSquish = expression === 'focused' ? snap.blinkClose * .86 : expression === 'idle' ? Math.max(snap.blinkClose * .84, snap.dozeClose * .36) : 0;
         const eyeScaleY = Math.max(0.12, 1 - blinkSquish);
         const eyeScaleX = 1 + blinkSquish * .10;
         for (const { pivot, baseY } of this.eyePivots) {
@@ -1039,7 +1041,7 @@ export class TaenggeuScene implements TaenggeuStage {
         const leanX = isPrivacy ? .2 : snap.state === 'typing' ? .09 : isSleep ? .14 : 0;
         const leanZ = snap.state === 'typing' ? snap.activeSide * -0.04 : Math.sin(t * 1.1) * 0.014;
 
-        const dizzy = snap.moodOverride === 'surprised';
+        const dizzy = !snap.focusMotion && snap.moodOverride === 'surprised';
         const grumpy = snap.moodOverride === 'grumpy';
         const hurt = expression === 'broken-heart';
         const wobble = hurt ? Math.sin(t * 22) * .023 : dizzy ? Math.sin(t * 15) * .19 : grumpy ? Math.sin(t * 34) * .032 : 0;

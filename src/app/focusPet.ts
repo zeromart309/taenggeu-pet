@@ -116,7 +116,7 @@ export function mountFocusPet(host: HTMLElement, scene: TaenggeuStage, language:
   window.setInterval(tick, 1000);
   document.addEventListener('visibilitychange', tick);
   return {
-    command, tick,
+    command, tick, hide,
     preview: present,
     status: () => showing ?? (clock.paused ? 'paused' : clock.deadline > Date.now() ? 'running' : 'off'),
   };

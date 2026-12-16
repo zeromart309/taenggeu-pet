@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { PetStateSnapshot } from '../../state/petStateMachine';
 
-type Kind = 'heart' | 'sparkle' | 'sleep' | 'key' | 'anger' | 'note' | 'violet' | 'silver';
+type Kind = 'drop' | 'heart' | 'sparkle' | 'sleep' | 'key' | 'anger' | 'note' | 'violet' | 'silver';
 
 function texture(kind: Kind): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
@@ -16,6 +16,24 @@ function texture(kind: Kind): THREE.CanvasTexture {
     ctx.bezierCurveTo(-25, -33, -8, -31, 0, -16);
     ctx.bezierCurveTo(8, -31, 25, -33, 33, -17);
     ctx.bezierCurveTo(44, 1, 9, 21, 0, 31);
+    ctx.fill();
+  } else if (kind === 'drop') {
+    const water = ctx.createLinearGradient(0, -38, 0, 32);
+    water.addColorStop(0, '#e3fbff');
+    water.addColorStop(.7, '#69cfff');
+    water.addColorStop(1, '#b6efff');
+    ctx.moveTo(0, -38);
+    ctx.bezierCurveTo(7, -20, 26, -9, 26, 7);
+    ctx.bezierCurveTo(26, 41, -26, 41, -26, 7);
+    ctx.bezierCurveTo(-26, -9, -7, -20, 0, -38);
+    ctx.fillStyle = water;
+    ctx.fill();
+    ctx.strokeStyle = '#4fb6ef';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(-10, 3, 5, 10, .4, 0, Math.PI * 2);
+    ctx.fillStyle = '#fff';
     ctx.fill();
   } else if (kind === 'note') {
     ctx.fillStyle = '#ab87d9';
@@ -70,7 +88,7 @@ function texture(kind: Kind): THREE.CanvasTexture {
 export class ParticleFx {
   readonly group = new THREE.Group();
   private readonly textures = {
-    heart: texture('heart'), sparkle: texture('sparkle'), sleep: texture('sleep'), key: texture('key'),
+    drop: texture('drop'), heart: texture('heart'), sparkle: texture('sparkle'), sleep: texture('sleep'), key: texture('key'),
     anger: texture('anger'), note: texture('note'), violet: texture('violet'), silver: texture('silver'),
   };
   private readonly pool = Array.from({ length: 16 }, () => {
@@ -80,6 +98,7 @@ export class ParticleFx {
     return { sprite, kind: 'heart' as Kind, age: 0, life: 1, drift: 0, size: 0, orbitAngle: null as number | null };
   });
   private state: PetStateSnapshot['state'] = 'idle';
+  private lastMotion: PetStateSnapshot['focusMotion'] = null;
   private musicPair = -1;
   private cooldown = 0;
   private keyCooldown = 0;
@@ -136,7 +155,20 @@ export class ParticleFx {
       }
     }
     this.musicPair = pair;
+    if (snap.focusMotion !== this.lastMotion) {
+      this.cooldown = 0;
+      this.lastMotion = snap.focusMotion;
+    }
     this.cooldown -= dt;
+    const satisfied = snap.focusMotion === 'water-done' && snap.moodOverride === 'cozy';
+    if (this.cooldown <= 0 && (snap.focusMotion === 'water' || satisfied)) {
+      for (const side of [-1, 1]) {
+        const x = crown.x + side * (.39 + Math.random() * .17);
+        this.spawn('drop', x, crown.y - .29 + Math.random() * .17, crown.z + .27, 1.16, .18);
+        if (satisfied) this.spawn('heart', crown.x + side * .24, crown.y, crown.z + .2, 1, .15);
+      }
+      this.cooldown = .4;
+    }
     this.keyCooldown -= dt;
     this.wheelCooldown -= dt;
     if (snap.justTriggeredSurprised) {
@@ -147,9 +179,9 @@ export class ParticleFx {
     if (snap.justTriggeredGrumpy) {
       this.spawn('anger', crown.x + .19, crown.y + .14, crown.z + .25, 1.35, .29);
     }
-    if (this.cooldown <= 0 && (snap.state === 'petting' || snap.moodOverride === 'heart')) {
+    if (this.cooldown <= 0 && (snap.state === 'petting' || snap.moodOverride === 'heart' || snap.focusMotion === 'complete')) {
       const x = crown.x + (Math.random() - .5) * .55;
-      this.spawn('heart', x, crown.y - .03, crown.z + .21, 1.15, .18);
+      if (snap.moodOverride !== 'happy' || snap.focusMotion !== 'complete') this.spawn('heart', x, crown.y - .03, crown.z + .21, 1.15, .18);
       this.spawn('sparkle', 2 * crown.x - x, crown.y + .06, crown.z + .24, .80, .14);
       this.cooldown = .32;
     }

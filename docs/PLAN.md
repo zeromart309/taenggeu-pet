@@ -8,9 +8,9 @@
 
 | 模块 | 当前状态 | 关键交付与代码落点 |
 | --- | --- | --- |
-| **3D 角色与周边外设体系** | 已完成 | Blender 5.2.1 LTS 产出 3 套校准蛋身基模（`taenggeu-fresh`、`taenggeu-baked-egg`、`taenggeu-baked-naked`，含站/坐双姿态脚部与 10 款官方表情）、4 套独立部件（`yellow-jagged-shell`、`polka-dot-cap`、`round-sunglasses`、`sauna-yangmeori`）及无表情圆润后掌锯齿鼠标 `taenggeu-mouse.glb`（[scripts/blender/README.md](../scripts/blender/README.md)） |
+| **3D 角色与周边外设体系** | 已完成 | Blender 5.2.1 LTS 产出 3 套校准蛋身基模（`taenggeu-fresh`、`taenggeu-baked-egg`、`taenggeu-baked-naked`，含站/坐双姿态脚部与 10 款官方表情和专注表情）、4 套独立部件（`yellow-jagged-shell`、`polka-dot-cap`、`round-sunglasses`、`sauna-yangmeori`）及无表情圆润后掌锯齿鼠标 `taenggeu-mouse.glb`（[scripts/blender/README.md](../scripts/blender/README.md)） |
 | **3D 引擎与互动状态机** | 已完成 | `TaenggeuScene` + `KeyboardStage` + `CuteMouse` + `PetStateMachine`：支持视线跟随、双眨眼、晃鼠惊讶、连戳鼓气 `💢`、拖拽惯性、站/坐姿切换与双轴体音效；已修正各相态（含捂眼/打盹）蛋形保真与 3D Fresh 原皮官方乳白/奶黄校色 |
-| **TAENG-GEU STUDIO 皮肤工坊** | 已完成 | 极简周边化 UI（[workshop.html](../workshop.html)）、双向聚焦配色定制（[src/app/workshopMain.ts](../src/app/workshopMain.ts)）、10 款表情试戴、键盘/鼠标 `65%–145%` 独立缩放、`.json` / `.taengpack` 皮肤导出与导入闭环 |
+| **TAENG-GEU STUDIO 皮肤工坊** | 已完成 | 极简周边化 UI（[workshop.html](../workshop.html)）、双向聚焦配色定制（[src/app/workshopMain.ts](../src/app/workshopMain.ts)）、11 款表情试戴、键盘/鼠标 `65%–145%` 独立缩放、`.json` / `.taengpack` 皮肤导出与导入闭环 |
 | **原生桌面与分发** | 双平台已交付，部分场景待实机验收 | macOS Universal 与 Windows x64 支持托盘、全局输入、隐私保护、安装与更新。详见[发布手册](RELEASE.md) |
 | **v0.4.0 数据与陪伴** | 已发布 | 本地备份、外观方案、统计、六项成就与听歌联动 |
 | **v0.4.1 输入与窗口** | 功能已完成 | [键鼠反馈与位置控制](#v041桌宠输入反馈与窗口控制) · [更新说明](releases/v0.4.1.zh-CN.md) |

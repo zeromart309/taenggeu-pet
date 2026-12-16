@@ -83,15 +83,18 @@ const focusPet = mountFocusPet(stageHost, scene, () => 'zh-CN', () => powerSaveS
 const teleFocus = document.getElementById('tele-focus')!;
 const focusLabels = {
   running: '专注中', paused: '已暂停', off: '关', complete: '完成欢呼',
-  water: '喝水点头', stretch: '伸懒腰', eyes: '闭目养神',
-  'water-done': '开心晃动', 'stretch-done': '活动弹跳', 'eyes-done': '惬意微笑',
+  enter: '挺身点头', think: '歪头思考', water: '探头提醒', stretch: '伸懒腰', eyes: '闭目养神',
+  'water-done': '咕嘟喝水', 'stretch-done': '活动弹跳', 'eyes-done': '惬意微笑',
 };
-for (const id of ['start', 'toggle', 'stop', 'complete', 'water', 'stretch', 'eyes'] as const) {
+for (const id of ['start', 'toggle', 'stop', 'complete', 'think', 'water-done', 'water', 'stretch', 'eyes'] as const) {
   document.getElementById('focus-' + id)!.onclick = () => {
     ensureAwakeForAction();
     if (id === 'start') focusPet.command('25');
     else if (id === 'toggle' || id === 'stop') focusPet.command(id);
-    else focusPet.preview(id);
+    else if (id === 'think' || id === 'water-done') {
+      focusPet.hide();
+      scene.playFocusMotion(id);
+    } else focusPet.preview(id);
   };
 }
 

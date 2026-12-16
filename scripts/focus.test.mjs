@@ -46,21 +46,26 @@ test('focus stays awake but yields to privacy and power guards', () => {
   assert.equal(pet.playFocusMotion('complete'), false);
   pet.setPowerSave(false);
   assert.equal(pet.playFocusMotion('complete'), true);
-  assert.equal(pet.step(.1).moodOverride, 'heart');
+  assert.equal(pet.step(.1).moodOverride, 'happy');
 });
 
 test('focus breathes through typing and every motion settles without changing tap history', () => {
   const pet = new PetStateMachine();
   pet.focused = true;
-  const first = pet.step(.1);
+  const entry = pet.step(.15);
+  assert.equal(entry.focusMotion, 'enter');
+  assert.ok(entry.lift > 0 && entry.idleTiltX < 0);
+  assert.ok(pet.step(.4).idleTiltX > 0);
+  const first = pet.step(.3);
+  assert.equal(first.moodOverride, 'focused');
   assert.ok(first.idleTiltX > 0);
   assert.notEqual(pet.step(.4).idleTiltX, first.idleTiltX);
   pet.onKeyDown(1);
   assert.equal(pet.step(.1).state, 'typing');
   assert.ok(pet.step(.1).gazeTargetY < 0);
   for (const [motion, face] of [
-    ['water', null], ['water-done', 'heart'], ['stretch', 'cozy'],
-    ['stretch-done', 'happy'], ['eyes', 'closed'], ['eyes-done', 'cozy'], ['complete', 'heart'],
+    ['water', 'surprised'], ['water-done', 'closed'], ['stretch', 'cozy'],
+    ['stretch-done', 'happy'], ['eyes', 'closed'], ['eyes-done', 'cozy'], ['complete', 'happy'],
   ]) {
     pet.playFocusMotion(motion);
     const snap = pet.step(.3);
@@ -82,4 +87,44 @@ test('focus breathes through typing and every motion settles without changing ta
   assert.equal(pet.step(.1).lift, 0);
   pet.setPrivacy(false);
   assert.equal(pet.step(.1).focusMotion, null);
+});
+
+test('thought holds a tilt, yields to typing and cancels on pause', () => {
+  const pet = new PetStateMachine();
+  pet.focused = true;
+  pet.step(1);
+  assert.equal(pet.step(32).focusMotion, 'think');
+  const tilted = pet.step(.75);
+  assert.ok(tilted.roll < -.1);
+  pet.onKeyDown(1);
+  const typing = pet.step(.1);
+  assert.equal(typing.state, 'typing');
+  assert.equal(typing.moodOverride, 'focused');
+  assert.equal(typing.roll, tilted.roll);
+  assert.equal(pet.step(1).roll, 0);
+  pet.playFocusMotion('think');
+  pet.focused = false;
+  assert.equal(pet.step(.1).focusMotion, null);
+});
+
+test('two celebration peaks and two sips lead to distinct smiles', () => {
+  const pet = new PetStateMachine();
+  pet.playFocusMotion('complete');
+  const first = pet.step(.45);
+  assert.ok(first.lift > .1);
+  assert.equal(first.moodOverride, 'happy');
+  assert.ok(pet.step(.45).lift < .001);
+  const second = pet.step(.45);
+  assert.equal(second.moodOverride, 'heart');
+  assert.ok(second.lift > .1 && second.lift < first.lift);
+  pet.playFocusMotion('water');
+  assert.equal(pet.step(.86).moodOverride, 'closed');
+  assert.equal(pet.step(.2).moodOverride, 'cozy');
+  pet.playFocusMotion('water-done');
+  const sip = pet.step(.288);
+  const middle = pet.step(.288);
+  const again = pet.step(.288);
+  assert.ok(sip.idleTiltX < middle.idleTiltX && again.idleTiltX < middle.idleTiltX);
+  assert.equal(pet.step(.4).moodOverride, 'cozy');
+  assert.equal(pet.step(.6).focusMotion, null);
 });

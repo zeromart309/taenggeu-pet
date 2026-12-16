@@ -1,5 +1,5 @@
 import type { Habit } from './focus';
-export type FocusMotion = Habit | `${Habit}-done` | 'complete';
+export type FocusMotion = Habit | `${Habit}-done` | 'complete' | 'enter' | 'think';
 import type { ExpressionId, PetAnimationState, Zone } from './types';
 
 export type { Zone } from './types';
@@ -231,7 +231,17 @@ export class PetStateMachine {
     }
   }
 
-  public focused = false;
+  private inFocus = false;
+  private nextThought = 0;
+
+  public get focused(): boolean { return this.inFocus; }
+  public set focused(active: boolean) {
+    if (this.inFocus === active) return;
+    this.inFocus = active;
+    if (!active && (this.motion === 'enter' || this.motion === 'think')) this.motion = null;
+    if (active && !this.motion) this.playFocusMotion('enter');
+  }
+
   private motion: FocusMotion | null = null;
   private motionStart = 0;
 
@@ -242,6 +252,7 @@ export class PetStateMachine {
       this.pettingUntil = 0;
     }
     this.motion = motion;
+    if (motion && this.focused) this.nextThought = this.elapsed + 18 + Math.random() * 14;
     this.motionStart = this.elapsed;
     return true;
   }
@@ -387,8 +398,16 @@ export class PetStateMachine {
       state = 'typing';
     }
 
-    const progress = (this.elapsed - this.motionStart) / (this.motion === 'eyes' ? 3 : 1.8);
+    const duration = this.motion === 'eyes' ? 3 : this.motion === 'enter' ? .76 : 1.8;
+    let progress = (this.elapsed - this.motionStart) / duration;
     if (progress >= 1 || this.interactionsBlocked() || dragging || state === 'petting') this.motion = null;
+    if (concentrating && !this.motion && !dragging && state === 'idle' && !this.activeReaction()
+        && this.elapsed >= this.nextThought) {
+      this.motion = 'think';
+      this.motionStart = this.elapsed;
+      this.nextThought = this.elapsed + 22 + Math.random() * 20;
+      progress = 0;
+    }
     const focusMotion = this.motion;
     const phaseAngle = focusMotion ? Math.PI * progress : 0;
     const ease = Math.sin(phaseAngle) ** 2;
@@ -397,20 +416,38 @@ export class PetStateMachine {
     let sway = 0;
     let face: PetStateSnapshot['moodOverride'] = null;
     switch (focusMotion) {
+      case 'enter':
+        pitch = -.14 * Math.sin(phaseAngle * 2) + .06 * progress;
+        lift = .039 * Math.sin(phaseAngle) * (1 - progress);
+        face = 'focused';
+        break;
+      case 'think':
+        sway = -.17 * Math.min(1, ease * 1.65);
+        pitch = .06 - .11 * ease;
+        face = 'focused';
+        break;
       case 'complete':
+        lift = (progress < .5 ? .15 : .115) * Math.sin(phaseAngle * 2) ** 2;
+        sway = .12 * Math.sin(phaseAngle * 2) * ease;
+        face = progress < .5 ? 'happy' : 'heart';
+        break;
       case 'stretch-done':
-        lift = (focusMotion === 'complete' ? .13 : .08) * Math.sin(phaseAngle * 3) ** 2 * (1 - .65 * progress);
+        lift = .08 * Math.sin(phaseAngle * 3) ** 2 * (1 - .65 * progress);
         sway = .11 * Math.sin(phaseAngle * 4) * ease;
-        face = focusMotion === 'complete' ? 'heart' : 'happy';
+        face = 'happy';
         break;
       case 'water':
-        pitch = (.09 - .09 * Math.cos(phaseAngle * 5)) * Math.sin(phaseAngle);
-        sway = .07 * ease;
+        pitch = .17 * Math.sin(phaseAngle);
+        sway = .19 * Math.sin(phaseAngle * 4) * Math.sin(phaseAngle);
+        face = progress < .44 ? 'surprised' : progress < .53 ? 'closed' : 'cozy';
         break;
-      case 'water-done':
-        sway = .21 * Math.sin(phaseAngle * 6) * ease;
-        face = 'heart';
+      case 'water-done': {
+        const sip = Math.min(1, progress / .64) * Math.PI;
+        pitch = -(.26 - .086 * Math.cos(4 * sip)) * Math.sin(sip) + .06 * ease;
+        sway = .055 * Math.sin(4 * sip) * Math.sin(sip);
+        face = progress < .64 ? 'closed' : 'cozy';
         break;
+      }
       case 'stretch':
         pitch = -.22 * ease;
         sway = .15 * Math.sin(phaseAngle * 2) * ease;
@@ -525,7 +562,7 @@ export class PetStateMachine {
       state,
       blinking: allowBlink && blinkClose > 0.56,
       blinkClose,
-      dozeClose: working ? .42 : dozeClose,
+      dozeClose: working ? 0 : dozeClose,
       gazeTargetX,
       gazeTargetY,
       typingHeat: this.typingHeat,
@@ -534,7 +571,7 @@ export class PetStateMachine {
       pointerNX: this.pointerNX,
       pointerNY: this.pointerNY,
       powerSaveActive: this.powerSaveActive,
-      moodOverride: face ?? moodOverride,
+      moodOverride: face ?? moodOverride ?? (working ? 'focused' : null),
       focusMotion,
       lift,
       justTriggeredSurprised: reaction === 'surprised',
