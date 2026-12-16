@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { PetStateSnapshot } from '../../state/petStateMachine';
 
-type Kind = 'heart' | 'sparkle' | 'sleep' | 'key' | 'anger';
+type Kind = 'violet' | 'silver' | 'heart' | 'sparkle' | 'sleep' | 'key' | 'anger';
 
 function texture(kind: Kind): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
@@ -38,7 +38,7 @@ function texture(kind: Kind): THREE.CanvasTexture {
     ctx.textBaseline = 'middle';
     ctx.fillText('Zzz', 0, 0);
   } else {
-    ctx.fillStyle = kind === 'key' ? '#f1b66a' : '#c6a3e6';
+    ctx.fillStyle = kind === 'violet' ? '#a357ff' : kind === 'silver' ? '#e9e7ff' : kind === 'key' ? '#f1b66a' : '#c6a3e6';
     for (let i = 0; i < 4; i++) {
       ctx.moveTo(0, 0);
       ctx.quadraticCurveTo(5, -7, 0, -36);
@@ -58,6 +58,7 @@ function texture(kind: Kind): THREE.CanvasTexture {
 export class ParticleFx {
   readonly group = new THREE.Group();
   private readonly textures = {
+    violet: texture('violet'), silver: texture('silver'),
     heart: texture('heart'), sparkle: texture('sparkle'), sleep: texture('sleep'), key: texture('key'),
     anger: texture('anger'),
   };
@@ -107,7 +108,19 @@ export class ParticleFx {
     p.sprite.visible = true;
   }
 
-  step(dt: number, snap: PetStateSnapshot, crown: THREE.Vector3): void {
+  private starDelay = 0;
+
+  step(dt: number, snap: PetStateSnapshot, crown: THREE.Vector3, stars = false): void {
+    this.starDelay -= dt;
+    if (stars && this.starDelay <= 0) {
+      const side = Math.random() < .5 ? -1 : 1;
+      for (const sign of [side, -side]) {
+        this.spawn(sign === side ? 'violet' : 'silver',
+          crown.x + sign * (.38 + Math.random() * .27),
+          crown.y - .28 - Math.random() * .52, crown.z + .35, 1.45, .13 + Math.random() * .09);
+      }
+      this.starDelay = .36;
+    }
     if (snap.state !== this.state) {
       this.state = snap.state;
       this.cooldown = 0;
@@ -142,7 +155,8 @@ export class ParticleFx {
       if (!p.sprite.visible) continue;
       p.age += dt;
       const progress = p.age / p.life;
-      if (progress >= 1 || snap.state === 'privacy' || (p.kind === 'sleep' && snap.state !== 'sleep')
+      if ((!stars && (p.kind === 'violet' || p.kind === 'silver'))
+          || progress >= 1 || snap.state === 'privacy' || (p.kind === 'sleep' && snap.state !== 'sleep')
           || ((p.kind === 'heart' || p.orbitAngle !== null) && snap.moodOverride === 'grumpy')) {
         p.sprite.visible = false;
         continue;

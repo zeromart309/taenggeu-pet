@@ -1,3 +1,4 @@
+import { parseTrack, type Track } from '../state/music';
 import '../style.css';
 import { getVersion } from '@tauri-apps/api/app';
 import { applyTranslations, normalizeLanguagePreference, resolveLanguage, type Language } from '../i18n';
@@ -298,6 +299,31 @@ async function bootstrap(): Promise<void> {
   const scene = await createStage(stageHost, { orbit: !isTauriRuntime, soundPreferences: true });
   await scene.applySettings(settings);
 
+  let track: Track | null = null;
+  let hovering = false;
+  const bubble = document.createElement('div');
+  bubble.className = 'now-playing';
+  stageHost.append(bubble);
+  function refreshMusic() {
+    const active = settings.musicHeadphones && !privacyActive && !powerSaveActive
+      && forcedPreview !== 'privacy' ? track : null;
+    scene.setMusicPlaying(!!active, !!active?.isTaeyeon && settings.taeyeonStars);
+    const label = active && [active.title, active.artist].filter(Boolean).join(' – ');
+    bubble.textContent = label ? `♫  ${translate('nowPlaying')} · ${label}` : '';
+    bubble.classList.toggle('visible', hovering && !!label);
+  }
+  stageHost.addEventListener('pointermove', e => {
+    const hit = !!track && !e.buttons && scene.hitCharacter(e.clientX, e.clientY);
+    if (hit !== hovering) {
+      hovering = hit;
+      refreshMusic();
+    }
+  });
+  stageHost.addEventListener('pointerleave', () => {
+    hovering = false;
+    refreshMusic();
+  });
+
   let dismissedPermission = false;
   const updatePermissionBanner = (status: PermissionStatus) => {
     if (isTauriRuntime && settings.globalInputEnabled && !status.ready && !dismissedPermission) {
@@ -350,6 +376,7 @@ async function bootstrap(): Promise<void> {
     settings = next;
     void runAction(() => syncCursor(next));
     syncPresentation();
+    refreshMusic();
     if (!menu.classList.contains('hidden')) positionMenu();
     updatePermissionBanner(currentPerms);
     if (settings !== next || appliedSettings === next) return;
@@ -389,6 +416,7 @@ async function bootstrap(): Promise<void> {
       powerSaveActive = !powerSaveActive;
       sleepBtn.classList.toggle('active', powerSaveActive);
       scene.setPowerSave(powerSaveActive);
+      refreshMusic();
     });
   }
 
@@ -399,17 +427,22 @@ async function bootstrap(): Promise<void> {
       clearFeedback();
     }
     scene.setPrivacy(active);
+    refreshMusic();
   }
 
   if (isTauriRuntime) {
     let revision = 0;
-    void listen<boolean>('taeng-music-playing', ({ payload }) => {
+    void listen<unknown>('taeng-music-playing', ({ payload }) => {
       revision++;
-      scene.setMusicPlaying(payload);
+      track = parseTrack(payload);
+      refreshMusic();
     }).then(async () => {
       const before = revision;
-      const playing = await invoke<boolean>('get_music_playing');
-      if (before === revision) scene.setMusicPlaying(playing);
+      const playing = await invoke<unknown>('get_music_playing');
+      if (before === revision) {
+        track = parseTrack(playing);
+        refreshMusic();
+      }
     }).catch(console.error);
   }
 
@@ -475,6 +508,7 @@ async function bootstrap(): Promise<void> {
     onPowerSave: (payload) => {
       powerSaveActive = payload.active;
       scene.setPowerSave(powerSaveActive);
+      refreshMusic();
       powerSaveStatus = payload;
       syncStatus();
     },
@@ -486,6 +520,7 @@ async function bootstrap(): Promise<void> {
         clearFeedback();
       }
       scene.setForcedPreview(forcedPreview);
+      refreshMusic();
     },
   });
   void runAction(() => syncCursor(settings));
@@ -690,6 +725,7 @@ async function bootstrap(): Promise<void> {
 
   window.addEventListener('languagechange', () => {
     syncPresentation();
+    refreshMusic();
     if (!menu.classList.contains('hidden')) positionMenu();
   });
 

@@ -42,6 +42,7 @@ pub struct AppSettings {
     pub language: String,
     pub sound_enabled: bool,
     pub music_headphones: bool,
+    pub taeyeon_stars: bool,
     #[serde(default = "default_opacity")]
     pub opacity: f64,
     pub keyboard_scale: f64,
@@ -88,6 +89,7 @@ impl Default for AppSettings {
             language: SYSTEM.to_string(),
             sound_enabled: false,
             music_headphones: false,
+            taeyeon_stars: true,
             opacity: default_opacity(),
             keyboard_scale: 1.0,
             mouse_scale: 1.0,
@@ -146,6 +148,7 @@ pub struct PreferencesPatch {
     pub language: Option<String>,
     pub sound_enabled: Option<bool>,
     pub music_headphones: Option<bool>,
+    pub taeyeon_stars: Option<bool>,
     pub always_on_top: Option<bool>,
     pub click_through: Option<bool>,
     pub show_mouse_click_hints: Option<bool>,
@@ -247,6 +250,9 @@ impl PreferencesPatch {
         }
         if let Some(value) = self.power_save_fullscreen {
             settings.power_save_fullscreen = value;
+        }
+        if let Some(value) = self.taeyeon_stars {
+            settings.taeyeon_stars = value;
         }
         if let Some(value) = self.music_headphones {
             settings.music_headphones = value;

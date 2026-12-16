@@ -1457,3 +1457,29 @@ body.web-preview-mode {
     }
   }
 }
+
+.now-playing {
+  position: absolute;
+  top: 4%;
+  left: 50%;
+  max-width: 88%;
+  padding: 5px 10px;
+  border: 1px solid #ffffffce;
+  border-radius: 16px;
+  background: linear-gradient(120deg, #fffafff5, #eee5fff5);
+  color: #51396b;
+  box-shadow: 0 3px 12px #4c246422;
+  font: 600 12px/1.4 system-ui, sans-serif;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-50%, 4px);
+  transition: opacity .18s, transform .18s;
+}
+
+.now-playing.visible {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}

@@ -3,6 +3,6 @@
 <plist version="1.0">
 <dict>
   <key>NSAppleEventsUsageDescription</key>
-  <string>Taenggeu reads the Music app's playing or paused state to show headphones.</string>
+  <string>Taenggeu reads playback status, song title and artist from Music or Spotify to show headphones.</string>
 </dict>
 </plist>

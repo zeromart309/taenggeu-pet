@@ -113,6 +113,10 @@ pub fn set_enabled(app: &AppHandle, enabled: bool) -> Result<(), String> {
     Ok(())
 }
 
+pub(crate) fn effects_suppressed() -> bool {
+    PRIVACY_HIDDEN.load(Ordering::SeqCst) || FULLSCREEN_HIDDEN.load(Ordering::SeqCst)
+}
+
 pub fn set_privacy_hidden(app: &AppHandle, hidden: bool) {
     PRIVACY_HIDDEN.store(hidden, Ordering::SeqCst);
     #[cfg(target_os = "macos")]

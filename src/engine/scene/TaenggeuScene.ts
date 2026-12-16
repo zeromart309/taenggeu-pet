@@ -305,7 +305,20 @@ export class TaenggeuScene implements TaenggeuStage {
     );
   }
 
-  public setMusicPlaying(playing: boolean): void {
+  private musicStars = false;
+  private readonly hoverRay = new THREE.Raycaster();
+
+  public hitCharacter(x: number, y: number): boolean {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    if (!rect.width || !rect.height || !this.bodyGroup) return false;
+    this.hoverRay.setFromCamera(new THREE.Vector2(
+      (x - rect.left) / rect.width * 2 - 1, 1 - (y - rect.top) / rect.height * 2,
+    ), this.camera);
+    return this.hoverRay.intersectObject(this.bodyGroup, true).some(hit => hit.object.visible);
+  }
+
+  public setMusicPlaying(playing: boolean, stars = false): void {
+    this.musicStars = stars;
     this.musicPlaying = playing;
     if (playing) void this.loadHeadphones();
   }
@@ -799,10 +812,11 @@ export class TaenggeuScene implements TaenggeuStage {
       if (!this.privacyRenderPending && now + 1 < nextCappedRender) return;
       const elapsed = Math.max(0, (now - lastTick) / 1000);
       lastTick = now;
-      const snap = this.stateMachine.step(elapsed);
+      const snap = this.stateMachine.step(elapsed, this.musicPlaying);
       const isPrivacy = snap.state === 'privacy';
       const isSleep = snap.state === 'sleep';
-      const listening = this.musicPlaying && !isPrivacy;
+      const listening = this.musicPlaying && !isPrivacy && !snap.powerSaveActive;
+      const stars = listening && this.musicStars && !isSleep;
       const petting = snap.state === 'petting';
       const hotTyping = snap.state === 'typing' && snap.typingHeat > .6;
       const posture = this.posture === 'auto' ? snap.recommendedPosture : this.posture;
@@ -810,7 +824,7 @@ export class TaenggeuScene implements TaenggeuStage {
       const expression = isPrivacy ? 'closed'
         : this.forcedExpression !== 'auto' ? this.forcedExpression
         : isSleep ? 'closed'
-        : snap.moodOverride ?? (snap.blinking ? 'closed' : petting || hotTyping ? 'cozy' : 'idle');
+        : snap.moodOverride ?? (snap.blinking ? 'closed' : petting || hotTyping || (stars && now % 5600 < 1900) ? 'cozy' : 'idle');
       const blushGoal = { idle: 0, closed: 0, happy: .76, cozy: .64, surprised: .08, shy: .82, grumpy: .07 }[expression];
       const interacting =
         this.isOrbitStage || snap.state === 'typing' || petting || snap.dragging ||
@@ -895,8 +909,8 @@ export class TaenggeuScene implements TaenggeuStage {
           pivot.scale.set(eyeScaleX, eyeScaleY, 1);
         }
 
-        const leanX = isPrivacy ? .2 : snap.state === 'typing' ? .09 : listening ? Math.sin(t * 3.4) * .055 : isSleep ? .14 : 0;
-        const leanZ = snap.state === 'typing' ? snap.activeSide * -0.04 : Math.sin(t * 1.1) * 0.014;
+        const leanX = isPrivacy ? .2 : snap.state === 'typing' ? .09 : listening ? Math.sin(t * 6.8) * .042 : isSleep ? .14 : 0;
+        const leanZ = snap.state === 'typing' ? snap.activeSide * -0.04 : listening ? Math.sin(t * 3.4) * .052 : Math.sin(t * 1.1) * 0.014;
 
         const dizzy = snap.moodOverride === 'surprised';
         const grumpy = snap.moodOverride === 'grumpy';
@@ -929,7 +943,7 @@ export class TaenggeuScene implements TaenggeuStage {
       }
 
       this.crownAnchor?.getWorldPosition(this.crown);
-      this.particles.step(dt, snap, this.crown);
+      this.particles.step(dt, snap, this.crown, stars);
       this.controls?.update();
       this.renderer.render(this.scene, this.camera);
     };
