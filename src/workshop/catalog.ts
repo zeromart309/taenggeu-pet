@@ -4,6 +4,7 @@ import sunglassesUrl from '../../assets/models/parts/round-sunglasses.glb?url';
 import saunaPreset from '../../skins/presets/official-starter/presets/sauna-yangmeori.json';
 import winterPreset from '../../skins/presets/official-starter/presets/winter-collar.json';
 import patchworkPreset from '../../skins/presets/official-starter/presets/patchwork-egg.json';
+import { deskChannels, deskThemes, type DeskChannel } from './deskThemes';
 import rewards from './rewards.json';
 import type { BodyVariantId, ExpressionId, WorkshopSlotId, WorkshopSlotSelection } from '../state/types';
 
@@ -263,6 +264,12 @@ export const BUILTIN_PARTS: BuiltinSlotPart[] = [
     displayName: '黑金键盘',
     previewHex: '#272a32',
   },
+  ...Array.from(deskThemes, ([partId, { name, colors }]): BuiltinSlotPart => ({
+    partId, slot: 'keyboard', displayName: name, previewHex: colors.base,
+    tintChannels: (Object.keys(deskChannels) as DeskChannel[]).map(id => ({
+      id, label: deskChannels[id], defaultHex: colors[id],
+    })),
+  })),
 ];
 
 export const BUILTIN_PRESETS: BuiltinPreset[] = [

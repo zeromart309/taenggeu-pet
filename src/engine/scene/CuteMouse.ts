@@ -10,9 +10,11 @@ export interface CuteMouseButtonState {
 
 export interface CuteMouseTheme {
   domeHex: number;
+  buttonHex?: number;
   shellHex: number;
   accentHex: number;
   wheelDarkHex: number;
+  wheelHex?: number;
 }
 
 export const CUTE_MOUSE_RADIUS = 0.14;
@@ -118,13 +120,13 @@ export class CuteEggMouse {
   applyTheme(theme: CuteMouseTheme): void {
     this.latestTheme = theme;
     this.accentColor.setHex(theme.accentHex);
-    this.buttonRestColor.setHex(theme.domeHex);
+    this.buttonRestColor.setHex(theme.buttonHex ?? theme.domeHex);
 
     for (const mat of this.domeMats) mat.color.setHex(theme.domeHex);
     for (const mat of this.shellMats) mat.color.setHex(theme.shellHex);
     for (const mat of this.wellMats) mat.color.setHex(theme.wheelDarkHex);
     for (const mat of this.wheelMats) {
-      mat.color.setHex(0xf6d365);
+      mat.color.setHex(theme.wheelHex ?? 0xf6d365);
       mat.emissive.copy(this.accentColor);
     }
     for (const part of [this.leftPart, this.rightPart]) {

@@ -687,7 +687,7 @@ async function bootstrapWorkshop(): Promise<void> {
 
         const lbl = document.createElement('label');
         lbl.className = 'ws-tint-label';
-        lbl.textContent = `${partName(part.partId)} · ${t(`tint.${part.partId}.${ch.id}`)}`;
+        lbl.textContent = `${partName(part.partId)} · ${t(`tint.${part.slot === 'keyboard' ? 'keyboard' : part.partId}.${ch.id}`)}`;
 
         const badge = document.createElement('span');
         badge.className = `ws-tint-badge ${isFocusedPart ? '' : 'hidden'}`;

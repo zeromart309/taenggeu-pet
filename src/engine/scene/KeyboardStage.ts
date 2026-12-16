@@ -1,3 +1,4 @@
+import { deskThemes, type DeskChannel } from '../../workshop/deskThemes';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import type { KeyboardLayoutId } from '../../state/types';
@@ -11,7 +12,18 @@ import {
 
 type Side = -1 | 1;
 type Key = [legend: string, vk: number, width?: number];
-type Theme = 'cream-65' | 'walnut-65' | 'dark-geek';
+type Cap = 'main' | 'accent' | 'modifier' | 'trim' | 'arrow';
+
+function capGroup(label: string, vk: number): Cap {
+  if (label === 'Esc' || label === 'Enter') return 'accent';
+  if (label === 'Space' || vk >= 37 && vk <= 40) return 'arrow';
+  if (['Ins', 'PgUp', 'PgDn', 'Home', 'Del'].includes(label)) return 'trim';
+  return label.length > 1 || vk >= 106 && vk <= 111 ? 'modifier' : 'main';
+}
+
+function capMaterial() {
+  return { surface: new THREE.MeshStandardMaterial({ roughness: .53 }), ink: new THREE.Color() };
+}
 
 const PITCH = .142;
 const ROW = .155;
@@ -151,11 +163,11 @@ export class KeyboardStage {
   private readonly highlightGroup = new THREE.Group();
   private readonly chassis = new THREE.MeshStandardMaterial({ roughness: .65 });
   private readonly bezel = new THREE.MeshStandardMaterial({ roughness: .72 });
-  private readonly light = new THREE.MeshStandardMaterial({ roughness: .53 });
-  private readonly accent = new THREE.MeshStandardMaterial({ roughness: .53 });
+  private readonly caps = {
+    main: capMaterial(), accent: capMaterial(), modifier: capMaterial(), trim: capMaterial(), arrow: capMaterial(),
+  };
   private readonly highlightTex = makeHighlightTexture();
   private readonly highlightPool: HighlightSlot[] = [];
-  private readonly ink = [new THREE.Color(), new THREE.Color()];
   private readonly legends = new Map<string, THREE.CanvasTexture>();
   private readonly legendGeometry = new THREE.PlaneGeometry(1, 1);
   private readonly fallbackKeys = new Map<number, KeyCapRuntime>();
@@ -203,21 +215,38 @@ export class KeyboardStage {
     this.rebuild('65');
   }
 
-  setTheme(theme: Theme): void {
+  setTheme(id: string, tints: Record<string, string> = {}): void {
+    const desk = deskThemes.get(id);
+    const theme = id === 'walnut-65' || id === 'dark-geek' ? id : 'cream-65';
     const [caseColor, light, accent, , ink, accentInk] = THEMES[theme];
-    this.chassis.color.setHex(caseColor);
+    const color = (channel: DeskChannel, fallback: number) => {
+      if (!desk) return fallback;
+      const hex = /^#[0-9a-f]{6}$/i.test(tints[channel]) ? tints[channel] : desk.colors[channel];
+      return parseInt(hex.slice(1), 16);
+    };
+    const paint = (group: Cap, hex: number, legacyInk: number) => {
+      const { surface, ink } = this.caps[group];
+      surface.color.setHex(hex);
+      const { r, g, b } = surface.color;
+      const luminance = .2126 * r + .7152 * g + .0722 * b;
+      ink.setHex(desk ? (luminance > .19 ? 0x241f26 : 0xfffaf1) : legacyInk);
+    };
+    this.chassis.color.setHex(color('base', caseColor));
     this.bezel.color.copy(this.chassis.color).multiplyScalar(.48);
-    this.light.color.setHex(light);
-    this.accent.color.setHex(accent);
-    const domeHex = theme === 'walnut-65' ? 0xf5e5d1 : theme === 'dark-geek' ? 0x3a3f4b : 0xf7f4ec;
+    paint('main', color('main', light), ink);
+    paint('modifier', color('modifier', light), ink);
+    paint('accent', color('accent', accent), accentInk);
+    paint('trim', color('trim', light), ink);
+    paint('arrow', color('trim', accent), accentInk);
+
     this.cuteMouse.applyTheme({
-      domeHex,
-      shellHex: theme === 'cream-65' ? 0xf5e2a8 : accent,
-      accentHex: theme === 'cream-65' ? 0xf6d365 : accent,
-      wheelDarkHex: theme === 'dark-geek' ? 0x22242c : 0x4a3e36,
+      buttonHex: desk ? color('main', light) : undefined,
+      domeHex: color('modifier', theme === 'walnut-65' ? 0xf5e5d1 : theme === 'dark-geek' ? light : 0xf7f4ec),
+      shellHex: color('trim', theme === 'cream-65' ? 0xf5e2a8 : accent),
+      accentHex: color('accent', theme === 'cream-65' ? 0xf6d365 : accent),
+      wheelHex: color('accent', 0xf6d365),
+      wheelDarkHex: color('base', theme === 'dark-geek' ? 0x22242c : 0x4a3e36),
     });
-    this.ink[0].setHex(ink);
-    this.ink[1].setHex(accentInk);
   }
 
   private legendTexture(label: string): THREE.CanvasTexture {
@@ -238,15 +267,14 @@ export class KeyboardStage {
   }
 
   private addKey([label, vk, units = 1]: Key, left: number, z: number): void {
-    const accent = ['Esc', 'Enter', 'Space', '↑', '↓', '←', '→'].includes(label);
+    const { surface, ink } = this.caps[capGroup(label, vk)];
     const width = units * PITCH - .018;
     const slope = this.horizontal ? 0 : z / ROW * .065;
-    const mesh = new THREE.Mesh(capGeometry(width, slope), accent ? this.accent : this.light);
+    const mesh = new THREE.Mesh(capGeometry(width, slope), surface);
     const x = left + units * PITCH / 2;
     mesh.position.set(x, BASE_Y, z);
     mesh.castShadow = true;
 
-    const ink = this.ink[Number(accent)];
     const material = new THREE.MeshBasicMaterial({
       color: ink, map: this.legendTexture(label), transparent: true,
       depthWrite: false, toneMapped: false,
@@ -545,7 +573,7 @@ export class KeyboardStage {
     this.clearTray();
     this.cuteMouse.dispose();
     for (const slot of this.highlightPool) slot.mesh.material.dispose();
-    for (const material of [this.chassis, this.bezel, this.light, this.accent]) {
+    for (const material of [this.chassis, this.bezel, ...Object.values(this.caps).map(cap => cap.surface)]) {
       material.dispose();
     }
     this.highlightTex.dispose();

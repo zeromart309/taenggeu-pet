@@ -448,11 +448,6 @@ export class TaenggeuScene implements TaenggeuStage {
     this.syncKeyboardLayout();
     this.setDeskScale(settings.keyboardScale ?? 1, settings.mouseScale ?? 1, settings.mouseGap);
 
-    const kbSlot = settings.slots.keyboard;
-    if (kbSlot === 'walnut-65') this.keyboard.setTheme('walnut-65');
-    else if (kbSlot === 'dark-geek') this.keyboard.setTheme('dark-geek');
-    else this.keyboard.setTheme('cream-65');
-
     const { bodyFinish, shell, headwear, eyewear } = settings.slots;
     const modelKey = JSON.stringify([bodyFinish, shell, headwear, eyewear]);
     if (modelKey === this.currentSettingsKey) {
@@ -619,6 +614,8 @@ export class TaenggeuScene implements TaenggeuStage {
 
   public applyTints(settings: AppSettings): void {
     this.latestSettings = settings;
+    const keyboard = settings.slots.keyboard ?? 'cream-65';
+    this.keyboard.setTheme(keyboard, settings.tints[keyboard]);
     this.applyHeadphoneTints(settings);
     const selected = new THREE.Color();
     const defaults = new THREE.Color();

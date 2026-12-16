@@ -102,13 +102,17 @@ fn record_achievements(recorder: &mut Recorder) {
     }
 }
 
-// Existing owners of the winter outfit already claimed both pieces.
-fn complete_winter_outfit(history: &mut History) {
-    if let Some(&time) = history.collection.get("winter-collar") {
-        history
-            .collection
-            .entry("winter-glasses".into())
-            .or_insert(time);
+// Preserve the original claim date when a reward gains matching accessories.
+fn complete_outfits(history: &mut History) {
+    for (owner, accessory) in [
+        ("winter-collar", "winter-glasses"),
+        ("winter-collar", "winter-desk"),
+        ("sauna-yangmeori", "sauna-desk"),
+        ("patchwork-egg", "patchwork-desk"),
+    ] {
+        if let Some(&time) = history.collection.get(owner) {
+            history.collection.entry(accessory.into()).or_insert(time);
+        }
     }
 }
 
@@ -118,7 +122,7 @@ impl Usage {
             .ok()
             .and_then(|raw| serde_json::from_slice(&raw).ok())
             .unwrap_or_default();
-        complete_winter_outfit(&mut history);
+        complete_outfits(&mut history);
         Self {
             file,
             recorder: Mutex::new(Recorder {
@@ -232,7 +236,7 @@ impl Usage {
     ) -> Result<(), String> {
         let mut history: History = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
         let mut recorder = self.recorder.lock().map_err(|e| e.to_string())?;
-        complete_winter_outfit(&mut history);
+        complete_outfits(&mut history);
         for (id, time) in &recorder.history.collection {
             let entry = history.collection.entry(id.clone()).or_insert(*time);
             *entry = (*entry).min(*time);
@@ -408,9 +412,11 @@ mod tests {
             .insert("together-hour".into(), Local::now().date_naive());
         claim(&mut history, 42).unwrap();
         assert_eq!(history.collection["winter-collar"], 42);
+        assert_eq!(history.collection.remove("winter-desk"), Some(42));
         assert_eq!(history.collection.remove("winter-glasses"), Some(42));
-        complete_winter_outfit(&mut history);
+        complete_outfits(&mut history);
         assert_eq!(history.collection["winter-glasses"], 42);
+        assert_eq!(history.collection["winter-desk"], 42);
     }
 
     #[test]
