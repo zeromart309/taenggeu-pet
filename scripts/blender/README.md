@@ -15,9 +15,9 @@ python3 scripts/blender/calibrate_reference.py --measure
 
 | GLB | 三角面 / 上限 | 装配点 |
 | --- | ---: | --- |
-| [常规原皮蛋](../../assets/models/taenggeu-fresh.glb) | 21,668 / 22,000 | `TaenggeuRoot` |
-| [全装烤蛋](../../assets/models/taenggeu-baked-egg.glb) | 33,956 / 34,000 | `TaenggeuRoot` |
-| [裸装烤蛋](../../assets/models/taenggeu-baked-naked.glb) | 21,668 / 22,000 | `TaenggeuRoot` |
+| [常规原皮蛋](../../assets/models/taenggeu-fresh.glb) | 21,628 / 22,000 | `TaenggeuRoot` |
+| [全装烤蛋](../../assets/models/taenggeu-baked-egg.glb) | 33,916 / 34,000 | `TaenggeuRoot` |
+| [裸装烤蛋](../../assets/models/taenggeu-baked-naked.glb) | 21,628 / 22,000 | `TaenggeuRoot` |
 | 奶黄锯齿壳 [常规](../../assets/models/parts/yellow-jagged-shell.glb) | 5,152 / 8,000 | `Slot_Shell` |
 | 波点壳帽 [常规](../../assets/models/parts/polka-dot-cap.glb) | 7,260 / 8,000 | `Anchor_HeadTop` |
 | 黑圆墨镜 [常规](../../assets/models/parts/round-sunglasses.glb) | 5,028 / 6,000 | `Anchor_EyeBridge` |

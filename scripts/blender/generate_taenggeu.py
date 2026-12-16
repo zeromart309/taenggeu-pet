@@ -405,15 +405,11 @@ def face(parent, mat, blush, tongue, skin):
         xs, zs = (.94, .96)
         appliqué(label, [(cx+sign*x*xs, z+h*zs) for x,h in outline],
                  (cx, z), idle, mat, face_front)
-        # Raised inner brows and heavy, outward-drooping lids.
-        for detail, contour in (
-            ("Brow", ((-.040,.053), (-.021,.069), (.014,.049), (.036,.044),
-                      (.020,.036), (-.006,.040))),
-            ("Lid", ((-.036,.015), (-.016,.016), (.014,.006), (.045,.004),
-                     (.032,-.009), (.022,-.012), (.018,-.026), (.005,-.035),
-                     (-.015,-.033), (-.029,-.021))),
-        ):
-            inlay("Thirsty"+detail+label, [(cx+sign*x,z+y) for x,y in contour], mat, thirsty)
+        # Heavy, outward-drooping lids.
+        lid = ((-.036,.015), (-.016,.016), (.014,.006), (.045,.004),
+               (.032,-.009), (.022,-.012), (.018,-.026), (.005,-.035),
+               (-.015,-.033), (-.029,-.021))
+        inlay("ThirstyLid"+label, [(cx+sign*x,z+y) for x,y in lid], mat, thirsty)
         # Keep both layers on the same blink and gaze pivot.
         eye = empty("Focused"+label, focused)
         inlay("FocusedPupil"+label[3:], [(cx+.052*cos(a), z+.054*sin(a))
