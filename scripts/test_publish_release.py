@@ -192,7 +192,7 @@ class SourceVersionAndPrereqTests(unittest.TestCase):
             tmp = Path(tmp_dir)
             local_macos = tmp / "local-macos"
             local_macos.mkdir()
-            version = "0.4.1"
+            version = json.loads((publish_release.ROOT / "package.json").read_text(encoding="utf-8"))["version"]
             prefix = f"TaenggeuPet-{version}"
             (local_macos / f"{prefix}-macos-universal.dmg").write_bytes(b"dmg-content")
             (local_macos / f"{prefix}-macos-universal.dmg.sha256").write_text(
