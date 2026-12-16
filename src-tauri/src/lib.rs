@@ -117,6 +117,9 @@ fn apply_preferences(app: &AppHandle, patch: PreferencesPatch) -> Result<AppSett
     };
     drop(guard);
 
+    if previous.audio_beat && !snapshot.audio_beat {
+        app.state::<guards::audio_beat::Monitor>().disable();
+    }
     resize_pet_window(app, &previous, &snapshot);
     if snapshot.theme != previous.theme {
         app.set_theme(preferred_theme(&snapshot.theme));
@@ -440,6 +443,8 @@ fn export_workshop_preset_bytes(
 
 #[tauri::command]
 fn preview_workshop_state(app: AppHandle, state_name: String) {
+    app.state::<guards::audio_beat::Monitor>()
+        .preview(matches!(state_name.as_str(), "sleep" | "privacy"));
     let _ = app.emit("taeng-preview-state", state_name);
 }
 
@@ -715,6 +720,7 @@ pub fn run() {
                 tray_update_requested: AtomicBool::new(false),
             });
 
+            app.manage(guards::audio_beat::Monitor::start(handle.clone()));
             guards::music::start(handle.clone());
 
             if let Some(win) = app.get_webview_window("main") {
@@ -786,6 +792,7 @@ pub fn run() {
             usage::reward_state,
             usage::update_collection,
             guards::music::get_music_playing,
+            guards::audio_beat::audio_beat_status,
             usage::set_usage_enabled,
             usage::clear_usage,
             workshop::user_data::read_workshop_data,
@@ -844,6 +851,7 @@ pub fn run() {
                 if let Err(error) = app.state::<usage::Usage>().flush() {
                     eprintln!("Unable to save usage totals on exit: {error}");
                 }
+                app.state::<guards::audio_beat::Monitor>().stop();
                 cursor::on_app_exit(app);
             }
         });

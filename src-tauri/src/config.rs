@@ -45,6 +45,7 @@ pub struct AppSettings {
     pub sound_profile: String,
     pub sound_enabled: bool,
     pub music_headphones: bool,
+    pub audio_beat: bool,
     pub taeyeon_stars: bool,
     #[serde(default = "default_opacity")]
     pub opacity: f64,
@@ -95,6 +96,7 @@ impl Default for AppSettings {
             sound_profile: "cream".into(),
             sound_enabled: false,
             music_headphones: false,
+            audio_beat: false,
             taeyeon_stars: true,
             opacity: default_opacity(),
             keyboard_scale: 1.0,
@@ -157,6 +159,7 @@ pub struct PreferencesPatch {
     pub sound_profile: Option<String>,
     pub sound_enabled: Option<bool>,
     pub music_headphones: Option<bool>,
+    pub audio_beat: Option<bool>,
     pub taeyeon_stars: Option<bool>,
     pub always_on_top: Option<bool>,
     pub click_through: Option<bool>,
@@ -271,6 +274,9 @@ impl PreferencesPatch {
         }
         if let Some(value) = self.taeyeon_stars {
             settings.taeyeon_stars = value;
+        }
+        if let Some(value) = self.audio_beat {
+            settings.audio_beat = value;
         }
         if let Some(value) = self.music_headphones {
             settings.music_headphones = value;
@@ -480,6 +486,16 @@ mod tests {
         assert!(!settings.sound_enabled);
         assert_eq!(settings.fps_cap, 75);
         assert_eq!(AppSettings::default().fps_cap, 60);
+    }
+
+    #[test]
+    fn legacy_settings_require_explicit_audio_opt_in() {
+        let mut settings: AppSettings = serde_json::from_str(r#"{"musicHeadphones":true}"#).unwrap();
+        assert!(!settings.audio_beat);
+        let patch: PreferencesPatch = serde_json::from_str(r#"{"audioBeat":true}"#).unwrap();
+        patch.apply(&mut settings);
+        assert!(settings.audio_beat && settings.music_headphones);
+        assert_eq!(serde_json::to_value(settings).unwrap()["audioBeat"], true);
     }
 
     #[test]

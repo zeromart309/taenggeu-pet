@@ -56,6 +56,7 @@ fn portable(mut settings: AppSettings) -> AppSettings {
     settings.skin_directory = None;
     settings.click_through = false;
     settings.cursor_enabled = false;
+    settings.audio_beat = false;
     settings
 }
 
@@ -418,6 +419,8 @@ pub async fn restore_user_backup(window: WebviewWindow, app: AppHandle) -> Resul
         let temp = TemporaryDirectory::create(&config)?;
         let metadata = unpack(&incoming.bytes, temp.path())?;
         let mut replacement = portable(metadata.settings);
+        // Consent to system audio capture stays local to this installation.
+        replacement.audio_beat = settings.audio_beat;
         replacement.x = settings.x;
         replacement.y = settings.y;
         replacement.display_id = settings.display_id.clone();
@@ -505,6 +508,7 @@ mod tests {
             skin_directory: Some(PathBuf::from("/same-machine-only")),
             click_through: true,
             cursor_enabled: true,
+            audio_beat: true,
             mouse_gap: 1.25,
             ..AppSettings::default()
         };
@@ -535,6 +539,7 @@ mod tests {
         assert!(restored.settings.x.is_none());
         assert!(restored.settings.skin_directory.is_none());
         assert!(!restored.settings.click_through);
+        assert!(!restored.settings.audio_beat);
         assert!(!restored.settings.cursor_enabled);
         assert!(temp.path().join(USAGE).is_file());
     }

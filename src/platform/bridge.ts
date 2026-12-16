@@ -50,6 +50,7 @@ export function defaultSettings(): AppSettings {
     powerSaveFullscreen: true,
     hideOnFullscreen: false,
     musicHeadphones: false,
+    audioBeat: false,
     taeyeonStars: true,
     skinDirectory: null,
     keyboardLayout: '65',
@@ -239,7 +240,7 @@ export type PreferencesPatch = Partial<Pick<AppSettings,
   | 'cameraPreset' | 'keyboardLayout' | 'posture' | 'fpsCap'
   | 'keyboardVolume' | 'interactionVolume' | 'soundProfile'
   | 'theme' | 'language' | 'soundEnabled' | 'alwaysOnTop' | 'clickThrough' | 'globalInputEnabled'
-  | 'privacyPasswordGuard' | 'powerSaveFullscreen' | 'hideOnFullscreen' | 'musicHeadphones' | 'taeyeonStars'
+  | 'privacyPasswordGuard' | 'powerSaveFullscreen' | 'hideOnFullscreen' | 'musicHeadphones' | 'audioBeat' | 'taeyeonStars'
   | 'cursorEnabled' | 'cursorSkinMode' | 'cursorPresetId' | 'cursorSize' | 'cursorRestoreOnQuit' | 'cursorKeepTextBeam'
 >>;
 

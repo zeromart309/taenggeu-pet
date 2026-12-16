@@ -54,7 +54,7 @@ type SettingKey = keyof PreferencesPatch;
 type ScaleKey = 'keyboardVolume' | 'interactionVolume' | 'scale' | 'petScale' | 'keyboardScale' | 'mouseScale' | 'mouseGap' | 'opacity';
 type ToggleKey = 'showMouseClickHints' | 'showMouseWheelHints' | 'showKeyBubbles' | 'keyboardHorizontal'
   | 'positionLocked' | 'clickThrough' | 'alwaysOnTop' | 'soundEnabled' | 'globalInputEnabled'
-  | 'privacyPasswordGuard' | 'powerSaveFullscreen' | 'hideOnFullscreen' | 'musicHeadphones' | 'taeyeonStars'
+  | 'privacyPasswordGuard' | 'powerSaveFullscreen' | 'hideOnFullscreen' | 'musicHeadphones' | 'audioBeat' | 'taeyeonStars'
   | 'cursorEnabled' | 'cursorRestoreOnQuit' | 'cursorKeepTextBeam';
 
 const defaults = defaultSettings();
@@ -897,6 +897,25 @@ async function bootstrap(): Promise<void> {
   addRange('keyboardVolume', 0, 100, 'sound-controls');
   addRange('interactionVolume', 0, 100, 'sound-controls');
   if (isTauriRuntime) addToggle('sound-controls', 'musicHeadphones', 'musicHeadphones', 'musicHeadphonesHint');
+  if (isTauriRuntime) {
+    addToggle('sound-controls', 'audioBeat', 'audioBeat', 'audioBeatHint');
+    const status = document.createElement('small');
+    status.setAttribute('role', 'status');
+    document.getElementById('audioBeat-hint')!.after(status);
+    let current = 'idle';
+    renderControls.push(settings => {
+      status.hidden = !settings.audioBeat || current === 'idle';
+      status.textContent = status.hidden ? '' : translate(`beat_${current}`);
+    });
+    void listen<string>('taeng-beat-status', ({ payload }) => {
+      current = payload;
+      render();
+    }).then(async () => {
+      const initial = await invoke<string>('audio_beat_status');
+      if (current === 'idle') current = initial;
+      render();
+    }).catch(console.error);
+  }
   if (isTauriRuntime) addToggle('sound-controls', 'taeyeonStars', 'taeyeonStars', 'taeyeonStarsHint');
 
   translatePage();

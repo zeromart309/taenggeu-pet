@@ -140,12 +140,36 @@ function musicOptions(attribute: string, change: (value: string) => void): void 
   }
 }
 
+const simulate = document.getElementById('simulate-beat')!;
+let simulation: number | undefined;
+function stopSimulation() {
+  window.clearInterval(simulation);
+  simulation = undefined;
+  simulate.classList.remove('active');
+  simulate.setAttribute('aria-pressed', 'false');
+  scene.setAudioBeat(null);
+}
+simulate.addEventListener('click', () => {
+  if (simulation !== undefined) return stopSimulation();
+  if (musicMode === 'off') document.querySelector<HTMLButtonElement>('[data-music-mode="normal"]')!.click();
+  simulate.classList.add('active');
+  simulate.setAttribute('aria-pressed', 'true');
+  let tick = 0;
+  simulation = window.setInterval(() => {
+    const energy = (.7 + .3 * Math.sin(tick / 18)) * Math.exp(-(tick % 10) / 3);
+    scene.setAudioBeat({ bpm: 120, beat: tick % 10 === 0, energy });
+    tick++;
+  }, 50);
+});
+
 musicOptions('mode', value => {
+  if (value === 'off') stopSimulation();
   musicMode = value as MusicMode;
   if (musicMode !== 'off') ensureAwakeForAction();
   scene.setMusicMode(musicMode, musicBpm);
 });
 musicOptions('bpm', value => {
+  stopSimulation();
   musicBpm = Number(value);
   scene.setMusicMode(musicMode, musicBpm);
 });

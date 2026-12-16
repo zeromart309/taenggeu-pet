@@ -48,3 +48,41 @@ test('official outfits have distinct headphone palettes independent of headwear'
   }
   assert.equal(palettes.size, 8);
 });
+
+test('live beats drive one accent each and fade back to the default tempo', () => {
+  const pet = new PetStateMachine();
+  pet.setMusic('normal');
+  for (let i = 0; i < 24; i++) {
+    pet.setAudioBeat({ bpm: 120, energy: 1, beat: i % 10 === 0 });
+    const frame = pet.step(.05, true);
+    assert.equal(frame.musicPulse, i % 10 === 0);
+    assert.ok(frame.musicEnergy > 0 && frame.musicEnergy <= 1);
+    assert.ok(frame.musicNod >= 0 && frame.musicNod < .15);
+    assert.equal(pet.step(0, true).musicPulse, false);
+  }
+  assert.equal(pet.step(0, true).musicBpm, 120);
+  const fallback = pet.step(2, true);
+  assert.equal(fallback.musicBpm, 100);
+  assert.equal(fallback.musicPulse, null);
+  assert.ok(fallback.musicEnergy < .001);
+});
+
+test('invalid events, privacy, sleep and stop cannot leave a pending beat', () => {
+  const pet = new PetStateMachine();
+  pet.setMusic('normal');
+  pet.setAudioBeat({ bpm: NaN, energy: Infinity, beat: true });
+  assert.equal(pet.step(.01).musicPulse, null);
+  for (const guard of ['setPrivacy', 'setPowerSave']) {
+    pet.setAudioBeat({ bpm: 165, energy: .8, beat: true });
+    pet[guard](true);
+    const quiet = pet.step(.02, true);
+    assert.equal(quiet.musicBeat, null);
+    assert.equal(quiet.musicNod, 0);
+    pet[guard](false);
+    assert.equal(pet.step(.02, true).musicPulse, null);
+  }
+  pet.setAudioBeat({ bpm: 165, energy: .8, beat: true });
+  pet.setMusic('off');
+  pet.setMusic('normal');
+  assert.equal(pet.step(.02, true).musicBpm, 100);
+});

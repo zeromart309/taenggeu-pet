@@ -8,6 +8,7 @@ type Mood = Exclude<ExpressionId, 'auto' | 'idle' | 'closed'>;
 type Reaction = 'surprised' | 'grumpy';
 type PointerDelta = { time: number; dx: number; dy: number; distance: number };
 
+export type AudioBeat = { bpm: number; energy: number; beat: boolean };
 export type MusicMode = 'off' | 'normal' | 'taeyeon';
 
 export interface PetStateSnapshot {
@@ -16,6 +17,8 @@ export interface PetStateSnapshot {
   musicMode: MusicMode;
   musicBpm: number;
   musicBeat: number | null;
+  musicPulse: boolean | null;
+  musicEnergy: number;
   musicSway: number;
   musicNod: number;
   musicExpression: 'heart' | 'cozy' | null;
@@ -53,6 +56,30 @@ export class PetStateMachine {
   private musicMode: MusicMode = 'off';
   private musicBpm = 100;
   private musicBeat = 0;
+  private live?: AudioBeat;
+  private signalAge = Infinity;
+  private onsetAge = Infinity;
+  private tempo = 100;
+  private energy = 0;
+  private phaseError = 0;
+  private impulse = 0;
+  private accent = 0;
+
+  public setAudioBeat(pulse: AudioBeat | null): void {
+    if (!pulse || !this.musicPlaying) {
+      this.live = undefined;
+      this.signalAge = this.onsetAge = Infinity;
+      this.phaseError = this.impulse = 0;
+      return;
+    }
+    if (!Number.isFinite(pulse.bpm) || !Number.isFinite(pulse.energy)) return;
+    this.signalAge = 0;
+    this.live = {
+      bpm: Math.min(165, Math.max(65, pulse.bpm)),
+      energy: Math.min(1, Math.max(0, pulse.energy)),
+      beat: !!pulse.beat || !!this.live?.beat,
+    };
+  }
 
   public get musicPlaying(): boolean {
     return this.musicMode !== 'off';
@@ -62,6 +89,11 @@ export class PetStateMachine {
     if (mode !== this.musicMode) this.musicBeat = 0;
     this.musicMode = mode;
     this.musicBpm = bpm;
+    if (mode === 'off') {
+      this.setAudioBeat(null);
+      this.energy = this.accent = 0;
+    }
+    if (!this.live && !this.energy) this.tempo = bpm;
   }
 
   private privacyActive = false;
@@ -556,7 +588,25 @@ export class PetStateMachine {
 
     // One sway per two beats, with a short dip on each downbeat.
     const dancing = this.musicPlaying && state !== 'sleep' && state !== 'privacy';
-    if (dancing) this.musicBeat = (this.musicBeat + dt * this.musicBpm / 60) % 8;
+    this.signalAge += dt;
+    this.onsetAge += dt;
+    if (!dancing || (this.live && this.signalAge > .85)) this.setAudioBeat(null);
+    const onset = !!this.live?.beat;
+    if (onset) {
+      this.onsetAge = 0;
+      this.phaseError = Math.round(this.musicBeat) - this.musicBeat;
+      this.impulse = 1;
+    }
+    if (this.live) this.live.beat = false;
+    const damp = 1 - Math.exp(-dt * 8);
+    this.tempo += ((this.live?.bpm ?? this.musicBpm) - this.tempo) * damp;
+    this.energy += ((this.live?.energy ?? 0) - this.energy) * damp;
+    this.accent += (this.impulse - this.accent) * (1 - Math.exp(-dt * 22));
+    this.impulse *= Math.exp(-dt * 11);
+    // Pull toward the nearest downbeat without reversing the sway.
+    const correction = Math.max(-dt, Math.min(dt, this.phaseError * damp));
+    this.phaseError -= correction;
+    if (dancing) this.musicBeat = (this.musicBeat + dt * this.tempo / 60 + correction) % 8;
     const angle = this.musicBeat * Math.PI;
     const musicExpression = dancing && this.musicMode === 'taeyeon' && state === 'idle' && !dragging
       ? this.musicBeat < 1 ? 'heart' : this.musicBeat < 3 ? 'cozy' : null
@@ -564,10 +614,12 @@ export class PetStateMachine {
 
     return {
       musicMode: this.musicMode,
-      musicBpm: this.musicBpm,
+      musicBpm: Math.round(this.tempo),
+      musicPulse: this.onsetAge < 1.1 ? onset : null,
+      musicEnergy: this.energy,
       musicBeat: dancing ? this.musicBeat : null,
-      musicSway: dancing ? .064 * Math.sin(angle) : 0,
-      musicNod: dancing ? .082 * Math.cos(angle) ** 4 : 0,
+      musicSway: dancing ? (.064 + this.energy * .025) * Math.sin(angle) : 0,
+      musicNod: dancing ? (.082 + .02 * this.energy) * Math.cos(angle) ** 4 + .045 * this.accent : 0,
       musicExpression,
       state,
       blinking: allowBlink && blinkClose > 0.56,

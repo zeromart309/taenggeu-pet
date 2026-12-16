@@ -53,7 +53,7 @@ fn enabled(app: &AppHandle) -> bool {
     let state = app.state::<crate::AppState>();
     !state.paused.load(Ordering::Relaxed)
         && !crate::cursor::guards_active()
-        && state.settings.lock().is_ok_and(|s| s.music_headphones)
+        && state.settings.lock().is_ok_and(|s| s.music_headphones || s.audio_beat)
 }
 
 #[tauri::command]
@@ -84,6 +84,7 @@ pub fn start(app: AppHandle) {
                 .flatten()
                 .filter(|_| enabled(&app))
                 .unwrap_or_default();
+            app.state::<super::audio_beat::Monitor>().update(next.playing);
             {
                 let mut last = playback.0.lock().unwrap();
                 if *last != next {

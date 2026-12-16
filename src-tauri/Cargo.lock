@@ -3410,6 +3410,7 @@ version = "0.4.1"
 dependencies = [
  "base64 0.22.1",
  "block2",
+ "cc",
  "chrono",
  "libc",
  "objc2",

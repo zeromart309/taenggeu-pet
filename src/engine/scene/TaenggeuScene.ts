@@ -18,7 +18,7 @@ import type {
   SoundProfileId,
 } from '../../state/types';
 import type { InteractiveHitResult, TaenggeuStage } from '../stage';
-import { PetStateMachine, type FocusMotion, type MusicMode, type PetStateSnapshot, type Zone } from '../../state/petStateMachine';
+import { PetStateMachine, type AudioBeat, type FocusMotion, type MusicMode, type PetStateSnapshot, type Zone } from '../../state/petStateMachine';
 import { BUILTIN_PARTS } from '../../workshop/catalog';
 import { HEADPHONE_CHANNELS, HEADPHONE_PART_ID, headphonePart } from '../../workshop/headphonePalette';
 import { SoundFx } from '../audio/soundFx';
@@ -404,14 +404,21 @@ export class TaenggeuScene implements TaenggeuStage {
     );
   }
 
-  public setMusicPlaying(playing: boolean, stars = false): void {
+  private wearHeadphones = true;
+
+  public setAudioBeat(pulse: AudioBeat | null): void {
+    this.stateMachine.setAudioBeat(pulse);
+  }
+
+  public setMusicPlaying(playing: boolean, stars = false, headphones = true): void {
+    this.wearHeadphones = headphones;
     this.setMusicMode(playing ? (stars ? 'taeyeon' : 'normal') : 'off');
   }
 
   public setMusicMode(mode: MusicMode, bpm?: number): void {
     if (this.isOrbitStage && mode !== 'off') this.stateMachine.onActivity();
     this.stateMachine.setMusic(mode, bpm);
-    if (this.stateMachine.musicPlaying) void this.loadHeadphones();
+    if (this.wearHeadphones && this.stateMachine.musicPlaying) void this.loadHeadphones();
   }
 
   private async loadHeadphones(): Promise<void> {
@@ -766,7 +773,7 @@ export class TaenggeuScene implements TaenggeuStage {
       }
       this.applyTints(this.latestSettings ?? settings);
       this.fitStage();
-      if (this.stateMachine.musicPlaying) void this.loadHeadphones();
+      if (this.wearHeadphones && this.stateMachine.musicPlaying) void this.loadHeadphones();
     }
   }
 
@@ -1055,7 +1062,7 @@ export class TaenggeuScene implements TaenggeuStage {
         ? fps
         : THREE.MathUtils.damp(targetFps, fps, 6, elapsed);
       const interval = 1000 / Math.min(this.latestSettings?.fpsCap ?? 60, Math.max(24, targetFps));
-      const reaction = snap.justTriggeredSurprised || snap.justTriggeredGrumpy;
+      const reaction = snap.justTriggeredSurprised || snap.justTriggeredGrumpy || snap.musicPulse;
       if (!this.privacyRenderPending && !reaction && now + 1 < Math.min(nextRender, lastRender + interval)) return;
       this.privacyRenderPending = false;
 
@@ -1064,7 +1071,7 @@ export class TaenggeuScene implements TaenggeuStage {
       nextRender = Math.max(now + 1, Math.min(nextRender, now) + interval);
       nextCappedRender = Math.max(now + 1, Math.min(nextCappedRender, now) + capInterval);
       lastRender = now;
-      if (this.headphones) this.headphones.visible = listening;
+      if (this.headphones) this.headphones.visible = listening && this.wearHeadphones;
       this.keyboard.step(dt);
       if (snap.justTriggeredSurprised) this.sound.play('surprised');
       if (snap.justTriggeredGrumpy) this.sound.play('grumpy');

@@ -182,12 +182,12 @@ export class ParticleFx {
     }
     const beat = snap.musicBeat === null ? -1 : Math.floor(snap.musicBeat);
     const purple = snap.musicMode === 'taeyeon';
-    if (beat >= 0 && (beat !== this.lastBeat || snap.musicMode !== this.musicMode)) {
+    if (beat >= 0 && (snap.musicPulse ?? (beat !== this.lastBeat || snap.musicMode !== this.musicMode))) {
       const side = beat % 2 ? -1 : 1;
       const x = crown.x + side * (.48 + Math.random() * .09);
       const y = crown.y - .16;
       const z = crown.z + .12;
-      this.spawn(purple ? 'purpleNote' : 'note', x, y, z, purple ? 1.65 : 1.35, .23 + Math.random() * .04);
+      this.spawn(purple ? 'purpleNote' : 'note', x, y, z, purple ? 1.65 : 1.35, .23 + snap.musicEnergy * .06 + Math.random() * .04);
       if (purple) {
         this.spawn(beat % 2 ? 'violet' : 'silver', x + side * .13, y - .04, z, 1.12, .12);
         if (Math.random() < .5) this.spawn('violet', x - side * .11, y + .09, z, .9, .08);

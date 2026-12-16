@@ -1,6 +1,7 @@
 import { actionLabel, mountFocusPet } from './focusPet';
 import { actions as focusActions, type Action } from '../state/focus';
 import { copy } from './focusCopy';
+import type { AudioBeat } from '../state/petStateMachine';
 import { parseTrack, type Track } from '../state/music';
 import '../style.css';
 import { getVersion } from '@tauri-apps/api/app';
@@ -379,10 +380,11 @@ async function bootstrap(): Promise<void> {
     stageHost.style.setProperty('--sticker-top', `clamp(7px, ${y * 100}% - 40px, 50%)`);
   }
   function refreshMusic() {
-    const active = settings.musicHeadphones && !privacyActive && !powerSaveActive
-      && forcedPreview !== 'privacy' ? track : null;
+    const active = (settings.musicHeadphones || settings.audioBeat) && !privacyActive && !powerSaveActive
+      && forcedPreview !== 'privacy' && forcedPreview !== 'sleep' ? track : null;
     const stars = !!active?.isTaeyeon && settings.taeyeonStars;
-    scene.setMusicPlaying(!!active, stars);
+    scene.setMusicPlaying(!!active, stars, settings.musicHeadphones);
+    if (!settings.audioBeat) scene.setAudioBeat(null);
     title.textContent = active?.title || active?.artist || '';
     artist.textContent = active?.title ? active.artist : '';
     bubble.hidden = !title.textContent;
@@ -516,6 +518,9 @@ async function bootstrap(): Promise<void> {
   }
 
   if (isTauriRuntime) {
+    void listen<AudioBeat>('taeng-audio-beat', ({ payload }) => {
+      if (settings.audioBeat && track && !privacyActive && !powerSaveActive) scene.setAudioBeat(payload);
+    }).catch(console.error);
     let revision = 0;
     void listen<unknown>('taeng-music-playing', ({ payload }) => {
       revision++;

@@ -2,6 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+  <key>NSAudioCaptureUsageDescription</key>
+  <string>Taenggeu analyzes system audio locally to follow the beat while music plays. Audio is never saved.</string>
   <key>NSAppleEventsUsageDescription</key>
   <string>Taenggeu reads playback status, song title and artist from Music or Spotify to show headphones.</string>
 </dict>
