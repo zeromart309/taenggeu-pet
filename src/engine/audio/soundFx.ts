@@ -51,7 +51,7 @@ export class SoundFx {
   constructor(private readonly usePreferences = false) {
     this.enabled = !usePreferences && localStorage.getItem(SOUND_KEY) === 'true';
     for (const button of this.controls) button.addEventListener('click', this.toggle);
-    window.addEventListener('pointerdown', this.unlock);
+    window.addEventListener('pointerdown', this.unlock, true);
     window.addEventListener('keydown', this.unlock);
     window.addEventListener('storage', this.sync);
     this.renderControls();
@@ -135,7 +135,7 @@ export class SoundFx {
     this.renderControls();
   }
 
-  play(kind: 'tickle' | 'cheek' | 'bubble' | 'sparkle' | 'key' | 'mouse' | 'pet' | 'grumpy' | 'surprised', side: -1 | 1 = 1): void {
+  play(kind: 'celebrate' | 'tickle' | 'cheek' | 'bubble' | 'sparkle' | 'key' | 'mouse' | 'pet' | 'grumpy' | 'surprised', side: -1 | 1 = 1): void {
     const context = this.context;
     if (!this.enabled || context?.state !== 'running') return;
     const volume = kind === 'key' ? this.keyboardVolume : this.interactionVolume;
@@ -145,7 +145,7 @@ export class SoundFx {
       if (now - this.lastKey < .035) return;
       this.lastKey = now;
     } else {
-      if (now - this.lastChime < (kind === 'sparkle' ? .55 : .16)) return;
+      if (kind !== 'celebrate' && now - this.lastChime < (kind === 'sparkle' ? .55 : .16)) return;
       this.lastChime = now;
     }
     this.output = context.createGain();
@@ -163,6 +163,12 @@ export class SoundFx {
       if (kind === 'cheek') this.tone(context, now, 790, 520, .033, .15);
       if (kind === 'bubble') this.tone(context, now, 330, 870, .04, .115);
       if (kind === 'sparkle') this.tone(context, now, 1320, 1570, .014, .21);
+      return;
+    }
+    if (kind === 'celebrate') {
+      this.tone(context, now, 660, 680, .034, .18);
+      this.tone(context, now + .09, 880, 900, .03, .2);
+      this.tone(context, now + .18, 1320, 1340, .022, .32);
       return;
     }
     if (kind === 'tickle') {
@@ -228,7 +234,7 @@ export class SoundFx {
 
   dispose(): void {
     for (const button of this.controls) button.removeEventListener('click', this.toggle);
-    window.removeEventListener('pointerdown', this.unlock);
+    window.removeEventListener('pointerdown', this.unlock, true);
     window.removeEventListener('keydown', this.unlock);
     window.removeEventListener('storage', this.sync);
     if (this.context) void this.context.close().catch(() => undefined);

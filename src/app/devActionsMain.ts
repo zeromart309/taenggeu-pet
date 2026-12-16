@@ -1,3 +1,4 @@
+import { mountFocusPet } from './focusPet';
 import type { MusicMode } from '../state/petStateMachine';
 import { HEADPHONE_PART_ID, headphonePart } from '../workshop/headphonePalette';
 import { TaenggeuScene } from '../engine/scene/TaenggeuScene';
@@ -76,6 +77,22 @@ function ensureAwakeForAction(): void {
     actSleep.setAttribute('aria-pressed', 'false');
     actSleep.classList.remove('active');
   }
+}
+
+const focusPet = mountFocusPet(stageHost, scene, () => 'zh-CN', () => powerSaveSleep, async () => false);
+const teleFocus = document.getElementById('tele-focus')!;
+const focusLabels = {
+  running: '专注中', paused: '已暂停', off: '关', complete: '完成欢呼',
+  water: '喝水点头', stretch: '伸懒腰', eyes: '闭目养神',
+  'water-done': '开心晃动', 'stretch-done': '活动弹跳', 'eyes-done': '惬意微笑',
+};
+for (const id of ['start', 'toggle', 'stop', 'complete', 'water', 'stretch', 'eyes'] as const) {
+  document.getElementById('focus-' + id)!.onclick = () => {
+    ensureAwakeForAction();
+    if (id === 'start') focusPet.command('25');
+    else if (id === 'toggle' || id === 'stop') focusPet.command(id);
+    else focusPet.preview(id);
+  };
 }
 
 // Direct 3D canvas click -> raycast zoned pet
@@ -379,6 +396,7 @@ function updateTelemetry(now: number): void {
   const t = scene.getDevTelemetry();
   teleMusic.textContent = t.musicMode === 'off' ? '关'
     : `${musicLabels[t.musicMode]} · ${t.musicPaused ? '暂停' : t.musicBpm + ' BPM'}${t.headphones ? ' · 已佩戴' : ''}`;
+  teleFocus.textContent = focusLabels[t.focusMotion ?? focusPet.status()];
   teleState.textContent = t.state;
   teleExpression.textContent = t.moodOverride ? `${t.expression} (${t.moodOverride})` : t.expression;
   teleGesture.textContent = GESTURE_LABELS[t.idleGesture] ?? t.idleGesture;

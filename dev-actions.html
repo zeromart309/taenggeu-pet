@@ -129,6 +129,8 @@
         z-index: 3;
       }
 
+      .stage-card:has(.focus-message:not([hidden])) .dev-badge { display: none; }
+
       .dev-badge {
         padding: 4px 10px;
         border-radius: 999px;
@@ -428,6 +430,7 @@
           <div class="tele-pill"><span class="label">小动作</span><span id="tele-gesture" class="value">none</span></div>
           <div class="tele-pill"><span class="label">射线命中</span><span id="tele-zone" class="value">未点击</span></div>
           <div class="tele-pill"><span class="label">滑动</span><span id="tele-stroke" class="value">未触发</span></div>
+          <div class="tele-pill"><span class="label">专注与提醒</span><span id="tele-focus" class="value">关</span></div>
           <div class="tele-pill"><span class="label">听歌</span><span id="tele-music" class="value">关</span></div>
           <div class="tele-pill"><span class="label">配置</span><span id="tele-audio" class="value">cream · 100%/65%</span></div>
         </div>
@@ -495,7 +498,22 @@
 
         <article class="card">
           <div class="card-header">
-            <h2 class="card-title">3. 听歌律动体验</h2>
+            <h2 class="card-title">3. 番茄钟与健康提醒动作</h2>
+          </div>
+          <div class="btn-grid">
+            <button id="focus-start" class="btn" type="button">开启专注</button>
+            <button id="focus-toggle" class="btn" type="button">暂停 / 继续</button>
+            <button id="focus-complete" class="btn" type="button">模拟专注完成欢呼</button>
+            <button id="focus-stop" class="btn" type="button">结束专注</button>
+            <button id="focus-water" class="btn" type="button">喝水提醒 · 点头</button>
+            <button id="focus-stretch" class="btn" type="button">久坐提醒 · 伸懒腰</button>
+            <button id="focus-eyes" class="btn" type="button">护眼提醒 · 闭目养神</button>
+          </div>
+        </article>
+
+        <article class="card">
+          <div class="card-header">
+            <h2 class="card-title">4. 听歌律动体验</h2>
             <span class="card-sub">模拟节拍 · 不播放音乐</span>
           </div>
           <div class="row" role="group" aria-label="听歌模式">
@@ -521,7 +539,7 @@
         <!-- 4. Audio & Volume Lab -->
         <article class="card">
           <div class="card-header">
-            <h2 class="card-title">4. 音效与音量实验室</h2>
+            <h2 class="card-title">5. 音效与音量实验室</h2>
             <span class="card-sub">SoundFx 音包切换 + 实时音量滑块</span>
           </div>
           <div class="row">

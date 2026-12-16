@@ -1,3 +1,4 @@
+import type { FocusMotion } from '../state/petStateMachine';
 import type {
   AppSettings,
   CameraPresetId,
@@ -45,6 +46,8 @@ export interface TaenggeuStage {
   triggerMouseUp(button?: string): void;
   triggerMouseWheel(delta: number): void;
   triggerMouseClick(): void;
+  setFocused(active: boolean): void;
+  playFocusMotion(motion: FocusMotion | null): void;
   setStrokingEnabled(enabled: boolean): void;
   triggerDirectPet(event?: PointerEvent): void;
   applySettings(settings: AppSettings): Promise<void>;

@@ -20,7 +20,7 @@ import type {
   SoundProfileId,
 } from '../../state/types';
 import type { TaenggeuStage } from '../stage';
-import { PetStateMachine, type MusicMode, type PetStateSnapshot, type Zone } from '../../state/petStateMachine';
+import { PetStateMachine, type FocusMotion, type MusicMode, type PetStateSnapshot, type Zone } from '../../state/petStateMachine';
 import { BUILTIN_PARTS } from '../../workshop/catalog';
 import { HEADPHONE_CHANNELS, HEADPHONE_PART_ID, headphonePart } from '../../workshop/headphonePalette';
 import { SoundFx } from '../audio/soundFx';
@@ -467,6 +467,19 @@ export class TaenggeuScene implements TaenggeuStage {
     this.triggerMouseUp('left');
   }
 
+  public setFocused(active: boolean): void {
+    if (this.stateMachine.focused !== active) this.stateMachine.onActivity();
+    this.stateMachine.focused = active;
+  }
+
+  public playFocusMotion(motion: FocusMotion | null): void {
+    if (!this.stateMachine.playFocusMotion(motion)) return;
+    if (motion === 'complete') this.sound.play('celebrate');
+    if (motion === 'water-done') this.sound.play('bubble');
+    if (motion === 'stretch-done') this.sound.play('pet');
+    if (motion === 'eyes-done') this.sound.play('cheek');
+  }
+
   private bodyHit(target: PointerEvent) {
     const body = this.bodyGroup?.getObjectByName('BodyMesh');
     if (!(body instanceof THREE.Mesh)) return;
@@ -520,6 +533,7 @@ export class TaenggeuScene implements TaenggeuStage {
 
   public getDevTelemetry() {
     return {
+      focusMotion: this.lastSnapshot?.focusMotion,
       musicMode: this.lastSnapshot?.musicMode ?? 'off',
       musicBpm: this.lastSnapshot?.musicBpm,
       musicPaused: this.lastSnapshot?.musicBeat === null,
@@ -930,7 +944,7 @@ export class TaenggeuScene implements TaenggeuStage {
       this.lastExpression = expression;
       const blushGoal = { idle: 0, closed: 0, happy: .76, cozy: .64, surprised: .08, shy: .82, grumpy: .07, heart: .85, 'broken-heart': .16, sad: .13 }[expression];
       const interacting =
-        this.isOrbitStage || snap.state === 'typing' || petting || snap.dragging ||
+        this.isOrbitStage || snap.focusMotion || snap.state === 'typing' || petting || snap.dragging ||
         snap.moodOverride === 'surprised' || snap.moodOverride === 'grumpy' || expression === 'broken-heart' || snap.idleSeconds < .45 ||
         snap.blinkClose > .01 || Math.abs(this.eyeLookX - snap.gazeTargetX) > .015 ||
         Math.abs(this.bodyLookX - snap.gazeTargetX) > .015 ||
@@ -1053,7 +1067,7 @@ export class TaenggeuScene implements TaenggeuStage {
         const sitTiltLift =
           (Math.abs(this.bodyGroup.rotation.x) * .11 + Math.abs(this.bodyGroup.rotation.z) * .07) *
           this.postureBlend;
-        this.bodyGroup.position.y = -this.sitDrop * this.postureBlend + sitTiltLift;
+        this.bodyGroup.position.y = -this.sitDrop * this.postureBlend + sitTiltLift + snap.lift;
       }
 
       this.crownAnchor?.getWorldPosition(this.crown);

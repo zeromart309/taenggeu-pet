@@ -1,3 +1,5 @@
+import type { Habit } from './focus';
+export type FocusMotion = Habit | `${Habit}-done` | 'complete';
 import type { ExpressionId, PetAnimationState, Zone } from './types';
 
 export type { Zone } from './types';
@@ -9,6 +11,8 @@ type PointerDelta = { time: number; dx: number; dy: number; distance: number };
 export type MusicMode = 'off' | 'normal' | 'taeyeon';
 
 export interface PetStateSnapshot {
+  focusMotion: FocusMotion | null;
+  lift: number;
   musicMode: MusicMode;
   musicBpm: number;
   musicBeat: number | null;
@@ -27,7 +31,7 @@ export interface PetStateSnapshot {
   pointerNX: number;
   pointerNY: number;
   powerSaveActive: boolean;
-  moodOverride: Mood | null;
+  moodOverride: Mood | 'closed' | null;
   justTriggeredSurprised: boolean;
   justTriggeredGrumpy: boolean;
   dragging: boolean;
@@ -227,6 +231,21 @@ export class PetStateMachine {
     }
   }
 
+  public focused = false;
+  private motion: FocusMotion | null = null;
+  private motionStart = 0;
+
+  public playFocusMotion(motion: FocusMotion | null): boolean {
+    if (this.interactionsBlocked()) return false;
+    if (motion) {
+      this.onActivity();
+      this.pettingUntil = 0;
+    }
+    this.motion = motion;
+    this.motionStart = this.elapsed;
+    return true;
+  }
+
   public cancelStroke(): void {
     this.stroke = undefined;
     this.headStreak = 0;
@@ -333,6 +352,7 @@ export class PetStateMachine {
   }
 
   private resetInteraction(): void {
+    this.motion = null;
     this.cancelStroke();
     this.stroking = false;
     this.mood = this.reaction = null;
@@ -352,13 +372,14 @@ export class PetStateMachine {
     this.dragTiltX += ((dragging ? this.dragTargetX : 0) - this.dragTiltX) * dragDamping;
     this.dragTiltZ += ((dragging ? this.dragTargetZ : 0) - this.dragTiltZ) * dragDamping;
 
+    const concentrating = this.focused && !this.interactionsBlocked();
     const idleSeconds = this.elapsed - this.lastInput;
     let state: PetAnimationState = 'idle';
     if (this.isPrivacyActive()) {
       state = 'privacy';
     } else if (this.forcedPreview) {
       state = this.forcedPreview;
-    } else if (this.powerSaveActive || (!this.expressionPreview && idleSeconds >= 42)) {
+    } else if (this.powerSaveActive || (!concentrating && !this.expressionPreview && idleSeconds >= 42)) {
       state = 'sleep';
     } else if (!this.activeReaction() && this.elapsed < this.pettingUntil) {
       state = 'petting';
@@ -366,7 +387,48 @@ export class PetStateMachine {
       state = 'typing';
     }
 
-    const naturallyIdle = state === 'idle' && !this.interactionsBlocked() && !dragging && !this.activeReaction();
+    const progress = (this.elapsed - this.motionStart) / (this.motion === 'eyes' ? 3 : 1.8);
+    if (progress >= 1 || this.interactionsBlocked() || dragging || state === 'petting') this.motion = null;
+    const focusMotion = this.motion;
+    const phaseAngle = focusMotion ? Math.PI * progress : 0;
+    const ease = Math.sin(phaseAngle) ** 2;
+    let lift = 0;
+    let pitch = 0;
+    let sway = 0;
+    let face: PetStateSnapshot['moodOverride'] = null;
+    switch (focusMotion) {
+      case 'complete':
+      case 'stretch-done':
+        lift = (focusMotion === 'complete' ? .13 : .08) * Math.sin(phaseAngle * 3) ** 2 * (1 - .65 * progress);
+        sway = .11 * Math.sin(phaseAngle * 4) * ease;
+        face = focusMotion === 'complete' ? 'heart' : 'happy';
+        break;
+      case 'water':
+        pitch = (.09 - .09 * Math.cos(phaseAngle * 5)) * Math.sin(phaseAngle);
+        sway = .07 * ease;
+        break;
+      case 'water-done':
+        sway = .21 * Math.sin(phaseAngle * 6) * ease;
+        face = 'heart';
+        break;
+      case 'stretch':
+        pitch = -.22 * ease;
+        sway = .15 * Math.sin(phaseAngle * 2) * ease;
+        lift = .035 * ease;
+        face = 'cozy';
+        break;
+      case 'eyes':
+        pitch = .09 * ease;
+        face = progress < .8 ? 'closed' : 'cozy';
+        break;
+      case 'eyes-done':
+        sway = -.12 * ease;
+        face = 'cozy';
+        break;
+    }
+    const working = concentrating && !focusMotion && state !== 'petting';
+    if (working) pitch = (state === 'typing' ? .02 : .06) + .014 * Math.sin(this.elapsed * 2);
+    const naturallyIdle = !focusMotion && !concentrating && state === 'idle' && !this.interactionsBlocked() && !dragging && !this.activeReaction();
     if (naturallyIdle && this.elapsed >= this.nextIdleLook) {
       this.idleLookStart = this.elapsed;
       this.idleLookSide *= -1;
@@ -404,7 +466,10 @@ export class PetStateMachine {
     const cursorFresh = this.elapsed - this.cursorActiveAt < 2.8;
     let gazeTargetX = 0;
     let gazeTargetY = 0;
-    if (tracksPointer && cursorFresh) {
+    if (working) {
+      gazeTargetY = -.48;
+      gazeTargetX = Math.sin(this.elapsed * 1.6) * .12;
+    } else if (tracksPointer && cursorFresh) {
       const dx = Math.max(-1, Math.min(1, (this.pointerNX - 0.5) * 2));
       const dyUp = Math.max(-1, Math.min(1, (0.5 - this.pointerNY) * 2));
       gazeTargetX = Math.tanh(dx * 1.25);
@@ -460,7 +525,7 @@ export class PetStateMachine {
       state,
       blinking: allowBlink && blinkClose > 0.56,
       blinkClose,
-      dozeClose,
+      dozeClose: working ? .42 : dozeClose,
       gazeTargetX,
       gazeTargetY,
       typingHeat: this.typingHeat,
@@ -469,7 +534,9 @@ export class PetStateMachine {
       pointerNX: this.pointerNX,
       pointerNY: this.pointerNY,
       powerSaveActive: this.powerSaveActive,
-      moodOverride,
+      moodOverride: face ?? moodOverride,
+      focusMotion,
+      lift,
       justTriggeredSurprised: reaction === 'surprised',
       justTriggeredGrumpy: reaction === 'grumpy',
       dragging,
@@ -480,8 +547,8 @@ export class PetStateMachine {
       lastZone: this.zone,
       footKick,
       yawning: this.gesture === 1 && look > .6,
-      roll,
-      idleTiltX: stroke && this.zone === 'head' ? .075 * Math.sin(phase) : (this.gesture === 2 ? -.15 : this.gesture === 1 ? .10 : -.05) * look,
+      roll: roll + sway,
+      idleTiltX: pitch + (stroke && this.zone === 'head' ? .075 * Math.sin(phase) : (this.gesture === 2 ? -.15 : this.gesture === 1 ? .10 : -.05) * look),
       idleTiltY: .15 * look * this.idleLookSide,
       idleLookCozy: naturallyIdle && idleLookCozy,
       recommendedPosture,

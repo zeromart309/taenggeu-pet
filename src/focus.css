@@ -1,0 +1,35 @@
+.focus-pill {
+  position: absolute;
+  z-index: 500;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #fff9f3f5;
+  color: #533e46;
+  border: 1px solid #ffffffbd;
+  border-radius: 17px;
+  padding: 5px 9px;
+  width: max-content;
+  max-width: 96%;
+  text-align: center;
+  font: 600 12px/1.4 system-ui, sans-serif;
+  box-shadow: 0 3px 12px #533e4626;
+}
+.focus-pill button {
+  color: inherit;
+  background: #f7e4e6;
+  font: inherit;
+  border: 0;
+  border-radius: 12px;
+  margin: 2px;
+  padding: 4px 8px;
+  cursor: pointer;
+}
+.focus-pill button:hover { background: #ffd0d9; }
+.focus-timer { bottom: 4%; font-variant-numeric: tabular-nums; }
+.focus-timer strong { margin: 0 5px; }
+.pet-stage-host:not(:hover) .focus-timer { display: none; }
+.focus-message { top: 2%; animation: focus-fade 12s both; }
+@keyframes focus-fade {
+  0%, 100% { opacity: 0; }
+  3%, 90% { opacity: 1; }
+}

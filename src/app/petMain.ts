@@ -1,3 +1,6 @@
+import { actionLabel, mountFocusPet } from './focusPet';
+import { actions as focusActions, type Action } from '../state/focus';
+import { copy } from './focusCopy';
 import '../style.css';
 import { getVersion } from '@tauri-apps/api/app';
 import { applyTranslations, normalizeLanguagePreference, resolveLanguage, type Language } from '../i18n';
@@ -92,6 +95,16 @@ async function bootstrap(): Promise<void> {
     button.dataset.i18n = label;
     cameraGroup.append(button);
   }
+  const focusButtons = focusActions.map(action => {
+    const button = document.createElement('button');
+    button.className = 'menu-item';
+    button.onclick = () => {
+      closeMenu(true);
+      focus.command(action);
+    };
+    return button;
+  });
+  menu.append(...focusButtons);
   const menuItems = [...menu.querySelectorAll<HTMLButtonElement>('button:not([hidden])')];
   for (const button of menuItems) {
     button.setAttribute('role', button.dataset.cameraPreset
@@ -104,6 +117,9 @@ async function bootstrap(): Promise<void> {
   const applyLocale = () => {
     document.documentElement.lang = language;
     applyTranslations(document, translate);
+    focusButtons.forEach((button, i) => {
+      button.textContent = copy[language].focus + ' · ' + actionLabel(language, focusActions[i]);
+    });
     if (!actionError.hidden) actionError.textContent = translate('actionError');
   };
   applyLocale();
@@ -298,6 +314,10 @@ async function bootstrap(): Promise<void> {
   const scene = await createStage(stageHost, { orbit: !isTauriRuntime, soundPreferences: true });
   scene.setStrokingEnabled(true);
   await scene.applySettings(settings);
+  const focus = mountFocusPet(stageHost, scene, () => language,
+    () => privacyActive || powerSaveActive || forcedPreview === 'privacy' || document.hidden,
+    async () => isTauriRuntime && invoke<boolean>('reminders_muted'));
+  if (isTauriRuntime) await listen<Action>('taeng-focus', e => focus.command(e.payload));
 
   let dismissedPermission = false;
   const updatePermissionBanner = (status: PermissionStatus) => {
@@ -390,6 +410,7 @@ async function bootstrap(): Promise<void> {
       powerSaveActive = !powerSaveActive;
       sleepBtn.classList.toggle('active', powerSaveActive);
       scene.setPowerSave(powerSaveActive);
+      void focus.tick();
     });
   }
 
@@ -400,6 +421,7 @@ async function bootstrap(): Promise<void> {
       clearFeedback();
     }
     scene.setPrivacy(active);
+    void focus.tick();
   }
 
   if (isTauriRuntime) {
@@ -476,6 +498,7 @@ async function bootstrap(): Promise<void> {
     onPowerSave: (payload) => {
       powerSaveActive = payload.active;
       scene.setPowerSave(powerSaveActive);
+      void focus.tick();
       powerSaveStatus = payload;
       syncStatus();
     },
@@ -625,6 +648,13 @@ async function bootstrap(): Promise<void> {
       track(await MenuItem.new({ text: label(key), action: () => void runAction(action) }));
 
     try {
+      const entries = [];
+      for (const action of focusActions) {
+        entries.push(track(await MenuItem.new({
+          text: actionLabel(locale, action), action: () => focus.command(action),
+        })));
+      }
+      const focusMenu = track(await Submenu.new({ text: copy[locale].focus, items: entries }));
       const settingsItem = await item('openSettings', openSettings);
       const presetItems = [];
       for (const { presetId } of BUILTIN_PRESETS) {
@@ -650,7 +680,7 @@ async function bootstrap(): Promise<void> {
       const positionLock = await item('lockPosition', () => applyPreferences({ positionLocked: !settings.positionLocked }));
       const hide = await item('hidePet', () => invoke<void>('toggle_pet_visibility'));
       const menu = track(await Menu.new({
-        items: [settingsItem, skins, cameraMenu, workshop, { item: 'Separator' }, clickThrough, positionLock, hide],
+        items: [settingsItem, focusMenu, skins, cameraMenu, workshop, { item: 'Separator' }, clickThrough, positionLock, hide],
       }));
       return { language: locale, menu, clickThrough, positionLock, cameras, resources };
     } catch (error) {
