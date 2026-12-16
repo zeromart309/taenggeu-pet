@@ -285,7 +285,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-apple-darwin,x86_64-apple-darwin
-      - uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
+      # Self-hosted macOS runners retain local Cargo caches and hang on rust-cache's `sudo purge` post-step.
+      - if: ${{ inputs.macos_runner != 'self-hosted-macos' }}
+        uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
         with:
           workspaces: src-tauri
           key: ${{ inputs.macos_cache == 'dependencies' && 'universal-apple-darwin-dependencies' || 'universal-apple-darwin-app' }}
