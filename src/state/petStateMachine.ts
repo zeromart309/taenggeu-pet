@@ -398,7 +398,9 @@ export class PetStateMachine {
       state = 'typing';
     }
 
-    const duration = this.motion === 'eyes' ? 3 : this.motion === 'enter' ? .76 : 1.8;
+    // Keep panting until the 12-second reminder expires or the user responds.
+    const duration = this.motion === 'water' ? 12 : this.motion === 'water-done' ? 2.6
+      : this.motion === 'eyes' ? 3 : this.motion === 'enter' ? .76 : 1.8;
     let progress = (this.elapsed - this.motionStart) / duration;
     if (progress >= 1 || this.interactionsBlocked() || dragging || state === 'petting') this.motion = null;
     if (concentrating && !this.motion && !dragging && state === 'idle' && !this.activeReaction()
@@ -436,16 +438,20 @@ export class PetStateMachine {
         sway = .11 * Math.sin(phaseAngle * 4) * ease;
         face = 'happy';
         break;
-      case 'water':
-        pitch = .17 * Math.sin(phaseAngle);
-        sway = .19 * Math.sin(phaseAngle * 4) * Math.sin(phaseAngle);
-        face = progress < .44 ? 'surprised' : progress < .53 ? 'closed' : 'cozy';
+      case 'water': {
+        const lean = Math.min(1, Math.sin(phaseAngle) * 10);
+        const breath = Math.sin(phaseAngle * 30);
+        pitch = (.13 + .026 * breath) * lean;
+        sway = .052 * Math.sin(phaseAngle * 8) * lean;
+        lift = .009 * (1 - breath) * lean;
+        face = 'thirsty';
         break;
+      }
       case 'water-done': {
-        const sip = Math.min(1, progress / .64) * Math.PI;
+        const sip = Math.min(1, (this.elapsed - this.motionStart) / 1.15) * Math.PI;
         pitch = -(.26 - .086 * Math.cos(4 * sip)) * Math.sin(sip) + .06 * ease;
         sway = .055 * Math.sin(4 * sip) * Math.sin(sip);
-        face = progress < .64 ? 'closed' : 'cozy';
+        face = sip < Math.PI ? 'closed' : 'cozy';
         break;
       }
       case 'stretch':

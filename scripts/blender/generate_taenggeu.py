@@ -43,7 +43,7 @@ TRIANGLE_LIMITS = {
     "music-headphones": 8000,
     "taenggeu-mouse": 7500,
 }
-EXPRESSIONS = ("Idle", "Closed", "Happy", "Cozy", "Surprised", "Shy", "Grumpy", "Heart", "BrokenHeart", "Sad", "Focused")
+EXPRESSIONS = ("Idle", "Closed", "Happy", "Cozy", "Surprised", "Shy", "Grumpy", "Heart", "BrokenHeart", "Sad", "Focused", "Thirsty")
 PALETTE = {
     "fresh": ("FEFCF8", "FBE7AA", "130F0E"),
     "baked": ("DDA36D", "B06424", "522A17"),
@@ -329,9 +329,9 @@ def face(parent, mat, blush, tongue, skin):
         hit, _, _, _ = surface.ray_cast(Vector((x,-1,z)), Vector((0,1,0)))
         return hit.y if hit is not None else front(x, z)
 
-    idle, closed, happy, cozy, surprised, shy, grumpy, heart, broken, sad, focused = (
+    idle, closed, happy, cozy, surprised, shy, grumpy, heart, broken, sad, focused, thirsty = (
         empty("Expr_"+name, parent) for name in EXPRESSIONS)
-    for group in (closed, happy, cozy, surprised, shy, grumpy, heart, broken, sad, focused):
+    for group in (closed, happy, cozy, surprised, shy, grumpy, heart, broken, sad, focused, thirsty):
         group["hiddenByDefault"] = True
 
     def stroke(name, profile, width, group):
@@ -405,6 +405,15 @@ def face(parent, mat, blush, tongue, skin):
         xs, zs = (.94, .96)
         appliqué(label, [(cx+sign*x*xs, z+h*zs) for x,h in outline],
                  (cx, z), idle, mat, face_front)
+        # Raised inner brows and heavy, outward-drooping lids.
+        for detail, contour in (
+            ("Brow", ((-.040,.053), (-.021,.069), (.014,.049), (.036,.044),
+                      (.020,.036), (-.006,.040))),
+            ("Lid", ((-.036,.015), (-.016,.016), (.014,.006), (.045,.004),
+                     (.032,-.009), (.022,-.012), (.018,-.026), (.005,-.035),
+                     (-.015,-.033), (-.029,-.021))),
+        ):
+            inlay("Thirsty"+detail+label, [(cx+sign*x,z+y) for x,y in contour], mat, thirsty)
         # Keep both layers on the same blink and gaze pivot.
         eye = empty("Focused"+label, focused)
         inlay("FocusedPupil"+label[3:], [(cx+.052*cos(a), z+.054*sin(a))
@@ -425,7 +434,7 @@ def face(parent, mat, blush, tongue, skin):
                               (-.005,.003), (.010,-.004), (.025,-.007), (.035,-.004)), .017),
         ):
             stitch(name+label, [(cx-sign*x, z+h) for x,h in coordinates], width, group)
-        patch("Round"+label, cx, z+.002, .030, .035, .009, mat, surprised, sides=16)
+        patch("Round"+label, cx, z+.002, .030, .035, .009, mat, surprised, sides=12)
         inlay("Heart"+label, [(cx+x,z+y) for x,y in lobe] +
               [(cx-x,z+y) for x,y in lobe[-2:0:-1]], rose, heart)
         for half, side in ((-1,"Left"), (1,"Right")):
@@ -467,7 +476,14 @@ def face(parent, mat, blush, tongue, skin):
         suffix = "" if group == idle else "Relaxed"
         tube(suffix+"OmegaSmile", points, [0.0145]*len(points), 0.60, mat, group, sides=8)
         for label, (x, z) in zip(("Left", "Right"), (profile[0], profile[-1])):
-            patch(suffix+"SmileTip"+label, x, z, .0135, .0135, .014, mat, group)
+            patch(suffix+"SmileTip"+label, x, z, .0135, .0135, .014, mat, group, sides=8)
+    inlay("ThirstyMouth", [(cx+.063*cos(a), cz-.009+.038*sin(a))
+                           for a in np.arange(16)*pi/8], mat, thirsty)
+    pink = material("Petal pink tongue", "FF8099", .88)
+    inlay("ThirstyTongue", [(cx+x, cz+y) for x,y in (
+        (-.032,-.023), (-.019,-.015), (0,-.013), (.019,-.015), (.032,-.023),
+        (.030,-.050), (.021,-.064), (.010,-.070), (-.010,-.070), (-.021,-.064),
+        (-.030,-.050))], pink, thirsty, .013)
     patch("HappyMouth", cx, cz-.012, .073, .054, .006, mat, happy)
     patch("HappyTongue", cx, cz-.037, .038, .017, .009, tongue, happy)
     stitch("CozySmile", [(cx+x, cz+z-.683)

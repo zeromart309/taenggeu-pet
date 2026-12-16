@@ -83,7 +83,7 @@ const focusPet = mountFocusPet(stageHost, scene, () => 'zh-CN', () => powerSaveS
 const teleFocus = document.getElementById('tele-focus')!;
 const focusLabels = {
   running: '专注中', paused: '已暂停', off: '关', complete: '完成欢呼',
-  enter: '挺身点头', think: '歪头思考', water: '探头提醒', stretch: '伸懒腰', eyes: '闭目养神',
+  enter: '挺身点头', think: '歪头思考', water: '口渴吐舌', stretch: '伸懒腰', eyes: '闭目养神',
   'water-done': '咕嘟喝水', 'stretch-done': '活动弹跳', 'eyes-done': '惬意微笑',
 };
 for (const id of ['start', 'toggle', 'stop', 'complete', 'think', 'water-done', 'water', 'stretch', 'eyes'] as const) {

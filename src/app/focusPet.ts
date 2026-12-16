@@ -66,7 +66,10 @@ export function mountFocusPet(host: HTMLElement, scene: TaenggeuStage, language:
     bubble.hidden = true;
   }
   function configure(h: Habit) {
-    if (showing === h) hide();
+    if (showing === h) {
+      if (h === 'water') scene.playFocusMotion(null);
+      hide();
+    }
     const pref = preference(h);
     clock.schedule(h, pref.enabled ? pref.minutes : 0, Date.now());
   }

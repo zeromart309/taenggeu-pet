@@ -16,6 +16,7 @@ export const BUILTIN_EXPRESSIONS: ExpressionMeta[] = [
   { id: 'grumpy', label: '傲娇鼓气', tag: '鼓气' },
   { id: 'heart', label: '爱心眼', tag: '心动' },
   { id: 'broken-heart', label: '碎心眼', tag: '心碎' },
+  { id: 'thirsty', label: '口渴吐舌', tag: '口渴' },
   { id: 'focused', label: '星芒专注眼', tag: '专注' },
   { id: 'sad', label: '委屈泪眼', tag: '委屈' },
   { id: 'closed', label: '闭眼打盹', tag: '打盹' },
