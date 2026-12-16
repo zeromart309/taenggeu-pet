@@ -18,7 +18,11 @@ fn matches_name(value: &str) -> bool {
     value
         .split(|c: char| c != '_' && !c.is_alphanumeric())
         .any(|part| {
-            part.eq_ignore_ascii_case("taeyeon") || matches!(part, "태연" | "金泰妍" | "泰妍")
+            part.eq_ignore_ascii_case("taeyeon")
+                || matches!(
+                    part,
+                    "태연" | "김태연" | "金泰妍" | "泰妍" | "太妍" | "金太妍"
+                )
         })
 }
 
@@ -256,6 +260,10 @@ mod tests {
         for name in [
             "feat. TaEyeOn",
             "태연 (TAEYEON)",
+            "김태연",
+            "太妍",
+            "金太妍 (TAEYEON)",
+            "金太妍、IU",
             "金泰妍、IU",
             "泰妍 & KEY",
         ] {
@@ -267,6 +275,8 @@ mod tests {
             "NotTaeyeon",
             "태연하다",
             "小泰妍",
+            "小太妍",
+            "金太妍粉丝",
             "taeyeon_fan",
         ] {
             assert!(!matches_name(name))

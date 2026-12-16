@@ -22,3 +22,11 @@ test('listening postpones natural sleep and respects forced quiet states', () =>
   pet.setPrivacy(true);
   assert.equal(pet.step(0, true).state, 'privacy');
 });
+
+test('localized artist names preserve the native starlight decision', () => {
+  for (const artist of ['太妍', '金太妍', '김태연']) {
+    const track = { playing: true, artist, title: 'INVU', app: 'Music', isTaeyeon: true };
+    assert.deepEqual(parseTrack(track), track);
+    assert.equal(parseTrack({ ...track, isTaeyeon: false }).isTaeyeon, false);
+  }
+});

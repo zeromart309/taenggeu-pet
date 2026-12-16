@@ -300,29 +300,49 @@ async function bootstrap(): Promise<void> {
   await scene.applySettings(settings);
 
   let track: Track | null = null;
-  let hovering = false;
   const bubble = document.createElement('div');
   bubble.className = 'now-playing';
+  bubble.hidden = true;
+  const title = document.createElement('span');
+  const artist = document.createElement('small');
+  bubble.append(title, artist);
   stageHost.append(bubble);
+
+  let anchorTimer: number | undefined;
+  function positionMusic() {
+    // Keep the hover target still while reading the expanded sticker.
+    if (bubble.classList.contains('expanded')) return;
+    const { x, y } = scene.getFeedbackAnchor();
+    bubble.style.right = `clamp(8px, ${(1 - x) * 100}% - 148px, 36%)`;
+    bubble.style.top = `clamp(7px, ${y * 100}% - 40px, 50%)`;
+  }
   function refreshMusic() {
     const active = settings.musicHeadphones && !privacyActive && !powerSaveActive
       && forcedPreview !== 'privacy' ? track : null;
-    scene.setMusicPlaying(!!active, !!active?.isTaeyeon && settings.taeyeonStars);
-    const label = active && [active.title, active.artist].filter(Boolean).join(' – ');
-    bubble.textContent = label ? `♫  ${translate('nowPlaying')} · ${label}` : '';
-    bubble.classList.toggle('visible', hovering && !!label);
+    const stars = !!active?.isTaeyeon && settings.taeyeonStars;
+    scene.setMusicPlaying(!!active, stars);
+    title.textContent = active?.title || active?.artist || '';
+    artist.textContent = active?.title ? active.artist : '';
+    bubble.hidden = !title.textContent;
+    bubble.classList.toggle('stars', stars);
+    if (bubble.hidden) {
+      bubble.classList.remove('expanded');
+      window.clearInterval(anchorTimer);
+      anchorTimer = undefined;
+    } else if (anchorTimer === undefined) {
+      positionMusic();
+      anchorTimer = window.setInterval(positionMusic, 100);
+    }
   }
   stageHost.addEventListener('pointermove', e => {
-    const hit = !!track && !e.buttons && scene.hitCharacter(e.clientX, e.clientY);
-    if (hit !== hovering) {
-      hovering = hit;
-      refreshMusic();
-    }
+    if (bubble.hidden) return;
+    // Hit-test without intercepting canvas drag or petting events.
+    const rect = bubble.getBoundingClientRect();
+    const overSticker = e.clientX >= rect.left && e.clientX <= rect.right
+      && e.clientY >= rect.top && e.clientY <= rect.bottom;
+    bubble.classList.toggle('expanded', !e.buttons && (overSticker || scene.hitCharacter(e.clientX, e.clientY)));
   });
-  stageHost.addEventListener('pointerleave', () => {
-    hovering = false;
-    refreshMusic();
-  });
+  stageHost.addEventListener('pointerleave', () => bubble.classList.remove('expanded'));
 
   let dismissedPermission = false;
   const updatePermissionBanner = (status: PermissionStatus) => {
