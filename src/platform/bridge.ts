@@ -30,6 +30,9 @@ export function defaultSettings(): AppSettings {
     petScale: 1.0,
     theme: 'system',
     language: 'system',
+    keyboardVolume: 1,
+    interactionVolume: .65,
+    soundProfile: 'cream',
     soundEnabled: false,
     opacity: 1.0,
     keyboardScale: 1.0,
@@ -108,6 +111,9 @@ function normalizeStageSettings(settings: AppSettings): AppSettings {
     mouseGap: normalizeMouseGap(settings.mouseGap),
     theme: settings.theme === 'dark' || settings.theme === 'light' ? settings.theme : 'system',
     language: normalizeLanguagePreference(settings.language),
+    keyboardVolume: Number.isFinite(settings.keyboardVolume) ? Math.min(1, Math.max(0, settings.keyboardVolume)) : 1,
+    interactionVolume: Number.isFinite(settings.interactionVolume) ? Math.min(1, Math.max(0, settings.interactionVolume)) : .65,
+    soundProfile: settings.soundProfile === 'walnut' || settings.soundProfile === 'thock' ? settings.soundProfile : 'cream',
     soundEnabled: settings.soundEnabled === true,
     opacity: clampOpacity(settings.opacity),
     keyboardLayout:
@@ -230,6 +236,7 @@ export type PreferencesPatch = Partial<Pick<AppSettings,
   | 'petScale' | 'scale' | 'keyboardScale' | 'mouseScale' | 'mouseGap' | 'opacity'
   | 'showMouseClickHints' | 'showMouseWheelHints' | 'showKeyBubbles' | 'keyboardHorizontal' | 'positionLocked'
   | 'cameraPreset' | 'keyboardLayout' | 'posture' | 'fpsCap'
+  | 'keyboardVolume' | 'interactionVolume' | 'soundProfile'
   | 'theme' | 'language' | 'soundEnabled' | 'alwaysOnTop' | 'clickThrough' | 'globalInputEnabled'
   | 'privacyPasswordGuard' | 'powerSaveFullscreen' | 'hideOnFullscreen' | 'musicHeadphones'
   | 'cursorEnabled' | 'cursorSkinMode' | 'cursorPresetId' | 'cursorSize' | 'cursorRestoreOnQuit' | 'cursorKeepTextBeam'

@@ -1333,3 +1333,13 @@
     flex-wrap: wrap;
   }
 }
+
+.focus-row label { display: flex; align-items: center; gap: 6px; }
+.focus-row input[type=number] {
+  width: 5em;
+  padding: 5px;
+  color: inherit;
+  background: transparent;
+  border: 1px solid currentColor;
+  border-radius: 8px;
+}

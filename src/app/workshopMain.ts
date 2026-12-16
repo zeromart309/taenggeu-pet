@@ -812,8 +812,8 @@ async function bootstrapWorkshop(): Promise<void> {
   };
 
   const syncSoundProfileSelect = () => {
-    const profile: SoundProfileId =
-      localStorage.getItem(SOUND_PROFILE_KEY) === 'walnut' ? 'walnut' : 'cream';
+    const stored = localStorage.getItem(SOUND_PROFILE_KEY);
+    const profile: SoundProfileId = stored === 'thock' || stored === 'walnut' ? stored : 'cream';
     soundProfileSelect.value = profile;
     scene.setSoundProfile(profile);
   };
@@ -983,7 +983,7 @@ async function bootstrapWorkshop(): Promise<void> {
     if (!canvasDownPos || e.button !== 0) return;
     const dist = Math.hypot(e.clientX - canvasDownPos.x, e.clientY - canvasDownPos.y);
     canvasDownPos = null;
-    if (dist < 4) scene.triggerDirectPet();
+    if (dist < 4) scene.triggerDirectPet(e);
   });
   window.addEventListener('pointerup', (e) => {
     if (e.button === 0 || e.button === 2) {
@@ -1119,7 +1119,7 @@ async function bootstrapWorkshop(): Promise<void> {
   });
 
   soundProfileSelect.addEventListener('change', () => {
-    const profile: SoundProfileId = soundProfileSelect.value === 'walnut' ? 'walnut' : 'cream';
+    const profile: SoundProfileId = soundProfileSelect.value === 'thock' ? 'thock' : soundProfileSelect.value === 'walnut' ? 'walnut' : 'cream';
     scene.setSoundProfile(profile);
     scene.triggerKeyDown(0x41);
     window.setTimeout(() => scene.triggerKeyUp(0x41), 95);

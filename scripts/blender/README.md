@@ -15,9 +15,9 @@ python3 scripts/blender/calibrate_reference.py --measure
 
 | GLB | 三角面 / 上限 | 装配点 |
 | --- | ---: | --- |
-| [常规原皮蛋](../../assets/models/taenggeu-fresh.glb) | 21,436 / 22,000 | `TaenggeuRoot` |
-| [全装烤蛋](../../assets/models/taenggeu-baked-egg.glb) | 33,724 / 34,000 | `TaenggeuRoot` |
-| [裸装烤蛋](../../assets/models/taenggeu-baked-naked.glb) | 21,436 / 22,000 | `TaenggeuRoot` |
+| [常规原皮蛋](../../assets/models/taenggeu-fresh.glb) | 21,712 / 22,000 | `TaenggeuRoot` |
+| [全装烤蛋](../../assets/models/taenggeu-baked-egg.glb) | 34,000 / 34,000 | `TaenggeuRoot` |
+| [裸装烤蛋](../../assets/models/taenggeu-baked-naked.glb) | 21,712 / 22,000 | `TaenggeuRoot` |
 | 奶黄锯齿壳 [常规](../../assets/models/parts/yellow-jagged-shell.glb) | 5,152 / 8,000 | `Slot_Shell` |
 | 波点壳帽 [常规](../../assets/models/parts/polka-dot-cap.glb) | 7,260 / 8,000 | `Anchor_HeadTop` |
 | [冬日椭圆眼镜](../../assets/models/parts/winter-glasses.glb) | 5,364 / 8,000 | `Anchor_EyeBridge` |
@@ -87,7 +87,7 @@ python3 scripts/blender/calibrate_reference.py --measure
 
 ## 动态表情
 
-三种基模的 `Slot_Face` 包含 `Expr_Idle`、`Expr_Closed`、`Expr_Happy`、`Expr_Cozy`、`Expr_Surprised`、`Expr_Shy`、`Expr_Grumpy` 七组表情，依据 `emoticon_pack_1.jpg` 和 `video-frames/teaser_1950768_sheet.jpg` 制作。默认显示待机脸与独立的 `SignatureMole`，其他表情与独立的 `CheekBlushLeft`、`CheekBlushRight` 由实时场景控制。GLB 的 `hiddenByDefault` 节点属性记录初始可见性。
+三种基模的 `Slot_Face` 包含 `Expr_Idle`、`Expr_Closed`、`Expr_Happy`、`Expr_Cozy`、`Expr_Surprised`、`Expr_Shy`、`Expr_Grumpy` 七组表情，依据 `emoticon_pack_1.jpg` 和 `video-frames/teaser_1950768_sheet.jpg` 制作。另有 Face Spin Figure 的 `Expr_Heart`、`Expr_BrokenHeart`、`Expr_Sad`，以及专注动作的 `Expr_Focused`、喝水提醒的 `Expr_Thirsty` 和两拍吞咽的 `Expr_Gulp`，共十三组。默认显示待机脸与独立的 `SignatureMole`，其他表情与独立的 `CheekBlushLeft`、`CheekBlushRight` 由实时场景控制。GLB 的 `hiddenByDefault` 节点属性记录初始可见性。
 
 | 版本 | 闭眼 | 开心与腮红 |
 | --- | --- | --- |

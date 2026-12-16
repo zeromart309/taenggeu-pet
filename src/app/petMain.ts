@@ -1,3 +1,6 @@
+import { actionLabel, mountFocusPet } from './focusPet';
+import { actions as focusActions, type Action } from '../state/focus';
+import { copy } from './focusCopy';
 import '../style.css';
 import { getVersion } from '@tauri-apps/api/app';
 import { applyTranslations, normalizeLanguagePreference, resolveLanguage, type Language } from '../i18n';
@@ -103,6 +106,16 @@ async function bootstrap(): Promise<void> {
     button.dataset.i18n = label;
     cameraGroup.append(button);
   }
+  const focusButtons = focusActions.map(action => {
+    const button = document.createElement('button');
+    button.className = 'menu-item';
+    button.onclick = () => {
+      closeMenu(true);
+      focus.command(action);
+    };
+    return button;
+  });
+  menu.append(...focusButtons);
   const menuItems = [...menu.querySelectorAll<HTMLButtonElement>('button:not([hidden])')];
   for (const button of menuItems) {
     button.setAttribute('role', button.dataset.cameraPreset
@@ -115,6 +128,9 @@ async function bootstrap(): Promise<void> {
   const applyLocale = () => {
     document.documentElement.lang = language;
     applyTranslations(document, translate);
+    focusButtons.forEach((button, i) => {
+      button.textContent = copy[language].focus + ' · ' + actionLabel(language, focusActions[i]);
+    });
     if (!actionError.hidden) actionError.textContent = translate('actionError');
   };
   applyLocale();
@@ -337,7 +353,12 @@ async function bootstrap(): Promise<void> {
     window.setInterval(checkAchievements, 5000);
   }
   const scene = await createStage(stageHost, { orbit: !isTauriRuntime, soundPreferences: true });
+  scene.setStrokingEnabled(true);
   await scene.applySettings(settings);
+  const focus = mountFocusPet(stageHost, scene, () => language,
+    () => privacyActive || powerSaveActive || forcedPreview === 'privacy' || document.hidden,
+    async () => isTauriRuntime && invoke<boolean>('reminders_muted'));
+  if (isTauriRuntime) await listen<Action>('taeng-focus', e => focus.command(e.payload));
 
   let dismissedPermission = false;
   const updatePermissionBanner = (status: PermissionStatus) => {
@@ -430,6 +451,7 @@ async function bootstrap(): Promise<void> {
       powerSaveActive = !powerSaveActive;
       sleepBtn.classList.toggle('active', powerSaveActive);
       scene.setPowerSave(powerSaveActive);
+      void focus.tick();
     });
   }
 
@@ -441,6 +463,7 @@ async function bootstrap(): Promise<void> {
       clearFeedback();
     }
     scene.setPrivacy(active);
+    void focus.tick();
   }
 
   if (isTauriRuntime) {
@@ -517,6 +540,7 @@ async function bootstrap(): Promise<void> {
     onPowerSave: (payload) => {
       powerSaveActive = payload.active;
       scene.setPowerSave(powerSaveActive);
+      void focus.tick();
       powerSaveStatus = payload;
       syncStatus();
     },
@@ -528,6 +552,7 @@ async function bootstrap(): Promise<void> {
         clearFeedback();
       }
       scene.setForcedPreview(forcedPreview);
+      void focus.tick();
     },
   });
   void runAction(() => syncCursor(settings));
@@ -638,8 +663,8 @@ async function bootstrap(): Promise<void> {
     });
 
     if (e.button !== 0 || isOverlay) return;
-    if (hit.hit) scene.triggerDirectPet();
-    if (!accepted) return;
+    if (!accepted && rejectReason !== 'position_locked') return;
+    if (!hit.hit || dragInProgress || dragPointerId !== null) return;
 
     const now = performance.now();
     dragStartPos = { x: e.clientX, y: e.clientY };
@@ -657,7 +682,7 @@ async function bootstrap(): Promise<void> {
     if (!dragInProgress) {
       syncHoverState(e.clientX, e.clientY, e.target);
     }
-    if (!dragStartPos || !isTauriRuntime || settings.positionLocked || dragInProgress) return;
+    if (e.pointerId !== dragPointerId || !dragStartPos || !isTauriRuntime || settings.positionLocked || dragInProgress) return;
     const now = performance.now();
     if (lastDragSample) {
       const dtSec = Math.max(0.008, (now - lastDragSample.t) / 1000);
@@ -732,9 +757,14 @@ async function bootstrap(): Promise<void> {
   });
 
   const finishPointerAttempt = (kind: 'pointer.up' | 'pointer.cancel', e?: PointerEvent) => {
+    if (e && e.pointerId !== dragPointerId) return;
     const distFromStart = dragStartPos && e
       ? Number(Math.hypot(e.clientX - dragStartPos.x, e.clientY - dragStartPos.y).toFixed(2))
       : null;
+    if (kind === 'pointer.up' && e && distFromStart !== null && distFromStart <= 5
+      && scene.hitTestInteractive(e.clientX, e.clientY).target === 'character') {
+      scene.triggerDirectPet(e);
+    }
     if (dragStartPos || dragInProgress) {
       logDragDebug(kind, {
         button: e?.button ?? null,
@@ -780,6 +810,7 @@ async function bootstrap(): Promise<void> {
         button.setAttribute('aria-checked', String(button.dataset.cameraPreset === settings.cameraPreset));
       }
     }
+    scene.setStrokingEnabled(false);
     menu.classList.remove('hidden');
     stageHost.setAttribute('aria-expanded', 'true');
     menu.scrollTop = 0;
@@ -789,6 +820,7 @@ async function bootstrap(): Promise<void> {
   const closeMenu = (restoreFocus = false) => {
     if (menu.classList.contains('hidden')) return;
     menu.classList.add('hidden');
+    scene.setStrokingEnabled(true);
     stageHost.setAttribute('aria-expanded', 'false');
     if (restoreFocus) stageHost.focus({ preventScroll: true });
   };
@@ -829,6 +861,13 @@ async function bootstrap(): Promise<void> {
       track(await MenuItem.new({ text: label(key), action: () => void runAction(action) }));
 
     try {
+      const entries = [];
+      for (const action of focusActions) {
+        entries.push(track(await MenuItem.new({
+          text: actionLabel(locale, action), action: () => focus.command(action),
+        })));
+      }
+      const focusMenu = track(await Submenu.new({ text: copy[locale].focus, items: entries }));
       const settingsItem = await item('openSettings', openSettings);
       const presetItems = [];
       for (const preset of BUILTIN_PRESETS) {
@@ -855,7 +894,7 @@ async function bootstrap(): Promise<void> {
       const positionLock = await item('lockPosition', () => applyPreferences({ positionLocked: !settings.positionLocked }));
       const hide = await item('hidePet', () => invoke<void>('toggle_pet_visibility'));
       const menu = track(await Menu.new({
-        items: [settingsItem, skins, cameraMenu, workshop, { item: 'Separator' }, clickThrough, positionLock, hide],
+        items: [settingsItem, focusMenu, skins, cameraMenu, workshop, { item: 'Separator' }, clickThrough, positionLock, hide],
       }));
       return { language: locale, collectionKey, menu, clickThrough, positionLock, cameras, resources };
     } catch (error) {
@@ -869,6 +908,7 @@ async function bootstrap(): Promise<void> {
       showMenu(x, y);
       return;
     }
+    scene.setStrokingEnabled(false);
     const request = ++nativePopupRequest;
     nativePopup = nativePopup.then(async () => {
       const locale = language;
@@ -894,6 +934,8 @@ async function bootstrap(): Promise<void> {
         actionError.textContent = translate('actionError');
         actionError.hidden = false;
       }
+    }).finally(() => {
+      if (request === nativePopupRequest) scene.setStrokingEnabled(true);
     });
   };
 

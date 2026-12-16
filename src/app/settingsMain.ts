@@ -1,3 +1,4 @@
+import { mountFocusSettings } from "./focusSettings";
 import '../settings.css';
 import { bindUsageSettings } from './usageSettings';
 import { bindBackupSettings } from './backupSettings';
@@ -50,7 +51,7 @@ import {
 } from './updateNotes';
 
 type SettingKey = keyof PreferencesPatch;
-type ScaleKey = 'scale' | 'petScale' | 'keyboardScale' | 'mouseScale' | 'mouseGap' | 'opacity';
+type ScaleKey = 'keyboardVolume' | 'interactionVolume' | 'scale' | 'petScale' | 'keyboardScale' | 'mouseScale' | 'mouseGap' | 'opacity';
 type ToggleKey = 'showMouseClickHints' | 'showMouseWheelHints' | 'showKeyBubbles' | 'keyboardHorizontal'
   | 'positionLocked' | 'clickThrough' | 'alwaysOnTop' | 'soundEnabled' | 'globalInputEnabled'
   | 'privacyPasswordGuard' | 'powerSaveFullscreen' | 'hideOnFullscreen' | 'musicHeadphones'
@@ -69,6 +70,7 @@ let saved = defaults;
 let pending: PreferencesPatch = {};
 let inFlight: PreferencesPatch | null = null;
 let settingsRevision = 0;
+const renderFocus = mountFocusSettings();
 let language = resolveLanguage(defaults.language);
 let translate = createDesktopTranslator(language);
 let errorKey = '';
@@ -129,6 +131,7 @@ function render(): void {
 
 function translatePage(): void {
   document.documentElement.lang = language;
+  renderFocus(language);
   applyTranslations(document, translate);
   if (errorKey) errorMessage.textContent = translate(errorKey);
   if (permissions) translatePermissionStatus(permissions);
@@ -166,7 +169,7 @@ function change<K extends SettingKey>(key: K, value: AppSettings[K]): void {
   void savePending();
 }
 
-function addRange(key: ScaleKey, min: number, max: number): void {
+function addRange(key: ScaleKey, min: number, max: number, panel = 'size-controls'): void {
   const row = document.createElement('div');
   row.className = 'settings-row settings-range';
   const label = document.createElement('label');
@@ -193,7 +196,7 @@ function addRange(key: ScaleKey, min: number, max: number): void {
     input.setAttribute('aria-valuetext', `${percent}%`);
   });
   row.append(label, value, input, reset);
-  document.getElementById('size-controls')!.append(row);
+  document.getElementById(panel)!.append(row);
 }
 
 function addSelect<K extends SettingKey>(
@@ -890,6 +893,9 @@ async function bootstrap(): Promise<void> {
   addToggle('feedback-controls', 'showKeyBubbles', 'showKeyBubbles', 'showKeyBubblesHint');
   addToggle('feedback-controls', 'keyboardHorizontal', 'keyboardHorizontal', 'keyboardHorizontalHint');
   addToggle('sound-controls', 'soundEnabled', 'sound', 'soundEnabledHint');
+  addSelect('sound-controls', 'soundProfile', [['cream', 'creamSound'], ['walnut', 'walnutSound'], ['thock', 'thockSound']]);
+  addRange('keyboardVolume', 0, 100, 'sound-controls');
+  addRange('interactionVolume', 0, 100, 'sound-controls');
   if (isTauriRuntime) addToggle('sound-controls', 'musicHeadphones', 'musicHeadphones', 'musicHeadphonesHint');
 
   translatePage();

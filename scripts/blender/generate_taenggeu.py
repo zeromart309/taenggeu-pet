@@ -43,7 +43,7 @@ TRIANGLE_LIMITS = {
     "music-headphones": 8000,
     "taenggeu-mouse": 7500,
 }
-EXPRESSIONS = ("Idle", "Closed", "Happy", "Cozy", "Surprised", "Shy", "Grumpy")
+EXPRESSIONS = ("Idle", "Closed", "Happy", "Cozy", "Surprised", "Shy", "Grumpy", "Heart", "BrokenHeart", "Sad", "Focused", "Thirsty", "Gulp")
 PALETTE = {
     "fresh": ("FEFCF8", "FBE7AA", "130F0E"),
     "baked": ("DDA36D", "B06424", "522A17"),
@@ -380,9 +380,9 @@ def face(parent, mat, blush, tongue, skin):
         hit, _, _, _ = surface.ray_cast(Vector((x,-1,z)), Vector((0,1,0)))
         return hit.y if hit is not None else front(x, z)
 
-    idle, closed, happy, cozy, surprised, shy, grumpy = (
+    idle, closed, happy, cozy, surprised, shy, grumpy, heart, broken, sad, focused, thirsty, gulp = (
         empty("Expr_"+name, parent) for name in EXPRESSIONS)
-    for group in (closed, happy, cozy, surprised, shy, grumpy):
+    for group in (closed, happy, cozy, surprised, shy, grumpy, heart, broken, sad, focused, thirsty, gulp):
         group["hiddenByDefault"] = True
 
     def stroke(name, profile, width, group):
@@ -390,7 +390,7 @@ def face(parent, mat, blush, tongue, skin):
         radii = [width] * len(points)
         radii[0] *= .35
         radii[-1] *= .35
-        return tube(name, points, radii, .60, mat, group, sides=10)
+        return tube(name, points, radii, .60, mat, group, sides=8)
 
     def stitch(name, profile, width, group, loop=False):
         # Project the entire cross-section, including its buried edges, onto the plush.
@@ -401,9 +401,9 @@ def face(parent, mat, blush, tongue, skin):
             points[-1] = (points[-1][0], .002, points[-1][2])
             radii[0] *= .25
             radii[-1] *= .25
-        tube(name, points, radii, .63, mat, group, closed=loop, sides=8, surface=face_front)
+        tube(name, points, radii, .63, mat, group, closed=loop, sides=6, surface=face_front)
 
-    def patch(name, cx, cz, width, height, depth, material, group, sides=20):
+    def patch(name, cx, cz, width, height, depth, material, group, sides=14):
         rows = []
         for scale, lift in ((1, -.003), (1, depth*.65), (.70, depth), (.001, depth)):
             rows.append([(x, face_front(x,z)-lift, z)
@@ -425,11 +425,51 @@ def face(parent, mat, blush, tongue, skin):
     ), steps=5))
     crescent = ((-.047,-.006), (-.027,.039), (.008,.039), (.033,.003))
     cozy_eye = [*bezier_path((crescent,), steps=11), crescent[-1]]
+    # Thin, surface-projected felt inlays keep the extra faces within the GLB budget.
+    rose = material("Rose felt", "F84165", .82)
+    tear = material("Tear rim", "72CBFA", .42)
+    glint = material("Tear glint", "FFFFFF", .32)
+
+    def inlay(name, contour, color, group, lift=.007):
+        vertices = [(x, face_front(x,z)-lift, z) for x,z in contour]
+        indices = list(range(len(vertices)))
+        if sum(x*v-u*y for (x,y),(u,v) in zip(contour, contour[1:]+contour[:1])) < 0:
+            indices.reverse()
+        n = len(vertices)
+        vertices.extend((x, face_front(x,z)+.002, z) for x,z in contour)
+        faces = [indices, [i+n for i in reversed(indices)]]
+        faces.extend((j,i,i+n,j+n) for i,j in zip(indices, indices[1:]+indices[:1]))
+        ob = mesh(name, vertices, faces, color, group)
+        for polygon in ob.data.polygons:
+            polygon.use_smooth = False
+
+    lobe = list(bezier_path((
+        ((0,.026), (.020,.065), (.062,.049), (.058,.013)),
+        ((.058,.013), (.056,-.014), (.019,-.038), (0,-.054)),
+    ), steps=8)) + [(0,-.054)]
+    pupil = material("Focused black felt", "130F0E", .84)
+    starlight = material("Focused starlight", "FFF7D6", .52)
+    star = [(0,.036), (.010,.010), (.033,0), (.010,-.010),
+            (0,-.036), (-.010,-.010), (-.033,0), (-.010,.010)]
     for sign, label in ((-1, "EyeLeft"), (1, "EyeRight")):
         cx, z = point("left_eye" if sign < 0 else "right_eye")
         xs, zs = (.94, .96)
         appliqué(label, [(cx+sign*x*xs, z+h*zs) for x,h in outline],
                  (cx, z), idle, mat, face_front)
+        # Pinched > < eyes, mirrored toward the little drinking mouth.
+        squeeze = ((.032,.039), (-.044,.008), (-.044,-.008),
+                   (.032,-.039), (.043,-.020), (-.004,0))
+        inlay("Gulp"+label, [(cx+sign*x,z+y) for x,y in squeeze], mat, gulp)
+        # Heavy, outward-drooping lids.
+        lid = ((-.036,.015), (-.016,.016), (.014,.006), (.045,.004),
+               (.032,-.009), (.022,-.012), (.018,-.026), (.005,-.035),
+               (-.015,-.033), (-.029,-.021))
+        inlay("ThirstyLid"+label, [(cx+sign*x,z+y) for x,y in lid], mat, thirsty)
+        # Keep both layers on the same blink and gaze pivot.
+        eye = empty("Focused"+label, focused)
+        inlay("FocusedPupil"+label[3:], [(cx+.052*cos(a), z+.054*sin(a))
+                                        for a in np.arange(16)*pi/8], pupil, eye)
+        inlay("FocusedStar"+label[3:], [(cx+x, z+y) for x,y in star], starlight, eye, .012)
         arc = [(-.048,.020), (-.039,.011), (-.030,.015), (-.023,.001),
                (-.012,-.010), (0,-.014), (.014,-.010), (.026,0), (.037,.016)]
         squint = [(-.045,.031), (-.032,.022), (-.014,.013), (.004,.004),
@@ -445,7 +485,29 @@ def face(parent, mat, blush, tongue, skin):
                               (-.005,.003), (.010,-.004), (.025,-.007), (.035,-.004)), .017),
         ):
             stitch(name+label, [(cx-sign*x, z+h) for x,h in coordinates], width, group)
-        patch("Round"+label, cx, z+.002, .030, .035, .009, mat, surprised, sides=16)
+        patch("Round"+label, cx, z+.002, .030, .035, .009, mat, surprised, sides=12)
+        inlay("Heart"+label, [(cx+x,z+y) for x,y in lobe] +
+              [(cx-x,z+y) for x,y in lobe[-2:0:-1]], rose, heart)
+        for half, side in ((-1,"Left"), (1,"Right")):
+            edge = [(cx+half*(x+.007), z+y) for x,y in lobe]
+            edge.extend((cx+half*.007+x,z+y) for x,y in
+                        ((.010,-.013), (-.009,-.005), (.007,.013)))
+            inlay("Broken"+label+side, edge, rose, broken)
+
+        def eye_detail(name, points, color, lift):
+            inlay(name+label, [(cx+sign*x,z+y) for x,y in points], color, sad, lift)
+
+        eye_detail("Downcast", list(bezier_path((
+            ((-.038,.036), (-.015,.032), (.017,.013), (.049,.017)),
+            ((.049,.017), (.041,.008), (.039,.008), (.039,-.004)),
+            ((.039,-.004), (.035,-.055), (-.059,-.048), (-.038,.036)),
+        ), steps=8)), mat, .007)
+        eye_detail("Tears", list(bezier_path((
+            ((-.032,-.022), (-.014,-.012), (.024,-.010), (.037,-.016)),
+            ((.037,-.016), (.031,-.045), (-.021,-.046), (-.032,-.022)),
+        ), steps=7)), tear, .012)
+        for name, x, y, r in (("Catchlight",-.017,.009,.010), ("Dew",.014,-.024,.006)):
+            eye_detail(name, [(x+r*cos(a),y+r*sin(a)) for a in np.arange(10)*pi/5], glint, .015)
         cheek = patch("CheekBlush"+label[3:], cx+sign*.077, z-.121, .051, .028, .003, blush, parent)
         cheek["hiddenByDefault"] = True
     # A compact embroidered W with a shallow central peak and pill-shaped tips.
@@ -459,11 +521,22 @@ def face(parent, mat, blush, tongue, skin):
     profile = [(cx+x*1.12, cz+(z-.683)*1.24)
                for x,z in [*bezier_path(knots, steps=5), knots[-1][-1]]]
     points = [(x, face_front(x,z)-0.005, z) for x,z in profile]
+    stitch("FocusedMouth", [(cx+x*1.12, cz+(z-.683)*1.24)
+                            for x,z in [*bezier_path(knots, steps=2), knots[-1][-1]]], .0145, focused)
     for group in (idle, closed):
         suffix = "" if group == idle else "Relaxed"
-        tube(suffix+"OmegaSmile", points, [0.0145]*len(points), 0.60, mat, group, sides=10)
+        tube(suffix+"OmegaSmile", points, [0.0145]*len(points), 0.60, mat, group, sides=8)
         for label, (x, z) in zip(("Left", "Right"), (profile[0], profile[-1])):
-            patch(suffix+"SmileTip"+label, x, z, .0135, .0135, .014, mat, group)
+            patch(suffix+"SmileTip"+label, x, z, .0135, .0135, .014, mat, group, sides=8)
+    inlay("GulpMouth", [(cx+.033*cos(a), cz-.006+.038*sin(a))
+                        for a in np.arange(12)*pi/6], mat, gulp)
+    inlay("ThirstyMouth", [(cx+.063*cos(a), cz-.009+.038*sin(a))
+                           for a in np.arange(16)*pi/8], mat, thirsty)
+    pink = material("Petal pink tongue", "FF8099", .88)
+    inlay("ThirstyTongue", [(cx+x, cz+y) for x,y in (
+        (-.032,-.023), (-.019,-.015), (0,-.013), (.019,-.015), (.032,-.023),
+        (.030,-.050), (.021,-.064), (.010,-.070), (-.010,-.070), (-.021,-.064),
+        (-.030,-.050))], pink, thirsty, .013)
     patch("HappyMouth", cx, cz-.012, .073, .054, .006, mat, happy)
     patch("HappyTongue", cx, cz-.037, .038, .017, .009, tongue, happy)
     stitch("CozySmile", [(cx+x, cz+z-.683)
@@ -477,14 +550,21 @@ def face(parent, mat, blush, tongue, skin):
         (-.058,-.016), (-.045,-.009), (-.031,.010), (-.023,.013), (-.014,.005),
         (0,-.008), (.014,.005), (.023,.013), (.031,.010), (.045,-.009), (.058,-.016))],
         .012, grumpy)
+    stitch("HeartOmega", profile, .0145, heart)
+    stitch("BrokenPout", [(cx+x,cz+y) for x,y in (
+        (-.064,-.009), (-.051,-.006), (-.030,.009), (0,-.003),
+        (.030,.009), (.051,-.006), (.064,-.009))], .013, broken)
+    stitch("SadPout", [(cx+x,cz+y) for x,y in (
+        (-.049,-.015), (-.038,-.011), (-.019,.003), (0,.009),
+        (.019,.003), (.038,-.011), (.049,-.015))], .013, sad)
     x, z = point("mole")
-    oval("SignatureMole", (x,face_front(x,z)-.003,z), (.009,.006,.0095), mat, parent)
+    oval("SignatureMole", (x,face_front(x,z)-.003,z), (.009,.006,.0095), mat, parent, trim=True)
 
 
 def render_expression(root, expression="Idle", blush=False):
     for ob in root.children_recursive:
         if ob.name.startswith("Expr_"):
-            for detail in ob.children:
+            for detail in ob.children_recursive:
                 detail.hide_render = ob.name != "Expr_"+expression
         elif ob.name.startswith("CheekBlush"):
             ob.hide_render = not blush
@@ -1458,7 +1538,7 @@ def main():
                     render(scene, camera, filename+"-closed", 0,.10)
                     if variant == "fresh":
                         for expression in EXPRESSIONS[3:]:
-                            render_expression(root, expression, blush=expression == "Shy")
+                            render_expression(root, expression, blush=expression in ("Shy", "Focused", "Gulp"))
                             render(scene, camera, filename+"-"+expression.lower(), 0,.10)
                     render_expression(root)
                 floor.hide_render = scene.render.film_transparent = True

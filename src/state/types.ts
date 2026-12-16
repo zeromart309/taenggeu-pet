@@ -2,6 +2,7 @@ import type { LanguagePreference } from '../i18n';
 
 export type { LanguagePreference } from '../i18n';
 
+export type Zone = 'head' | 'cheek' | 'belly' | 'feet';
 export type ThemePreference = 'system' | 'light' | 'dark';
 export type KeyboardLayoutId = '65' | '75' | '108';
 export type CameraPresetId =
@@ -17,7 +18,7 @@ export type CameraPresetId =
   | 'low-angle';
 export type BodyVariantId = 'regular';
 export type PostureId = 'standing' | 'sitting' | 'auto';
-export type SoundProfileId = 'cream' | 'walnut';
+export type SoundProfileId = 'cream' | 'walnut' | 'thock';
 export type CursorSkinMode = 'follow-pet' | 'preset';
 export type CursorPresetId =
   | 'classic-fresh-cursor'
@@ -31,7 +32,13 @@ export type ExpressionId =
   | 'cozy'
   | 'surprised'
   | 'shy'
-  | 'grumpy';
+  | 'grumpy'
+  | 'heart'
+  | 'broken-heart'
+  | 'sad'
+  | 'focused'
+  | 'thirsty'
+  | 'gulp';
 
 export type WorkshopSlotId =
   | 'body_finish'
@@ -61,6 +68,9 @@ export interface AppSettings {
   petScale: number;
   theme: ThemePreference;
   language: LanguagePreference;
+  keyboardVolume: number;
+  interactionVolume: number;
+  soundProfile: SoundProfileId;
   soundEnabled: boolean;
   opacity: number;
   keyboardScale: number;

@@ -1,3 +1,4 @@
+import type { FocusMotion } from '../state/petStateMachine';
 import type {
   AppSettings,
   CameraPresetId,
@@ -30,6 +31,10 @@ export interface InteractiveHitResult {
 }
 
 export interface TaenggeuStage {
+  focusHud?: {
+    position(x: number, y: number, radius: number): void;
+    progress(): number;
+  };
   getDomElement(): HTMLCanvasElement;
   hitTestInteractive(clientX: number, clientY: number): InteractiveHitResult;
   getKeyBubbleLabel(vk: number, macOS: boolean): string | undefined;
@@ -55,7 +60,10 @@ export interface TaenggeuStage {
   triggerMouseUp(button?: string): void;
   triggerMouseWheel(delta: number): void;
   triggerMouseClick(): void;
-  triggerDirectPet(): void;
+  setFocused(active: boolean): void;
+  playFocusMotion(motion: FocusMotion | null): void;
+  setStrokingEnabled(enabled: boolean): void;
+  triggerDirectPet(event?: PointerEvent): void;
   applySettings(settings: AppSettings): Promise<void>;
   applyTints(settings: AppSettings): void;
   dispose(): void;
