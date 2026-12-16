@@ -54,7 +54,7 @@ type SettingKey = keyof PreferencesPatch;
 type ScaleKey = 'keyboardVolume' | 'interactionVolume' | 'scale' | 'petScale' | 'keyboardScale' | 'mouseScale' | 'mouseGap' | 'opacity';
 type ToggleKey = 'showMouseClickHints' | 'showMouseWheelHints' | 'showKeyBubbles' | 'keyboardHorizontal'
   | 'positionLocked' | 'clickThrough' | 'alwaysOnTop' | 'soundEnabled' | 'globalInputEnabled'
-  | 'privacyPasswordGuard' | 'powerSaveFullscreen' | 'hideOnFullscreen' | 'musicHeadphones'
+  | 'privacyPasswordGuard' | 'powerSaveFullscreen' | 'hideOnFullscreen' | 'musicHeadphones' | 'taeyeonStars'
   | 'cursorEnabled' | 'cursorRestoreOnQuit' | 'cursorKeepTextBeam';
 
 const defaults = defaultSettings();
@@ -897,6 +897,7 @@ async function bootstrap(): Promise<void> {
   addRange('keyboardVolume', 0, 100, 'sound-controls');
   addRange('interactionVolume', 0, 100, 'sound-controls');
   if (isTauriRuntime) addToggle('sound-controls', 'musicHeadphones', 'musicHeadphones', 'musicHeadphonesHint');
+  if (isTauriRuntime) addToggle('sound-controls', 'taeyeonStars', 'taeyeonStars', 'taeyeonStarsHint');
 
   translatePage();
   window.addEventListener('languagechange', render);

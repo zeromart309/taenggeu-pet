@@ -373,7 +373,7 @@ export class PetStateMachine {
     this.onActivity();
   }
 
-  public step(dt: number): PetStateSnapshot {
+  public step(dt: number, listening = false): PetStateSnapshot {
     this.elapsed += dt;
     this.typingHeat = Math.max(0, this.typingHeat - dt * 0.85);
     this.petBounce = Math.max(0, this.petBounce - dt * 2.8);
@@ -390,7 +390,7 @@ export class PetStateMachine {
       state = 'privacy';
     } else if (this.forcedPreview) {
       state = this.forcedPreview;
-    } else if (this.powerSaveActive || (!concentrating && !this.expressionPreview && idleSeconds >= 42)) {
+    } else if (this.powerSaveActive || (!listening && !concentrating && !this.expressionPreview && idleSeconds >= 42)) {
       state = 'sleep';
     } else if (!this.activeReaction() && this.elapsed < this.pettingUntil) {
       state = 'petting';
@@ -550,7 +550,7 @@ export class PetStateMachine {
         this.nextBlink = this.elapsed + 2.6 + Math.random() * 3.2;
       }
     }
-    const dozeClose = naturallyIdle && idleSeconds >= 12
+    const dozeClose = !listening && naturallyIdle && idleSeconds >= 12
       ? Math.min(1, (idleSeconds - 12) / 6)
       : 0;
 

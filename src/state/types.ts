@@ -88,6 +88,7 @@ export interface AppSettings {
   powerSaveFullscreen: boolean;
   hideOnFullscreen: boolean;
   musicHeadphones: boolean;
+  taeyeonStars: boolean;
   skinDirectory: string | null;
   keyboardLayout: KeyboardLayoutId;
   cameraPreset: CameraPresetId;

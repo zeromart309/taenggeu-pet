@@ -1,6 +1,7 @@
 import { actionLabel, mountFocusPet } from './focusPet';
 import { actions as focusActions, type Action } from '../state/focus';
 import { copy } from './focusCopy';
+import { parseTrack, type Track } from '../state/music';
 import '../style.css';
 import { getVersion } from '@tauri-apps/api/app';
 import { applyTranslations, normalizeLanguagePreference, resolveLanguage, type Language } from '../i18n';
@@ -360,6 +361,51 @@ async function bootstrap(): Promise<void> {
     async () => isTauriRuntime && invoke<boolean>('reminders_muted'));
   if (isTauriRuntime) await listen<Action>('taeng-focus', e => focus.command(e.payload));
 
+  let track: Track | null = null;
+  const bubble = document.createElement('div');
+  bubble.className = 'now-playing';
+  bubble.hidden = true;
+  const title = document.createElement('span');
+  const artist = document.createElement('small');
+  bubble.append(title, artist);
+  stageHost.append(bubble);
+
+  let anchorTimer: number | undefined;
+  function positionMusic() {
+    // Keep the hover target still while reading the expanded sticker.
+    if (bubble.classList.contains('expanded')) return;
+    const { x, y } = scene.getFeedbackAnchor();
+    stageHost.style.setProperty('--sticker-right', `clamp(8px, ${(1 - x) * 100}% - 148px, 36%)`);
+    stageHost.style.setProperty('--sticker-top', `clamp(7px, ${y * 100}% - 40px, 50%)`);
+  }
+  function refreshMusic() {
+    const active = settings.musicHeadphones && !privacyActive && !powerSaveActive
+      && forcedPreview !== 'privacy' ? track : null;
+    const stars = !!active?.isTaeyeon && settings.taeyeonStars;
+    scene.setMusicPlaying(!!active, stars);
+    title.textContent = active?.title || active?.artist || '';
+    artist.textContent = active?.title ? active.artist : '';
+    bubble.hidden = !title.textContent;
+    bubble.classList.toggle('stars', stars);
+    if (bubble.hidden) {
+      bubble.classList.remove('expanded');
+      window.clearInterval(anchorTimer);
+      anchorTimer = undefined;
+    } else if (anchorTimer === undefined) {
+      positionMusic();
+      anchorTimer = window.setInterval(positionMusic, 100);
+    }
+  }
+  stageHost.addEventListener('pointermove', e => {
+    if (bubble.hidden) return;
+    // Hit-test without intercepting canvas drag or petting events.
+    const rect = bubble.getBoundingClientRect();
+    const overSticker = e.clientX >= rect.left && e.clientX <= rect.right
+      && e.clientY >= rect.top && e.clientY <= rect.bottom;
+    bubble.classList.toggle('expanded', !e.buttons && (overSticker || scene.hitTestInteractive(e.clientX, e.clientY).target === 'character'));
+  });
+  stageHost.addEventListener('pointerleave', () => bubble.classList.remove('expanded'));
+
   let dismissedPermission = false;
   const updatePermissionBanner = (status: PermissionStatus) => {
     if (isTauriRuntime && settings.globalInputEnabled && !status.ready && !dismissedPermission) {
@@ -412,6 +458,7 @@ async function bootstrap(): Promise<void> {
     settings = next;
     void runAction(() => syncCursor(next));
     syncPresentation();
+    refreshMusic();
     if (!menu.classList.contains('hidden')) positionMenu();
     updatePermissionBanner(currentPerms);
     if (settings !== next || appliedSettings === next) return;
@@ -452,6 +499,7 @@ async function bootstrap(): Promise<void> {
       sleepBtn.classList.toggle('active', powerSaveActive);
       scene.setPowerSave(powerSaveActive);
       void focus.tick();
+      refreshMusic();
     });
   }
 
@@ -464,17 +512,22 @@ async function bootstrap(): Promise<void> {
     }
     scene.setPrivacy(active);
     void focus.tick();
+    refreshMusic();
   }
 
   if (isTauriRuntime) {
     let revision = 0;
-    void listen<boolean>('taeng-music-playing', ({ payload }) => {
+    void listen<unknown>('taeng-music-playing', ({ payload }) => {
       revision++;
-      scene.setMusicPlaying(payload);
+      track = parseTrack(payload);
+      refreshMusic();
     }).then(async () => {
       const before = revision;
-      const playing = await invoke<boolean>('get_music_playing');
-      if (before === revision) scene.setMusicPlaying(playing);
+      const playing = await invoke<unknown>('get_music_playing');
+      if (before === revision) {
+        track = parseTrack(playing);
+        refreshMusic();
+      }
     }).catch(console.error);
   }
 
@@ -541,6 +594,7 @@ async function bootstrap(): Promise<void> {
       powerSaveActive = payload.active;
       scene.setPowerSave(powerSaveActive);
       void focus.tick();
+      refreshMusic();
       powerSaveStatus = payload;
       syncStatus();
     },
@@ -553,6 +607,7 @@ async function bootstrap(): Promise<void> {
       }
       scene.setForcedPreview(forcedPreview);
       void focus.tick();
+      refreshMusic();
     },
   });
   void runAction(() => syncCursor(settings));
@@ -672,7 +727,7 @@ async function bootstrap(): Promise<void> {
     lastDragSample = { x: e.clientX, y: e.clientY, t: now };
     dragVelocity = { vx: 0, vy: 0 };
     try {
-      stageHost.setPointerCapture(e.pointerId);
+      if (isTauriRuntime) stageHost.setPointerCapture(e.pointerId);
     } catch {
       // Ignore if pointer capture is unavailable.
     }
@@ -941,6 +996,7 @@ async function bootstrap(): Promise<void> {
 
   window.addEventListener('languagechange', () => {
     syncPresentation();
+    refreshMusic();
     if (!menu.classList.contains('hidden')) positionMenu();
   });
 

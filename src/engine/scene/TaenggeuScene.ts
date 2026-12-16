@@ -404,8 +404,8 @@ export class TaenggeuScene implements TaenggeuStage {
     );
   }
 
-  public setMusicPlaying(playing: boolean): void {
-    this.setMusicMode(playing ? 'normal' : 'off');
+  public setMusicPlaying(playing: boolean, stars = false): void {
+    this.setMusicMode(playing ? (stars ? 'taeyeon' : 'normal') : 'off');
   }
 
   public setMusicMode(mode: MusicMode, bpm?: number): void {
@@ -1022,7 +1022,7 @@ export class TaenggeuScene implements TaenggeuStage {
       if (!this.privacyRenderPending && now + 1 < nextCappedRender) return;
       const elapsed = Math.max(0, (now - lastTick) / 1000);
       lastTick = now;
-      const snap = this.stateMachine.step(elapsed);
+      const snap = this.stateMachine.step(elapsed, this.stateMachine.musicPlaying);
       if (snap.focusMotion === 'water-done' && snap.moodOverride === 'cozy'
           && this.lastSnapshot?.moodOverride === 'gulp') this.sound.play('bubble');
       this.lastSnapshot = snap;
