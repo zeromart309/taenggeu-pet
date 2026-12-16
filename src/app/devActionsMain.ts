@@ -16,8 +16,17 @@ const teleZone = document.getElementById('tele-zone') as HTMLElement;
 const teleStroke = document.getElementById('tele-stroke') as HTMLElement;
 const teleAudio = document.getElementById('tele-audio') as HTMLElement;
 
-const btnPresetFresh = document.getElementById('btn-preset-fresh') as HTMLButtonElement;
-const btnPresetBaked = document.getElementById('btn-preset-baked') as HTMLButtonElement;
+const presetSelect = document.querySelector<HTMLSelectElement>('#dev-preset')!;
+const autoPalette = document.querySelector<HTMLButtonElement>('[data-music-palette="auto"]')!;
+for (const preset of BUILTIN_PRESETS) {
+  presetSelect.add(new Option(preset.name, preset.presetId));
+  const button = autoPalette.cloneNode(false) as HTMLButtonElement;
+  button.dataset.musicPalette = preset.presetId;
+  button.textContent = preset.name;
+  button.classList.remove('active');
+  button.setAttribute('aria-pressed', 'false');
+  autoPalette.parentElement!.append(button);
+}
 const btnPosture = document.getElementById('btn-posture') as HTMLButtonElement;
 const btnResetCam = document.getElementById('btn-reset-cam') as HTMLButtonElement;
 
@@ -144,7 +153,9 @@ musicOptions('palette', value => {
   const tints = { ...settings.tints };
   if (value === 'auto') delete tints[HEADPHONE_PART_ID];
   else {
-    const channels = headphonePart(value).tintChannels!;
+    const preset = BUILTIN_PRESETS.find(p => p.presetId === value);
+    if (!preset) return;
+    const channels = headphonePart(preset.slots).tintChannels;
     tints[HEADPHONE_PART_ID] = Object.fromEntries(channels.map(c => [c.id, c.defaultHex]));
   }
   settings = { ...settings, tints };
@@ -159,13 +170,12 @@ async function selectPreset(presetId: string): Promise<void> {
     activePreset: preset.presetId,
     slots: { ...preset.slots },
   };
-  btnPresetFresh.classList.toggle('active', preset.presetId === 'classic-fresh-taenggeu');
-  btnPresetBaked.classList.toggle('active', preset.presetId === 'baked-egg-official');
+
   await syncSettings();
 }
 
-btnPresetFresh.addEventListener('click', () => void selectPreset('classic-fresh-taenggeu'));
-btnPresetBaked.addEventListener('click', () => void selectPreset('baked-egg-official'));
+presetSelect.value = settings.activePreset;
+presetSelect.addEventListener('change', () => void selectPreset(presetSelect.value));
 
 btnPosture.addEventListener('click', () => {
   const next = settings.posture === 'standing' ? 'sitting' : 'standing';

@@ -621,7 +621,8 @@ async function bootstrapWorkshop(): Promise<void> {
     resetAllTintsBtn.disabled = Object.keys(draft.tints).length === 0;
   };
 
-  const syncFocusHighlightInPlace = (targetSlot: WorkshopSlotId) => {
+  const syncFocusHighlightInPlace = (targetSlot: WorkshopSlotId | 'headphones') => {
+    if (targetSlot === 'headphones') return;
     if (activeSlot !== targetSlot) {
       activeSlot = targetSlot;
       renderSlotTabs();
@@ -642,19 +643,17 @@ async function bootstrapWorkshop(): Promise<void> {
     const activeIds = Object.values(draft.slots).filter((v): v is string => Boolean(v));
     const equippedParts = BUILTIN_PARTS.filter((p) => activeIds.includes(p.partId));
     const activeSlotPartId = draft.slots[slotToKey(activeSlot)];
-    const headphones = musicPreviewActive ? headphonePart(draft.slots.bodyFinish) : null;
-    if (headphones) equippedParts.unshift(headphones);
-    const activeSlotPart = activeSlot === 'headwear' && headphones
-      ? headphones
-      : equippedParts.find((part) => part.partId === activeSlotPartId) ?? null;
+    const headphones = musicPreviewActive ? headphonePart(draft.slots) : null;
+    const activeSlotPart = equippedParts.find((part) => part.partId === activeSlotPartId);
 
     // Sort focused slot's part first so selecting a part on the left surfaces its palette immediately
-    const activeParts = [...equippedParts].sort((a, b) => {
+    equippedParts.sort((a, b) => {
       if (a.slot === activeSlot && b.slot !== activeSlot) return -1;
       if (b.slot === activeSlot && a.slot !== activeSlot) return 1;
       return 0;
     });
 
+    const activeParts = headphones ? [headphones, ...equippedParts] : equippedParts;
     if (activeSlotPart && !activeSlotPart.tintChannels?.length && equippedParts.some((p) => p.tintChannels?.length)) {
       const hint = document.createElement('div');
       hint.className = 'ws-focus-hint';
@@ -670,7 +669,7 @@ async function bootstrapWorkshop(): Promise<void> {
     let firstFocusedCard: HTMLElement | null = null;
     for (const part of activeParts) {
       if (!part.tintChannels?.length) continue;
-      const isFocusedPart = part.slot === activeSlot && (!headphones || activeSlot !== 'headwear' || part === headphones);
+      const isFocusedPart = part.slot === activeSlot;
       for (const ch of part.tintChannels) {
         const currentHex = (draft.tints[part.partId]?.[ch.id] ?? ch.defaultHex).toLowerCase();
         const card = document.createElement('div');
@@ -945,8 +944,8 @@ async function bootstrapWorkshop(): Promise<void> {
     musicPreview.setAttribute('aria-pressed', String(musicPreviewActive));
     musicPreview.classList.toggle('active', musicPreviewActive);
     scene.setMusicPlaying(musicPreviewActive);
-    if (musicPreviewActive) focusSlot('headwear');
-    else renderInspector();
+    renderInspector();
+    inspector.scrollTop = 0;
   });
 
   document.querySelectorAll<HTMLButtonElement>('[data-ws-state]').forEach((btn) => {

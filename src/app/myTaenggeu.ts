@@ -113,7 +113,7 @@ export function bindMyTaenggeu(
     skin.textContent = preset ? translate(preset.presetId) : translate('customSkin');
     camera.textContent = translate(getCameraPresetSpec(settings.cameraPreset).label);
     const overrides = settings.tints?.[HEADPHONE_PART_ID];
-    const colors = headphonePart(settings.slots.bodyFinish).tintChannels!.map(
+    const colors = headphonePart(settings.slots).tintChannels.map(
       (channel) => overrides?.[channel.id] ?? channel.defaultHex,
     );
     const key = colors.join(',');

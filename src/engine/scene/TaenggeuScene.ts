@@ -68,7 +68,7 @@ export class TaenggeuScene implements TaenggeuStage {
 
   private headphonesLoadingFor: THREE.Object3D | undefined;
   private headphones: THREE.Object3D | undefined;
-  private hiddenHeadwear = new Map<THREE.Object3D, boolean>();
+  private headphoneAnchor?: THREE.Group;
   private extraHeadwear: THREE.Object3D | null = null;
   private extraEyewear: THREE.Object3D | null = null;
   private extraShell: THREE.Object3D | null = null;
@@ -415,12 +415,12 @@ export class TaenggeuScene implements TaenggeuStage {
   }
 
   private async loadHeadphones(): Promise<void> {
-    const anchor = this.crownAnchor;
+    const anchor = this.headphoneAnchor;
     if (!anchor || this.headphones || this.headphonesLoadingFor === anchor) return;
     this.headphonesLoadingFor = anchor;
     try {
       const { scene } = await this.loader.loadAsync(headphonesUrl);
-      if (this.crownAnchor !== anchor) {
+      if (this.headphoneAnchor !== anchor) {
         this.disposeObjectTree(scene);
         return;
       }
@@ -435,21 +435,6 @@ export class TaenggeuScene implements TaenggeuStage {
       console.error(error);
     } finally {
       if (this.headphonesLoadingFor === anchor) this.headphonesLoadingFor = undefined;
-    }
-  }
-
-  private showHeadphones(show: boolean): void {
-    if (!this.headphones || !this.crownAnchor) return;
-    this.headphones.visible = show;
-    if (show) {
-      for (const part of this.crownAnchor.children) {
-        if (part === this.headphones || this.hiddenHeadwear.has(part)) continue;
-        this.hiddenHeadwear.set(part, part.visible);
-        part.visible = false;
-      }
-    } else if (this.hiddenHeadwear.size) {
-      for (const [part, visible] of this.hiddenHeadwear) part.visible = visible;
-      this.hiddenHeadwear.clear();
     }
   }
 
@@ -711,6 +696,15 @@ export class TaenggeuScene implements TaenggeuStage {
     this.activeModelRoot = root;
     this.bodyGroup = root.getObjectByName('BodyGroup') ?? root;
     this.crownAnchor = root.getObjectByName('Anchor_HeadTop');
+    if (this.crownAnchor) {
+      this.headphoneAnchor = new THREE.Group();
+      this.headphoneAnchor.name = 'Anchor_Headphones';
+      this.crownAnchor.add(this.headphoneAnchor);
+      if (settings.slots.headwear && settings.slots.headwear !== 'winter-collar') {
+        this.headphoneAnchor.scale.set(1.08, 1.14, 1);
+        this.headphoneAnchor.position.y = 0.055;
+      }
+    }
     this.expressions = ['Idle', 'Closed', 'Happy', 'Cozy', 'Surprised', 'Shy', 'Grumpy', 'Heart', 'BrokenHeart', 'Sad', 'Focused', 'Thirsty', 'Gulp'].map((state) =>
       root.getObjectByName(`Expr_${state}`),
     );
@@ -821,7 +815,7 @@ export class TaenggeuScene implements TaenggeuStage {
 
   private applyHeadphoneTints(settings: AppSettings): void {
     if (!this.headphones) return;
-    const channels = headphonePart(settings.slots.bodyFinish).tintChannels!;
+    const channels = headphonePart(settings.slots).tintChannels;
     const overrides = settings.tints[HEADPHONE_PART_ID];
     this.headphones.traverse((mesh) => {
       if (!(mesh instanceof THREE.Mesh) || !(mesh.material instanceof THREE.MeshStandardMaterial)) return;
@@ -990,7 +984,7 @@ export class TaenggeuScene implements TaenggeuStage {
       }
     }
     this.headphones = undefined;
-    this.hiddenHeadwear.clear();
+    this.headphoneAnchor = undefined;
     this.extraHeadwear = null;
     this.extraEyewear = null;
     this.extraShell = null;
@@ -1070,7 +1064,7 @@ export class TaenggeuScene implements TaenggeuStage {
       nextRender = Math.max(now + 1, Math.min(nextRender, now) + interval);
       nextCappedRender = Math.max(now + 1, Math.min(nextCappedRender, now) + capInterval);
       lastRender = now;
-      this.showHeadphones(listening);
+      if (this.headphones) this.headphones.visible = listening;
       this.keyboard.step(dt);
       if (snap.justTriggeredSurprised) this.sound.play('surprised');
       if (snap.justTriggeredGrumpy) this.sound.play('grumpy');

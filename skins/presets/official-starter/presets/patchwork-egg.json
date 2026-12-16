@@ -1,6 +1,6 @@
 {
   "presetId": "patchwork-egg",
-  "name": "Patchwork Egg",
+  "name": "补丁蛋",
   "bodyVariant": "regular",
   "slots": {
     "body_finish": "fresh-ivory",

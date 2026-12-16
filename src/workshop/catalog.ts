@@ -303,7 +303,7 @@ export const BUILTIN_PARTS: BuiltinSlotPart[] = [
 export const BUILTIN_PRESETS: BuiltinPreset[] = [
   {
     presetId: 'classic-fresh-taenggeu',
-    name: '常规水煮蛋',
+    name: '水煮蛋',
     bodyVariant: 'regular',
     slots: {
       bodyFinish: 'fresh-ivory',
@@ -316,7 +316,7 @@ export const BUILTIN_PRESETS: BuiltinPreset[] = [
   },
   {
     presetId: 'baked-egg-official',
-    name: '墨镜烤蛋',
+    name: '黑皮烤蛋',
     bodyVariant: 'regular',
     slots: {
       bodyFinish: 'baked-caramel',

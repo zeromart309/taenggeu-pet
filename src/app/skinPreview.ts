@@ -369,7 +369,7 @@ export function createSkinPreview(options: SkinPreviewOptions): SkinPreviewHandl
 
     // Headphone color dots
     const overrides = settings.tints?.[HEADPHONE_PART_ID];
-    const hpColors = headphonePart(settings.slots.bodyFinish).tintChannels!.map(
+    const hpColors = headphonePart(settings.slots).tintChannels.map(
       (ch) => overrides?.[ch.id] ?? ch.defaultHex,
     );
     const hpKey = hpColors.join(',');

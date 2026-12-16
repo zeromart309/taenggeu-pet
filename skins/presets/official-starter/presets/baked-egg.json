@@ -1,6 +1,6 @@
 {
   "presetId": "baked-egg-official",
-  "name": "墨镜烤蛋",
+  "name": "黑皮烤蛋",
   "bodyVariant": "regular",
   "slots": {
     "body_finish": "baked-caramel",

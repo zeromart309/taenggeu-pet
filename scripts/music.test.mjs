@@ -30,3 +30,21 @@ test('localized artist names preserve the native starlight decision', () => {
     assert.equal(parseTrack({ ...track, isTaeyeon: false }).isTaeyeon, false);
   }
 });
+
+import { readFileSync } from 'node:fs';
+import { headphonePart } from '../src/workshop/headphonePalette.ts';
+
+test('official outfits have distinct headphone palettes independent of headwear', () => {
+  const pack = new URL('../skins/presets/official-starter/', import.meta.url);
+  const read = path => JSON.parse(readFileSync(new URL(path, pack), 'utf8'));
+  const palettes = new Set();
+  for (const path of read('manifest.json').presets) {
+    const { slots } = read(path);
+    const outfit = Object.freeze({ ...slots, bodyFinish: slots.body_finish });
+    const part = headphonePart(outfit);
+    assert.equal(part.slot, 'headphones');
+    assert.deepEqual(part.tintChannels.map(c => c.id), ['shell', 'cushion', 'accent']);
+    palettes.add(part.tintChannels.map(c => c.defaultHex).join(','));
+  }
+  assert.equal(palettes.size, 8);
+});
