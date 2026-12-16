@@ -427,6 +427,7 @@
           <div class="tele-pill"><span class="label">表情</span><span id="tele-expression" class="value">idle</span></div>
           <div class="tele-pill"><span class="label">小动作</span><span id="tele-gesture" class="value">none</span></div>
           <div class="tele-pill"><span class="label">射线命中</span><span id="tele-zone" class="value">未点击</span></div>
+          <div class="tele-pill"><span class="label">滑动</span><span id="tele-stroke" class="value">未触发</span></div>
           <div class="tele-pill"><span class="label">配置</span><span id="tele-audio" class="value">cream · 100%/65%</span></div>
         </div>
 
@@ -445,7 +446,7 @@
             <button id="btn-posture" class="btn small" type="button">姿态：站姿</button>
             <button id="btn-reset-cam" class="btn small" type="button">重置视角</button>
           </div>
-          <span class="stage-hint">左键直接点击 3D 泰蛋头部/脸颊/肚子可实测射线分区 · 拖拽旋转视角</span>
+          <span class="stage-hint">不按键来回滑动可摸头或抚摸 · 单击测试分区 · 拖拽旋转视角</span>
         </div>
       </section>
 
@@ -458,6 +459,7 @@
             <span class="card-sub">复用 triggerDirectPet / onPointerMove / onKeyDown</span>
           </div>
           <div class="btn-grid">
+            <button id="act-stroke" class="btn" type="button">模拟来回摸头</button>
             <button id="act-head" class="btn" type="button">摸头 (head)</button>
             <button id="act-cheek" class="btn" type="button">戳脸颊 (cheek)</button>
             <button id="act-belly" class="btn" type="button">点肚子 (belly)</button>

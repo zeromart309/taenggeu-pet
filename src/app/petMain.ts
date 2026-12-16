@@ -296,6 +296,7 @@ async function bootstrap(): Promise<void> {
   let powerSaveActive = false;
   let forcedPreview: PetAnimationState | null = null;
   const scene = await createStage(stageHost, { orbit: !isTauriRuntime, soundPreferences: true });
+  scene.setStrokingEnabled(true);
   await scene.applySettings(settings);
 
   let dismissedPermission = false;
@@ -574,6 +575,7 @@ async function bootstrap(): Promise<void> {
         button.setAttribute('aria-checked', String(button.dataset.cameraPreset === settings.cameraPreset));
       }
     }
+    scene.setStrokingEnabled(false);
     menu.classList.remove('hidden');
     stageHost.setAttribute('aria-expanded', 'true');
     menu.scrollTop = 0;
@@ -583,6 +585,7 @@ async function bootstrap(): Promise<void> {
   const closeMenu = (restoreFocus = false) => {
     if (menu.classList.contains('hidden')) return;
     menu.classList.add('hidden');
+    scene.setStrokingEnabled(true);
     stageHost.setAttribute('aria-expanded', 'false');
     if (restoreFocus) stageHost.focus({ preventScroll: true });
   };
@@ -661,6 +664,7 @@ async function bootstrap(): Promise<void> {
       showMenu(x, y);
       return;
     }
+    scene.setStrokingEnabled(false);
     const request = ++nativePopupRequest;
     nativePopup = nativePopup.then(async () => {
       const locale = language;
@@ -685,6 +689,8 @@ async function bootstrap(): Promise<void> {
         actionError.textContent = translate('actionError');
         actionError.hidden = false;
       }
+    }).finally(() => {
+      if (request === nativePopupRequest) scene.setStrokingEnabled(true);
     });
   };
 

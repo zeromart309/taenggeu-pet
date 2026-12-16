@@ -59,3 +59,60 @@ test('preview and long pauses clear affection streaks', () => {
   pet.onDirectPet();
   assert.equal(pet.step(.1).moodOverride, 'happy');
 });
+
+function stroke(pet, zone, start = 0, points = [0, 12, 24, 17, 4]) {
+  return points.filter((x, i) => pet.onStroke(zone, x, 0, start + i * 100)).length;
+}
+
+test('strokes distinguish head nods from cheek and belly sways', () => {
+  for (const [zone, mood] of [['head', 'happy'], ['cheek', 'shy'], ['belly', 'cozy']]) {
+    const pet = new PetStateMachine();
+    assert.equal(stroke(pet, zone), 1);
+    const snap = pet.step(.15);
+    assert.equal(snap.state, 'petting');
+    assert.equal(snap.moodOverride, mood);
+    assert.notEqual(snap.roll, 0);
+    assert.equal(snap.idleTiltX > 0, zone === 'head');
+  }
+});
+
+test('passing through, jitter, rapid returns and broken contact do not count', () => {
+  const pet = new PetStateMachine();
+  assert.equal(stroke(pet, 'head', 0, [0, 15, 30, 45, 60]), 0);
+  pet.cancelStroke();
+  assert.equal(stroke(pet, 'head', 500, [0, 24, 0]), 0);
+  pet.cancelStroke();
+  assert.equal(stroke(pet, 'head', 800, [0, 3, 0, 3, 0, 3, 0]), 0);
+  assert.equal(stroke(pet, 'head', 2000, [0, 12, 24]), 0);
+  pet.cancelStroke();
+  assert.equal(stroke(pet, 'head', 2300, [22, 10, 0]), 0);
+});
+
+test('drag, privacy and surprised reactions suppress strokes', () => {
+  const pet = new PetStateMachine();
+  pet.setDragging(true);
+  assert.equal(stroke(pet, 'head'), 0);
+  pet.setDragging(false);
+  pet.setPrivacy(true);
+  assert.equal(stroke(pet, 'head', 500), 0);
+  pet.setPrivacy(false);
+  for (const x of [.2, .8, .2, .8]) pet.onPointerMove(x, .5);
+  assert.equal(pet.step(.1).moodOverride, 'surprised');
+  assert.equal(stroke(pet, 'head', 1000), 0);
+});
+
+test('sustained head strokes are throttled and reach heart without tap overload', () => {
+  const pet = new PetStateMachine();
+  const events = [];
+  for (let i = 0; i < 38; i++) {
+    if (pet.onStroke('head', 0, [0, 12, 24, 12][i % 4], i * 100)) {
+      events.push([i, pet.step(0).moodOverride]);
+    }
+    pet.step(.1);
+  }
+  assert.deepEqual(events.map(([, mood]) => mood), ['happy', 'happy', 'heart', 'heart', 'heart']);
+  for (let i = 1; i < events.length; i++) assert.ok(events[i][0] - events[i - 1][0] >= 7);
+  pet.cancelStroke();
+  assert.equal(stroke(pet, 'head', 4000), 1);
+  assert.equal(pet.step(.1).moodOverride, 'happy');
+});

@@ -10,6 +10,7 @@ const teleState = document.getElementById('tele-state') as HTMLElement;
 const teleExpression = document.getElementById('tele-expression') as HTMLElement;
 const teleGesture = document.getElementById('tele-gesture') as HTMLElement;
 const teleZone = document.getElementById('tele-zone') as HTMLElement;
+const teleStroke = document.getElementById('tele-stroke') as HTMLElement;
 const teleAudio = document.getElementById('tele-audio') as HTMLElement;
 
 const btnPresetFresh = document.getElementById('btn-preset-fresh') as HTMLButtonElement;
@@ -47,6 +48,7 @@ let settings: AppSettings = {
 let powerSaveSleep = false;
 
 const scene = new TaenggeuScene(stageHost, { orbit: true, soundPreferences: true });
+scene.setStrokingEnabled(true);
 
 async function syncSettings(): Promise<void> {
   await scene.applySettings(settings);
@@ -118,6 +120,20 @@ btnResetCam.addEventListener('click', () => {
 });
 
 // 1. Zoned interactions
+const actStroke = document.getElementById('act-stroke') as HTMLButtonElement;
+actStroke.addEventListener('click', () => {
+  ensureAwakeForAction();
+  actStroke.disabled = true;
+  const start = performance.now();
+  function rub(now: number): void {
+    const elapsed = now - start;
+    scene.sampleStroke('head', 20 * Math.sin(elapsed * Math.PI / 360), 0);
+    if (elapsed < 2200) requestAnimationFrame(rub);
+    else actStroke.disabled = false;
+  }
+  requestAnimationFrame(rub);
+});
+
 actHead.addEventListener('click', () => {
   ensureAwakeForAction();
   scene.triggerDirectPet('head');
@@ -324,6 +340,9 @@ function updateTelemetry(now: number): void {
       ? `${ZONE_LABELS[t.lastHitZone]} · y=${t.lastHitHeight.toFixed(2)}`
       : ZONE_LABELS[t.lastHitZone]
     : '未点击';
+  teleStroke.textContent = t.lastStrokeZone
+    ? `${t.lastStrokeZone === 'head' ? '摸头' : '抚摸'} #${t.strokeCount}`
+    : '未触发';
   teleAudio.textContent = `${t.soundProfile} · ${Math.round(settings.keyboardVolume * 100)}%/${Math.round(settings.interactionVolume * 100)}%`;
 }
 

@@ -20,7 +20,7 @@ import type {
   SoundProfileId,
 } from '../../state/types';
 import type { TaenggeuStage } from '../stage';
-import { PetStateMachine, type PetStateSnapshot } from '../../state/petStateMachine';
+import { PetStateMachine, type PetStateSnapshot, type Zone } from '../../state/petStateMachine';
 import { BUILTIN_PARTS } from '../../workshop/catalog';
 import { HEADPHONE_CHANNELS, HEADPHONE_PART_ID, headphonePart } from '../../workshop/headphonePalette';
 import { SoundFx } from '../audio/soundFx';
@@ -159,6 +159,16 @@ export class TaenggeuScene implements TaenggeuStage {
     this.startLoop();
   }
 
+  private strokingEnabled = false;
+  private lastStrokeZone: Zone | null = null;
+  private strokeCount = 0;
+  private readonly bodyRay = new THREE.Raycaster();
+
+  public setStrokingEnabled(enabled: boolean): void {
+    this.strokingEnabled = enabled;
+    if (!enabled) this.stateMachine.cancelStroke();
+  }
+
   private readonly onLocalPointer = (event: PointerEvent) => {
     const now = performance.now();
     const previous = this.localPointer;
@@ -167,15 +177,25 @@ export class TaenggeuScene implements TaenggeuStage {
     this.localVelocity = previous && dt > 0 && dt < .15
       ? { x: (event.screenX - previous.x) / dt, y: (event.screenY - previous.y) / dt }
       : { x: 0, y: 0 };
-    if (this.globalPointer && now - this.globalPointer.time <= 250) return;
-    if (this.globalPointer) this.stateMachine.resetPointerTracking();
-    this.globalPointer = undefined;
-    if (this.windowDragging) this.setDragging(true, this.localVelocity.x, this.localVelocity.y);
-    const bounds = this.renderer.domElement.getBoundingClientRect();
-    this.updatePointer((event.clientX - bounds.left) / bounds.width, (event.clientY - bounds.top) / bounds.height);
+    if (!this.globalPointer || now - this.globalPointer.time > 250) {
+      if (this.globalPointer) this.stateMachine.resetPointerTracking();
+      this.globalPointer = undefined;
+      if (this.windowDragging) this.setDragging(true, this.localVelocity.x, this.localVelocity.y);
+      const bounds = this.renderer.domElement.getBoundingClientRect();
+      this.updatePointer((event.clientX - bounds.left) / bounds.width, (event.clientY - bounds.top) / bounds.height);
+    }
+    if (!this.strokingEnabled || event.buttons || event.pointerType !== 'mouse' || this.windowDragging
+      || this.latestSettings?.clickThrough || this.stateMachine.isPrivacyActive()) {
+      this.stateMachine.cancelStroke();
+      return;
+    }
+    const hit = this.bodyHit(event);
+    if (hit) this.sampleStroke(hit.zone, event.clientX, event.clientY, hit.height);
+    else this.stateMachine.cancelStroke();
   };
 
   private readonly resetPointer = () => {
+    this.stateMachine.cancelStroke();
     this.localPointer = undefined;
     if (this.globalPointer && performance.now() - this.globalPointer.time <= 250) return;
     this.stateMachine.resetPointerTracking();
@@ -183,7 +203,10 @@ export class TaenggeuScene implements TaenggeuStage {
     this.stateMachine.resetPointerTracking();
   };
 
-  private readonly onLocalMouseDown = () => this.stateMachine.onActivity();
+  private readonly onLocalMouseDown = () => {
+    this.stateMachine.cancelStroke();
+    this.stateMachine.onActivity();
+  };
 
   private readonly onLocalWheel = (event: WheelEvent) => this.triggerMouseWheel(event.deltaY);
 
@@ -439,29 +462,39 @@ export class TaenggeuScene implements TaenggeuStage {
     this.triggerMouseUp('left');
   }
 
-  public triggerDirectPet(target?: PointerEvent | 'head' | 'cheek' | 'belly'): void {
-    let zone: 'head' | 'cheek' | 'belly' = typeof target === 'string' ? target : 'head';
-    if (typeof target === 'string') {
-      this.lastHitZone = zone;
-      this.lastHitHeight = null;
-    } else if (target) {
-      const body = this.bodyGroup?.getObjectByName('BodyMesh');
-      if (!(body instanceof THREE.Mesh)) return;
-      const rect = this.renderer.domElement.getBoundingClientRect();
-      const ray = new THREE.Raycaster();
-      ray.setFromCamera(new THREE.Vector2(
-        2 * (target.clientX - rect.left) / rect.width - 1,
-        1 - 2 * (target.clientY - rect.top) / rect.height,
-      ), this.camera);
-      const hit = ray.intersectObject(body, false)[0];
-      if (!hit) return;
-      const geometry = body.geometry;
-      if (!geometry.boundingBox) geometry.computeBoundingBox();
-      const height = geometry.boundingBox.getParameter(body.worldToLocal(hit.point), new THREE.Vector3()).y;
-      zone = height > .64 ? 'head' : height > .39 ? 'cheek' : 'belly';
-      this.lastHitZone = zone;
-      this.lastHitHeight = height;
-    }
+  private bodyHit(target: PointerEvent) {
+    const body = this.bodyGroup?.getObjectByName('BodyMesh');
+    if (!(body instanceof THREE.Mesh)) return;
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    const ray = this.bodyRay;
+    ray.setFromCamera(new THREE.Vector2(
+      2 * (target.clientX - rect.left) / rect.width - 1,
+      1 - 2 * (target.clientY - rect.top) / rect.height,
+    ), this.camera);
+    const hit = ray.intersectObject(body, false)[0];
+    if (!hit) return;
+    const geometry = body.geometry;
+    if (!geometry.boundingBox) geometry.computeBoundingBox();
+    const height = geometry.boundingBox.getParameter(body.worldToLocal(hit.point), new THREE.Vector3()).y;
+    const zone: Zone = height > .64 ? 'head' : height > .39 ? 'cheek' : 'belly';
+    return { zone, height };
+  }
+
+  public sampleStroke(zone: Zone, x: number, y: number, height: number | null = null): void {
+    if (!this.strokingEnabled || this.latestSettings?.clickThrough) return;
+    if (!this.stateMachine.onStroke(zone, x, y, performance.now())) return;
+    this.lastStrokeZone = this.lastHitZone = zone;
+    this.lastHitHeight = height;
+    this.strokeCount++;
+    this.sound.play(zone === 'head' ? 'pet' : 'cheek');
+  }
+
+  public triggerDirectPet(target?: PointerEvent | Zone): void {
+    const hit = typeof target === 'object' ? this.bodyHit(target) : { zone: target ?? 'head', height: null };
+    if (!hit) return;
+    const { zone, height } = hit;
+    this.lastHitZone = zone;
+    this.lastHitHeight = height;
     if (this.stateMachine.onDirectPet(zone)) {
       this.sound.play(zone === 'head' ? 'pet' : zone === 'cheek' ? 'cheek' : 'bubble');
     }
@@ -486,6 +519,8 @@ export class TaenggeuScene implements TaenggeuStage {
       idleGesture: this.lastSnapshot?.idleGesture ?? 'none',
       yawning: this.lastSnapshot?.yawning ?? false,
       idleSeconds: this.lastSnapshot?.idleSeconds ?? 0,
+      strokeCount: this.strokeCount,
+      lastStrokeZone: this.lastStrokeZone,
       lastHitZone: this.lastHitZone,
       lastHitHeight: this.lastHitHeight,
       soundProfile: this.sound.getProfile(),
@@ -493,6 +528,7 @@ export class TaenggeuScene implements TaenggeuStage {
   }
 
   public async applySettings(settings: AppSettings): Promise<void> {
+    if (settings.clickThrough) this.stateMachine.cancelStroke();
     this.latestSettings = settings;
     if (this.useSoundPreferences) {
       this.sound.configure(settings);
@@ -680,6 +716,7 @@ export class TaenggeuScene implements TaenggeuStage {
   }
 
   public applyTints(settings: AppSettings): void {
+    if (settings.clickThrough) this.stateMachine.cancelStroke();
     this.latestSettings = settings;
     this.applyHeadphoneTints(settings);
     const selected = new THREE.Color();

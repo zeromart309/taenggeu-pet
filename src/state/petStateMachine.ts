@@ -1,6 +1,6 @@
 import type { ExpressionId, PetAnimationState } from './types';
 
-type Zone = 'head' | 'cheek' | 'belly';
+export type Zone = 'head' | 'cheek' | 'belly';
 type IdleGesture = 'none' | 'glance' | 'yawn' | 'stretch' | 'hum';
 type Mood = Exclude<ExpressionId, 'auto' | 'idle' | 'closed'>;
 type Reaction = 'surprised' | 'grumpy';
@@ -69,6 +69,11 @@ export class PetStateMachine {
   private nextIdleLook = 7 + Math.random() * 4;
   private idleLookStart = -Infinity;
   private idleLookSide = 1;
+  private stroke?: { start: number; time: number; head: boolean; x: number; y: number;
+    peakX: number; peakY: number; reach: number };
+  private lastStroke = -Infinity;
+  private headStreak = 0;
+  private stroking = false;
   private zone: Zone = 'head';
   private gesture = 0;
   private lastInput = 0;
@@ -92,6 +97,7 @@ export class PetStateMachine {
 
   public setDragging(dragging: boolean, vx = 0, vy = 0): void {
     if (this.dragging !== dragging) this.resetPointerTracking();
+    if (dragging) this.cancelStroke();
     this.dragging = dragging;
     this.dragTargetX = this.dragTargetZ = 0;
     if (!dragging || this.interactionsBlocked()) return;
@@ -120,6 +126,8 @@ export class PetStateMachine {
 
   public triggerIdleGesture(gesture: 0 | 1 | 2 | 3): boolean {
     if (this.interactionsBlocked()) return false;
+    this.cancelStroke();
+    this.stroking = false;
     this.mood = this.reaction = null;
     this.taps = [];
     this.typingUntil = this.typingHeat = this.pettingUntil = this.petBounce = 0;
@@ -188,6 +196,7 @@ export class PetStateMachine {
       previous = sample;
     }
     if (reversals >= 2 && travel >= .23 && reverseTravel >= .045) {
+      this.cancelStroke();
       this.setMood('surprised', 2.5);
       this.reaction = 'surprised';
       this.shakeCooldownUntil = this.elapsed + 1.5;
@@ -195,7 +204,64 @@ export class PetStateMachine {
     }
   }
 
+  public cancelStroke(): void {
+    this.stroke = undefined;
+    this.headStreak = 0;
+  }
+
+  // CSS pixels and monotonic milliseconds. Track the farthest point on the
+  // outbound leg so tiny changes of direction cannot add up to a reversal.
+  public onStroke(zone: Zone, x: number, y: number, now: number): boolean {
+    if (this.interactionsBlocked() || this.dragging || this.activeReaction()) {
+      this.cancelStroke();
+      return false;
+    }
+    const head = zone === 'head';
+    const path = this.stroke;
+    if (!path || path.head !== head || now - path.time > 300 || now - path.start > 1200) {
+      this.headStreak = 0;
+      this.stroke = { start: now, time: now, head, x, y, peakX: x, peakY: y, reach: 0 };
+      return false;
+    }
+    path.time = now;
+    // If contact began mid-sweep, use the first short turn as the origin.
+    if (path.reach < 14 && (x - path.x) * (path.peakX - path.x) + (y - path.y) * (path.peakY - path.y) < 0) {
+      path.x = path.peakX;
+      path.y = path.peakY;
+      path.reach = 0;
+    }
+    const reach = Math.hypot(x - path.x, y - path.y);
+    if (reach > path.reach) {
+      path.peakX = x;
+      path.peakY = y;
+      path.reach = reach;
+      return false;
+    }
+    if (path.reach < 14 || now - path.start < 320 || now - this.lastStroke < 700) return false;
+    const back = ((path.peakX - x) * (path.peakX - path.x)
+      + (path.peakY - y) * (path.peakY - path.y)) / path.reach;
+    if (back < 12 || path.reach + back < 36) return false;
+
+    // The return leg starts the next stroke, even when recognition lands
+    // halfway through the sweep.
+    this.stroke = {
+      start: now, time: now, head, x: path.peakX, y: path.peakY,
+      peakX: x, peakY: y, reach: Math.hypot(x - path.peakX, y - path.peakY),
+    };
+    this.headStreak = head ? this.headStreak + 1 : 0;
+    this.lastStroke = now;
+    this.onActivity();
+    this.stroking = true;
+    this.zone = zone;
+    this.pettingUntil = this.elapsed + .85;
+    const adored = this.headStreak >= 3;
+    this.setMood(adored ? 'heart' : head ? 'happy' : zone === 'cheek' ? 'shy' : 'cozy', adored ? 2.2 : .85);
+    return true;
+  }
+
   public onDirectPet(zone: Zone = 'head'): boolean {
+    this.cancelStroke();
+    this.stroking = false;
     if (this.interactionsBlocked()) return false;
     this.onActivity();
     if (this.mood === 'broken-heart' && this.activeReaction()) return false;
@@ -237,6 +303,8 @@ export class PetStateMachine {
   }
 
   private resetInteraction(): void {
+    this.cancelStroke();
+    this.stroking = false;
     this.mood = this.reaction = null;
     this.taps = [];
     this.resetPointerTracking();
@@ -282,7 +350,9 @@ export class PetStateMachine {
       ? (['glance', 'yawn', 'stretch', 'hum'][this.gesture] as IdleGesture)
       : 'none';
     const phase = Math.PI * Math.max(0, 1 - (this.pettingUntil - this.elapsed) / .85);
-    const roll = state === 'petting'
+    const stroke = this.stroking && state === 'petting';
+    const roll = stroke ? (this.zone === 'head' ? .065 : .09) * Math.sin(phase * 2)
+      : state === 'petting'
       ? this.zone === 'cheek' ? .13 * Math.sin(phase)
         : this.zone === 'belly' ? .20 * Math.sin(phase * 5) * (1 - phase / Math.PI)
           : .055 * Math.sin(phase * 2)
@@ -364,7 +434,7 @@ export class PetStateMachine {
       lastZone: this.zone,
       yawning: this.gesture === 1 && look > .6,
       roll,
-      idleTiltX: (this.gesture === 2 ? -.15 : this.gesture === 1 ? .10 : -.05) * look,
+      idleTiltX: stroke && this.zone === 'head' ? .075 * Math.sin(phase) : (this.gesture === 2 ? -.15 : this.gesture === 1 ? .10 : -.05) * look,
       idleTiltY: .15 * look * this.idleLookSide,
       idleLookCozy: naturallyIdle && idleLookCozy,
       recommendedPosture,
