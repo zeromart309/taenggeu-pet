@@ -367,7 +367,7 @@ async function bootstrap(): Promise<void> {
   bubble.className = 'now-playing';
   bubble.hidden = true;
   const title = document.createElement('span');
-  const subtitle = document.createElement('small');
+  const artist = document.createElement('small');
   const controls = document.createElement('div');
   controls.className = 'music-controls';
   let paused: { track: Track; at: number } | null = null;
@@ -415,7 +415,7 @@ async function bootstrap(): Promise<void> {
   for (const event of ['pointerdown', 'pointerup', 'click', 'dblclick']) {
     bubble.addEventListener(event, e => e.stopPropagation());
   }
-  bubble.append(title, subtitle, controls);
+  bubble.append(title, artist, controls);
   stageHost.append(bubble);
 
   let anchorTimer: number | undefined;
@@ -438,12 +438,11 @@ async function bootstrap(): Promise<void> {
     scene.setMusicPlaying(!!active, !!active?.isTaeyeon, settings.musicHeadphones);
     if (!settings.audioBeat) scene.setAudioBeat(null);
     title.textContent = displayed?.title || displayed?.artist || '';
-    subtitle.textContent = displayed ? trackSubtitle(displayed) : '';
-    subtitle.hidden = !subtitle.textContent;
-    bubble.classList.toggle('suppressed', !allowed);
+    artist.textContent = displayed?.title && displayed.artist.trim() ? `\u00a0· ${displayed.artist.trim()}` : '';
+    bubble.title = displayed ? [title.textContent, trackSubtitle(displayed)].filter(Boolean).join(' · ') : '';
+    bubble.dataset.preset = settings.activePreset;
     bubble.hidden = !title.textContent;
     bubble.classList.toggle('stars', !!displayed?.isTaeyeon);
-    bubble.classList.toggle('paused', !!paused);
     const labels = ['mediaPrevious', paused ? 'mediaPlay' : 'mediaPause', 'mediaNext'] as const;
     buttons.forEach((button, i) => {
       button.textContent = ['⏮︎', paused ? '▶︎' : '⏸︎', '⏭︎'][i];

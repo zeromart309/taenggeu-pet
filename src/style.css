@@ -1791,143 +1791,171 @@ body.web-preview-mode {
 }
 
 .now-playing {
+  --pill-bg: #3e3128;
+  --pill-text: #fffaf2;
+  --pill-accent: #f59e0b;
   position: absolute;
   right: var(--sticker-right, 8px);
   top: var(--sticker-top, 7px);
   pointer-events: auto;
   user-select: none;
   box-sizing: border-box;
-  width: max-content;
-  max-width: min(128px, 46%);
-  padding: 4px 9px 4px 26px;
-  background: #fffdf7;
-  border: 1.5px solid #eedec6;
-  box-shadow: 0 3px 8px rgba(138, 102, 54, 0.1), 0 2px 0 #e7d3b4;
-  border-radius: 10px;
-  color: #714d29;
-  font: 600 12px/1.4 system-ui, sans-serif;
-  transform: rotate(2.5deg);
-  transition: transform .2s, max-width .2s, opacity .18s, display .18s allow-discrete;
+  display: flex;
+  align-items: center;
+  width: fit-content;
+  max-width: min(160px, 100% - var(--sticker-right, 8px) - 8px);
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--pill-bg);
+  color: var(--pill-text);
+  box-shadow: 0 2px 6px #20150c26;
+  font: 600 12px/20px system-ui, sans-serif;
+  white-space: nowrap;
+  transition: max-width .22s, background-color .2s, color .2s;
 }
 
-.now-playing.suppressed {
-  transition: none;
+.now-playing[data-preset="baked-egg-official"] {
+  --pill-bg: #3b281c;
+  --pill-text: #fff4df;
+}
+
+.now-playing[data-preset="sauna-yangmeori"] {
+  --pill-bg: #4a3525;
+  --pill-text: #fdf3df;
+  --pill-accent: #eab308;
+}
+
+.now-playing[data-preset="winter-collar"] {
+  --pill-bg: #1e2f4d;
+  --pill-text: #f4f8ff;
+  --pill-accent: #7dd3fc;
+}
+
+.now-playing[data-preset="weekend-scarf"] {
+  --pill-bg: #4a2736;
+  --pill-text: #fff5f8;
+  --pill-accent: #f472b6;
+}
+
+.now-playing[data-preset="patchwork-egg"] {
+  --pill-bg: #1f332c;
+  --pill-text: #faf6ee;
+  --pill-accent: #e11d48;
+  --pill-note: #fbbf24;
+  --pill-icon: #fff;
+}
+
+.now-playing[data-preset="gingham-wrap"] {
+  --pill-bg: #5c1f24;
+  --pill-text: #fff7f5;
+  --pill-accent: #fca5a5;
+  --pill-note: #fbbf24;
+}
+
+.now-playing[data-preset="pingu-hood"] {
+  --pill-bg: #1c1e24;
+  --pill-text: #fff;
+  --pill-accent: #f97316;
 }
 
 .now-playing[hidden] {
-  opacity: 0;
-  pointer-events: none;
+  display: none;
 }
 
-.now-playing.paused::before {
-  content: 'Ⅱ';
+.now-playing.expanded {
+  max-width: min(300px, 100% - var(--sticker-right, 8px) - 8px);
+}
+
+.now-playing::before {
+  content: '♪';
+  margin-right: 5px;
+  font-size: 15px;
+  color: var(--pill-note, var(--pill-accent));
+}
+
+.now-playing.stars::before {
+  color: #ffda80;
+  text-shadow: 0 0 4px #ffbf42, 0 0 8px #ffad3380;
+}
+
+.now-playing span,
+.now-playing small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.now-playing small,
+.music-controls {
+  max-width: 0;
+  opacity: 0;
+  visibility: hidden;
+  transition: max-width .22s, opacity .18s, visibility .22s;
+}
+
+.now-playing small {
+  flex: none;
+  font: 500 11px/20px system-ui, sans-serif;
+}
+
+.now-playing.expanded small {
+  max-width: min(90px, 100% - 86px);
+  opacity: .85;
+  visibility: visible;
 }
 
 .music-controls {
   display: flex;
-  justify-content: center;
-  gap: 7px;
-  max-height: 0;
-  width: 0;
+  flex: none;
+  gap: 3px;
   overflow: hidden;
-  opacity: 0;
-  visibility: hidden;
-  transition: max-height .2s, opacity .18s;
 }
 
 .now-playing.expanded .music-controls {
-  max-height: 40px;
-  width: auto;
-  margin: 0 0 0 -16px;
+  max-width: 74px;
   opacity: 1;
   visibility: visible;
 }
 
 .music-controls button {
-  margin: 5px 0 4px;
-  flex: 0 0 28px;
-  height: 25px;
+  flex: 0 0 20px;
+  height: 20px;
   padding: 0;
-  border-radius: 14px;
-  border: 1px solid #ebce9e;
-  background: linear-gradient(#fffaf0, #ffecc9);
-  color: #835322;
-  box-shadow: 0 2px 0 #dab680;
-  font: 600 14px/1 system-ui, sans-serif;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  font: 600 13px/20px system-ui, sans-serif;
   cursor: pointer;
-  transition: transform .1s, box-shadow .1s;
+  transition: background-color .2s, transform .1s;
+}
+
+.music-controls button:first-child {
+  margin-left: 7px;
+}
+
+.music-controls button:nth-child(2) {
+  background: var(--pill-accent);
+  color: var(--pill-icon, var(--pill-bg));
 }
 
 .music-controls button:hover,
 .music-controls button:focus-visible {
-  background: #ffe2a8;
-  outline: 1px solid #c58943;
-  outline-offset: -2px;
+  outline: 1px solid var(--pill-text);
+  outline-offset: -1px;
 }
 
 .music-controls button:active {
-  transform: translateY(2px);
-  box-shadow: none;
-}
-
-.now-playing::before {
-  content: '♫';
-  position: absolute;
-  left: 8px;
-  color: #bf803a;
-}
-
-.now-playing.stars::before {
-  color: #cd963e;
-  text-shadow: 0 0 3px #fff8dc, 0 0 7px #ffc75b99;
-}
-
-.now-playing span,
-.now-playing small {
-  display: block;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-  transition: max-height .24s, opacity .18s;
-}
-
-.now-playing span {
-  max-height: 1.4em;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.now-playing small {
-  max-height: 0;
-  opacity: 0;
-  color: #926b46;
-  font-size: 11px;
-}
-
-.now-playing.expanded {
-  transform: rotate(0);
-  min-width: 126px;
-  max-width: min(240px, 62%);
-  max-height: calc(100% - var(--sticker-top, 7px) - 8px);
-  overflow: auto;
-}
-
-.now-playing.expanded span,
-.now-playing.expanded small {
-  white-space: normal;
-  max-height: 24em;
-  opacity: 1;
+  transform: scale(.9);
 }
 
 /* Reserve the timer's expanded controls even while the pointer changes targets. */
 .focus-timer:not([hidden]):has(~ .now-playing:not([hidden])) {
   left: auto;
   right: var(--sticker-right, 8px);
-  top: max(7px, var(--sticker-top, 7px) - 71px);
+  top: max(7px, var(--sticker-top, 7px) - 74px);
   translate: 50% 0;
 }
 
 .focus-timer:not([hidden]) ~ .now-playing {
-  top: max(78px, var(--sticker-top, 7px));
-  max-height: calc(100% - max(78px, var(--sticker-top, 7px)) - 8px);
-  overflow: auto;
+  top: max(81px, var(--sticker-top, 7px));
 }
