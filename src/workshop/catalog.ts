@@ -1,3 +1,6 @@
+import winterGlasses from '../../skins/presets/official-starter/parts/winter-glasses/part.json';
+import winterGlassesUrl from '../../assets/models/parts/winter-glasses.glb?url';
+import sunglassesUrl from '../../assets/models/parts/round-sunglasses.glb?url';
 import type { BodyVariantId, ExpressionId, WorkshopSlotId, WorkshopSlotSelection } from '../state/types';
 
 export interface ExpressionMeta {
@@ -26,6 +29,7 @@ export interface TintChannelSpec {
   id: string;
   label: string;
   defaultHex: string;
+  materialName?: string;
   swatches?: TintSwatch[];
 }
 
@@ -169,13 +173,24 @@ export const BUILTIN_PARTS: BuiltinSlotPart[] = [
     ],
   },
   {
+    partId: winterGlasses.partId,
+    slot: 'eyewear',
+    displayName: winterGlasses.displayName,
+    description: 'description.winter-glasses',
+    modelUrl: winterGlassesUrl,
+    previewHex: winterGlasses.tintChannels[0].defaultHex,
+    tintChannels: winterGlasses.tintChannels,
+  },
+  {
     partId: 'round-sunglasses',
+    modelUrl: sunglassesUrl,
     slot: 'eyewear',
     displayName: '圆框墨镜',
     previewHex: '#1b1a1c',
     tintChannels: [
       {
         id: 'frame',
+        materialName: 'Black acetate',
         label: '镜框色',
         defaultHex: '#1b1a1c',
         swatches: [

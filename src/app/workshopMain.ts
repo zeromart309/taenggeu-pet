@@ -1,3 +1,6 @@
+import winterPreset from '../../skins/presets/official-starter/presets/winter-collar.json';
+import saunaPreset from '../../skins/presets/official-starter/presets/sauna-yangmeori.json';
+import patchworkPreset from '../../skins/presets/official-starter/presets/patchwork-egg.json';
 import rewards from '../workshop/rewards.json';
 import { createDesktopTranslator } from '../i18n/desktop';
 import { invoke } from '@tauri-apps/api/core';
@@ -401,8 +404,8 @@ async function bootstrapWorkshop(): Promise<void> {
       presetList.appendChild(btn);
     }
 
-    for (const id of goals.keys()) {
-      const part = BUILTIN_PARTS.find(p => p.partId === id)!;
+    for (const { presetId: id, slots } of [saunaPreset, winterPreset, patchworkPreset]) {
+      const lockedPart = Object.values(slots).find(part => part && locked(part));
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'ws-choice-btn';
@@ -410,16 +413,16 @@ async function bootstrapWorkshop(): Promise<void> {
       label.className = 'ws-part-meta';
       label.textContent = t('preset.' + id);
       button.append(label);
-      button.disabled = locked(id);
-      if (button.disabled) {
+      button.disabled = Boolean(lockedPart);
+      if (lockedPart) {
         const hint = document.createElement('small');
-        hint.textContent = condition(id);
+        hint.textContent = condition(lockedPart);
         label.append(hint);
       }
       button.onclick = () => {
-        const base = BUILTIN_PRESETS[0];
-        draft.bodyVariant = base.bodyVariant;
-        draft.slots = { ...base.slots, [slotToKey(part.slot)]: id };
+        const { body_finish, ...parts } = slots;
+        draft.bodyVariant = 'regular';
+        draft.slots = { ...parts, bodyFinish: body_finish };
         draft.tints = {};
         draft.activePreset = 'custom';
         void refreshStage();
@@ -565,6 +568,7 @@ async function bootstrapWorkshop(): Promise<void> {
           <strong>${escapeHtml(partName(part.partId))}</strong>
         </span>
       `;
+      if (part.description) card.title = t(part.description);
       if (locked(part.partId)) {
         card.disabled = true;
         const hint = document.createElement('small');

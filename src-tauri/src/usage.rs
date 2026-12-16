@@ -102,12 +102,23 @@ fn record_achievements(recorder: &mut Recorder) {
     }
 }
 
+// Existing owners of the winter outfit already claimed both pieces.
+fn complete_winter_outfit(history: &mut History) {
+    if let Some(&time) = history.collection.get("winter-collar") {
+        history
+            .collection
+            .entry("winter-glasses".into())
+            .or_insert(time);
+    }
+}
+
 impl Usage {
     pub fn new(file: PathBuf) -> Self {
-        let history = fs::read(&file)
+        let mut history = fs::read(&file)
             .ok()
             .and_then(|raw| serde_json::from_slice(&raw).ok())
             .unwrap_or_default();
+        complete_winter_outfit(&mut history);
         Self {
             file,
             recorder: Mutex::new(Recorder {
@@ -221,6 +232,7 @@ impl Usage {
     ) -> Result<(), String> {
         let mut history: History = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
         let mut recorder = self.recorder.lock().map_err(|e| e.to_string())?;
+        complete_winter_outfit(&mut history);
         for (id, time) in &recorder.history.collection {
             let entry = history.collection.entry(id.clone()).or_insert(*time);
             *entry = (*entry).min(*time);
@@ -387,6 +399,19 @@ pub fn update_collection(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn winter_outfit_is_one_reward() {
+        let mut history = History::default();
+        history
+            .unlocked
+            .insert("together-hour".into(), Local::now().date_naive());
+        claim(&mut history, 42).unwrap();
+        assert_eq!(history.collection["winter-collar"], 42);
+        assert_eq!(history.collection.remove("winter-glasses"), Some(42));
+        complete_winter_outfit(&mut history);
+        assert_eq!(history.collection["winter-glasses"], 42);
+    }
 
     #[test]
     fn claims_survive_legacy_restore() {

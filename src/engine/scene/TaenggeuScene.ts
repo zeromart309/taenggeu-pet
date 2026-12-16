@@ -10,7 +10,6 @@ import patchworkUrl from '../../../assets/models/parts/patchwork-egg.glb?url';
 import collarUrl from '../../../assets/models/parts/winter-collar.glb?url';
 import shellPartUrl from '../../../assets/models/parts/yellow-jagged-shell.glb?url';
 import capPartUrl from '../../../assets/models/parts/polka-dot-cap.glb?url';
-import glassesPartUrl from '../../../assets/models/parts/round-sunglasses.glb?url';
 import saunaYangmeoriUrl from '../../../assets/models/parts/sauna-yangmeori.glb?url';
 import headphonesUrl from '../../../assets/models/parts/music-headphones.glb?url';
 import type {
@@ -594,11 +593,12 @@ export class TaenggeuScene implements TaenggeuStage {
 
   private registerTint(root: THREE.Object3D | undefined, partId: string | null): void {
     if (!root || !partId) return;
-    const channel = BUILTIN_PARTS.find((part) => part.partId === partId)?.tintChannels?.[0];
-    if (!channel) return;
+    const channels = BUILTIN_PARTS.find((part) => part.partId === partId)?.tintChannels;
+    if (!channels?.length) return;
     root.traverse((mesh) => {
       if (!(mesh instanceof THREE.Mesh) || !(mesh.material instanceof THREE.MeshStandardMaterial)) return;
-      if (partId === 'round-sunglasses' && mesh.name.startsWith('SmokeLens')) return;
+      const channel = channels.find(c => !c.materialName || c.materialName === mesh.material.name);
+      if (!channel) return;
       mesh.userData.tint = { partId, channel, base: mesh.material.color.clone(), textured: Boolean(mesh.material.map) };
     });
   }
@@ -700,13 +700,21 @@ export class TaenggeuScene implements TaenggeuStage {
       this.mountAtAnchor(headAnchor, this.extraHeadwear);
     }
 
-    if (settings.slots.eyewear === 'round-sunglasses' && !hasBakedFull) {
-      const gl = await this.loader.loadAsync(glassesPartUrl);
+    const eyewear = BUILTIN_PARTS.find(part => part.slot === 'eyewear' && part.partId === settings.slots.eyewear);
+    if (eyewear?.modelUrl && !hasBakedFull) {
+      const gl = await this.loader.loadAsync(eyewear.modelUrl);
       if (seq !== this.loadSeq) {
         this.disposeObjectTree(gl.scene);
         return;
       }
       this.enableShadows(gl.scene);
+      gl.scene.traverse(mesh => {
+        if (mesh instanceof THREE.Mesh && mesh.material.transparent) {
+          mesh.castShadow = false;
+          mesh.material.depthWrite = false;
+          mesh.material.side = THREE.FrontSide;
+        }
+      });
       this.registerTint(gl.scene, settings.slots.eyewear);
       this.extraEyewear = gl.scene;
       this.mountAtAnchor(eyeAnchor, this.extraEyewear);

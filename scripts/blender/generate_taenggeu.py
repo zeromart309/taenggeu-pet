@@ -39,7 +39,7 @@ TRIANGLE_LIMITS = {
     "taenggeu-fresh": 22000,
     "taenggeu-baked-egg": 34000, "taenggeu-baked-naked": 22000,
     "yellow-jagged-shell": 8000, "polka-dot-cap": 8000, "round-sunglasses": 6000,
-    "sauna-yangmeori": 8000, "winter-collar": 8000, "patchwork-egg": 8000,
+    "sauna-yangmeori": 8000, "winter-collar": 8000, "winter-glasses": 8000, "patchwork-egg": 8000,
     "music-headphones": 8000,
     "taenggeu-mouse": 7500,
 }
@@ -567,6 +567,35 @@ def cap(parent, mat, trim, origin):
     oval("BonnetKnot", (-origin[0],front(0,hem+.016)-.036-origin[1],hem+.016-origin[2]),
          (.024,.018,.024), trim, parent, trim=True)
     return ob
+
+
+def winter_glasses(parent):
+    # PINGU outfit 04 sits over the eyes, unlike the brow-mounted sunglasses.
+    # Bake all fitting into the meshes so the exported root stays at identity.
+    frame = material("WinterFrame", "201E26", .27)
+    lens = material("WinterLens", "C4E5F7", .18)
+    lens.node_tree.nodes.get("Principled BSDF").inputs["Alpha"].default_value = .12
+    ox, oy, oz = BRIDGE
+    cy = -.489-oy
+    centers = []
+    for side, name, key in ((-1,"Left","left_eye"), (1,"Right","right_eye")):
+        x, z = regular_point(REGULAR_LANDMARKS[key])
+        cx, cz = x-ox, z+.046-oz
+        centers.append((cx-side*.113, cy-.026, cz+.024))
+        rim = [(cx+.113*cos(a), cy+side*.026*cos(a), cz+.085*sin(a))
+               for a in np.linspace(0, 2*pi, 48, endpoint=False)]
+        tube("OvalFrame"+name, rim, [.010]*len(rim), .85, frame, parent, closed=True)
+        oval("ClearLens"+name, (cx,cy,cz), (.119,.005,.085), lens, parent,
+             side*atan2(.026,.113))
+        hinge = (cx+side*.119, cy+.028, cz+.025)
+        oval("Hinge"+name, hinge, (.022,.016,.019), frame, parent)
+        tip_x, tip_z = side*.444, .649
+        tip = (tip_x-ox, front(tip_x,tip_z)-.031-oy, tip_z-oz)
+        arm = [*bezier_path(((hinge, (side*.39,cy+.09,cz+.025),
+                              (side*.45,cy+.21,cz+.024), tip),), 16), tip]
+        tube("Temple"+name, arm, [.011]*len(arm), .95, frame, parent)
+    bridge = [tuple((1-t)*a+t*b for a,b in zip(*centers)) for t in np.linspace(0,1,6)]
+    tube("NoseBridge", bridge, [.011]*len(bridge), .85, frame, parent)
 
 
 def glasses(parent, materials, origin, bonnet=None):
@@ -1271,6 +1300,7 @@ def main():
     roll = material("Rolled terrycloth hem", "F1E4CB", .96, pile)
     starter = ROOT / "skins/presets/official-starter/parts"
     for filename, name, attach in (
+        ("winter-glasses", "WinterGlasses", winter_glasses),
         ("winter-collar", "WinterCollar", lambda root: collar(root, pile)),
         ("patchwork-egg", "PatchworkEgg", lambda root: patchwork_egg(root, pile)),
         ("yellow-jagged-shell", "YellowJaggedShellPart",
@@ -1282,7 +1312,7 @@ def main():
         ("sauna-yangmeori", "SaunaYangmeoriPart",
          lambda root: towel(root, terry, roll)),
     ):
-        if "--rewards-only" in sys.argv and filename not in ("winter-collar", "patchwork-egg"):
+        if "--rewards-only" in sys.argv and filename not in ("winter-collar", "winter-glasses", "patchwork-egg"):
             continue
         part = empty(name)
         path = MODELS / "parts" / (filename+".glb")
@@ -1352,6 +1382,9 @@ def main():
             group = next(ob for ob in root.children if ob.name == "BodyGroup")
             slots = {ob.name: ob for ob in group.children}
             head, eyes = slots["Anchor_HeadTop"], slots["Anchor_EyeBridge"]
+            spectacles = mount_part("winter-glasses", eyes)
+            verify_fit(spectacles, slots["BodyMesh"], slots["Slot_Face"], slots["Slot_Shell"], .012)
+            remove_tree(spectacles)
             hat = mount_part("sauna-yangmeori", head)
             verify_fit(hat, slots["BodyMesh"], slots["Slot_Face"], slots["Slot_Shell"], .003)
             if wants_renders:

@@ -30,6 +30,7 @@ const copy = {
   "myAchievementsCount": ["已解锁 {count} / {total}", "{count} of {total} unlocked", "{total}개 중 {count}개 달성", "{total}件中{count}件達成"],
   "myAchievementUnlocked": ["{date} 解锁", "Unlocked {date}", "{date} 달성", "{date}に達成"],
   "myAchievementMinutes": ["{progress} 分钟", "{progress} min", "{progress}분", "{progress}分"],
+  "part.winter-glasses": ["冬日椭圆眼镜", "Winter Oval Glasses", "겨울 타원형 안경", "冬のオーバルメガネ"],
   "part.winter-collar": ["联名蓝白翻领", "Letter To Myself collar", "레터 투 마이셀프 칼라", "青と白の付け襟"],
   "part.patchwork-egg": ["拼布补丁蛋", "Patchwork Egg", "패치워크 에그", "パッチワークエッグ"],
   "part.sauna-yangmeori": ["羊角毛巾帽", "Sauna Towel Hat", "양머리 수건", "羊巻きタオル"],

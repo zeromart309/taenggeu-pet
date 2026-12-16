@@ -28,6 +28,11 @@
       "entry": "parts/sauna-yangmeori/part.json"
     },
     {
+      "partId": "winter-glasses",
+      "slot": "eyewear",
+      "entry": "parts/winter-glasses/part.json"
+    },
+    {
       "partId": "winter-collar",
       "slot": "headwear",
       "entry": "parts/winter-collar/part.json"
