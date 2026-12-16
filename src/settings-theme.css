@@ -1,55 +1,152 @@
+/* ==========================================================================
+   TaenggeuPet Unified Design System Tokens
+   Brand Palette: Eggshell Cream + Baked-Egg Caramel + Purple Ocean Lavender
+   ========================================================================== */
+
+:root {
+  /* Radius Scale */
+  --radius-xs: 6px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-pill: 999px;
+
+  /* Motion & Easing */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --dur-fast: 140ms;
+  --dur-base: 200ms;
+  --dur-slow: 280ms;
+
+  /* Typography */
+  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
 :root[data-theme] {
-  --desktop-bg: #f4eee3;
-  --desktop-panel: #fffaf1;
-  --desktop-text: #30241b;
-  --desktop-muted: #6e5848;
-  --desktop-border: #dfd1be;
-  --desktop-control-border: #a8957f;
-  --desktop-hover: #f0e4d1;
-  --desktop-accent: #895019;
-  --desktop-emphasis: #f5e3bf;
-  --desktop-focus: #8b4e15;
-  --desktop-error: #a83224;
-  --desktop-switch: #83715f;
-  --desktop-switch-knob: #fffaf1;
-  --desktop-shadow: rgba(57, 36, 19, 0.23);
+  /* Core Surfaces — Eggshell Cream */
+  --desktop-bg: #f5efe4;
+  --desktop-bg-elevated: #faf6ee;
+  --desktop-panel: #fffdf8;
+  --desktop-surface-soft: #f3ebdc;
+  --desktop-text: #2c2119;
+  --desktop-muted: #705b4b;
+
+  /* Borders & Controls */
+  --desktop-border: rgba(112, 91, 75, 0.16);
+  --desktop-border-strong: rgba(112, 91, 75, 0.28);
+  --desktop-control-border: rgba(112, 91, 75, 0.3);
+  --desktop-hover: rgba(143, 81, 27, 0.08);
+
+  /* Brand Accents — Baked-Egg Caramel & Restrained Lavender */
+  --desktop-accent: #8f511b;
+  --desktop-accent-hover: #a86122;
+  --desktop-emphasis: #f7e6c4;
+  --desktop-lavender: #7b61b5;
+  --desktop-lavender-soft: rgba(123, 97, 181, 0.12);
+  --desktop-lavender-border: rgba(123, 97, 181, 0.28);
+
+  /* Semantic & Interactive */
+  --desktop-focus: #7b61b5;
+  --desktop-error: #b43325;
+  --desktop-success: #256f49;
+  --desktop-switch: #c4b5a2;
+  --desktop-switch-knob: #fffdf8;
+
+  /* Glassmorphism & Elevation */
+  --glass-bg: rgba(255, 253, 248, 0.82);
+  --glass-bg-strong: rgba(255, 253, 248, 0.92);
+  --glass-border: rgba(255, 255, 255, 0.72);
+  --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  --desktop-shadow: rgba(54, 34, 18, 0.16);
+  --shadow-card: 0 1px 2px rgba(54, 34, 18, 0.04), 0 6px 18px rgba(54, 34, 18, 0.05);
+  --shadow-menu: 0 12px 32px rgba(44, 33, 25, 0.18), 0 2px 6px rgba(44, 33, 25, 0.08);
   color-scheme: light;
 }
 
 :root[data-theme='dark'] {
-  --desktop-bg: #221b17;
-  --desktop-panel: #30251e;
-  --desktop-text: #f9eddf;
-  --desktop-muted: #d1b9a2;
-  --desktop-border: #534132;
-  --desktop-control-border: #977b65;
-  --desktop-hover: #453529;
-  --desktop-accent: #f2c27c;
-  --desktop-emphasis: #4c3722;
-  --desktop-focus: #f2c27c;
-  --desktop-error: #ffad9c;
-  --desktop-switch: #7d6654;
-  --desktop-switch-knob: #30251e;
-  --desktop-shadow: rgba(0, 0, 0, 0.48);
+  /* Core Surfaces — Warm Espresso */
+  --desktop-bg: #1c1613;
+  --desktop-bg-elevated: #231c18;
+  --desktop-panel: #29211c;
+  --desktop-surface-soft: #332922;
+  --desktop-text: #f8efe4;
+  --desktop-muted: #bfa995;
+
+  /* Borders & Controls */
+  --desktop-border: rgba(248, 239, 228, 0.11);
+  --desktop-border-strong: rgba(248, 239, 228, 0.22);
+  --desktop-control-border: rgba(248, 239, 228, 0.24);
+  --desktop-hover: rgba(240, 190, 116, 0.11);
+
+  /* Brand Accents — Warm Honey Caramel & Soft Lavender */
+  --desktop-accent: #f0be74;
+  --desktop-accent-hover: #f6cd8c;
+  --desktop-emphasis: rgba(240, 190, 116, 0.18);
+  --desktop-lavender: #b49ee3;
+  --desktop-lavender-soft: rgba(180, 158, 227, 0.15);
+  --desktop-lavender-border: rgba(180, 158, 227, 0.3);
+
+  /* Semantic & Interactive */
+  --desktop-focus: #b49ee3;
+  --desktop-error: #ff9f8e;
+  --desktop-success: #6ee7b7;
+  --desktop-switch: #57483d;
+  --desktop-switch-knob: #fffaf2;
+
+  /* Glassmorphism & Elevation */
+  --glass-bg: rgba(38, 30, 25, 0.8);
+  --glass-bg-strong: rgba(41, 33, 28, 0.9);
+  --glass-border: rgba(255, 255, 255, 0.1);
+  --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  --desktop-shadow: rgba(0, 0, 0, 0.45);
+  --shadow-card: 0 2px 6px rgba(0, 0, 0, 0.24), 0 10px 24px rgba(0, 0, 0, 0.18);
+  --shadow-menu: 0 16px 38px rgba(0, 0, 0, 0.52), 0 2px 8px rgba(0, 0, 0, 0.28);
   color-scheme: dark;
 }
 
 @media (prefers-color-scheme: dark) {
   :root[data-theme='system'] {
-    --desktop-bg: #221b17;
-    --desktop-panel: #30251e;
-    --desktop-text: #f9eddf;
-    --desktop-muted: #d1b9a2;
-    --desktop-border: #534132;
-    --desktop-control-border: #977b65;
-    --desktop-hover: #453529;
-    --desktop-accent: #f2c27c;
-    --desktop-emphasis: #4c3722;
-    --desktop-focus: #f2c27c;
-    --desktop-error: #ffad9c;
-    --desktop-switch: #7d6654;
-    --desktop-switch-knob: #30251e;
-    --desktop-shadow: rgba(0, 0, 0, 0.48);
+    --desktop-bg: #1c1613;
+    --desktop-bg-elevated: #231c18;
+    --desktop-panel: #29211c;
+    --desktop-surface-soft: #332922;
+    --desktop-text: #f8efe4;
+    --desktop-muted: #bfa995;
+
+    --desktop-border: rgba(248, 239, 228, 0.11);
+    --desktop-border-strong: rgba(248, 239, 228, 0.22);
+    --desktop-control-border: rgba(248, 239, 228, 0.24);
+    --desktop-hover: rgba(240, 190, 116, 0.11);
+
+    --desktop-accent: #f0be74;
+    --desktop-accent-hover: #f6cd8c;
+    --desktop-emphasis: rgba(240, 190, 116, 0.18);
+    --desktop-lavender: #b49ee3;
+    --desktop-lavender-soft: rgba(180, 158, 227, 0.15);
+    --desktop-lavender-border: rgba(180, 158, 227, 0.3);
+
+    --desktop-focus: #b49ee3;
+    --desktop-error: #ff9f8e;
+    --desktop-success: #6ee7b7;
+    --desktop-switch: #57483d;
+    --desktop-switch-knob: #fffaf2;
+
+    --glass-bg: rgba(38, 30, 25, 0.8);
+    --glass-bg-strong: rgba(41, 33, 28, 0.9);
+    --glass-border: rgba(255, 255, 255, 0.1);
+    --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+    --desktop-shadow: rgba(0, 0, 0, 0.45);
+    --shadow-card: 0 2px 6px rgba(0, 0, 0, 0.24), 0 10px 24px rgba(0, 0, 0, 0.18);
+    --shadow-menu: 0 16px 38px rgba(0, 0, 0, 0.52), 0 2px 8px rgba(0, 0, 0, 0.28);
     color-scheme: dark;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-fast: 0ms;
+    --dur-base: 0ms;
+    --dur-slow: 0ms;
   }
 }
