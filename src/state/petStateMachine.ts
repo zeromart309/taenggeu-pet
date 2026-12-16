@@ -449,9 +449,13 @@ export class PetStateMachine {
       }
       case 'water-done': {
         const sip = Math.min(1, (this.elapsed - this.motionStart) / 1.15) * Math.PI;
-        pitch = -(.26 - .086 * Math.cos(4 * sip)) * Math.sin(sip) + .06 * ease;
-        sway = .055 * Math.sin(4 * sip) * Math.sin(sip);
-        face = sip < Math.PI ? 'closed' : 'cozy';
+        // Two small upward catches, each with a brief tremble at the crest.
+        const swallow = Math.sin(2 * sip) ** 4;
+        const tremble = swallow * Math.sin(20 * sip);
+        pitch = -.17 * Math.sin(sip) - .15 * swallow + .023 * tremble + .06 * ease;
+        sway = .055 * Math.sin(4 * sip) * Math.sin(sip) + .014 * tremble;
+        lift = .018 * swallow;
+        face = sip < Math.PI ? 'gulp' : 'cozy';
         break;
       }
       case 'stretch':

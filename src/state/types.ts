@@ -37,7 +37,8 @@ export type ExpressionId =
   | 'broken-heart'
   | 'sad'
   | 'focused'
-  | 'thirsty';
+  | 'thirsty'
+  | 'gulp';
 
 export type WorkshopSlotId =
   | 'body_finish'

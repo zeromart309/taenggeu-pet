@@ -67,7 +67,7 @@ test('focus breathes through typing and every motion settles without changing ta
   assert.equal(pet.step(.1).state, 'typing');
   assert.ok(pet.step(.1).gazeTargetY < 0);
   for (const [motion, face] of [
-    ['water', 'thirsty'], ['water-done', 'closed'], ['stretch', 'cozy'],
+    ['water', 'thirsty'], ['water-done', 'gulp'], ['stretch', 'cozy'],
     ['stretch-done', 'happy'], ['eyes', 'closed'], ['eyes-done', 'cozy'], ['complete', 'happy'],
   ]) {
     pet.playFocusMotion(motion);
@@ -127,6 +127,12 @@ test('two celebration peaks and two sips lead to distinct smiles', () => {
   const sip = pet.step(.288);
   const middle = pet.step(.288);
   const again = pet.step(.288);
+  for (const beat of [sip, again]) {
+    assert.equal(beat.moodOverride, 'gulp');
+    assert.ok(beat.lift > .015);
+  }
+  assert.equal(middle.moodOverride, 'gulp');
+  assert.ok(middle.lift < .001);
   assert.ok(sip.idleTiltX < middle.idleTiltX && again.idleTiltX < middle.idleTiltX);
   assert.equal(pet.step(.4).moodOverride, 'cozy');
   assert.equal(pet.step(.9).moodOverride, 'cozy');

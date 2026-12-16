@@ -43,7 +43,7 @@ TRIANGLE_LIMITS = {
     "music-headphones": 8000,
     "taenggeu-mouse": 7500,
 }
-EXPRESSIONS = ("Idle", "Closed", "Happy", "Cozy", "Surprised", "Shy", "Grumpy", "Heart", "BrokenHeart", "Sad", "Focused", "Thirsty")
+EXPRESSIONS = ("Idle", "Closed", "Happy", "Cozy", "Surprised", "Shy", "Grumpy", "Heart", "BrokenHeart", "Sad", "Focused", "Thirsty", "Gulp")
 PALETTE = {
     "fresh": ("FEFCF8", "FBE7AA", "130F0E"),
     "baked": ("DDA36D", "B06424", "522A17"),
@@ -329,9 +329,9 @@ def face(parent, mat, blush, tongue, skin):
         hit, _, _, _ = surface.ray_cast(Vector((x,-1,z)), Vector((0,1,0)))
         return hit.y if hit is not None else front(x, z)
 
-    idle, closed, happy, cozy, surprised, shy, grumpy, heart, broken, sad, focused, thirsty = (
+    idle, closed, happy, cozy, surprised, shy, grumpy, heart, broken, sad, focused, thirsty, gulp = (
         empty("Expr_"+name, parent) for name in EXPRESSIONS)
-    for group in (closed, happy, cozy, surprised, shy, grumpy, heart, broken, sad, focused, thirsty):
+    for group in (closed, happy, cozy, surprised, shy, grumpy, heart, broken, sad, focused, thirsty, gulp):
         group["hiddenByDefault"] = True
 
     def stroke(name, profile, width, group):
@@ -405,6 +405,10 @@ def face(parent, mat, blush, tongue, skin):
         xs, zs = (.94, .96)
         appliqué(label, [(cx+sign*x*xs, z+h*zs) for x,h in outline],
                  (cx, z), idle, mat, face_front)
+        # Pinched > < eyes, mirrored toward the little drinking mouth.
+        squeeze = ((.032,.039), (-.044,.008), (-.044,-.008),
+                   (.032,-.039), (.043,-.020), (-.004,0))
+        inlay("Gulp"+label, [(cx+sign*x,z+y) for x,y in squeeze], mat, gulp)
         # Heavy, outward-drooping lids.
         lid = ((-.036,.015), (-.016,.016), (.014,.006), (.045,.004),
                (.032,-.009), (.022,-.012), (.018,-.026), (.005,-.035),
@@ -473,6 +477,8 @@ def face(parent, mat, blush, tongue, skin):
         tube(suffix+"OmegaSmile", points, [0.0145]*len(points), 0.60, mat, group, sides=8)
         for label, (x, z) in zip(("Left", "Right"), (profile[0], profile[-1])):
             patch(suffix+"SmileTip"+label, x, z, .0135, .0135, .014, mat, group, sides=8)
+    inlay("GulpMouth", [(cx+.033*cos(a), cz-.006+.038*sin(a))
+                        for a in np.arange(12)*pi/6], mat, gulp)
     inlay("ThirstyMouth", [(cx+.063*cos(a), cz-.009+.038*sin(a))
                            for a in np.arange(16)*pi/8], mat, thirsty)
     pink = material("Petal pink tongue", "FF8099", .88)
@@ -1336,7 +1342,7 @@ def main():
                     render(scene, camera, filename+"-closed", 0,.10)
                     if variant == "fresh":
                         for expression in EXPRESSIONS[3:]:
-                            render_expression(root, expression, blush=expression in ("Shy", "Focused"))
+                            render_expression(root, expression, blush=expression in ("Shy", "Focused", "Gulp"))
                             render(scene, camera, filename+"-"+expression.lower(), 0,.10)
                     render_expression(root)
                 floor.hide_render = scene.render.film_transparent = True
