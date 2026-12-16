@@ -20,7 +20,7 @@ import type {
   SoundProfileId,
 } from '../../state/types';
 import type { TaenggeuStage } from '../stage';
-import { PetStateMachine } from '../../state/petStateMachine';
+import { PetStateMachine, type PetStateSnapshot } from '../../state/petStateMachine';
 import { BUILTIN_PARTS } from '../../workshop/catalog';
 import { HEADPHONE_CHANNELS, HEADPHONE_PART_ID, headphonePart } from '../../workshop/headphonePalette';
 import { SoundFx } from '../audio/soundFx';
@@ -76,6 +76,10 @@ export class TaenggeuScene implements TaenggeuStage {
   private extraShell: THREE.Object3D | null = null;
 
   private rafId = 0;
+  private lastSnapshot: PetStateSnapshot | null = null;
+  private lastExpression = 'idle';
+  private lastHitZone: 'head' | 'cheek' | 'belly' | null = null;
+  private lastHitHeight: number | null = null;
   private globalPointer?: { x: number; y: number; time: number };
   private windowDragging = false;
   private localPointer?: { x: number; y: number; time: number };
@@ -443,16 +447,19 @@ export class TaenggeuScene implements TaenggeuStage {
     return true;
   }
 
-  public triggerDirectPet(event?: PointerEvent): void {
-    let zone: 'head' | 'cheek' | 'belly' = 'head';
-    if (event) {
+  public triggerDirectPet(target?: PointerEvent | 'head' | 'cheek' | 'belly'): void {
+    let zone: 'head' | 'cheek' | 'belly' = typeof target === 'string' ? target : 'head';
+    if (typeof target === 'string') {
+      this.lastHitZone = zone;
+      this.lastHitHeight = null;
+    } else if (target) {
       const body = this.bodyGroup?.getObjectByName('BodyMesh');
       if (!(body instanceof THREE.Mesh)) return;
       const rect = this.renderer.domElement.getBoundingClientRect();
       const ray = new THREE.Raycaster();
       ray.setFromCamera(new THREE.Vector2(
-        2 * (event.clientX - rect.left) / rect.width - 1,
-        1 - 2 * (event.clientY - rect.top) / rect.height,
+        2 * (target.clientX - rect.left) / rect.width - 1,
+        1 - 2 * (target.clientY - rect.top) / rect.height,
       ), this.camera);
       const hit = ray.intersectObject(body, false)[0];
       if (!hit) return;
@@ -460,10 +467,37 @@ export class TaenggeuScene implements TaenggeuStage {
       if (!geometry.boundingBox) geometry.computeBoundingBox();
       const height = geometry.boundingBox.getParameter(body.worldToLocal(hit.point), new THREE.Vector3()).y;
       zone = height > .64 ? 'head' : height > .39 ? 'cheek' : 'belly';
+      this.lastHitZone = zone;
+      this.lastHitHeight = height;
     }
     if (this.stateMachine.onDirectPet(zone)) {
       this.sound.play(zone === 'head' ? 'pet' : zone === 'cheek' ? 'cheek' : 'bubble');
     }
+  }
+
+  public triggerIdleGesture(gesture: 0 | 1 | 2 | 3): boolean {
+    return this.stateMachine.triggerIdleGesture(gesture);
+  }
+
+  public playSound(
+    kind: 'cheek' | 'bubble' | 'sparkle' | 'key' | 'mouse' | 'pet' | 'grumpy' | 'surprised',
+    side: -1 | 1 = 1,
+  ): void {
+    this.sound.play(kind, side);
+  }
+
+  public getDevTelemetry() {
+    return {
+      state: this.lastSnapshot?.state ?? 'idle',
+      expression: this.lastExpression,
+      moodOverride: this.lastSnapshot?.moodOverride ?? null,
+      idleGesture: this.lastSnapshot?.idleGesture ?? 'none',
+      yawning: this.lastSnapshot?.yawning ?? false,
+      idleSeconds: this.lastSnapshot?.idleSeconds ?? 0,
+      lastHitZone: this.lastHitZone,
+      lastHitHeight: this.lastHitHeight,
+      soundProfile: this.sound.getProfile(),
+    };
   }
 
   public async applySettings(settings: AppSettings): Promise<void> {
@@ -838,6 +872,7 @@ export class TaenggeuScene implements TaenggeuStage {
       const elapsed = Math.max(0, (now - lastTick) / 1000);
       lastTick = now;
       const snap = this.stateMachine.step(elapsed);
+      this.lastSnapshot = snap;
       this.canGreet = snap.state === 'idle' && snap.idleSeconds >= 3 && snap.idleSeconds < 35 && !snap.dragging;
       const isPrivacy = snap.state === 'privacy';
       const isSleep = snap.state === 'sleep';
@@ -850,6 +885,7 @@ export class TaenggeuScene implements TaenggeuStage {
         : this.forcedExpression !== 'auto' ? this.forcedExpression
         : isSleep ? 'closed'
         : snap.moodOverride ?? (snap.blinking ? 'closed' : petting || hotTyping ? 'cozy' : 'idle');
+      this.lastExpression = expression;
       const blushGoal = { idle: 0, closed: 0, happy: .76, cozy: .64, surprised: .08, shy: .82, grumpy: .07 }[expression];
       const interacting =
         this.isOrbitStage || snap.state === 'typing' || petting || snap.dragging ||

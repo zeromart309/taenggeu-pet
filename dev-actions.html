@@ -1,0 +1,568 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="./src-tauri/icons/32x32.png" type="image/png" sizes="32x32" />
+    <title>泰蛋 v0.5.0 动作与音效开发工作台</title>
+    <style>
+      :root {
+        --bg: #f8f3e8;
+        --panel: #fffdf7;
+        --panel-soft: #f5eedf;
+        --border: #e6dac3;
+        --ink: #3f2e1d;
+        --ink-muted: #7a6650;
+        --accent: #e09132;
+        --accent-soft: #fdf0d8;
+        --accent-ink: #7d4708;
+        --danger-soft: #fde8e4;
+        --danger-ink: #a2392b;
+        --ok-soft: #e6f4ea;
+        --ok-ink: #276738;
+        --shadow: 0 8px 24px rgba(74, 53, 32, 0.07);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html, body {
+        margin: 0;
+        padding: 0;
+        height: 100%;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      .workbench {
+        display: grid;
+        grid-template-columns: minmax(420px, 1.15fr) minmax(380px, 0.95fr);
+        gap: 16px;
+        height: 100vh;
+        padding: 16px;
+        max-width: 1520px;
+        margin: 0 auto;
+      }
+
+      /* Left: 3D Stage */
+      .stage-column {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        min-height: 0;
+      }
+
+      .telemetry-bar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        padding: 10px 14px;
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        box-shadow: var(--shadow);
+      }
+
+      .tele-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 10px;
+        border-radius: 999px;
+        background: var(--panel-soft);
+        border: 1px solid var(--border);
+        font-size: 12px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .tele-pill .label {
+        color: var(--ink-muted);
+        font-weight: 500;
+      }
+
+      .tele-pill .value {
+        color: var(--ink);
+      }
+
+      .stage-card {
+        position: relative;
+        flex: 1;
+        min-height: 360px;
+        border-radius: 22px;
+        border: 1px solid var(--border);
+        background:
+          radial-gradient(circle at 50% 42%, #fffcf5 0%, #f7efe0 68%, #efe3cd 100%);
+        box-shadow: var(--shadow);
+        overflow: hidden;
+      }
+
+      .stage-host {
+        width: 100%;
+        height: 100%;
+        cursor: grab;
+        outline: none;
+      }
+
+      .stage-host:active {
+        cursor: grabbing;
+      }
+
+      .stage-host canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+
+      .stage-overlay-top {
+        position: absolute;
+        top: 12px;
+        left: 14px;
+        right: 14px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        pointer-events: none;
+        z-index: 3;
+      }
+
+      .dev-badge {
+        padding: 4px 10px;
+        border-radius: 999px;
+        background: rgba(255, 253, 247, 0.88);
+        border: 1px solid var(--border);
+        font-size: 11.5px;
+        font-weight: 600;
+        color: var(--ink-muted);
+        backdrop-filter: blur(6px);
+      }
+
+      .silence-pill {
+        padding: 4px 10px;
+        border-radius: 999px;
+        background: var(--danger-soft);
+        border: 1px solid #f2c3bb;
+        color: var(--danger-ink);
+        font-size: 11.5px;
+        font-weight: 650;
+      }
+
+      .silence-pill.hidden {
+        display: none;
+      }
+
+      .stage-footer {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 10px 14px;
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        box-shadow: var(--shadow);
+      }
+
+      .stage-footer-group {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .stage-hint {
+        font-size: 12px;
+        color: var(--ink-muted);
+      }
+
+      /* Right: Control Panel */
+      .controls-column {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        overflow-y: auto;
+        padding-right: 2px;
+      }
+
+      .card {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 18px;
+        padding: 14px 16px;
+        box-shadow: var(--shadow);
+      }
+
+      .card-header {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 8px;
+        margin-bottom: 10px;
+      }
+
+      .card-title {
+        margin: 0;
+        font-size: 14.5px;
+        font-weight: 700;
+        color: var(--ink);
+      }
+
+      .card-sub {
+        font-size: 11.5px;
+        color: var(--ink-muted);
+      }
+
+      .btn-grid {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+
+      button, select {
+        font: inherit;
+        color: var(--ink);
+      }
+
+      .btn {
+        appearance: none;
+        border: 1px solid var(--border);
+        background: var(--panel-soft);
+        color: var(--ink);
+        border-radius: 11px;
+        padding: 7px 12px;
+        font-size: 12.5px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: transform 0.08s ease, background 0.14s ease, border-color 0.14s ease;
+      }
+
+      .btn:hover {
+        background: #efe5d1;
+        border-color: #d6c3a1;
+      }
+
+      .btn:active {
+        transform: translateY(1px) scale(0.985);
+      }
+
+      .btn.active, .btn[aria-pressed="true"] {
+        background: var(--accent-soft);
+        border-color: var(--accent);
+        color: var(--accent-ink);
+      }
+
+      .btn.primary {
+        background: var(--accent);
+        border-color: #cb7d20;
+        color: #fffdf8;
+      }
+
+      .btn.primary:hover {
+        background: #d28324;
+      }
+
+      .btn.small {
+        padding: 5px 10px;
+        font-size: 12px;
+        border-radius: 9px;
+      }
+
+      .row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .row + .row {
+        margin-top: 10px;
+      }
+
+      .toggle-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 11px;
+        border-radius: 999px;
+        border: 1px solid var(--border);
+        background: var(--panel-soft);
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+        user-select: none;
+      }
+
+      .toggle-chip input {
+        accent-color: var(--accent);
+        margin: 0;
+      }
+
+      .status-note {
+        margin-top: 8px;
+        padding: 7px 10px;
+        border-radius: 10px;
+        background: var(--panel-soft);
+        font-size: 12px;
+        color: var(--ink-muted);
+        min-height: 32px;
+        display: flex;
+        align-items: center;
+      }
+
+      .status-note.blocked {
+        background: var(--danger-soft);
+        color: var(--danger-ink);
+      }
+
+      .status-note.ok {
+        background: var(--ok-soft);
+        color: var(--ok-ink);
+      }
+
+      .slider-group {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+        margin-top: 10px;
+      }
+
+      .slider-item {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        padding: 8px 10px;
+        border-radius: 12px;
+        background: var(--panel-soft);
+        border: 1px solid var(--border);
+      }
+
+      .slider-head {
+        display: flex;
+        justify-content: space-between;
+        font-size: 12px;
+        font-weight: 600;
+      }
+
+      .slider-item input[type="range"] {
+        width: 100%;
+        accent-color: var(--accent);
+        cursor: pointer;
+      }
+
+      /* Bubble DOM reused from src/style.css */
+      .pet-input-feedback {
+        --feedback-bg: #fffdf7;
+        --feedback-ink: #4a3520;
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        z-index: 4;
+      }
+
+      .pet-input-feedback span {
+        position: absolute;
+        translate: -50% calc(-100% - 0.35rem);
+        white-space: nowrap;
+        padding: 0.28em 0.72em;
+        border: 1px solid color-mix(in srgb, var(--feedback-ink) 28%, var(--feedback-bg));
+        border-radius: 0.9em;
+        background: var(--feedback-bg);
+        color: var(--feedback-ink);
+        box-shadow: 0 4px 12px rgba(35, 23, 15, 0.16);
+        font-size: 13px;
+        font-weight: 650;
+        line-height: 1.35;
+        text-align: center;
+        animation: pet-input-float 850ms cubic-bezier(0.22, 1, 0.36, 1) both;
+      }
+
+      .pet-input-feedback span[data-kind="mouse"] {
+        animation-duration: 760ms;
+      }
+
+      .pet-input-feedback span[data-kind="greeting"] {
+        left: 50%;
+        top: 22%;
+        max-width: 85%;
+        white-space: normal;
+        font-size: 14px;
+        padding: 0.42em 0.9em;
+        --drift-x: 0px;
+        animation-duration: 4s;
+      }
+
+      @keyframes pet-input-float {
+        0% {
+          opacity: 0;
+          transform: translate3d(0, 0.35em, 0) scale(0.86);
+        }
+        14% {
+          opacity: 1;
+          transform: translate3d(calc(var(--drift-x, 0px) * 0.35), -0.15em, 0) scale(1.06);
+        }
+        28% {
+          opacity: 1;
+          transform: translate3d(calc(var(--drift-x, 0px) * 0.55), -0.42em, 0) scale(1);
+        }
+        70% {
+          opacity: 0.94;
+          transform: translate3d(calc(var(--drift-x, 0px) * 0.85), -1.45em, 0) scale(0.98);
+        }
+        100% {
+          opacity: 0;
+          transform: translate3d(var(--drift-x, 0px), -2.35em, 0) scale(0.92);
+        }
+      }
+
+      @media (max-width: 980px) {
+        .workbench {
+          grid-template-columns: 1fr;
+          height: auto;
+        }
+        .stage-card {
+          min-height: 420px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="workbench">
+      <!-- Left: 3D Real-time Stage + Telemetry -->
+      <section class="stage-column">
+        <div class="telemetry-bar" aria-label="实时状态遥测">
+          <div class="tele-pill"><span class="label">状态</span><span id="tele-state" class="value">idle</span></div>
+          <div class="tele-pill"><span class="label">表情</span><span id="tele-expression" class="value">idle</span></div>
+          <div class="tele-pill"><span class="label">小动作</span><span id="tele-gesture" class="value">none</span></div>
+          <div class="tele-pill"><span class="label">射线命中</span><span id="tele-zone" class="value">未点击</span></div>
+          <div class="tele-pill"><span class="label">配置</span><span id="tele-audio" class="value">zh-CN · cream · 100%/65%</span></div>
+        </div>
+
+        <div class="stage-card">
+          <div class="stage-overlay-top">
+            <span class="dev-badge">DEV ONLY · 真实 TaenggeuScene + PetStateMachine</span>
+            <span id="silence-pill" class="silence-pill hidden">静默拦截中</span>
+          </div>
+          <div id="stage-host" class="stage-host" tabindex="0"></div>
+          <div id="feedback-layer" class="pet-input-feedback" aria-live="polite"></div>
+        </div>
+
+        <div class="stage-footer">
+          <div class="stage-footer-group">
+            <button id="btn-preset-fresh" class="btn small active" type="button">常规水煮蛋</button>
+            <button id="btn-preset-baked" class="btn small" type="button">墨镜烤蛋</button>
+            <button id="btn-posture" class="btn small" type="button">姿态：站姿</button>
+            <button id="btn-reset-cam" class="btn small" type="button">重置视角</button>
+          </div>
+          <span class="stage-hint">左键直接点击 3D 泰蛋头部/脸颊/肚子可实测射线分区 · 拖拽旋转视角</span>
+        </div>
+      </section>
+
+      <!-- Right: Control Panel -->
+      <section class="controls-column">
+        <!-- 1. Zoned Interactions -->
+        <article class="card">
+          <div class="card-header">
+            <h2 class="card-title">1. 分区互动与反应</h2>
+            <span class="card-sub">复用 triggerDirectPet / onPointerMove / onKeyDown</span>
+          </div>
+          <div class="btn-grid">
+            <button id="act-head" class="btn" type="button">摸头 (head)</button>
+            <button id="act-cheek" class="btn" type="button">戳脸颊 (cheek)</button>
+            <button id="act-belly" class="btn" type="button">点肚子 (belly)</button>
+            <button id="act-grumpy" class="btn" type="button">连戳 4 次傲娇鼓气</button>
+            <button id="act-surprised" class="btn" type="button">晃鼠惊讶</button>
+            <button id="act-typing" class="btn" type="button">打字连击</button>
+            <button id="act-sleep" class="btn" type="button" aria-pressed="false">打盹 / 唤醒</button>
+          </div>
+        </article>
+
+        <!-- 2. Idle Gestures -->
+        <article class="card">
+          <div class="card-header">
+            <h2 class="card-title">2. 随机 Idle 小动作</h2>
+            <span class="card-sub">petStateMachine.ts 全部 4 个待机动作</span>
+          </div>
+          <div class="btn-grid">
+            <button data-gesture="0" class="btn" type="button">侧目张望 (glance)</button>
+            <button data-gesture="1" class="btn" type="button">打哈欠 (yawn)</button>
+            <button data-gesture="2" class="btn" type="button">伸懒腰 (stretch)</button>
+            <button data-gesture="3" class="btn" type="button">哼歌晃脑 (hum)</button>
+          </div>
+        </article>
+
+        <!-- 3. Time-of-day Greetings -->
+        <article class="card">
+          <div class="card-header">
+            <h2 class="card-title">3. 时段温柔问候气泡</h2>
+            <span class="card-sub">四语切换 + 全屏/隐私静默拦截验证</span>
+          </div>
+          <div class="row" role="group" aria-label="语言切换">
+            <button data-lang="zh-CN" class="btn small active" type="button">简体中文</button>
+            <button data-lang="en" class="btn small" type="button">English</button>
+            <button data-lang="ko" class="btn small" type="button">한국어</button>
+            <button data-lang="ja" class="btn small" type="button">日本語</button>
+          </div>
+          <div class="row">
+            <button data-greeting="morning" class="btn" type="button">早安问候</button>
+            <button data-greeting="noon" class="btn" type="button">午休问候</button>
+            <button data-greeting="evening" class="btn" type="button">傍晚问候</button>
+            <button data-greeting="night" class="btn" type="button">深夜问候</button>
+          </div>
+          <div class="row">
+            <label class="toggle-chip">
+              <input id="toggle-fullscreen-quiet" type="checkbox" />
+              <span>模拟全屏/静默拦截</span>
+            </label>
+            <label class="toggle-chip">
+              <input id="toggle-privacy" type="checkbox" />
+              <span>模拟隐私捂眼</span>
+            </label>
+          </div>
+          <div id="greeting-status" class="status-note">点击上方时段按钮，在左侧 3D 舞台弹出真实问候气泡。</div>
+        </article>
+
+        <!-- 4. Audio & Volume Lab -->
+        <article class="card">
+          <div class="card-header">
+            <h2 class="card-title">4. 音效与音量实验室</h2>
+            <span class="card-sub">SoundFx 音包切换 + 实时音量滑块</span>
+          </div>
+          <div class="row">
+            <button id="btn-sound-toggle" class="btn primary" type="button" aria-pressed="true">音效：开</button>
+            <button data-sound-profile="cream" class="btn active" type="button">奶油脆轴 (cream)</button>
+            <button data-sound-profile="walnut" class="btn" type="button">胡桃闷轴 (walnut)</button>
+            <button data-sound-profile="thock" class="btn" type="button">麻将音 (thock)</button>
+          </div>
+          <div class="row">
+            <button id="snd-single-key" class="btn small" type="button">单敲试听</button>
+            <button id="snd-rhythm-keys" class="btn small" type="button">节奏连敲</button>
+            <button id="snd-mouse-click" class="btn small" type="button">鼠标点击</button>
+            <button id="snd-interaction" class="btn small" type="button">互动音效 (pet)</button>
+          </div>
+          <div class="slider-group">
+            <label class="slider-item">
+              <div class="slider-head">
+                <span>键盘音量</span>
+                <span id="val-kb-vol">100%</span>
+              </div>
+              <input id="slider-kb-vol" type="range" min="0" max="100" value="100" />
+            </label>
+            <label class="slider-item">
+              <div class="slider-head">
+                <span>互动音量</span>
+                <span id="val-fx-vol">65%</span>
+              </div>
+              <input id="slider-fx-vol" type="range" min="0" max="100" value="65" />
+            </label>
+          </div>
+        </article>
+      </section>
+    </main>
+
+    <script type="module" src="/src/app/devActionsMain.ts"></script>
+  </body>
+</html>

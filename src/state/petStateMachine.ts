@@ -1,6 +1,7 @@
 import type { ExpressionId, PetAnimationState } from './types';
 
 type Zone = 'head' | 'cheek' | 'belly';
+type IdleGesture = 'none' | 'glance' | 'yawn' | 'stretch' | 'hum';
 type Mood = Exclude<ExpressionId, 'auto' | 'idle' | 'closed'>;
 type Reaction = 'surprised' | 'grumpy';
 type PointerDelta = { time: number; dx: number; dy: number; distance: number };
@@ -25,6 +26,8 @@ export interface PetStateSnapshot {
   dragTiltX: number;
   dragTiltZ: number;
   idleSeconds: number;
+  idleGesture: IdleGesture;
+  lastZone: Zone;
   yawning: boolean;
   roll: number;
   idleTiltX: number;
@@ -113,6 +116,21 @@ export class PetStateMachine {
     if (active === this.expressionPreview) return;
     this.expressionPreview = active;
     this.resetInteraction();
+  }
+
+  public triggerIdleGesture(gesture: 0 | 1 | 2 | 3): boolean {
+    if (this.interactionsBlocked()) return false;
+    this.mood = this.reaction = null;
+    this.taps = [];
+    this.typingUntil = this.typingHeat = this.pettingUntil = this.petBounce = 0;
+    if (this.elapsed - this.lastInput >= 36) {
+      this.lastInput = this.elapsed - 4;
+    }
+    this.gesture = gesture;
+    this.idleLookStart = this.elapsed;
+    this.idleLookSide *= -1;
+    this.nextIdleLook = this.elapsed + 7 + Math.random() * 4;
+    return true;
   }
 
   public onActivity(): void {
@@ -254,6 +272,9 @@ export class PetStateMachine {
     }
     const lookProgress = (this.elapsed - this.idleLookStart) / 1.9;
     const look = naturallyIdle && lookProgress < 1 ? Math.sin(Math.PI * lookProgress) : 0;
+    const idleGesture: IdleGesture = look > 0
+      ? (['glance', 'yawn', 'stretch', 'hum'][this.gesture] as IdleGesture)
+      : 'none';
     const phase = Math.PI * Math.max(0, 1 - (this.pettingUntil - this.elapsed) / .85);
     const roll = state === 'petting'
       ? this.zone === 'cheek' ? .13 * Math.sin(phase)
@@ -333,6 +354,8 @@ export class PetStateMachine {
       dragTiltX: this.dragTiltX,
       dragTiltZ: this.dragTiltZ,
       idleSeconds,
+      idleGesture,
+      lastZone: this.zone,
       yawning: this.gesture === 1 && look > .6,
       roll,
       idleTiltX: (this.gesture === 2 ? -.15 : this.gesture === 1 ? .10 : -.05) * look,
