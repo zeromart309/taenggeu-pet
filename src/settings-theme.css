@@ -53,9 +53,10 @@
 
   /* Semantic & Interactive */
   --desktop-focus: #7c3aed;
+  --desktop-nav-active: #5b3df5;
   --desktop-error: #dc2626;
   --desktop-success: #16a34a;
-  --desktop-switch: #e7d3b4;
+  --desktop-switch: #e8dcc8;
   --desktop-switch-knob: #ffffff;
 
   /* Micro-Skeuomorphic Tactile Elevation */
@@ -100,6 +101,7 @@
 
   /* Semantic & Interactive */
   --desktop-focus: #c4b5fd;
+  --desktop-nav-active: #c4b5fd;
   --desktop-error: #fca5a5;
   --desktop-success: #86efac;
   --desktop-switch: #4a3d35;
@@ -144,6 +146,7 @@
     --desktop-lavender-lip: #5b4690;
 
     --desktop-focus: #c4b5fd;
+    --desktop-nav-active: #c4b5fd;
     --desktop-error: #fca5a5;
     --desktop-success: #86efac;
     --desktop-switch: #4a3d35;

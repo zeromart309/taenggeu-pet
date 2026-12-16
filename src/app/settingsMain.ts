@@ -76,6 +76,15 @@ let renderUpdates = () => {};
 
 function bindTabs(): void {
   const tabs = [...controls.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+  const pageTitle = document.getElementById('settings-page-title');
+  const syncPageTitle = (selected: HTMLButtonElement) => {
+    if (!pageTitle) return;
+    const key = selected.dataset.i18n ?? selected.querySelector<HTMLElement>('[data-i18n]')?.dataset.i18n;
+    if (key) {
+      pageTitle.dataset.i18n = key;
+      pageTitle.textContent = translate(key);
+    }
+  };
   const select = (selected: HTMLButtonElement) => {
     for (const tab of tabs) {
       const active = tab === selected;
@@ -83,13 +92,16 @@ function bindTabs(): void {
       tab.setAttribute('aria-selected', String(active));
       document.getElementById(tab.getAttribute('aria-controls')!)!.hidden = !active;
     }
+    syncPageTitle(selected);
   };
   tabs.forEach((tab, index) => {
     tab.addEventListener('click', () => select(tab));
     tab.addEventListener('keydown', (event) => {
       const next = {
         ArrowLeft: (index + tabs.length - 1) % tabs.length,
+        ArrowUp: (index + tabs.length - 1) % tabs.length,
         ArrowRight: (index + 1) % tabs.length,
+        ArrowDown: (index + 1) % tabs.length,
         Home: 0,
         End: tabs.length - 1,
       }[event.key];
@@ -480,6 +492,11 @@ async function bindAbout(): Promise<void> {
   }
   const version = await appVersion;
   document.getElementById('app-version')!.textContent = `v${version}`;
+  const sidebarVersion = document.getElementById('sidebar-version');
+  if (sidebarVersion) {
+    sidebarVersion.textContent = `v${version}`;
+    sidebarVersion.hidden = false;
+  }
 }
 
 function bindMaintenance(): void {
