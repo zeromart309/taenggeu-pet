@@ -35,6 +35,9 @@ export interface TaenggeuStage {
     position(x: number, y: number, radius: number, width: number, height: number): void;
     progress(): number;
   };
+  welcomePosition?: NonNullable<TaenggeuStage['focusHud']>['position'];
+  onHeadStroke?: () => void;
+  playShellTap(): void;
   getDomElement(): HTMLCanvasElement;
   hitTestInteractive(clientX: number, clientY: number): InteractiveHitResult;
   getKeyBubbleLabel(vk: number, macOS: boolean): string | undefined;

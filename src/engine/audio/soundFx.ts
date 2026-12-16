@@ -135,7 +135,7 @@ export class SoundFx {
     this.renderControls();
   }
 
-  play(kind: 'celebrate' | 'tickle' | 'cheek' | 'bubble' | 'sparkle' | 'key' | 'mouse' | 'pet' | 'grumpy' | 'surprised', side: -1 | 1 = 1): void {
+  play(kind: 'shell' | 'celebrate' | 'tickle' | 'cheek' | 'bubble' | 'sparkle' | 'key' | 'mouse' | 'pet' | 'grumpy' | 'surprised', side: -1 | 1 = 1): void {
     const context = this.context;
     if (!this.enabled || context?.state !== 'running') return;
     const volume = kind === 'key' ? this.keyboardVolume : this.interactionVolume;
@@ -145,12 +145,17 @@ export class SoundFx {
       if (now - this.lastKey < .035) return;
       this.lastKey = now;
     } else {
-      if (kind !== 'celebrate' && now - this.lastChime < (kind === 'sparkle' ? .55 : .16)) return;
+      if (kind !== 'shell' && kind !== 'celebrate' && now - this.lastChime < (kind === 'sparkle' ? .55 : .16)) return;
       this.lastChime = now;
     }
     this.output = context.createGain();
     this.output.gain.value = volume;
     this.output.connect(context.destination);
+    if (kind === 'shell') {
+      this.tone(context, now, 1620, 930, .055, .045, 'triangle');
+      this.tone(context, now + .009, 820, 610, .046, .085);
+      return;
+    }
     if (kind === 'key' && this.profile === 'thock' && this.sample) {
       const strike = context.createBufferSource();
       strike.buffer = this.sample;

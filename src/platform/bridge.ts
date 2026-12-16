@@ -27,6 +27,7 @@ export function defaultSettings(): AppSettings {
     y: null,
     displayId: null,
     scale: 1.0,
+    onboardingCompleted: false,
     petScale: 1.0,
     theme: 'system',
     language: 'system',
@@ -150,6 +151,7 @@ function loadBrowserSettings(): AppSettings {
     delete stored.renderMode; // Legacy renderer selection.
     const parsed = { ...defaultSettings(), ...stored };
     const legacySound = localStorage.getItem(SOUND_KEY);
+    parsed.onboardingCompleted = stored.onboardingCompleted ?? (raw !== null || legacySound !== null);
     if (legacySound !== null) parsed.soundEnabled = legacySound === 'true';
     parsed.bodyVariant = 'regular';
     parsed.posture = normalizePosture(parsed.posture);
@@ -235,7 +237,7 @@ export async function updateAppearance(params: {
 }
 
 export type PreferencesPatch = Partial<Pick<AppSettings,
-  | 'petScale' | 'scale' | 'keyboardScale' | 'mouseScale' | 'mouseGap' | 'opacity'
+  | 'onboardingCompleted' | 'petScale' | 'scale' | 'keyboardScale' | 'mouseScale' | 'mouseGap' | 'opacity'
   | 'showMouseClickHints' | 'showMouseWheelHints' | 'showKeyBubbles' | 'keyboardHorizontal' | 'positionLocked'
   | 'cameraPreset' | 'keyboardLayout' | 'posture' | 'fpsCap'
   | 'keyboardVolume' | 'interactionVolume' | 'soundProfile'

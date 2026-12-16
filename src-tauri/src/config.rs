@@ -36,6 +36,9 @@ pub struct AppSettings {
     pub y: Option<i32>,
     pub display_id: Option<String>,
     pub scale: f64,
+    // Existing settings predate the welcome flow. Fresh installs use Default below.
+    #[serde(default = "legacy_onboarding_completed")]
+    pub onboarding_completed: bool,
     pub pet_scale: f64,
     pub theme: String,
     #[serde(deserialize_with = "deserialize_language")]
@@ -81,6 +84,10 @@ pub struct AppSettings {
     pub cursor_keep_text_beam: bool,
 }
 
+fn legacy_onboarding_completed() -> bool {
+    true
+}
+
 impl Default for AppSettings {
     fn default() -> Self {
         Self {
@@ -88,6 +95,7 @@ impl Default for AppSettings {
             y: None,
             display_id: None,
             scale: 1.0,
+            onboarding_completed: false,
             pet_scale: 1.0,
             theme: "system".to_string(),
             language: SYSTEM.to_string(),
@@ -136,6 +144,7 @@ impl Default for AppSettings {
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PreferencesPatch {
+    pub onboarding_completed: Option<bool>,
     pub pet_scale: Option<f64>,
     pub scale: Option<f64>,
     pub keyboard_scale: Option<f64>,
@@ -193,6 +202,9 @@ impl PreferencesPatch {
         }
         if let Some(value) = self.cursor_restore_on_quit {
             settings.cursor_restore_on_quit = value;
+        }
+        if let Some(value) = self.onboarding_completed {
+            settings.onboarding_completed = value;
         }
         if let Some(value) = self.pet_scale {
             settings.pet_scale = clamp_desk_scale(value);
@@ -390,7 +402,21 @@ pub fn load_settings(app: &AppHandle) -> (AppSettings, bool) {
     }
     match read_settings_file(&path.with_file_name("settings.previous.json")) {
         Some(settings) => (normalize_loaded_settings(settings), true),
-        None => (AppSettings::default(), false),
+        None => {
+            let settings = AppSettings {
+                onboarding_completed: path.exists()
+                    || path.with_file_name("settings.previous.json").exists()
+                    || path.with_file_name("usage.json").exists(),
+                ..AppSettings::default()
+            };
+            // Record a fresh install before usage tracking creates its first file.
+            if !settings.onboarding_completed {
+                if let Err(error) = save_settings(app, &settings) {
+                    eprintln!("Unable to initialize settings: {error}");
+                }
+            }
+            (settings, false)
+        }
     }
 }
 
@@ -469,6 +495,19 @@ pub fn save_settings(app: &AppHandle, settings: &AppSettings) -> Result<(), Stri
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn onboarding_migrates_only_missing_flags() {
+        assert!(!AppSettings::default().onboarding_completed);
+        let old: AppSettings = serde_json::from_str(r#"{"scale":1}"#).unwrap();
+        assert!(old.onboarding_completed);
+        for completed in [false, true] {
+            let settings = AppSettings { onboarding_completed: completed, ..old.clone() };
+            let bytes = serde_json::to_vec(&settings).unwrap();
+            let restored: AppSettings = serde_json::from_slice(&bytes).unwrap();
+            assert_eq!(restored.onboarding_completed, completed);
+        }
+    }
 
     #[test]
     fn old_settings_receive_appearance_defaults() {
