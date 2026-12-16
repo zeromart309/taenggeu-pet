@@ -41,6 +41,13 @@ pub struct AppState {
     tray_update_requested: AtomicBool,
 }
 
+#[tauri::command]
+fn reminders_muted(state: State<'_, AppState>) -> bool {
+    state.paused.load(Ordering::SeqCst)
+        || state.fullscreen_hidden.load(Ordering::SeqCst)
+        || cursor::guards_active()
+}
+
 fn sync_native_language(app: &AppHandle) {
     let locale = current_locale(app);
     let labels = DesktopLabels::for_locale(locale);
@@ -714,6 +721,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            reminders_muted,
             get_settings,
             profiles::manage_desk_profile,
             settings_recovered,

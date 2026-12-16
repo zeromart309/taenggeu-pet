@@ -1,3 +1,4 @@
+import { mountFocusSettings } from "./focusSettings";
 import '../settings.css';
 import { bindUsageSettings } from './usageSettings';
 import { bindBackupSettings } from './backupSettings';
@@ -68,6 +69,7 @@ let saved = defaults;
 let pending: PreferencesPatch = {};
 let inFlight: PreferencesPatch | null = null;
 let settingsRevision = 0;
+const renderFocus = mountFocusSettings();
 let language = resolveLanguage(defaults.language);
 let translate = createDesktopTranslator(language);
 let errorKey = '';
@@ -115,6 +117,7 @@ function render(): void {
 
 function translatePage(): void {
   document.documentElement.lang = language;
+  renderFocus(language);
   applyTranslations(document, translate);
   if (errorKey) errorMessage.textContent = translate(errorKey);
   if (permissions) translatePermissionStatus(permissions);

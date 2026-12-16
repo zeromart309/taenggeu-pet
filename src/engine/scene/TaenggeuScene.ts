@@ -432,6 +432,14 @@ export class TaenggeuScene implements TaenggeuStage {
     this.triggerMouseUp('left');
   }
 
+  public setFocused(active: boolean): void {
+    this.stateMachine.focused = active;
+  }
+
+  public cheer(): void {
+    if (this.stateMachine.cheer()) this.sound.play('pet');
+  }
+
   public triggerDirectPet(): void {
     if (this.stateMachine.onDirectPet()) this.sound.play('pet');
   }

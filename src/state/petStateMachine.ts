@@ -172,6 +172,17 @@ export class PetStateMachine {
     }
   }
 
+  public focused = false;
+
+  public cheer(): boolean {
+    if (this.interactionsBlocked()) return false;
+    this.onActivity();
+    this.pettingUntil = this.elapsed + 1.4;
+    this.petBounce = 1;
+    this.setMood('happy', 1.4);
+    return true;
+  }
+
   public onDirectPet(): boolean {
     if (this.interactionsBlocked()) return false;
     this.onActivity();
@@ -225,13 +236,14 @@ export class PetStateMachine {
     this.dragTiltX += ((dragging ? this.dragTargetX : 0) - this.dragTiltX) * dragDamping;
     this.dragTiltZ += ((dragging ? this.dragTargetZ : 0) - this.dragTiltZ) * dragDamping;
 
+    const concentrating = this.focused && !this.interactionsBlocked();
     const idleSeconds = this.elapsed - this.lastInput;
     let state: PetAnimationState = 'idle';
     if (this.isPrivacyActive()) {
       state = 'privacy';
     } else if (this.forcedPreview) {
       state = this.forcedPreview;
-    } else if (this.powerSaveActive || (!this.expressionPreview && idleSeconds >= 42)) {
+    } else if (this.powerSaveActive || (!concentrating && !this.expressionPreview && idleSeconds >= 42)) {
       state = 'sleep';
     } else if (!this.activeReaction() && this.elapsed < this.pettingUntil) {
       state = 'petting';
@@ -239,7 +251,7 @@ export class PetStateMachine {
       state = 'typing';
     }
 
-    const naturallyIdle = state === 'idle' && !this.interactionsBlocked() && !dragging && !this.activeReaction();
+    const naturallyIdle = !concentrating && state === 'idle' && !this.interactionsBlocked() && !dragging && !this.activeReaction();
     if (naturallyIdle && this.elapsed >= this.nextIdleLook) {
       this.idleLookStart = this.elapsed;
       this.idleLookSide *= -1;
@@ -262,7 +274,10 @@ export class PetStateMachine {
     const cursorFresh = this.elapsed - this.cursorActiveAt < 2.8;
     let gazeTargetX = 0;
     let gazeTargetY = 0;
-    if (tracksPointer && cursorFresh) {
+    if (concentrating && state !== 'petting') {
+      gazeTargetY = -.48;
+      gazeTargetX = Math.sin(this.elapsed * 1.6) * .12;
+    } else if (tracksPointer && cursorFresh) {
       const dx = Math.max(-1, Math.min(1, (this.pointerNX - 0.5) * 2));
       const dyUp = Math.max(-1, Math.min(1, (0.5 - this.pointerNY) * 2));
       gazeTargetX = Math.tanh(dx * 1.25);
@@ -320,7 +335,7 @@ export class PetStateMachine {
       dragTiltX: this.dragTiltX,
       dragTiltZ: this.dragTiltZ,
       idleSeconds,
-      idleTiltX: -.05 * look,
+      idleTiltX: concentrating && state !== 'petting' ? .075 : -.05 * look,
       idleTiltY: .15 * look * this.idleLookSide,
       idleLookCozy: naturallyIdle && idleLookCozy,
       recommendedPosture,

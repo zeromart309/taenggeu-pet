@@ -9,10 +9,13 @@ use std::sync::{Mutex, OnceLock};
 use tauri::image::Image;
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager, Wry};
+use tauri::menu::Submenu;
+use tauri::{Emitter, AppHandle, Manager, Wry};
 
 #[derive(Clone)]
 struct TrayHandles {
+    focus: Submenu<Wry>,
+    focus_items: Vec<MenuItem<Wry>>,
     open_settings: MenuItem<Wry>,
     open_workshop: MenuItem<Wry>,
     quit: MenuItem<Wry>,
@@ -87,6 +90,11 @@ pub fn sync_tray_language(app: &AppHandle, labels: &DesktopLabels) {
     let _ = handles
         .position_lock
         .set_text(labels.position_lock_action(position_locked(app)));
+    let names = focus_labels(app);
+    let _ = handles.focus.set_text(names[0]);
+    for (item, name) in handles.focus_items.iter().zip(&names[1..]) {
+        let _ = item.set_text(*name);
+    }
     let _ = handles.open_settings.set_text(labels.settings);
     let _ = handles.open_workshop.set_text(labels.workshop);
     let _ = handles.click_through.set_text(labels.click_through);
@@ -99,6 +107,16 @@ pub fn sync_tray_language(app: &AppHandle, labels: &DesktopLabels) {
     }
     if let Some(tray) = app.tray_by_id(TRAY_ID) {
         let _ = tray.set_tooltip(Some(labels.brand));
+    }
+}
+
+fn focus_labels(app: &AppHandle) -> [&'static str; 6] {
+    use crate::locale::Locale::*;
+    match current_locale(app) {
+        Chinese => ["专注", "25 分钟", "45 分钟", "自定义", "暂停 / 继续", "结束"],
+        English => ["Focus", "25 min", "45 min", "Custom", "Pause / Resume", "End"],
+        Korean => ["집중", "25분", "45분", "직접 설정", "일시정지 / 계속", "종료"],
+        Japanese => ["集中", "25分", "45分", "カスタム", "一時停止 / 再開", "終了"],
     }
 }
 
@@ -151,10 +169,19 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
     let check_for_updates = MenuItem::with_id(app, "tray_check_updates", labels.check_for_updates, true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "tray_quit", labels.quit, true, None::<&str>)?;
     let separator = PredefinedMenuItem::separator(app)?;
+    let names = focus_labels(app);
+    let focus = Submenu::new(app, names[0], true)?;
+    let mut focus_items = Vec::new();
+    for (id, name) in ["25", "45", "custom", "toggle", "stop"].iter().zip(&names[1..]) {
+        let item = MenuItem::with_id(app, format!("focus_{id}"), *name, true, None::<&str>)?;
+        focus.append(&item)?;
+        focus_items.push(item);
+    }
     let menu = Menu::with_items(
         app,
         &[
             &show_hide,
+            &focus,
             &position_lock,
             &open_settings,
             &open_workshop,
@@ -180,6 +207,8 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
 
     if let Ok(mut guard) = handles_store().lock() {
         *guard = Some(TrayHandles {
+            focus,
+            focus_items,
             open_settings,
             open_workshop,
             quit,
@@ -266,6 +295,9 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
                         eprintln!("Open update settings: {error}");
                     }
                 });
+            }
+            id if id.starts_with("focus_") => {
+                let _ = app.emit("taeng-focus", &id[6..]);
             }
             "tray_quit" => app.exit(0),
             #[cfg(windows)]
