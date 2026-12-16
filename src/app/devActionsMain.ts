@@ -1,6 +1,6 @@
 import { TaenggeuScene } from '../engine/scene/TaenggeuScene';
 import { defaultSettings } from '../platform/bridge';
-import type { AppSettings, ExpressionId, SoundProfileId } from '../state/types';
+import type { AppSettings, ExpressionId, SoundProfileId, Zone } from '../state/types';
 import { BUILTIN_PRESETS } from '../workshop/catalog';
 
 const stageHost = document.getElementById('stage-host') as HTMLElement;
@@ -142,6 +142,11 @@ actHead.addEventListener('click', () => {
 actCheek.addEventListener('click', () => {
   ensureAwakeForAction();
   scene.triggerDirectPet('cheek');
+});
+
+document.getElementById('act-feet')!.addEventListener('click', () => {
+  ensureAwakeForAction();
+  scene.triggerDirectPet('feet');
 });
 
 actBelly.addEventListener('click', () => {
@@ -312,10 +317,11 @@ sliderFxVol.addEventListener('input', () => {
 });
 
 // Telemetry polling loop (~12fps DOM sync)
-const ZONE_LABELS: Record<'head' | 'cheek' | 'belly', string> = {
+const ZONE_LABELS: Record<Zone, string> = {
   head: '头顶 (head)',
   cheek: '脸颊 (cheek)',
   belly: '肚子 (belly)',
+  feet: '小脚 (feet)',
 };
 
 const GESTURE_LABELS: Record<string, string> = {
@@ -341,7 +347,7 @@ function updateTelemetry(now: number): void {
       : ZONE_LABELS[t.lastHitZone]
     : '未点击';
   teleStroke.textContent = t.lastStrokeZone
-    ? `${t.lastStrokeZone === 'head' ? '摸头' : '抚摸'} #${t.strokeCount}`
+    ? `${t.lastStrokeZone === 'head' ? '摸头' : t.lastStrokeZone === 'feet' ? '挠小脚' : '抚摸'} #${t.strokeCount}`
     : '未触发';
   teleAudio.textContent = `${t.soundProfile} · ${Math.round(settings.keyboardVolume * 100)}%/${Math.round(settings.interactionVolume * 100)}%`;
 }

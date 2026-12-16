@@ -2,6 +2,7 @@ import type { LanguagePreference } from '../i18n';
 
 export type { LanguagePreference } from '../i18n';
 
+export type Zone = 'head' | 'cheek' | 'belly' | 'feet';
 export type ThemePreference = 'system' | 'light' | 'dark';
 export type KeyboardLayoutId = '65' | '75' | '108';
 export type CameraPresetId =

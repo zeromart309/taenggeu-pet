@@ -135,7 +135,7 @@ export class SoundFx {
     this.renderControls();
   }
 
-  play(kind: 'cheek' | 'bubble' | 'sparkle' | 'key' | 'mouse' | 'pet' | 'grumpy' | 'surprised', side: -1 | 1 = 1): void {
+  play(kind: 'tickle' | 'cheek' | 'bubble' | 'sparkle' | 'key' | 'mouse' | 'pet' | 'grumpy' | 'surprised', side: -1 | 1 = 1): void {
     const context = this.context;
     if (!this.enabled || context?.state !== 'running') return;
     const volume = kind === 'key' ? this.keyboardVolume : this.interactionVolume;
@@ -163,6 +163,11 @@ export class SoundFx {
       if (kind === 'cheek') this.tone(context, now, 790, 520, .033, .15);
       if (kind === 'bubble') this.tone(context, now, 330, 870, .04, .115);
       if (kind === 'sparkle') this.tone(context, now, 1320, 1570, .014, .21);
+      return;
+    }
+    if (kind === 'tickle') {
+      this.tone(context, now, 570, 820, .026, .105);
+      this.tone(context, now + .085, 760, 1080, .021, .14);
       return;
     }
     if (kind === 'pet') {

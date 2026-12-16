@@ -50,6 +50,7 @@ export class TaenggeuScene implements TaenggeuStage {
   private bodyLookX = 0;
   private bodyLookY = 0;
   private cheeks: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>[] = [];
+  private readonly footBaseY = new WeakMap<THREE.Object3D, number>();
   private standFeet: THREE.Object3D[] = [];
   private sitFeet: THREE.Object3D[] = [];
   private sitDrop = 0.075;
@@ -78,7 +79,7 @@ export class TaenggeuScene implements TaenggeuStage {
   private rafId = 0;
   private lastSnapshot: PetStateSnapshot | null = null;
   private lastExpression = 'idle';
-  private lastHitZone: 'head' | 'cheek' | 'belly' | null = null;
+  private lastHitZone: Zone | null = null;
   private lastHitHeight: number | null = null;
   private globalPointer?: { x: number; y: number; time: number };
   private windowDragging = false;
@@ -191,7 +192,7 @@ export class TaenggeuScene implements TaenggeuStage {
     }
     const hit = this.bodyHit(event);
     if (hit) this.sampleStroke(hit.zone, event.clientX, event.clientY, hit.height);
-    else this.stateMachine.cancelStroke();
+    else this.stateMachine.onStroke(null, event.clientX, event.clientY, performance.now());
   };
 
   private readonly resetPointer = () => {
@@ -471,8 +472,10 @@ export class TaenggeuScene implements TaenggeuStage {
       2 * (target.clientX - rect.left) / rect.width - 1,
       1 - 2 * (target.clientY - rect.top) / rect.height,
     ), this.camera);
-    const hit = ray.intersectObject(body, false)[0];
+    const feet = [...this.standFeet, ...this.sitFeet].filter(foot => foot.visible);
+    const hit = ray.intersectObjects([body, ...feet], false)[0];
     if (!hit) return;
+    if (hit.object !== body) return { zone: 'feet' as const, height: null };
     const geometry = body.geometry;
     if (!geometry.boundingBox) geometry.computeBoundingBox();
     const height = geometry.boundingBox.getParameter(body.worldToLocal(hit.point), new THREE.Vector3()).y;
@@ -486,7 +489,7 @@ export class TaenggeuScene implements TaenggeuStage {
     this.lastStrokeZone = this.lastHitZone = zone;
     this.lastHitHeight = height;
     this.strokeCount++;
-    this.sound.play(zone === 'head' ? 'pet' : 'cheek');
+    this.sound.play(zone === 'feet' ? 'tickle' : zone === 'head' ? 'pet' : 'cheek');
   }
 
   public triggerDirectPet(target?: PointerEvent | Zone): void {
@@ -496,7 +499,7 @@ export class TaenggeuScene implements TaenggeuStage {
     this.lastHitZone = zone;
     this.lastHitHeight = height;
     if (this.stateMachine.onDirectPet(zone)) {
-      this.sound.play(zone === 'head' ? 'pet' : zone === 'cheek' ? 'cheek' : 'bubble');
+      this.sound.play(zone === 'feet' ? 'tickle' : zone === 'head' ? 'pet' : zone === 'cheek' ? 'cheek' : 'bubble');
     }
   }
 
@@ -621,6 +624,9 @@ export class TaenggeuScene implements TaenggeuStage {
       if (stand) this.standFeet.push(stand);
       const sit = root.getObjectByName(`SitFoot${side}`);
       if (sit) this.sitFeet.push(sit);
+      for (const foot of [stand, sit]) {
+        if (foot) this.footBaseY.set(foot, foot.position.y);
+      }
       const cheek = root.getObjectByName(`CheekBlush${side}`);
       if (!(cheek instanceof THREE.Mesh) || !(cheek.material instanceof THREE.MeshStandardMaterial)) continue;
       cheek.castShadow = false;
@@ -979,11 +985,13 @@ export class TaenggeuScene implements TaenggeuStage {
       if (this.sitFeet.length) {
         const standScale = Math.max(0.001, 1 - this.postureBlend);
         const sitScale = Math.max(0.001, this.postureBlend);
-        for (const foot of this.standFeet) {
+        for (const [i, foot] of this.standFeet.entries()) {
+          foot.position.y = this.footBaseY.get(foot)! + .073 * Math.max(0, i ? -snap.footKick : snap.footKick);
           foot.visible = this.postureBlend < 0.96;
           foot.scale.setScalar(standScale);
         }
-        for (const foot of this.sitFeet) {
+        for (const [i, foot] of this.sitFeet.entries()) {
+          foot.position.y = this.footBaseY.get(foot)! + .073 * Math.max(0, i ? -snap.footKick : snap.footKick);
           foot.visible = this.postureBlend > 0.04;
           foot.scale.setScalar(sitScale);
         }

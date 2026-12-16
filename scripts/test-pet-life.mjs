@@ -116,3 +116,28 @@ test('sustained head strokes are throttled and reach heart without tap overload'
   assert.equal(stroke(pet, 'head', 4000), 1);
   assert.equal(pet.step(.1).moodOverride, 'happy');
 });
+
+test('foot taps and strokes alternate kicks and settle', () => {
+  for (const tap of [true, false]) {
+    const pet = new PetStateMachine();
+    if (tap) assert.ok(pet.onDirectPet('feet'));
+    else assert.equal(stroke(pet, 'feet'), 1);
+    const snap = pet.step(.08);
+    assert.equal(snap.lastZone, 'feet');
+    assert.equal(snap.moodOverride, 'happy');
+    assert.ok(snap.footKick > 0 && snap.roll < 0);
+    assert.ok(pet.step(.14).footKick < 0);
+    assert.equal(pet.step(.7).footKick, 0);
+  }
+});
+
+test('tickling bridges toe gaps but requires reversal and respects cooldown and drag', () => {
+  const pet = new PetStateMachine();
+  assert.equal(stroke(pet, 'feet', 0, [0, 10, 20]), 0);
+  assert.equal(pet.onStroke(null, 14, 0, 260), false);
+  assert.equal(pet.onStroke('feet', 2, 0, 350), true);
+  assert.equal(stroke(pet, 'feet', 400), 0);
+  pet.setDragging(true);
+  assert.equal(pet.onDirectPet('feet'), false);
+  assert.equal(stroke(pet, 'feet', 1500), 0);
+});

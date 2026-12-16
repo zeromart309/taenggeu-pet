@@ -1,6 +1,6 @@
-import type { ExpressionId, PetAnimationState } from './types';
+import type { ExpressionId, PetAnimationState, Zone } from './types';
 
-export type Zone = 'head' | 'cheek' | 'belly';
+export type { Zone } from './types';
 type IdleGesture = 'none' | 'glance' | 'yawn' | 'stretch' | 'hum';
 type Mood = Exclude<ExpressionId, 'auto' | 'idle' | 'closed'>;
 type Reaction = 'surprised' | 'grumpy';
@@ -28,6 +28,7 @@ export interface PetStateSnapshot {
   idleSeconds: number;
   idleGesture: IdleGesture;
   lastZone: Zone;
+  footKick: number;
   yawning: boolean;
   roll: number;
   idleTiltX: number;
@@ -69,7 +70,7 @@ export class PetStateMachine {
   private nextIdleLook = 7 + Math.random() * 4;
   private idleLookStart = -Infinity;
   private idleLookSide = 1;
-  private stroke?: { start: number; time: number; head: boolean; x: number; y: number;
+  private stroke?: { start: number; time: number; region: Zone; x: number; y: number;
     peakX: number; peakY: number; reach: number };
   private lastStroke = -Infinity;
   private headStreak = 0;
@@ -211,16 +212,23 @@ export class PetStateMachine {
 
   // CSS pixels and monotonic milliseconds. Track the farthest point on the
   // outbound leg so tiny changes of direction cannot add up to a reversal.
-  public onStroke(zone: Zone, x: number, y: number, now: number): boolean {
+  public onStroke(zone: Zone | null, x: number, y: number, now: number): boolean {
     if (this.interactionsBlocked() || this.dragging || this.activeReaction()) {
       this.cancelStroke();
       return false;
     }
-    const head = zone === 'head';
     const path = this.stroke;
-    if (!path || path.head !== head || now - path.time > 300 || now - path.start > 1200) {
+    // Bridge a short gap between toes without counting empty space as motion.
+    if (path?.region === 'feet' && (zone === null || zone === 'belly') && now - path.time <= 150) return false;
+    if (!zone) {
+      this.cancelStroke();
+      return false;
+    }
+    const head = zone === 'head';
+    const region = zone === 'cheek' ? 'belly' : zone;
+    if (!path || path.region !== region || now - path.time > 300 || now - path.start > 1200) {
       this.headStreak = 0;
-      this.stroke = { start: now, time: now, head, x, y, peakX: x, peakY: y, reach: 0 };
+      this.stroke = { start: now, time: now, region, x, y, peakX: x, peakY: y, reach: 0 };
       return false;
     }
     path.time = now;
@@ -245,7 +253,7 @@ export class PetStateMachine {
     // The return leg starts the next stroke, even when recognition lands
     // halfway through the sweep.
     this.stroke = {
-      start: now, time: now, head, x: path.peakX, y: path.peakY,
+      start: now, time: now, region, x: path.peakX, y: path.peakY,
       peakX: x, peakY: y, reach: Math.hypot(x - path.peakX, y - path.peakY),
     };
     this.headStreak = head ? this.headStreak + 1 : 0;
@@ -255,14 +263,14 @@ export class PetStateMachine {
     this.zone = zone;
     this.pettingUntil = this.elapsed + .85;
     const adored = this.headStreak >= 3;
-    this.setMood(adored ? 'heart' : head ? 'happy' : zone === 'cheek' ? 'shy' : 'cozy', adored ? 2.2 : .85);
+    this.setMood(adored ? 'heart' : head || zone === 'feet' ? 'happy' : zone === 'cheek' ? 'shy' : 'cozy', adored ? 2.2 : .85);
     return true;
   }
 
   public onDirectPet(zone: Zone = 'head'): boolean {
     this.cancelStroke();
     this.stroking = false;
-    if (this.interactionsBlocked()) return false;
+    if (this.interactionsBlocked() || this.dragging) return false;
     this.onActivity();
     if (this.mood === 'broken-heart' && this.activeReaction()) return false;
     this.taps = this.taps.filter(({ time }) => this.elapsed - time <= 2.6);
@@ -351,7 +359,9 @@ export class PetStateMachine {
       : 'none';
     const phase = Math.PI * Math.max(0, 1 - (this.pettingUntil - this.elapsed) / .85);
     const stroke = this.stroking && state === 'petting';
-    const roll = stroke ? (this.zone === 'head' ? .065 : .09) * Math.sin(phase * 2)
+    const tickled = state === 'petting' && this.zone === 'feet' && !dragging && !this.interactionsBlocked();
+    const footKick = tickled ? Math.sin(phase * 6) * Math.sin(phase) : 0;
+    const roll = tickled ? -.085 * footKick : stroke ? (this.zone === 'head' ? .065 : .09) * Math.sin(phase * 2)
       : state === 'petting'
       ? this.zone === 'cheek' ? .13 * Math.sin(phase)
         : this.zone === 'belly' ? .20 * Math.sin(phase * 5) * (1 - phase / Math.PI)
@@ -432,6 +442,7 @@ export class PetStateMachine {
       idleSeconds,
       idleGesture,
       lastZone: this.zone,
+      footKick,
       yawning: this.gesture === 1 && look > .6,
       roll,
       idleTiltX: stroke && this.zone === 'head' ? .075 * Math.sin(phase) : (this.gesture === 2 ? -.15 : this.gesture === 1 ? .10 : -.05) * look,
