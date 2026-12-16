@@ -1,6 +1,7 @@
 mod achievements;
 mod config;
 mod cursor;
+mod drag_debug;
 mod guards;
 mod input;
 mod locale;
@@ -200,28 +201,84 @@ async fn start_pet_drag(
     window: tauri::WebviewWindow,
     state: State<'_, AppState>,
 ) -> Result<bool, String> {
-    if window.label() != "main" {
+    let label = window.label().to_string();
+    if label != "main" {
+        drag_debug::log_event(
+            "rust",
+            "drag.rust.rejected",
+            &serde_json::json!({ "reason": "non_main_window", "label": label }),
+        );
         return Err("pet dragging requires the pet window".into());
     }
-    let position_locked = state
+    let (position_locked, click_through) = state
         .settings
         .lock()
-        .map_err(|_| "settings lock poisoned")?
-        .position_locked;
+        .map(|s| (s.position_locked, s.click_through))
+        .map_err(|_| "settings lock poisoned")?;
+    let pos_before = window
+        .outer_position()
+        .ok()
+        .map(|p| serde_json::json!({ "x": p.x, "y": p.y }));
+    drag_debug::log_event(
+        "rust",
+        "drag.rust.start_requested",
+        &serde_json::json!({
+            "positionLocked": position_locked,
+            "clickThrough": click_through,
+            "optionHeld": input::input_hook::option_held(),
+            "posBefore": pos_before,
+        }),
+    );
     if position_locked {
         return Ok(false);
     }
-    window.start_dragging().map_err(|error| error.to_string())?;
+    let started_at = std::time::Instant::now();
+    if let Err(error) = window.start_dragging() {
+        let msg = error.to_string();
+        drag_debug::log_event(
+            "rust",
+            "drag.rust.start_dragging_err",
+            &serde_json::json!({ "error": msg }),
+        );
+        return Err(msg);
+    }
+    drag_debug::log_event(
+        "rust",
+        "drag.rust.start_dragging_ok",
+        &serde_json::json!({ "elapsedMs": started_at.elapsed().as_millis() as u64 }),
+    );
     #[cfg(target_os = "macos")]
     tauri::async_runtime::spawn_blocking(platform::macos_window::wait_for_drag_completion)
         .await
         .map_err(|error| error.to_string())?;
+    let pos_after = window
+        .outer_position()
+        .ok()
+        .map(|p| serde_json::json!({ "x": p.x, "y": p.y }));
+    drag_debug::log_event(
+        "rust",
+        "drag.rust.completed",
+        &serde_json::json!({
+            "elapsedMs": started_at.elapsed().as_millis() as u64,
+            "posBefore": pos_before,
+            "posAfter": pos_after,
+        }),
+    );
     Ok(true)
 }
 
 #[tauri::command]
 fn save_window_position(app: AppHandle, state: State<'_, AppState>, x: i32, y: i32) {
     if let Ok(mut guard) = state.settings.lock() {
+        drag_debug::log_event(
+            "rust",
+            "drag.rust.save_position",
+            &serde_json::json!({
+                "x": x,
+                "y": y,
+                "positionLocked": guard.position_locked,
+            }),
+        );
         if guard.position_locked {
             return;
         }
@@ -739,6 +796,8 @@ pub fn run() {
             update_preferences,
             start_pet_drag,
             save_window_position,
+            drag_debug::is_drag_debug_enabled,
+            drag_debug::debug_log_drag,
             toggle_pet_visibility,
             reset_pet_position,
             open_release_page,

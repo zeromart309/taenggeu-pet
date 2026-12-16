@@ -19,7 +19,7 @@ import type {
   PostureId,
   SoundProfileId,
 } from '../../state/types';
-import type { TaenggeuStage } from '../stage';
+import type { InteractiveHitResult, TaenggeuStage } from '../stage';
 import { PetStateMachine } from '../../state/petStateMachine';
 import { BUILTIN_PARTS } from '../../workshop/catalog';
 import { HEADPHONE_CHANNELS, HEADPHONE_PART_ID, headphonePart } from '../../workshop/headphonePalette';
@@ -82,6 +82,8 @@ export class TaenggeuScene implements TaenggeuStage {
   private localVelocity = { x: 0, y: 0 };
   private loadSeq = 0;
   private currentSettingsKey = '';
+  private readonly raycaster = new THREE.Raycaster();
+  private readonly rayNdc = new THREE.Vector2();
 
   constructor(container: HTMLElement, opts: { canvas?: HTMLCanvasElement; orbit?: boolean; soundPreferences?: boolean }) {
     this.container = container;
@@ -185,6 +187,62 @@ export class TaenggeuScene implements TaenggeuStage {
 
   public getDomElement(): HTMLCanvasElement {
     return this.renderer.domElement;
+  }
+
+  public hitTestInteractive(clientX: number, clientY: number): InteractiveHitResult {
+    const bounds = this.renderer.domElement.getBoundingClientRect();
+    if (bounds.width <= 0 || bounds.height <= 0) {
+      return { hit: false, target: null, meshName: null };
+    }
+    const nx = ((clientX - bounds.left) / bounds.width) * 2 - 1;
+    const ny = -((clientY - bounds.top) / bounds.height) * 2 + 1;
+    if (nx < -1 || nx > 1 || ny < -1 || ny > 1) {
+      return { hit: false, target: null, meshName: null };
+    }
+    this.rayNdc.set(nx, ny);
+    this.raycaster.setFromCamera(this.rayNdc, this.camera);
+    const hits = this.raycaster.intersectObjects([this.characterSlot, this.keyboard.group], true);
+    for (const hit of hits) {
+      if (!this.isObjectVisibleInHierarchy(hit.object)) continue;
+      if (this.isOverlayMaterial(hit.object)) continue;
+      const target = this.isDescendantOf(hit.object, this.characterSlot)
+        ? 'character'
+        : this.keyboard.isMouseObject(hit.object)
+          ? 'mouse'
+          : 'keyboard';
+      return {
+        hit: true,
+        target,
+        meshName: hit.object.name || null,
+      };
+    }
+    return { hit: false, target: null, meshName: null };
+  }
+
+  private isObjectVisibleInHierarchy(obj: THREE.Object3D): boolean {
+    let cur: THREE.Object3D | null = obj;
+    while (cur) {
+      if (!cur.visible) return false;
+      cur = cur.parent;
+    }
+    return true;
+  }
+
+  private isOverlayMaterial(obj: THREE.Object3D): boolean {
+    const mesh = obj as THREE.Mesh;
+    const mat = mesh.material;
+    if (!mat) return false;
+    const materials = Array.isArray(mat) ? mat : [mat];
+    return materials.every((m) => m.transparent && !m.depthWrite && m.opacity < 0.05);
+  }
+
+  private isDescendantOf(obj: THREE.Object3D, ancestor: THREE.Object3D): boolean {
+    let cur: THREE.Object3D | null = obj;
+    while (cur) {
+      if (cur === ancestor) return true;
+      cur = cur.parent;
+    }
+    return false;
   }
 
   public getKeyBubbleLabel(vk: number, macOS: boolean): string | undefined {

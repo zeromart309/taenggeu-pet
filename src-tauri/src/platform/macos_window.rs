@@ -99,10 +99,22 @@ pub fn sync_click_through(window: &WebviewWindow) {
             .lock()
             .map(|settings| settings.click_through)
             .unwrap_or(false);
-        let ignore = enabled && !crate::input::input_hook::option_held();
+        let option_held = crate::input::input_hook::option_held();
+        let ignore = enabled && !option_held;
         let _ = with_native_window(&win, |_, native| {
-            if native.ignoresMouseEvents() != ignore {
+            let prev_ignore = native.ignoresMouseEvents();
+            if prev_ignore != ignore {
                 native.setIgnoresMouseEvents(ignore);
+                crate::drag_debug::log_event(
+                    "rust",
+                    "drag.rust.ignore_cursor_events",
+                    &serde_json::json!({
+                        "clickThrough": enabled,
+                        "optionHeld": option_held,
+                        "prevIgnore": prev_ignore,
+                        "nextIgnore": ignore,
+                    }),
+                );
             }
         });
     });

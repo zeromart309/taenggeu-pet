@@ -21,8 +21,17 @@ export type FeedbackAnchorTarget =
   | { kind: 'mouse' }
   | { kind: 'key'; vk: number };
 
+export type InteractiveHitTarget = 'character' | 'keyboard' | 'mouse';
+
+export interface InteractiveHitResult {
+  hit: boolean;
+  target: InteractiveHitTarget | null;
+  meshName: string | null;
+}
+
 export interface TaenggeuStage {
   getDomElement(): HTMLCanvasElement;
+  hitTestInteractive(clientX: number, clientY: number): InteractiveHitResult;
   getKeyBubbleLabel(vk: number, macOS: boolean): string | undefined;
   getFeedbackAnchor(target?: FeedbackAnchorTarget): { x: number; y: number };
   resize(): void;

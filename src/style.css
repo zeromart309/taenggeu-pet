@@ -123,6 +123,11 @@ body.web-preview-mode {
   width: 100%;
   height: 100%;
   background: transparent;
+  cursor: default;
+}
+
+.pet-stage-host:not(.position-locked) canvas.can-drag,
+#pet-canvas-3d.can-drag {
   cursor: grab;
 }
 

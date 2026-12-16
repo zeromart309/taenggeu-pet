@@ -220,6 +220,15 @@ export class KeyboardStage {
     this.ink[1].setHex(accentInk);
   }
 
+  public isMouseObject(obj: THREE.Object3D): boolean {
+    let cur: THREE.Object3D | null = obj;
+    while (cur) {
+      if (cur === this.mouse) return true;
+      cur = cur.parent;
+    }
+    return false;
+  }
+
   private legendTexture(label: string): THREE.CanvasTexture {
     const cached = this.legends.get(label);
     if (cached) return cached;

@@ -10,6 +10,7 @@ import type { CheckMenuItem, Menu, MenuItem } from '@tauri-apps/api/menu';
 import { bakeCursorPack, buildCursorPackSignature } from '../cursor/baker';
 import { createStage } from '../engine/createStage';
 import { CAMERA_PRESETS, normalizeCameraPreset } from '../engine/cameraPresets';
+import { initDragDebug, logDragDebug } from './dragDebug';
 import {
   applyBuiltinPreset,
   applyBakedCursorPack,
@@ -66,6 +67,7 @@ function nextPosture(cur: PostureId | undefined): PostureId {
 }
 
 async function bootstrap(): Promise<void> {
+  initDragDebug();
   if (isTauriRuntime) {
     void getVersion().then((version) => {
       observeInstalledVersion(version);
@@ -509,20 +511,113 @@ async function bootstrap(): Promise<void> {
 
   // Direct local interaction: left click pets Taenggeu; in Tauri drag repositions window
   let dragStartPos: { x: number; y: number } | null = null;
+  let dragPointerId: number | null = null;
+  let dragInProgress = false;
   let lastDragSample: { x: number; y: number; t: number } | null = null;
   let dragVelocity = { vx: 0, vy: 0 };
+  let lastHitSignature = '';
+
+  const describeDomTarget = (target: EventTarget | null): string => {
+    if (!(target instanceof Element)) return 'non-element';
+    const tag = target.tagName.toLowerCase();
+    const id = target.id ? `#${target.id}` : '';
+    const cls = typeof target.className === 'string' && target.className.trim()
+      ? `.${target.className.trim().split(/\s+/).slice(0, 2).join('.')}`
+      : '';
+    return `${tag}${id}${cls}`;
+  };
+
+  const releaseCaptureIfHeld = () => {
+    if (dragPointerId === null) return;
+    try {
+      if (stageHost.hasPointerCapture(dragPointerId)) {
+        stageHost.releasePointerCapture(dragPointerId);
+      }
+    } catch {
+      // Ignore synthetic or already-released pointer IDs.
+    }
+    dragPointerId = null;
+  };
+
+  const syncHoverState = (clientX: number, clientY: number, domTarget: EventTarget | null) => {
+    const domEl = scene.getDomElement();
+    const hit = scene.hitTestInteractive(clientX, clientY);
+    const canDrag = !settings.positionLocked && hit.hit;
+    domEl.classList.toggle('can-drag', canDrag);
+    const cursor = domEl.classList.contains('dragging')
+      ? 'grabbing'
+      : canDrag
+        ? 'grab'
+        : 'default';
+    const signature = `${hit.hit}|${hit.target ?? 'none'}|${cursor}|${settings.positionLocked}|${settings.clickThrough}`;
+    if (signature !== lastHitSignature) {
+      lastHitSignature = signature;
+      logDragDebug('pointer.hit_change', {
+        hit: hit.hit,
+        target: hit.target,
+        meshName: hit.meshName,
+        clientX: Math.round(clientX),
+        clientY: Math.round(clientY),
+        cursor,
+        positionLocked: settings.positionLocked,
+        clickThrough: settings.clickThrough,
+        domTarget: describeDomTarget(domTarget),
+      });
+    }
+    return hit;
+  };
 
   stageHost.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0) return;
+    const targetNode = e.target as Node | null;
+    const isOverlay = Boolean(
+      targetNode && (webBar.contains(targetNode) || permissionPill.contains(targetNode) || menu.contains(targetNode)),
+    );
+    const hit = syncHoverState(e.clientX, e.clientY, e.target);
+    let rejectReason: string | null = null;
+    if (e.button !== 0) rejectReason = 'non_left_button';
+    else if (isOverlay) rejectReason = 'overlay_target';
+    else if (!menu.classList.contains('hidden')) rejectReason = 'menu_open';
+    else if (settings.positionLocked) rejectReason = 'position_locked';
+    else if (dragInProgress) rejectReason = 'drag_in_progress';
+    else if (!hit.hit) rejectReason = 'outside_interactive_target';
+
+    const accepted = rejectReason === null;
+    logDragDebug('pointer.down', {
+      button: e.button,
+      altKey: e.altKey,
+      clientX: Math.round(e.clientX),
+      clientY: Math.round(e.clientY),
+      domTarget: describeDomTarget(e.target),
+      hit: hit.hit,
+      hitTarget: hit.target,
+      meshName: hit.meshName,
+      positionLocked: settings.positionLocked,
+      clickThrough: settings.clickThrough,
+      accepted,
+      rejectReason,
+    });
+
+    if (e.button !== 0 || isOverlay) return;
+    if (hit.hit) scene.triggerDirectPet();
+    if (!accepted) return;
+
     const now = performance.now();
-    dragStartPos = settings.positionLocked ? null : { x: e.clientX, y: e.clientY };
+    dragStartPos = { x: e.clientX, y: e.clientY };
+    dragPointerId = e.pointerId;
     lastDragSample = { x: e.clientX, y: e.clientY, t: now };
     dragVelocity = { vx: 0, vy: 0 };
-    scene.triggerDirectPet();
+    try {
+      stageHost.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore if pointer capture is unavailable.
+    }
   });
 
   stageHost.addEventListener('pointermove', async (e) => {
-    if (!dragStartPos || !isTauriRuntime || settings.positionLocked) return;
+    if (!dragInProgress) {
+      syncHoverState(e.clientX, e.clientY, e.target);
+    }
+    if (!dragStartPos || !isTauriRuntime || settings.positionLocked || dragInProgress) return;
     const now = performance.now();
     if (lastDragSample) {
       const dtSec = Math.max(0.008, (now - lastDragSample.t) / 1000);
@@ -537,14 +632,39 @@ async function bootstrap(): Promise<void> {
       const { vx, vy } = dragVelocity;
       dragStartPos = null;
       lastDragSample = null;
+      releaseCaptureIfHeld();
+      dragInProgress = true;
       const domEl = scene.getDomElement();
       domEl.classList.add('dragging');
       scene.setDragging(true, vx, vy);
+      logDragDebug('drag.js.threshold_reached', {
+        dist: Number(dist.toFixed(2)),
+        vx: Math.round(vx),
+        vy: Math.round(vy),
+        clientX: Math.round(e.clientX),
+        clientY: Math.round(e.clientY),
+      });
+      const startedAt = performance.now();
+      logDragDebug('drag.js.invoke_start', {
+        positionLocked: settings.positionLocked,
+        clickThrough: settings.clickThrough,
+      });
       await runAction(async () => {
         try {
           const pos = await startWindowDrag();
+          logDragDebug('drag.js.invoke_done', {
+            pos,
+            elapsedMs: Math.round(performance.now() - startedAt),
+          });
           if (pos) await saveWindowPosition(pos.x, pos.y);
+        } catch (error) {
+          logDragDebug('drag.js.invoke_error', {
+            error: error instanceof Error ? error.message : String(error),
+            elapsedMs: Math.round(performance.now() - startedAt),
+          });
+          throw error;
         } finally {
+          dragInProgress = false;
           domEl.classList.remove('dragging');
           scene.setDragging(false, 0, 0);
         }
@@ -552,12 +672,58 @@ async function bootstrap(): Promise<void> {
     }
   });
 
-  window.addEventListener('pointerup', (e) => {
+  stageHost.addEventListener('pointerleave', () => {
+    if (dragInProgress) return;
+    const domEl = scene.getDomElement();
+    domEl.classList.remove('can-drag');
+    const signature = `false|none|default|${settings.positionLocked}|${settings.clickThrough}`;
+    if (signature !== lastHitSignature) {
+      lastHitSignature = signature;
+      logDragDebug('pointer.hit_change', {
+        hit: false,
+        target: null,
+        meshName: null,
+        cursor: 'default',
+        positionLocked: settings.positionLocked,
+        clickThrough: settings.clickThrough,
+        reason: 'pointerleave',
+      });
+    }
+  });
+
+  const finishPointerAttempt = (kind: 'pointer.up' | 'pointer.cancel', e?: PointerEvent) => {
+    const distFromStart = dragStartPos && e
+      ? Number(Math.hypot(e.clientX - dragStartPos.x, e.clientY - dragStartPos.y).toFixed(2))
+      : null;
+    if (dragStartPos || dragInProgress) {
+      logDragDebug(kind, {
+        button: e?.button ?? null,
+        clientX: e ? Math.round(e.clientX) : null,
+        clientY: e ? Math.round(e.clientY) : null,
+        hadDragStart: Boolean(dragStartPos),
+        dragInProgress,
+        distFromStart,
+      });
+    }
     dragStartPos = null;
     lastDragSample = null;
+    releaseCaptureIfHeld();
+  };
+
+  window.addEventListener('pointerup', (e) => {
+    finishPointerAttempt('pointer.up', e);
     if (!isTauriRuntime && (e.button === 0 || e.button === 2)) {
       scene.triggerMouseUp(e.button === 2 ? 'right' : 'left');
     }
+  });
+
+  window.addEventListener('pointercancel', (e) => {
+    finishPointerAttempt('pointer.cancel', e);
+  });
+
+  window.addEventListener('blur', () => {
+    finishPointerAttempt('pointer.cancel');
+    scene.getDomElement().classList.remove('can-drag');
   });
 
   const margin = 8;
