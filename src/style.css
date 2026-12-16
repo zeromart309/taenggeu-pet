@@ -1806,12 +1806,14 @@ body.web-preview-mode {
   right: 8px;
   /* Clamp each animation frame, including when the preview stage is narrower than the window. */
   --stage-right: 100vw;
-  translate: clamp(
+  transform: translate3d(clamp(
     100% + 16px - var(--stage-right),
     min(0px, 100% - var(--sticker-room, 0px)),
     100vw - var(--stage-right)
-  ) 0;
-  top: var(--sticker-top, 7px);
+  ), var(--sticker-top, 7px), 0);
+  top: 0;
+  will-change: transform;
+  contain: layout style;
   pointer-events: auto;
   user-select: none;
   box-sizing: border-box;
@@ -1964,18 +1966,14 @@ body.web-preview-mode {
 .focus-timer:not([hidden]):has(~ .now-playing:not([hidden])) {
   left: auto;
   right: 8px;
-  translate: min(0px, 100% - var(--sticker-room, 0px)) 0;
-  transform: none;
-  top: auto;
-  bottom: calc(100% - var(--sticker-top, 7px) + 9px);
+  transform: translate3d(min(0px, 100% - var(--sticker-room, 0px)),
+    calc(var(--sticker-top, 7px) - 100% - 9px), 0);
 }
 
 .timer-below .focus-timer:not([hidden]):has(~ .now-playing:not([hidden])) {
   left: 5px;
   right: auto;
-  translate: none;
-  top: calc(var(--sticker-top, 7px) + 28px + 9px);
-  bottom: auto;
+  transform: translate3d(0, calc(var(--sticker-top, 7px) + 37px), 0);
 }
 
 @media (max-width: 225px) {

@@ -39,14 +39,18 @@
   position: absolute;
   z-index: -1;
   pointer-events: none;
+  left: 0;
+  top: 0;
+  width: 380px;
   aspect-ratio: 1;
+  will-change: transform;
   translate: -50% -50%;
   background: radial-gradient(closest-side, #ffe9a988 35%, #ffd16a40 58%, #ffda7400);
   animation: focus-breathe 5s ease-in-out infinite alternate;
 }
 @keyframes focus-breathe {
-  from { opacity: .66; scale: .95; }
-  to { opacity: 1; scale: 1.04; }
+  from { opacity: .60; }
+  to { opacity: 1; }
 }
 .focus-glow::before, .focus-glow::after {
   content: '';
@@ -71,10 +75,11 @@
 .focus-timer {
   position: absolute;
   z-index: 490;
-  left: clamp(44px, var(--x), 100% - 44px);
-  top: clamp(6px, var(--y) - 14px, 100% - 70px);
-  transform: translateX(-50%) rotate(2.5deg);
-  transition: transform .2s ease;
+  left: 0;
+  top: 0;
+  transform: var(--timer-position, translate3d(0, 0, 0)) rotate(2.5deg);
+  will-change: transform;
+  contain: layout style;
   width: 78px;
   box-sizing: border-box;
   text-align: center;
@@ -102,7 +107,7 @@
   border-radius: inherit;
   background: linear-gradient(90deg, #fbbf24, #f59e0b);
   transform-origin: left;
-  transform: scaleX(var(--remaining));
+  transform: scaleX(var(--remaining, 1));
 }
 .focus-timer.paused i::before { opacity: .5; }
 .focus-timer strong::before {
@@ -116,7 +121,7 @@
   animation: focus-pulse 2.4s ease-in-out infinite;
 }
 @keyframes focus-pulse {
-  50% { box-shadow: 0 0 0 3px #ffda7770; }
+  50% { opacity: .65; transform: scale(1.25); }
 }
 .focus-timer.paused strong::before { background: #c49956; animation: none; }
 .focus-timer div {
@@ -126,7 +131,7 @@
   transition: height .18s .15s, opacity .18s .15s;
 }
 .focus-timer:is(:hover, :focus-visible, :has(:focus-visible), .near) {
-  transform: translateX(-50%);
+  transform: var(--timer-position, translate3d(0, 0, 0));
 }
 .focus-timer:is(:hover, :has(:focus-visible), .near) div {
   height: 27px;

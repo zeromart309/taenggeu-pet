@@ -74,11 +74,10 @@ export class PetStateMachine {
     }
     if (!Number.isFinite(pulse.bpm) || !Number.isFinite(pulse.energy)) return;
     this.signalAge = 0;
-    this.live = {
-      bpm: Math.min(165, Math.max(65, pulse.bpm)),
-      energy: Math.min(1, Math.max(0, pulse.energy)),
-      beat: !!pulse.beat || !!this.live?.beat,
-    };
+    const live = this.live ??= { bpm: 0, energy: 0, beat: false };
+    live.bpm = Math.min(165, Math.max(65, pulse.bpm));
+    live.energy = Math.min(1, Math.max(0, pulse.energy));
+    live.beat ||= !!pulse.beat;
   }
 
   public get musicPlaying(): boolean {

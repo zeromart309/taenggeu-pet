@@ -276,14 +276,18 @@ export class TaenggeuScene implements TaenggeuStage {
     return keyBubbleLabel(vk, macOS);
   }
 
+  private readonly musicView = new THREE.Matrix4();
+  private readonly musicProjection = new THREE.Matrix4();
+  private readonly anchorPoint = new THREE.Vector3();
+
   public getMusicAnchor(): { x: number; y: number } {
     const crown = this.getFeedbackAnchor();
     if (!this.activeModelRoot) return crown;
     // Sample the visible silhouette, including tilted headwear and headphones.
     // Projecting box corners would leave extra space above rounded accessories.
-    const view = new THREE.Matrix4().multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse);
-    const projection = new THREE.Matrix4();
-    const point = new THREE.Vector3();
+    const view = this.musicView.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse);
+    const projection = this.musicProjection;
+    const point = this.anchorPoint;
     let top = -Infinity;
     this.activeModelRoot.traverseVisible(mesh => {
       if (!(mesh instanceof THREE.Mesh)) return;
@@ -315,7 +319,7 @@ export class TaenggeuScene implements TaenggeuStage {
         y: THREE.MathUtils.clamp((1 - point.y) / 2, .14, .86),
       };
     }
-    const point = this.crown.clone();
+    const point = this.anchorPoint.copy(this.crown);
     this.crownAnchor?.getWorldPosition(point);
     point.project(this.camera);
     return {
@@ -572,7 +576,7 @@ export class TaenggeuScene implements TaenggeuStage {
     const { x: width, y: height } = this.renderer.getSize(this.viewport);
     const radius = diameter * .5 * height * this.camera.projectionMatrix.elements[5] / (-2 * center.z);
     center.applyMatrix4(this.camera.projectionMatrix);
-    this.focusHud?.position((1 + center.x) * width / 2, (1 - center.y) * height / 2, radius);
+    this.focusHud?.position((1 + center.x) * width / 2, (1 - center.y) * height / 2, radius, width, height);
   }
 
   public setFocused(active: boolean): void {
@@ -1063,7 +1067,7 @@ export class TaenggeuScene implements TaenggeuStage {
       this.lastExpression = expression;
       const blushGoal = { idle: 0, closed: 0, happy: .76, cozy: .64, surprised: .08, shy: .82, grumpy: .07, heart: .85, 'broken-heart': .16, sad: .13, focused: .62, thirsty: .98, gulp: .75 }[expression];
       const interacting =
-        this.isOrbitStage || snap.focusMotion || snap.state === 'typing' || petting || snap.dragging ||
+        this.isOrbitStage || (snap.musicBeat !== null && !snap.powerSaveActive) || snap.focusMotion || snap.state === 'typing' || petting || snap.dragging ||
         snap.moodOverride === 'surprised' || snap.moodOverride === 'grumpy' || expression === 'broken-heart' || snap.idleSeconds < .45 ||
         snap.blinkClose > .01 || Math.abs(this.eyeLookX - snap.gazeTargetX) > .015 ||
         Math.abs(this.bodyLookX - snap.gazeTargetX) > .015 ||

@@ -32,27 +32,33 @@ export function mountFocusPet(host: HTMLElement, scene: TaenggeuStage, language:
   let checking = false;
 
   let centerX = 0, centerY = 0, bodyRadius = 0;
-  function position(x: number, y: number, radius: number) {
+  let glowX = -Infinity, glowY = -Infinity, glowRadius = 0;
+  let barX = -Infinity, barY = -Infinity;
+  let fraction = 1;
+  let paired = false;
+  function position(x: number, y: number, radius: number, width: number, height: number) {
     centerX = x;
     centerY = y;
     bodyRadius = radius;
-    glow.style.left = x + 'px';
-    glow.style.top = y + 'px';
-    glow.style.width = radius * 3.8 + 'px';
-    bar.style.setProperty('--x', (x + radius * 1.16 + 16) + 'px');
-    bar.style.setProperty('--y', (y - radius * 1.06 + 6) + 'px');
-    glow.hidden = bar.hidden = false;
+    if (Math.abs(x - glowX) >= .5 || Math.abs(y - glowY) >= .5 || Math.abs(radius - glowRadius) >= .5) {
+      glowX = x;
+      glowY = y;
+      glowRadius = radius;
+      // A fixed 380px gradient represents a body radius of 100px.
+      glow.style.transform = `translate3d(${x}px, ${y}px, 0) scale(${radius / 100})`;
+    }
+    if (!paired) {
+      const left = Math.max(44, Math.min(width - 44, x + radius * 1.16 + 16));
+      const top = Math.max(6, Math.min(height - 70, y - radius * 1.06 - 8));
+      if (Math.abs(left - barX) >= .5 || Math.abs(top - barY) >= .5) {
+        barX = left;
+        barY = top;
+        bar.style.setProperty('--timer-position', `translate3d(${left - 39}px, ${top}px, 0)`);
+      }
+    }
+    if (bar.hidden) glow.hidden = bar.hidden = false;
   }
-  const focusHud = {
-    position,
-    progress() {
-      const remaining = clock.paused || clock.deadline - Date.now();
-      // Subpixel steps keep both indicators synchronized without uploading a texture each frame.
-      const fraction = Math.round(Math.max(0, Math.min(1, remaining / clock.duration)) * 4096) / 4096;
-      bar.style.setProperty('--remaining', String(fraction));
-      return fraction;
-    },
-  };
+  const focusHud = { position, progress: () => fraction };
   host.addEventListener('pointermove', e => {
     if (bar.hidden) return;
     const bounds = host.getBoundingClientRect();
@@ -97,6 +103,12 @@ export function mountFocusPet(host: HTMLElement, scene: TaenggeuStage, language:
       glow.hidden = bar.hidden = true;
       bar.classList.remove('near');
     } else {
+      // Share the clock tick with the canvas decal, including pause/resume and clock jumps.
+      const next = Math.max(0, Math.min(1, remaining / clock.duration));
+      if (next !== fraction) {
+        fraction = next;
+        bar.style.setProperty('--remaining', String(fraction));
+      }
       scene.focusHud = focusHud;
       glow.classList.toggle('paused', !!clock.paused);
       bar.classList.toggle('paused', !!clock.paused);
@@ -160,6 +172,7 @@ export function mountFocusPet(host: HTMLElement, scene: TaenggeuStage, language:
   document.addEventListener('visibilitychange', tick);
   return {
     command, tick, hide,
+    setMusicVisible(visible: boolean) { paired = visible; },
     preview: present,
     status: () => showing ?? (clock.paused ? 'paused' : clock.deadline > Date.now() ? 'running' : 'off'),
   };

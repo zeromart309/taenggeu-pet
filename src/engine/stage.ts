@@ -32,7 +32,7 @@ export interface InteractiveHitResult {
 
 export interface TaenggeuStage {
   focusHud?: {
-    position(x: number, y: number, radius: number): void;
+    position(x: number, y: number, radius: number, width: number, height: number): void;
     progress(): number;
   };
   getDomElement(): HTMLCanvasElement;

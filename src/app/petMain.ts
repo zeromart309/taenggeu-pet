@@ -419,8 +419,13 @@ async function bootstrap(): Promise<void> {
   stageHost.append(bubble);
 
   // The preview stage can be centered or scaled independently of the viewport.
+  let stageWidth = 0, stageHeight = 0;
+  let lastRoom = -Infinity, lastTop = -Infinity;
   function updateMusicBounds() {
-    bubble.style.setProperty('--stage-right', `${stageHost.getBoundingClientRect().right}px`);
+    const bounds = stageHost.getBoundingClientRect();
+    stageWidth = bounds.width;
+    stageHeight = bounds.height;
+    bubble.style.setProperty('--stage-right', `${bounds.right}px`);
   }
   new ResizeObserver(updateMusicBounds).observe(stageHost);
   window.addEventListener('resize', updateMusicBounds);
@@ -431,12 +436,18 @@ async function bootstrap(): Promise<void> {
     if (bubble.classList.contains('expanded')) return;
     const { x, y } = scene.getMusicAnchor();
     // Start the rounded end just left of the crown, leaving 8px at the window edge.
-    const room = stageHost.clientWidth * (1 - x) + 6 - 8;
-    stageHost.style.setProperty('--sticker-room', `${Math.round(room)}px`);
-    const top = Math.max(7, Math.round(y * stageHost.clientHeight) - 28 - 8);
-    stageHost.style.setProperty('--sticker-top', `${top}px`);
-    // The expanded timer needs 63px plus its gap and the window inset.
-    stageHost.classList.toggle('timer-below', top < 79);
+    const room = Math.round(stageWidth * (1 - x) - 2);
+    const top = Math.max(7, Math.round(y * stageHeight) - 36);
+    if (room !== lastRoom) {
+      lastRoom = room;
+      stageHost.style.setProperty('--sticker-room', `${room}px`);
+    }
+    if (top !== lastTop) {
+      lastTop = top;
+      stageHost.style.setProperty('--sticker-top', `${top}px`);
+      // The expanded timer needs 63px plus its gap and the window inset.
+      stageHost.classList.toggle('timer-below', top < 79);
+    }
   }
   function refreshMusic() {
     const allowed = (settings.musicHeadphones || settings.audioBeat) && !privacyActive && !powerSaveActive
@@ -454,6 +465,7 @@ async function bootstrap(): Promise<void> {
     bubble.title = displayed ? [title.textContent, trackSubtitle(displayed)].filter(Boolean).join(' · ') : '';
     bubble.dataset.preset = settings.activePreset;
     bubble.hidden = !title.textContent;
+    focus.setMusicVisible(!bubble.hidden);
     bubble.classList.toggle('stars', !!displayed?.isTaeyeon);
     const labels = ['mediaPrevious', paused ? 'mediaPlay' : 'mediaPause', 'mediaNext'] as const;
     buttons.forEach((button, i) => {
