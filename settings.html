@@ -65,6 +65,7 @@
         </header>
         <p id="settings-error" class="settings-error" role="alert" hidden></p>
         <div id="panel-myTaenggeu" class="settings-grid my-panel" role="tabpanel" aria-labelledby="tab-myTaenggeu" tabindex="0">
+          <p id="my-preview-note" class="settings-help" data-i18n="myPreviewNote" hidden></p>
           <section id="usage-section" class="settings-section" aria-labelledby="section-usage" hidden>
             <h2 id="section-usage" data-i18n="usageTitle">使用统计</h2>
             <div class="settings-panel">
@@ -102,7 +103,7 @@
               </form>
             </dialog>
           </section>
-          <section class="settings-section" aria-labelledby="my-setup-title">
+          <section class="settings-section" aria-labelledby="my-setup-title" hidden>
             <h2 id="my-setup-title" data-i18n="mySetup">当前配置</h2>
             <div class="settings-panel">
               <div class="settings-row"><span data-i18n="currentSkin">当前皮肤</span><output id="my-skin">—</output></div>
@@ -115,6 +116,13 @@
                 <button type="button" id="my-edit-appearance" data-i18n="appearance">外观</button>
                 <button type="button" id="my-open-workshop" data-i18n="myWorkshop">皮肤工坊</button>
               </div>
+            </div>
+          </section>
+          <section class="settings-section" id="my-achievements" aria-labelledby="my-achievements-title" hidden>
+            <h2 id="my-achievements-title" data-i18n="myAchievements">陪伴成就</h2>
+            <div class="settings-panel">
+              <p id="my-achievements-status" class="my-status"></p>
+              <ul id="my-achievements-list" class="my-list"></ul>
             </div>
           </section>
           <section class="settings-section" id="my-profiles" aria-labelledby="my-profiles-title">
@@ -137,53 +145,9 @@
               </form>
             </dialog>
           </section>
-          <section class="settings-section" id="my-achievements" aria-labelledby="my-achievements-title" hidden>
-            <h2 id="my-achievements-title" data-i18n="myAchievements">陪伴成就</h2>
-            <div class="settings-panel">
-              <p id="my-achievements-status" class="my-status"></p>
-              <ul id="my-achievements-list" class="my-list"></ul>
-            </div>
-          </section>
-          <section class="settings-section" id="backup-section" aria-labelledby="backup-title" hidden>
-            <h2 id="backup-title" data-i18n="backupTitle">数据与备份</h2>
-            <div class="settings-panel">
-              <label class="settings-row settings-toggle">
-                <span>
-                  <span id="usage-enabled-label" data-i18n="usageEnable">记录使用统计</span>
-                  <small id="usage-help" data-i18n="usageHelp">仅在本机保存每日时长和次数。</small>
-                </span>
-                <input type="checkbox" role="switch" id="usage-enabled" aria-labelledby="usage-enabled-label" aria-describedby="usage-help" />
-              </label>
-              <div class="settings-row">
-                <span data-i18n="usageTitle">使用统计</span>
-                <button type="button" id="usage-clear" data-i18n="usageClear">清空历史</button>
-              </div>
-              <div class="settings-row">
-                <label for="backup-include-usage" data-i18n="backupIncludeUsage">备份中包含使用统计</label>
-                <input type="checkbox" id="backup-include-usage" />
-              </div>
-              <div class="settings-row">
-                <button id="backup-export" type="button" data-i18n="backupExport">导出备份</button>
-                <button id="backup-import" type="button" data-i18n="backupImport">导入备份</button>
-              </div>
-              <small id="backup-status" class="settings-help" role="status"></small>
-            </div>
-            <dialog id="backup-preview" class="settings-update-dialog" aria-labelledby="backup-preview-title">
-              <form method="dialog">
-                <h3 id="backup-preview-title" data-i18n="backupPreview">恢复备份</h3>
-                <ul id="backup-summary"></ul>
-                <p data-i18n="backupRestoreHint">恢复会覆盖备份中列出的本地设置和记录，并重启泰蛋。</p>
-                <div class="settings-row settings-update-actions">
-                  <button value="cancel" autofocus data-i18n="cancel">取消</button>
-                  <button id="backup-confirm" value="restore" data-i18n="backupRestore">恢复并重启</button>
-                </div>
-              </form>
-            </dialog>
-          </section>
         </div>
         <div id="panel-appearance" class="settings-grid appearance-panel" role="tabpanel" aria-labelledby="tab-appearance" tabindex="0" hidden>
           <section class="settings-section appearance-showcase" aria-labelledby="section-skin">
-            <h2 id="section-skin" data-i18n="skin">皮肤</h2>
             <div class="settings-panel" id="skin-controls">
               <div id="skin-preview-host"></div>
               <div id="skin-cards-host"></div>
@@ -195,16 +159,22 @@
               </div>
             </div>
           </section>
-          <div class="appearance-columns">
-            <section class="settings-section" aria-labelledby="section-style">
-              <h2 id="section-style" data-i18n="style">主题与视角</h2>
-              <div class="settings-panel" id="appearance-controls"></div>
-            </section>
-            <section class="settings-section" aria-labelledby="section-size">
-              <h2 id="section-size" data-i18n="desktopLayout">桌面布局</h2>
+          <section class="settings-section" aria-labelledby="section-style">
+            <div class="settings-panel" id="appearance-controls">
+              <div class="settings-row" id="appearance-headphones-row">
+                <span data-i18n="myHeadphones">耳机配色</span>
+                <span id="appearance-headphones" class="my-colors"></span>
+              </div>
+            </div>
+          </section>
+          <details class="settings-details" id="appearance-advanced-details">
+            <summary data-i18n="advancedAppearance">高级外观微调</summary>
+            <div class="settings-details-body">
+              <div class="settings-panel" id="appearance-advanced-controls"></div>
               <div class="settings-panel" id="size-controls"></div>
-            </section>
-          </div>
+              <div class="settings-panel" id="skin-advanced-directory"></div>
+            </div>
+          </details>
         </div>
         <div id="panel-cursor" class="settings-grid" role="tabpanel" aria-labelledby="tab-cursor" tabindex="0" hidden>
           <p id="cursor-unavailable" class="settings-help" data-i18n="cursorUnavailable">泰蛋光标可在 macOS 和 Windows 桌面版使用。</p>
@@ -218,14 +188,15 @@
           </section>
         </div>
         <div id="panel-interaction" class="settings-grid" role="tabpanel" aria-labelledby="tab-interaction" tabindex="0" hidden>
-          <p class="settings-help" id="interaction-help" data-i18n="interactionHelp">直接点击泰蛋可互动，按住可拖动。</p>
+          <p class="settings-help" id="interaction-help" data-i18n="interactionHelp" hidden>直接点击泰蛋可互动，按住可拖动。</p>
           <section class="settings-section" aria-labelledby="section-feedback">
-            <h2 id="section-feedback" data-i18n="inputFeedback">键鼠反馈</h2>
+            <h2 id="section-feedback" data-i18n="keyAndSound">按键与音效</h2>
             <div class="settings-panel" id="feedback-controls"></div>
-          </section>
-          <section class="settings-section" aria-labelledby="section-sound">
-            <h2 id="section-sound" data-i18n="sound">音效</h2>
             <div class="settings-panel" id="sound-controls"></div>
+          </section>
+          <section class="settings-section" id="music-experimental-section" aria-labelledby="section-experimental" hidden>
+            <h2 id="section-experimental" data-i18n="musicAndExperimental">听歌与实验</h2>
+            <div class="settings-panel" id="experimental-controls"></div>
           </section>
           <div class="settings-stack">
             <section class="settings-section" aria-labelledby="section-input">
@@ -248,52 +219,90 @@
           </div>
         </div>
         <div id="panel-systemTab" class="settings-grid" role="tabpanel" aria-labelledby="tab-systemTab" tabindex="0" hidden>
-          <div class="settings-stack">
-            <section class="settings-section" aria-labelledby="section-general">
-              <h2 id="section-general" data-i18n="general">通用</h2>
-              <div class="settings-panel" id="general-controls"></div>
-            </section>
-            <section class="settings-section" aria-labelledby="section-display">
-              <h2 id="section-display" data-i18n="display">显示与性能</h2>
-              <div class="settings-panel" id="display-controls"></div>
-            </section>
-          </div>
-          <div class="settings-stack">
-            <section class="settings-section" id="maintenance-section" hidden aria-labelledby="section-maintenance">
-              <h2 id="section-maintenance" data-i18n="maintenance">维护</h2>
-              <div class="settings-panel" id="maintenance-controls">
-                <div class="settings-row">
-                  <span data-i18n="desktopPosition">桌面位置</span>
-                  <button id="reset-position" type="button" data-i18n="resetPosition">重置位置</button>
+          <section class="settings-section" aria-labelledby="section-general">
+            <h2 id="section-general" data-i18n="general">通用</h2>
+            <div class="settings-panel" id="general-controls"></div>
+          </section>
+          <section class="settings-section" aria-labelledby="section-display">
+            <h2 id="section-display" data-i18n="display">显示与性能</h2>
+            <div class="settings-panel" id="display-controls"></div>
+          </section>
+          <section class="settings-section settings-about" aria-labelledby="section-about">
+            <h2 id="section-about" data-i18n="about">关于</h2>
+            <div class="settings-panel">
+              <div class="settings-row settings-update">
+                <div class="settings-update-info">
+                  <span data-i18n="appVersion">当前版本</span>
+                  <span id="app-version" class="settings-version">—</span>
+                  <small id="update-status" role="status"></small>
+                </div>
+                <div id="update-actions" class="settings-update-actions" hidden>
+                  <button id="check-update" type="button" data-i18n="checkUpdates">检查更新</button>
+                  <button id="install-update" type="button" hidden data-i18n="installUpdate">下载并安装</button>
+                  <button id="open-release" type="button" hidden data-i18n="openReleasePage">打开下载页</button>
                 </div>
               </div>
-            </section>
-            <section class="settings-section settings-about" aria-labelledby="section-about">
-              <h2 id="section-about" data-i18n="about">关于</h2>
-              <div class="settings-panel">
-                <div class="settings-row settings-update">
-                  <div class="settings-update-info">
-                    <span data-i18n="appVersion">当前版本</span>
-                    <span id="app-version" class="settings-version">—</span>
-                    <small id="update-status" role="status"></small>
-                  </div>
-                  <div id="update-actions" class="settings-update-actions" hidden>
-                    <button id="check-update" type="button" data-i18n="checkUpdates">检查更新</button>
-                    <button id="install-update" type="button" hidden data-i18n="installUpdate">下载并安装</button>
-                    <button id="open-release" type="button" hidden data-i18n="openReleasePage">打开下载页</button>
-                  </div>
-                </div>
-                <div class="settings-row">
-                  <span data-i18n="officialWebsite">官网</span>
-                  <a id="official-website" class="settings-link" href="https://taenggeu-pet.pages.dev/" target="_blank" rel="noopener noreferrer">taenggeu-pet.pages.dev</a>
-                </div>
-                <div class="settings-row">
-                  <span data-i18n="releases">发布与下载</span>
-                  <a id="release-website" class="settings-link" href="https://taenggeu-pet.pages.dev/download.html" target="_blank" rel="noopener noreferrer" data-i18n="openReleasePage">打开下载页</a>
-                </div>
+              <div class="settings-row">
+                <span data-i18n="officialWebsite">官网</span>
+                <a id="official-website" class="settings-link" href="https://taenggeu-pet.pages.dev/" target="_blank" rel="noopener noreferrer">taenggeu-pet.pages.dev</a>
               </div>
-            </section>
-          </div>
+              <div class="settings-row">
+                <span data-i18n="releases">发布与下载</span>
+                <a id="release-website" class="settings-link" href="https://taenggeu-pet.pages.dev/download.html" target="_blank" rel="noopener noreferrer" data-i18n="openReleasePage">打开下载页</a>
+              </div>
+            </div>
+          </section>
+          <details class="settings-details" id="system-advanced-details">
+            <summary data-i18n="dataAndAdvanced">数据与高级</summary>
+            <div class="settings-details-body">
+              <div class="settings-panel" id="system-advanced-controls"></div>
+              <section class="settings-section" id="maintenance-section" hidden aria-labelledby="section-maintenance">
+                <h2 id="section-maintenance" data-i18n="maintenance">维护</h2>
+                <div class="settings-panel" id="maintenance-controls">
+                  <div class="settings-row">
+                    <span data-i18n="desktopPosition">桌面位置</span>
+                    <button id="reset-position" type="button" data-i18n="resetPosition">重置位置</button>
+                  </div>
+                </div>
+              </section>
+              <section class="settings-section" id="backup-section" aria-labelledby="backup-title" hidden>
+                <h2 id="backup-title" data-i18n="backupTitle">数据与备份</h2>
+                <div class="settings-panel">
+                  <label class="settings-row settings-toggle">
+                    <span>
+                      <span id="usage-enabled-label" data-i18n="usageEnable">记录使用统计</span>
+                      <small id="usage-help" data-i18n="usageHelp" hidden>仅在本机保存每日时长和次数。</small>
+                    </span>
+                    <input type="checkbox" role="switch" id="usage-enabled" aria-labelledby="usage-enabled-label" aria-describedby="usage-help" />
+                  </label>
+                  <div class="settings-row">
+                    <span data-i18n="usageTitle">使用统计</span>
+                    <button type="button" id="usage-clear" data-i18n="usageClear">清空历史</button>
+                  </div>
+                  <div class="settings-row">
+                    <label for="backup-include-usage" data-i18n="backupIncludeUsage">备份中包含使用统计</label>
+                    <input type="checkbox" id="backup-include-usage" />
+                  </div>
+                  <div class="settings-row">
+                    <button id="backup-export" type="button" data-i18n="backupExport">导出备份</button>
+                    <button id="backup-import" type="button" data-i18n="backupImport">导入备份</button>
+                  </div>
+                  <small id="backup-status" class="settings-help" role="status"></small>
+                </div>
+                <dialog id="backup-preview" class="settings-update-dialog" aria-labelledby="backup-preview-title">
+                  <form method="dialog">
+                    <h3 id="backup-preview-title" data-i18n="backupPreview">恢复备份</h3>
+                    <ul id="backup-summary"></ul>
+                    <p data-i18n="backupRestoreHint">恢复会覆盖备份中列出的本地设置和记录，并重启泰蛋。</p>
+                    <div class="settings-row settings-update-actions">
+                      <button value="cancel" autofocus data-i18n="cancel">取消</button>
+                      <button id="backup-confirm" value="restore" data-i18n="backupRestore">恢复并重启</button>
+                    </div>
+                  </form>
+                </dialog>
+              </section>
+            </div>
+          </details>
         </div>
       </section>
     </main>

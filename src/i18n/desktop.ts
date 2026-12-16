@@ -334,6 +334,14 @@ const copy = {
   powerSaveApp: ["💤 全屏节能中（{app}）", "💤 Fullscreen power saving ({app})", "💤 전체 화면 절전 중 ({app})", "💤 全画面の省電力モード（{app}）"],
   interactionHelp: ["直接点击泰蛋可互动，按住可拖动。", "Click Taenggeu to pet it. Press and drag to move it.", "탱그를 클릭해 쓰다듬거나, 누른 채 끌어 옮길 수 있습니다.", "テングをクリックするとなでられ、ドラッグで移動できます。"],
   previewInteractionHelp: ["在预览页敲键盘或点击泰蛋即可互动。", "Type or click Taenggeu on the preview page to interact.", "미리보기 페이지에서 입력하거나 탱그를 클릭해 보세요.", "プレビューページでキー入力やクリックをすると、テングとふれあえます。"],
+  advancedAppearance: ["高级外观微调", "Advanced appearance", "고급 외관 설정", "詳細な外観調整"],
+  advancedTools: ["进阶工具", "Advanced tools", "고급 도구", "高度なツール"],
+  dataAndAdvanced: ["数据与高级", "Data & advanced", "데이터 및 고급", "データと詳細"],
+  musicAndExperimental: ["听歌与实验", "Music & experimental", "음악 및 실험", "音楽と実験"],
+  keyAndSound: ["按键与音效", "Keys & sound", "키 입력 및 효과음", "キー入力と効果音"],
+  prevSkin: ["上一套皮肤", "Previous skin", "이전 스킨", "前のスキン"],
+  nextSkin: ["下一套皮肤", "Next skin", "다음 스킨", "次のスキン"],
+  myPreviewNote: ["陪伴统计、成就与常用方案仅在桌面端完整提供。", "Usage stats, achievements, and desk profiles are available in the desktop app.", "사용 통계, 업적 및 데스크 프로필은 데스크톱 앱에서 제공됩니다.", "利用統計、実績、デスクプロファイルはデスクトップアプリで利用できます。"],
 } as const;
 
 const desktopLanguages = ['zh-CN', 'en', 'ko', 'ja'] as const;

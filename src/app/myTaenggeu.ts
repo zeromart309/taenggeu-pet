@@ -105,6 +105,8 @@ export function bindMyTaenggeu(
   });
 
   document.getElementById('my-profiles')!.hidden = !isTauriRuntime;
+  const previewNote = document.getElementById('my-preview-note');
+  if (previewNote) previewNote.hidden = isTauriRuntime;
   const noProfiles: DeskProfileSummary[] = [];
   let paletteKey = '';
 

@@ -231,6 +231,7 @@ function addToggle(panel: string, key: ToggleKey, name: string, description: str
   const hint = document.createElement('small');
   hint.id = `${key}-hint`;
   hint.dataset.i18n = description;
+  hint.hidden = true;
   title.id = `${key}-label`;
   title.dataset.i18n = name;
   copy.append(title, hint);
@@ -256,8 +257,22 @@ function bindCursorControls(): void {
   addSelect(panel.id, 'cursorSkinMode', [['follow-pet', 'cursorFollowPet'], ['preset', 'cursorPreset']]);
   addSelect(panel.id, 'cursorPresetId', BUILTIN_CURSOR_PRESETS.map(({ id, i18nKey }) => [id, i18nKey]));
   addSelect(panel.id, 'cursorSize', [24, 32, 40, 48, 56, 64].map((size) => [size, `${size} px`, true]));
-  addToggle(panel.id, 'cursorKeepTextBeam', 'cursorKeepTextBeam', 'cursorKeepTextBeamHint');
-  addToggle(panel.id, 'cursorRestoreOnQuit', 'cursorRestoreOnQuit', 'cursorRestoreOnQuitHint');
+
+  const advancedDetails = document.createElement('details');
+  advancedDetails.className = 'settings-details';
+  const advancedSummary = document.createElement('summary');
+  advancedSummary.dataset.i18n = 'advancedTools';
+  const advancedBody = document.createElement('div');
+  advancedBody.className = 'settings-details-body';
+  const advancedPanel = document.createElement('div');
+  advancedPanel.className = 'settings-panel';
+  advancedPanel.id = 'cursor-advanced-controls';
+  advancedBody.append(advancedPanel);
+  advancedDetails.append(advancedSummary, advancedBody);
+  previewSection.after(advancedDetails);
+
+  addToggle(advancedPanel.id, 'cursorKeepTextBeam', 'cursorKeepTextBeam', 'cursorKeepTextBeamHint');
+  addToggle(advancedPanel.id, 'cursorRestoreOnQuit', 'cursorRestoreOnQuit', 'cursorRestoreOnQuitHint');
 
   const preview = document.createElement('canvas');
   preview.width = preview.height = 96;
@@ -318,7 +333,7 @@ function bindCursorControls(): void {
   const actions = document.createElement('div');
   actions.className = 'settings-row cursor-actions';
   actions.append(reset, cape, diagnostics);
-  previewPanel.append(actions, cursorStatus);
+  advancedPanel.append(actions, cursorStatus);
 
   const run = (button: HTMLButtonElement, action: () => Promise<void>) => {
     button.addEventListener('click', async () => {
@@ -356,7 +371,7 @@ function bindCursorControls(): void {
   exportStatus.className = 'cursor-export-status';
   exportStatus.setAttribute('role', 'status');
   exportStatus.hidden = true;
-  previewPanel.append(exportStatus);
+  advancedPanel.append(exportStatus);
   let exportedFilename: string | undefined;
   run(cape, async () => {
     exportStatus.hidden = true;
@@ -369,6 +384,7 @@ function bindCursorControls(): void {
     const supported = platform === 'windows' || platform === 'macos';
     section.hidden = !supported;
     previewSection.hidden = !supported;
+    advancedDetails.hidden = !supported;
     unavailable.hidden = supported;
     exportStatus.hidden = !exportedFilename;
     if (exportedFilename) exportStatus.textContent = translate('cursorExportedCape', { filename: exportedFilename });
@@ -758,7 +774,12 @@ async function bootstrap(): Promise<void> {
   if (isTauriRuntime) {
     renderControls.push(bindUsageSettings((key) => translate(key)), bindBackupSettings((key) => translate(key)));
   }
-  addRange('scale', 40, 160);
+  addSelect('appearance-controls', 'theme', [['system', 'followSystem'], ['light', 'light'], ['dark', 'dark']]);
+  addRange('scale', 40, 160, 'appearance-controls');
+  // Keep headphones row as the 3rd primary item
+  const headphonesRow = document.getElementById('appearance-headphones-row');
+  if (headphonesRow) document.getElementById('appearance-controls')!.append(headphonesRow);
+
   addRange('petScale', 65, 145);
   addRange('keyboardScale', 65, 145);
   addRange('mouseScale', 65, 145);
@@ -769,7 +790,6 @@ async function bootstrap(): Promise<void> {
     ['system', 'followSystem'],
     ...LANGUAGES.map((locale) => [locale, LANGUAGE_NAMES[locale], true] as const),
   ]);
-  addSelect('appearance-controls', 'theme', [['system', 'followSystem'], ['light', 'light'], ['dark', 'dark']]);
   const cameraSelector = createCameraSelector({
     labelKey: 'cameraPreset',
     onChange: (preset) => change('cameraPreset', preset),
@@ -777,12 +797,12 @@ async function bootstrap(): Promise<void> {
   const cameraRow = document.createElement('div');
   cameraRow.className = 'settings-camera-row';
   cameraRow.append(cameraSelector.element);
-  document.getElementById('appearance-controls')!.append(cameraRow);
+  document.getElementById('appearance-advanced-controls')!.append(cameraRow);
   renderControls.push((settings) => {
     cameraSelector.setTranslator(translate);
     cameraSelector.setValue(settings.cameraPreset);
   });
-  addSelect('appearance-controls', 'posture', [['standing', 'standing'], ['sitting', 'sitting'], ['auto', 'auto']]);
+  addSelect('appearance-advanced-controls', 'posture', [['standing', 'standing'], ['sitting', 'sitting'], ['auto', 'auto']]);
   addSelect('size-controls', 'keyboardLayout', [['65', 'layout65'], ['75', 'layout75'], ['108', 'layout108']]);
 
   let collected = new Set<string>();
@@ -865,12 +885,12 @@ async function bootstrap(): Promise<void> {
   if (isTauriRuntime) {
     bindMaintenance();
     bindCursorControls();
-    renderControls.push(bindSkinDirectory(document.getElementById('skin-controls')!, translate, showError));
+    renderControls.push(bindSkinDirectory(document.getElementById('skin-advanced-directory')!, translate, showError));
     addToggle('display-controls', 'alwaysOnTop', 'alwaysOnTop', 'alwaysOnTopHint');
     addToggle('display-controls', 'positionLocked', 'lockPosition', 'lockPositionHint');
     addToggle('display-controls', 'clickThrough', 'clickThrough', 'clickThroughHint');
-    addToggle('display-controls', 'powerSaveFullscreen', 'powerSaveFullscreen', 'powerSaveFullscreenHint');
-    addToggle('display-controls', 'hideOnFullscreen', 'hideOnFullscreen', 'hideOnFullscreenHint');
+    addToggle('system-advanced-controls', 'powerSaveFullscreen', 'powerSaveFullscreen', 'powerSaveFullscreenHint');
+    addToggle('system-advanced-controls', 'hideOnFullscreen', 'hideOnFullscreen', 'hideOnFullscreenHint');
     addToggle('privacy-controls', 'globalInputEnabled', 'globalInputEnabled', 'globalInputEnabledHint');
     addToggle('privacy-controls', 'privacyPasswordGuard', 'privacyPasswordGuard', 'privacyPasswordGuardHint');
     for (const button of document.querySelectorAll<HTMLButtonElement>('[data-permission]')) {
@@ -887,7 +907,7 @@ async function bootstrap(): Promise<void> {
   } else {
     document.getElementById('interaction-help')!.dataset.i18n = 'previewInteractionHelp';
   }
-  addSelect('display-controls', 'fpsCap', [[30, '30 FPS', true], [60, '60 FPS', true]]);
+  addSelect('size-controls', 'fpsCap', [[30, '30 FPS', true], [60, '60 FPS', true]]);
   addToggle('feedback-controls', 'showMouseClickHints', 'showMouseClickHints', 'showMouseClickHintsHint');
   addToggle('feedback-controls', 'showMouseWheelHints', 'showMouseWheelHints', 'showMouseWheelHintsHint');
   addToggle('feedback-controls', 'showKeyBubbles', 'showKeyBubbles', 'showKeyBubblesHint');
@@ -896,9 +916,10 @@ async function bootstrap(): Promise<void> {
   addSelect('sound-controls', 'soundProfile', [['cream', 'creamSound'], ['walnut', 'walnutSound'], ['thock', 'thockSound']]);
   addRange('keyboardVolume', 0, 100, 'sound-controls');
   addRange('interactionVolume', 0, 100, 'sound-controls');
-  if (isTauriRuntime) addToggle('sound-controls', 'musicHeadphones', 'musicHeadphones', 'musicHeadphonesHint');
   if (isTauriRuntime) {
-    addToggle('sound-controls', 'audioBeat', 'audioBeat', 'audioBeatHint');
+    document.getElementById('music-experimental-section')!.hidden = false;
+    addToggle('experimental-controls', 'musicHeadphones', 'musicHeadphones', 'musicHeadphonesHint');
+    addToggle('experimental-controls', 'audioBeat', 'audioBeat', 'audioBeatHint');
     const status = document.createElement('small');
     status.setAttribute('role', 'status');
     document.getElementById('audioBeat-hint')!.after(status);

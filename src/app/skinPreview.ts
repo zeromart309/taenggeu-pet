@@ -57,29 +57,14 @@ function toPreviewSettings(settings: AppSettings): AppSettings {
   };
 }
 
-function createCheckBadge(): HTMLSpanElement {
-  const badge = document.createElement('span');
-  badge.className = 'skin-card-check';
-  badge.setAttribute('aria-hidden', 'true');
-  badge.innerHTML =
-    '<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8.5L6.5 11.5L12.5 4.5"/></svg>';
-  return badge;
-}
-
-function createEggEmblem(colors: { body: string; shell: string; accent: string }): HTMLSpanElement {
-  const wrap = document.createElement('span');
-  wrap.className = 'skin-card-emblem';
-  wrap.setAttribute('aria-hidden', 'true');
-  wrap.innerHTML = `
-    <svg viewBox="0 0 36 42" width="32" height="38">
-      <path d="M18 3C11.2 3 5.5 12.2 5.5 22.8C5.5 31.8 10.6 38.5 18 38.5C25.4 38.5 30.5 31.8 30.5 22.8C30.5 12.2 24.8 3 18 3Z" fill="${colors.body}" stroke="#7c6655" stroke-width="1.6"/>
-      <path d="M6.2 25.5L10.5 23L14.2 26.2L18 22.8L21.8 26.2L25.5 23L29.8 25.5C29.2 33 24.4 38.5 18 38.5C11.6 38.5 6.8 33 6.2 25.5Z" fill="${colors.shell}" stroke="#7c6655" stroke-width="1.3" stroke-linejoin="round"/>
-      <circle cx="13.8" cy="18.2" r="1.4" fill="#3e3128"/>
-      <circle cx="22.2" cy="18.2" r="1.4" fill="#3e3128"/>
-      <circle cx="29" cy="9" r="4" fill="${colors.accent}" stroke="#fffaf2" stroke-width="1.4"/>
-    </svg>
-  `;
-  return wrap;
+function createLockIcon(): HTMLSpanElement {
+  const lock = document.createElement('span');
+  lock.className = 'skin-pill-lock';
+  lock.setAttribute('aria-hidden', 'true');
+  lock.hidden = true;
+  lock.innerHTML =
+    '<svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="7" width="9" height="6.5" rx="1.6"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>';
+  return lock;
 }
 
 export function createSkinPreview(options: SkinPreviewOptions): SkinPreviewHandle {
@@ -95,7 +80,28 @@ export function createSkinPreview(options: SkinPreviewOptions): SkinPreviewHandl
   let busy = false;
   let appliedKey = '';
 
-  // Build Showcase Card DOM
+  const isPresetLocked = (presetId: string): boolean =>
+    Array.from(selectElement.options).some((option) => option.value === presetId && option.disabled);
+
+  const selectPreset = (preset: BuiltinPreset): void => {
+    if (busy || isPresetLocked(preset.presetId)) return;
+    selectElement.value = preset.presetId;
+    void onSelectPreset(preset);
+  };
+
+  const stepPreset = (delta: -1 | 1): void => {
+    if (busy) return;
+    const unlocked = BUILTIN_PRESETS.filter((p) => !isPresetLocked(p.presetId));
+    if (unlocked.length === 0) return;
+    const currentId = latestSettings?.activePreset;
+    const idx = unlocked.findIndex((p) => p.presetId === currentId);
+    const nextIdx = idx === -1
+      ? (delta > 0 ? 0 : unlocked.length - 1)
+      : (idx + delta + unlocked.length) % unlocked.length;
+    selectPreset(unlocked[nextIdx]);
+  };
+
+  // Build C-style Compact 3D Showcase Card
   const card = document.createElement('div');
   card.className = 'skin-preview-card';
 
@@ -106,13 +112,46 @@ export function createSkinPreview(options: SkinPreviewOptions): SkinPreviewHandl
   stageViewport.className = 'skin-preview-stage';
   stageViewport.setAttribute('role', 'img');
 
-  const liveBadge = document.createElement('span');
-  liveBadge.className = 'skin-preview-live-badge';
+  const topbar = document.createElement('div');
+  topbar.className = 'skin-preview-topbar';
+
+  const titlePill = document.createElement('div');
+  titlePill.className = 'skin-preview-title-pill';
   const liveDot = document.createElement('i');
+  liveDot.className = 'skin-preview-live-dot';
   liveDot.setAttribute('aria-hidden', 'true');
-  const liveText = document.createElement('span');
-  liveText.dataset.i18n = 'skinPreview';
-  liveBadge.append(liveDot, liveText);
+  const skinTitle = document.createElement('strong');
+  skinTitle.className = 'skin-preview-title';
+  skinTitle.id = 'skin-preview-name';
+  const tagPill = document.createElement('span');
+  tagPill.className = 'skin-preview-tag';
+  titlePill.append(liveDot, skinTitle, tagPill);
+
+  const workshopBtn = document.createElement('button');
+  workshopBtn.type = 'button';
+  workshopBtn.id = 'appearance-open-workshop';
+  workshopBtn.className = 'skin-preview-workshop-btn';
+  const workshopLabel = document.createElement('span');
+  workshopLabel.dataset.i18n = 'myWorkshop';
+  const workshopArrow = document.createElement('span');
+  workshopArrow.setAttribute('aria-hidden', 'true');
+  workshopArrow.textContent = '↗';
+  workshopBtn.append(workshopLabel, workshopArrow);
+  workshopBtn.addEventListener('click', () => void openWorkshop().catch(console.error));
+
+  topbar.append(titlePill, workshopBtn);
+
+  const prevBtn = document.createElement('button');
+  prevBtn.type = 'button';
+  prevBtn.className = 'skin-carousel-btn skin-carousel-prev';
+  prevBtn.textContent = '‹';
+  prevBtn.addEventListener('click', () => stepPreset(-1));
+
+  const nextBtn = document.createElement('button');
+  nextBtn.type = 'button';
+  nextBtn.className = 'skin-carousel-btn skin-carousel-next';
+  nextBtn.textContent = '›';
+  nextBtn.addEventListener('click', () => stepPreset(1));
 
   const dragHint = document.createElement('span');
   dragHint.className = 'skin-preview-drag-hint';
@@ -154,140 +193,65 @@ export function createSkinPreview(options: SkinPreviewOptions): SkinPreviewHandl
   });
 
   stageToolbar.append(postureGroup, resetViewBtn);
-  stageWrap.append(stageViewport, liveBadge, dragHint, stageToolbar);
-
-  const meta = document.createElement('div');
-  meta.className = 'skin-preview-meta';
-
-  const metaTop = document.createElement('div');
-  metaTop.className = 'skin-preview-meta-top';
-
-  const tagPill = document.createElement('span');
-  tagPill.className = 'skin-preview-tag';
-
-  const skinTitle = document.createElement('h3');
-  skinTitle.className = 'skin-preview-title';
-  skinTitle.id = 'skin-preview-name';
-
-  const skinSubtitle = document.createElement('p');
-  skinSubtitle.className = 'skin-preview-subtitle';
-
-  const headphonesRow = document.createElement('div');
-  headphonesRow.className = 'skin-preview-headphones';
-  const headphonesLabel = document.createElement('span');
-  headphonesLabel.className = 'skin-preview-hp-label';
-  headphonesLabel.dataset.i18n = 'myHeadphones';
-  const headphonesDots = document.createElement('span');
-  headphonesDots.className = 'my-colors';
-  headphonesDots.id = 'appearance-headphones';
-  headphonesRow.append(headphonesLabel, headphonesDots);
-
-  metaTop.append(tagPill, skinTitle, skinSubtitle, headphonesRow);
-
-  const workshopBtn = document.createElement('button');
-  workshopBtn.type = 'button';
-  workshopBtn.id = 'appearance-open-workshop';
-  workshopBtn.className = 'skin-preview-workshop-btn';
-  const workshopIcon = document.createElement('span');
-  workshopIcon.setAttribute('aria-hidden', 'true');
-  workshopIcon.innerHTML =
-    '<svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 3.5L16.5 7.5L7.5 16.5H3.5V12.5L12.5 3.5Z"/><path d="M10.5 5.5L14.5 9.5"/></svg>';
-  const workshopLabel = document.createElement('span');
-  workshopLabel.dataset.i18n = 'openSkinWorkshop';
-  workshopBtn.append(workshopIcon, workshopLabel);
-  workshopBtn.addEventListener('click', () => void openWorkshop().catch(console.error));
-
-  meta.append(metaTop, workshopBtn);
-  card.append(stageWrap, meta);
+  stageWrap.append(stageViewport, topbar, prevBtn, nextBtn, dragHint, stageToolbar);
+  card.append(stageWrap);
   previewHost.replaceChildren(card);
 
-  // Build Skin Card Grid
+  // Build A-style 4x2 Compact Capsule Bar
   const grid = document.createElement('div');
-  grid.className = 'skin-card-grid';
+  grid.className = 'skin-pill-grid';
   grid.setAttribute('role', 'radiogroup');
   cardsHost.replaceChildren(grid);
 
-  const presetCards = new Map<string, HTMLButtonElement>();
+  const presetPills = new Map<string, HTMLButtonElement>();
   for (const preset of BUILTIN_PRESETS) {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'skin-card';
+    btn.className = 'skin-pill';
     btn.setAttribute('role', 'radio');
     btn.setAttribute('aria-checked', 'false');
     btn.dataset.presetId = preset.presetId;
 
     const colors = resolveSwatchColors(preset.slots);
-    const head = document.createElement('div');
-    head.className = 'skin-card-head';
+    const dot = document.createElement('span');
+    dot.className = 'skin-pill-dot';
+    dot.setAttribute('aria-hidden', 'true');
+    dot.style.background = colors.shell;
+    dot.style.boxShadow = `inset 0 0 0 1.5px ${colors.body}`;
 
-    const emblem = createEggEmblem(colors);
-    const tag = document.createElement('span');
-    tag.className = 'skin-card-tag';
-    tag.dataset.i18n = `${preset.presetId}.tag`;
+    const name = document.createElement('span');
+    name.className = 'skin-pill-name';
+    name.dataset.i18n = preset.presetId;
 
-    head.append(emblem, tag, createCheckBadge());
+    const lock = createLockIcon();
 
-    const title = document.createElement('strong');
-    title.className = 'skin-card-title';
-    title.dataset.i18n = preset.presetId;
-
-    const subtitle = document.createElement('small');
-    subtitle.className = 'skin-card-subtitle';
-    subtitle.dataset.i18n = `${preset.presetId}.subtitle`;
-
-    const swatches = document.createElement('div');
-    swatches.className = 'skin-card-swatches';
-    swatches.setAttribute('aria-hidden', 'true');
-    for (const hex of [colors.body, colors.shell, colors.accent, colors.keyboard]) {
-      const dot = document.createElement('i');
-      dot.style.background = hex;
-      swatches.append(dot);
-    }
-
-    btn.append(head, title, subtitle, swatches);
-    btn.addEventListener('click', () => {
-      if (busy) return;
-      selectElement.value = preset.presetId;
-      void onSelectPreset(preset);
-    });
-    presetCards.set(preset.presetId, btn);
+    btn.append(dot, name, lock);
+    btn.addEventListener('click', () => selectPreset(preset));
+    presetPills.set(preset.presetId, btn);
     grid.append(btn);
   }
 
-  // Custom skin status card (shown when a custom Workshop look is active)
-  const customCard = document.createElement('button');
-  customCard.type = 'button';
-  customCard.className = 'skin-card skin-card-custom';
-  customCard.setAttribute('role', 'radio');
-  customCard.setAttribute('aria-checked', 'false');
-  customCard.hidden = true;
+  // Custom skin capsule (shown only when a custom Workshop look is active)
+  const customPill = document.createElement('button');
+  customPill.type = 'button';
+  customPill.className = 'skin-pill skin-pill-custom';
+  customPill.setAttribute('role', 'radio');
+  customPill.setAttribute('aria-checked', 'false');
+  customPill.hidden = true;
 
-  const customHead = document.createElement('div');
-  customHead.className = 'skin-card-head';
-  const customEmblemHost = document.createElement('span');
-  customEmblemHost.className = 'skin-card-emblem-host';
-  const customTag = document.createElement('span');
-  customTag.className = 'skin-card-tag';
-  customTag.dataset.i18n = 'customSkin.tag';
-  customHead.append(customEmblemHost, customTag, createCheckBadge());
+  const customDot = document.createElement('span');
+  customDot.className = 'skin-pill-dot';
+  customDot.setAttribute('aria-hidden', 'true');
 
-  const customTitle = document.createElement('strong');
-  customTitle.className = 'skin-card-title';
+  const customTitle = document.createElement('span');
+  customTitle.className = 'skin-pill-name';
   customTitle.dataset.i18n = 'customSkin';
 
-  const customSubtitle = document.createElement('small');
-  customSubtitle.className = 'skin-card-subtitle';
-  customSubtitle.dataset.i18n = 'customSkin.subtitle';
-
-  const customSwatches = document.createElement('div');
-  customSwatches.className = 'skin-card-swatches';
-  customSwatches.setAttribute('aria-hidden', 'true');
-
-  customCard.append(customHead, customTitle, customSubtitle, customSwatches);
-  customCard.addEventListener('click', () => {
+  customPill.append(customDot, customTitle);
+  customPill.addEventListener('click', () => {
     void openWorkshop().catch(console.error);
   });
-  grid.append(customCard);
+  grid.append(customPill);
 
   function syncStageState(): void {
     if (!stage || !latestSettings) return;
@@ -355,9 +319,6 @@ export function createSkinPreview(options: SkinPreviewOptions): SkinPreviewHandl
     tagPill.textContent = activeBuiltin
       ? translate(`${activeBuiltin.presetId}.tag`)
       : translate('customSkin.tag');
-    skinSubtitle.textContent = activeBuiltin
-      ? translate(`${activeBuiltin.presetId}.subtitle`)
-      : translate('customSkin.subtitle');
 
     stageViewport.setAttribute(
       'aria-label',
@@ -367,49 +328,50 @@ export function createSkinPreview(options: SkinPreviewOptions): SkinPreviewHandl
     standBtn.setAttribute('aria-pressed', String(settings.posture === 'standing'));
     sitBtn.setAttribute('aria-pressed', String(settings.posture === 'sitting'));
 
-    // Headphone color dots
-    const overrides = settings.tints?.[HEADPHONE_PART_ID];
-    const hpColors = headphonePart(settings.slots).tintChannels.map(
-      (ch) => overrides?.[ch.id] ?? ch.defaultHex,
-    );
-    const hpKey = hpColors.join(',');
-    if (hpKey !== lastHeadphoneKey) {
-      lastHeadphoneKey = hpKey;
-      headphonesDots.replaceChildren(
-        ...hpColors.map((hex) => {
-          const dot = document.createElement('i');
-          dot.style.background = hex;
-          return dot;
-        }),
+    // Headphone color dots (rendered into #appearance-headphones in Appearance tab)
+    const headphonesDots = document.getElementById('appearance-headphones');
+    if (headphonesDots) {
+      const overrides = settings.tints?.[HEADPHONE_PART_ID];
+      const hpColors = headphonePart(settings.slots).tintChannels.map(
+        (ch) => overrides?.[ch.id] ?? ch.defaultHex,
       );
+      const hpKey = hpColors.join(',');
+      if (hpKey !== lastHeadphoneKey) {
+        lastHeadphoneKey = hpKey;
+        headphonesDots.setAttribute('aria-label', hpKey.replaceAll(',', ' / '));
+        headphonesDots.setAttribute('role', 'img');
+        headphonesDots.replaceChildren(
+          ...hpColors.map((hex) => {
+            const dot = document.createElement('i');
+            dot.style.background = hex;
+            dot.title = hex.toUpperCase();
+            return dot;
+          }),
+        );
+      }
     }
 
-    // Update skin cards
-    for (const [presetId, btn] of presetCards) {
-      const locked = Array.from(selectElement.options).some(option => option.value === presetId && option.disabled);
+    // Update 4x2 skin capsules
+    for (const [presetId, btn] of presetPills) {
+      const locked = isPresetLocked(presetId);
       btn.disabled = selectElement.disabled || locked;
-      btn.querySelector('.skin-card-tag')!.textContent = locked ? translate('skinLocked') : translate(`${presetId}.tag`);
+      const lockIcon = btn.querySelector<HTMLElement>('.skin-pill-lock');
+      if (lockIcon) lockIcon.hidden = !locked;
       const active = presetId === settings.activePreset;
       btn.classList.toggle('is-active', active);
       btn.setAttribute('aria-checked', String(active));
     }
 
-    customCard.hidden = !isCustom;
-    customCard.classList.toggle('is-active', isCustom);
-    customCard.setAttribute('aria-checked', String(isCustom));
+    customPill.hidden = !isCustom;
+    customPill.classList.toggle('is-active', isCustom);
+    customPill.setAttribute('aria-checked', String(isCustom));
     if (isCustom) {
       const colors = resolveSwatchColors(settings.slots, settings.tints);
-      const swatchKey = `${colors.body}|${colors.shell}|${colors.accent}|${colors.keyboard}`;
+      const swatchKey = `${colors.body}|${colors.shell}`;
       if (swatchKey !== lastCustomSwatchKey) {
         lastCustomSwatchKey = swatchKey;
-        customEmblemHost.replaceChildren(createEggEmblem(colors));
-        customSwatches.replaceChildren(
-          ...[colors.body, colors.shell, colors.accent, colors.keyboard].map((hex) => {
-            const dot = document.createElement('i');
-            dot.style.background = hex;
-            return dot;
-          }),
-        );
+        customDot.style.background = colors.shell;
+        customDot.style.boxShadow = `inset 0 0 0 1.5px ${colors.body}`;
       }
     }
   }
@@ -425,6 +387,8 @@ export function createSkinPreview(options: SkinPreviewOptions): SkinPreviewHandl
       translate = nextTranslate;
       grid.setAttribute('aria-label', translate('currentSkin'));
       postureGroup.setAttribute('aria-label', translate('posture'));
+      prevBtn.setAttribute('aria-label', translate('prevSkin'));
+      nextBtn.setAttribute('aria-label', translate('nextSkin'));
       if (latestSettings) renderMeta(latestSettings);
     },
     setVisible(nextVisible: boolean) {
@@ -435,7 +399,9 @@ export function createSkinPreview(options: SkinPreviewOptions): SkinPreviewHandl
     },
     setBusy(nextBusy: boolean) {
       busy = nextBusy;
-      for (const btn of presetCards.values()) btn.disabled = busy;
+      prevBtn.disabled = busy;
+      nextBtn.disabled = busy;
+      for (const btn of presetPills.values()) btn.disabled = busy || isPresetLocked(btn.dataset.presetId!);
     },
     dispose() {
       disposed = true;
