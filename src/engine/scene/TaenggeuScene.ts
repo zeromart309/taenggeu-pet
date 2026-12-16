@@ -1,3 +1,4 @@
+import { MusicCadence } from './MusicCadence';
 import { FocusBase } from './FocusBase';
 import { getCameraPresetSpec } from '../cameraPresets';
 import { PET_BASE_SCALE } from '../stage';
@@ -34,7 +35,7 @@ export class TaenggeuScene implements TaenggeuStage {
   private readonly resizeObserver: ResizeObserver | null = null;
   private readonly isOrbitStage: boolean;
   private readonly loader = new GLTFLoader();
-  private readonly keyboard = new KeyboardStage(() => this.fitStage());
+  private readonly keyboard: KeyboardStage;
   private privacyRenderPending = false;
   private readonly particles = new ParticleFx();
   private readonly sound: SoundFx;
@@ -94,6 +95,7 @@ export class TaenggeuScene implements TaenggeuStage {
     this.useSoundPreferences = opts.soundPreferences ?? false;
     this.sound = new SoundFx(this.useSoundPreferences);
     this.isOrbitStage = Boolean(opts.orbit);
+    this.keyboard = new KeyboardStage(() => this.fitStage(), this.isOrbitStage);
     const w = Math.max(container.clientWidth, 1);
     const h = Math.max(container.clientHeight, 1);
     this.camera = new THREE.PerspectiveCamera(32, w / h, 0.1, 40);
@@ -106,6 +108,7 @@ export class TaenggeuScene implements TaenggeuStage {
     });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.setSize(w, h, false);
+    this.particles.preload(this.renderer);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.NeutralToneMapping;
     this.renderer.toneMappingExposure = 1.15;
@@ -134,7 +137,10 @@ export class TaenggeuScene implements TaenggeuStage {
     const key = new THREE.DirectionalLight(0xfffaf2, 1.85);
     key.position.set(2.4, 4.4, 4.0);
     key.castShadow = true;
-    key.shadow.mapSize.set(1024, 1024);
+    const shadowSize = this.isOrbitStage ? 1024 : 512;
+    key.shadow.mapSize.set(shadowSize, shadowSize);
+    if (!this.isOrbitStage) Object.assign(key.shadow.camera, { left: -2.5, right: 2.5, top: 2.5, bottom: -2.5 });
+    key.shadow.camera.updateProjectionMatrix();
     key.shadow.bias = -0.0006;
     const fill = new THREE.DirectionalLight(0xfffdf9, 0.95);
     fill.position.set(-2.6, 1.8, 3.8);
@@ -1043,13 +1049,19 @@ export class TaenggeuScene implements TaenggeuStage {
     let nextRender = lastTick;
     let nextCappedRender = lastTick;
     let targetFps = 60;
+    const cadence = new MusicCadence();
     const tick = (now: number) => {
       this.rafId = requestAnimationFrame(tick);
-      const capInterval = 1000 / (this.latestSettings?.fpsCap ?? 60);
-      if (!this.privacyRenderPending && now + 1 < nextCappedRender) return;
+      const cap = this.latestSettings?.fpsCap ?? 60;
+      const capInterval = 1000 / cap;
+      const due = cadence.frame(now, cap, !this.isOrbitStage && this.stateMachine.musicPlaying
+        && this.lastSnapshot?.musicBeat != null && !this.lastSnapshot.powerSaveActive);
+      if (!this.privacyRenderPending && !(due ?? (now + 1 >= nextCappedRender))) return;
       const elapsed = Math.max(0, (now - lastTick) / 1000);
       lastTick = now;
-      const snap = this.stateMachine.step(elapsed, this.stateMachine.musicPlaying);
+      // Keep real time for inactivity and audio expiry, limit only visual phase jumps.
+      const musicDt = Math.min(elapsed, Math.max(.05, 1 / cap));
+      const snap = this.stateMachine.step(elapsed, this.stateMachine.musicPlaying, musicDt);
       if (snap.focusMotion === 'water-done' && snap.moodOverride === 'cozy'
           && this.lastSnapshot?.moodOverride === 'gulp') this.sound.play('bubble');
       this.lastSnapshot = snap;
@@ -1088,8 +1100,8 @@ export class TaenggeuScene implements TaenggeuStage {
         ? fps
         : THREE.MathUtils.damp(targetFps, fps, 6, elapsed);
       const interval = 1000 / Math.min(this.latestSettings?.fpsCap ?? 60, Math.max(24, targetFps));
-      const reaction = snap.justTriggeredSurprised || snap.justTriggeredGrumpy || snap.musicPulse;
-      if (!this.privacyRenderPending && !reaction && now + 1 < Math.min(nextRender, lastRender + interval)) return;
+      const reaction = snap.justTriggeredSurprised || snap.justTriggeredGrumpy || snap.musicPulse || snap.musicNote;
+      if (!due && !this.privacyRenderPending && !reaction && now + 1 < Math.min(nextRender, lastRender + interval)) return;
       this.privacyRenderPending = false;
 
       const dt = Math.min((now - lastRender) / 1000, .05);

@@ -111,21 +111,24 @@ export class ParticleFx {
     warmNote: noteShapes.map(shape => texture('warmNote', shape)),
   };
   private readonly pool = Array.from({ length: 16 }, () => {
-    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ depthWrite: false, toneMapped: false }));
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.textures.heart, depthWrite: false, toneMapped: false }));
     sprite.visible = false;
     this.group.add(sprite);
-    return { sprite, kind: 'heart' as Kind, age: 0, life: 1, drift: 0, size: 0, orbitAngle: null as number | null };
+    return { sprite, kind: 'heart' as Kind, age: 0, life: 1, energy: 0, drift: 0, size: 0, orbitAngle: null as number | null };
   });
   private state: PetStateSnapshot['state'] = 'idle';
   private lastMotion: PetStateSnapshot['focusMotion'] = null;
-  private lastBeat = -1;
-  private musicMode: PetStateSnapshot['musicMode'] = 'off';
   private lastShape = -1;
   private cooldown = 0;
   private keyCooldown = 0;
   private wheelCooldown = 0;
   private readonly wheelPosition = new THREE.Vector3();
   private pendingKey?: THREE.Vector3;
+
+  preload(renderer: THREE.WebGLRenderer): void {
+    for (const map of Object.values(this.textures)) renderer.initTexture(map);
+    for (const maps of Object.values(this.notes)) for (const map of maps) renderer.initTexture(map);
+  }
 
   keyDown(target: THREE.Vector3): void {
     this.pendingKey = target;
@@ -145,13 +148,13 @@ export class ParticleFx {
     return this.pendingKey !== undefined || this.pool.some(({ sprite }) => sprite.visible);
   }
 
-  private spawn(kind: Kind, x: number, y: number, z: number, life: number, size: number, orbitAngle: number | null = null, drift = (Math.random() - 0.5) * .23): void {
+  private spawn(kind: Kind, x: number, y: number, z: number, life: number, size: number, orbitAngle: number | null = null, drift = (Math.random() - 0.5) * .23, energy = 0): void {
     const p = this.pool.find(({ sprite }) => !sprite.visible)
       ?? (kind === 'anger' || orbitAngle !== null
         ? this.pool.find((entry) => entry.kind !== 'anger' && entry.orbitAngle === null)
         : undefined);
     if (!p) return;
-    Object.assign(p, { kind, age: 0, life, size, orbitAngle, drift });
+    Object.assign(p, { kind, age: 0, life, size, orbitAngle, drift, energy });
     if (kind === 'note' || kind === 'warmNote') {
       const choices = this.notes[kind];
       const count = this.lastShape < 0 ? choices.length : choices.length - 1;
@@ -161,7 +164,6 @@ export class ParticleFx {
       p.sprite.material.map = this.textures[kind];
     }
     p.sprite.material.rotation = 0;
-    p.sprite.material.needsUpdate = true;
     p.sprite.material.opacity = 0;
     p.sprite.position.set(x, y, z);
     p.sprite.scale.setScalar(size);
@@ -175,18 +177,16 @@ export class ParticleFx {
     }
     const beat = snap.musicBeat === null ? -1 : Math.floor(snap.musicBeat);
     const warm = snap.musicMode === 'taeyeon';
-    if (beat >= 0 && (snap.musicPulse ?? (beat !== this.lastBeat || snap.musicMode !== this.musicMode))) {
+    if (snap.musicNote) {
       const side = beat % 2 ? -1 : 1;
       const x = crown.x + side * (.48 + Math.random() * .09);
       const y = crown.y - .16;
       const z = crown.z + .12;
       const drift = (Math.random() - .5) * .23;
       const size = .23 + snap.musicEnergy * .06 + Math.random() * .04;
-      this.spawn(warm ? 'warmNote' : 'note', x, y, z, 1.35, size, null, drift);
-      if (warm) this.spawn('glint', x + side * size * .42, y + size * .26, z, 1.35, size * .42, null, drift);
+      this.spawn(warm ? 'warmNote' : 'note', x, y, z, 1.35, size, null, drift, snap.musicEnergy);
+      if (warm) this.spawn('glint', x + side * size * .42, y + size * .26, z, 1.35, size * .42, null, drift, snap.musicEnergy);
     }
-    this.lastBeat = beat;
-    this.musicMode = snap.musicMode;
     if (snap.focusMotion !== this.lastMotion) {
       this.cooldown = 0;
       this.lastMotion = snap.focusMotion;
@@ -241,11 +241,13 @@ export class ParticleFx {
       p.sprite.scale.setScalar(p.size * (.85 + progress * .32));
       if (p.kind === 'note' || p.kind === 'warmNote' || p.kind === 'glint') {
         const wave = Math.sin(progress * 6 + p.drift * 16);
-        const fade = Math.min(1, progress * 7, (1 - progress) * 2.6);
+        const fade = Math.min(1, .6 + progress * 7, (1 - progress) * 2.6);
         p.sprite.material.opacity = fade * fade * (3 - 2 * fade);
         p.sprite.material.rotation = p.drift + wave * .16;
         p.sprite.position.x += (p.drift + wave * .07) * dt;
-        p.sprite.position.y += .33 * dt;
+        const kick = Math.max(0, 1 - p.age / .24);
+        p.sprite.position.y += (.33 + kick * (.1 + .24 * p.energy)) * dt;
+        p.sprite.scale.setScalar(p.size * (.85 + progress * .32 + kick * (.14 + .2 * p.energy)));
         if (p.kind === 'glint') {
           const twinkle = Math.sin(progress * Math.PI * 2) ** 2;
           p.sprite.material.opacity *= twinkle;

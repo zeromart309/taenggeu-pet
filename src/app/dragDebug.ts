@@ -7,7 +7,7 @@ let initPromise: Promise<boolean> | null = null;
 async function ensureEnabled(): Promise<boolean> {
   if (resolvedEnabled !== null) return resolvedEnabled;
   if (!isTauriRuntime) {
-    resolvedEnabled = Boolean(import.meta.env.DEV);
+    resolvedEnabled = false;
     return resolvedEnabled;
   }
   if (!initPromise) {
@@ -17,7 +17,7 @@ async function ensureEnabled(): Promise<boolean> {
         return enabled;
       })
       .catch(() => {
-        resolvedEnabled = Boolean(import.meta.env.DEV);
+        resolvedEnabled = false;
         return resolvedEnabled;
       });
   }
@@ -36,11 +36,7 @@ export function logDragDebug(event: string, detail: Record<string, unknown>): vo
     });
     return;
   }
-  if (isTauriRuntime) {
-    void invoke('debug_log_drag', { event, detail }).catch(() => {
-      // Ignore debug logging failures to avoid disrupting interaction.
-    });
-  } else if (import.meta.env.DEV) {
-    console.debug(`[drag-debug] ${event}`, detail);
-  }
+  void invoke('debug_log_drag', { event, detail }).catch(() => {
+    // Ignore debug logging failures to avoid disrupting interaction.
+  });
 }

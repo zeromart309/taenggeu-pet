@@ -103,7 +103,7 @@ export function mountFocusPet(host: HTMLElement, scene: TaenggeuStage, language:
       glow.hidden = bar.hidden = true;
       bar.classList.remove('near');
     } else {
-      // Share the clock tick with the canvas decal, including pause/resume and clock jumps.
+      // Share the clock tick with the progress ring, including pause/resume and clock jumps.
       const next = Math.max(0, Math.min(1, remaining / clock.duration));
       if (next !== fraction) {
         fraction = next;

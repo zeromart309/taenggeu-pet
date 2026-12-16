@@ -1,16 +1,40 @@
 import * as THREE from 'three';
 
-/** A horizontal decal, kept outside the character bounds used for camera fitting. */
+/** Horizontal decal. Only scalar uniforms change as the timer advances. */
 export class FocusBase {
-  private readonly ctx = document.createElement('canvas').getContext('2d')!;
-  private readonly map = new THREE.CanvasTexture(this.ctx.canvas);
+  private readonly uniforms = { fraction: { value: 0 }, opacity: { value: .9 } };
   readonly mesh = new THREE.Mesh(new THREE.PlaneGeometry(1.85, 1.85),
-    new THREE.MeshBasicMaterial({ map: this.map, transparent: true, depthWrite: false, toneMapped: false }));
-  private lastFraction = -1;
+    new THREE.ShaderMaterial({
+      uniforms: this.uniforms, transparent: true, depthWrite: false, toneMapped: false,
+      vertexShader: `
+        varying vec2 point;
+        void main() {
+          point = vec2(uv.x - .5, .5 - uv.y) * 2.;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+        }`,
+      fragmentShader: `
+        varying vec2 point;
+        uniform float fraction, opacity;
+        void main() {
+          float radius = length(point);
+          float aa = max(.001, fwidth(radius) * .5);
+          float edge = abs(radius - .766);
+          float track = 1. - smoothstep(.01 - aa, .01 + aa, edge);
+          // Start at the front of the desk and sweep clockwise.
+          float angle = fraction * 6.2831853;
+          vec2 end = vec2(-sin(angle), cos(angle)) * .766;
+          float cap = min(distance(point, end), distance(point, vec2(0., .766)));
+          float turn = mod(atan(-point.x, point.y) + 6.2831853, 6.2831853);
+          float arc = turn <= angle ? edge : cap;
+          float gold = fraction > 0. ? 1. - smoothstep(.016 - aa, .016 + aa, arc) : 0.;
+          float glow = (.73 - .28 * radius) * (1. - smoothstep(.7, 1., radius));
+          vec3 color = mix(vec3(254.,243.,199.), vec3(234.,216.,190.), track);
+          vec3 amber = mix(vec3(251.,191.,36.), vec3(245.,158.,11.), .5 + .65 * point.x);
+          gl_FragColor = vec4(mix(color, amber, gold) / 255., opacity * max(glow, max(track, gold)));
+        }`,
+    }));
 
   constructor() {
-    this.ctx.canvas.width = this.ctx.canvas.height = 512;
-    this.map.colorSpace = THREE.SRGBColorSpace;
     this.mesh.rotation.x = -Math.PI / 2;
   }
 
@@ -18,39 +42,7 @@ export class FocusBase {
     this.mesh.position.copy(slot.position);
     this.mesh.position.y += .01;
     this.mesh.scale.copy(slot.scale);
-    this.mesh.material.opacity = paused ? .44 : .9;
-
-    if (fraction === this.lastFraction) return;
-    this.lastFraction = fraction;
-    const ctx = this.ctx;
-    ctx.clearRect(0, 0, 512, 512);
-    const glow = ctx.createRadialGradient(256, 256, 0, 256, 256, 256);
-    glow.addColorStop(0, '#fef3c7bb');
-    glow.addColorStop(.7, '#fef3c788');
-    glow.addColorStop(1, '#fef3c700');
-    ctx.fillStyle = glow;
-    ctx.fillRect(0, 0, 512, 512);
-    ctx.beginPath();
-    ctx.arc(256, 256, 196, 0, Math.PI * 2);
-    ctx.strokeStyle = '#ead8be';
-    ctx.lineWidth = 5;
-    ctx.stroke();
-    if (fraction > 0) {
-      const gold = ctx.createLinearGradient(60, 256, 452, 256);
-      gold.addColorStop(0, '#fbbf24');
-      gold.addColorStop(1, '#f59e0b');
-      ctx.save();
-      ctx.beginPath();
-      const start = Math.PI / 2;
-      ctx.arc(256, 256, 196, start, start + fraction * Math.PI * 2);
-      ctx.strokeStyle = gold;
-      ctx.lineWidth = 8;
-      ctx.lineCap = 'round';
-      ctx.shadowBlur = 14;
-      ctx.shadowColor = '#fbbf2499';
-      ctx.stroke();
-      ctx.restore();
-    }
-    this.map.needsUpdate = true;
+    this.uniforms.opacity.value = paused ? .44 : .9;
+    this.uniforms.fraction.value = fraction;
   }
 }

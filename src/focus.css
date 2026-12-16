@@ -46,32 +46,9 @@
   will-change: transform;
   translate: -50% -50%;
   background: radial-gradient(closest-side, #ffe9a988 35%, #ffd16a40 58%, #ffda7400);
-  animation: focus-breathe 5s ease-in-out infinite alternate;
+  opacity: .8;
 }
-@keyframes focus-breathe {
-  from { opacity: .60; }
-  to { opacity: 1; }
-}
-.focus-glow::before, .focus-glow::after {
-  content: '';
-  position: absolute;
-  left: 16%;
-  top: 34%;
-  width: clamp(7px, 6%, 16px);
-  aspect-ratio: .8;
-  background: #f8b63b;
-  clip-path: polygon(50% 0, 62% 37%, 100% 50%, 62% 63%, 50% 100%, 38% 63%, 0 50%, 38% 37%);
-  opacity: 0;
-  animation: focus-twinkle 7s ease-in-out infinite;
-}
-.focus-glow::after { left: 79%; top: 57%; animation-delay: 2.7s; }
-@keyframes focus-twinkle {
-  0% { opacity: 0; transform: scale(.5); }
-  12% { opacity: .86; transform: translateY(-4px); }
-  28%, 100% { opacity: 0; transform: translateY(-10px) scale(.4); }
-}
-.focus-glow.paused { animation: none; opacity: .38; }
-.focus-glow.paused::before, .focus-glow.paused::after { animation: none; }
+.focus-glow.paused { opacity: .38; }
 .focus-timer {
   position: absolute;
   z-index: 490;
@@ -118,10 +95,6 @@
   margin: 0 7px 1px 0;
   border-radius: 50%;
   background: #f59e0b;
-  animation: focus-pulse 2.4s ease-in-out infinite;
-}
-@keyframes focus-pulse {
-  50% { opacity: .65; transform: scale(1.25); }
 }
 .focus-timer.paused strong::before { background: #c49956; animation: none; }
 .focus-timer div {
@@ -152,6 +125,5 @@
 }
 .focus-timer button:hover { background: #ffda84; }
 @media (prefers-reduced-motion: reduce) {
-  .focus-glow, .focus-glow::before, .focus-glow::after, .focus-timer strong::before { animation: none; }
   .focus-timer, .focus-timer div { transition: none; }
 }

@@ -103,3 +103,65 @@ test('sticker shows artist and album without empty separators or repeated fallba
   assert.equal(trackSubtitle({ ...track, artist: '', album: '' }), '');
   assert.equal(trackSubtitle(parseTrack({ ...track, album: undefined, app: 'Spotify' })), '태연');
 });
+
+test('default notes land on nod peaks across tempo changes and phase wrap', () => {
+  const pet = new PetStateMachine();
+  pet.setMusic('normal', 120);
+  assert.equal(pet.step(0, true).musicNote, true);
+  for (let beat = 1; beat <= 10; beat++) {
+    const bpm = beat <= 4 ? 120 : 60;
+    pet.setMusic('normal', bpm);
+    assert.equal(pet.step(30 / bpm, true).musicNote, false);
+    const peak = pet.step(30 / bpm, true);
+    assert.equal(peak.musicBeat, beat % 8);
+    assert.equal(peak.musicNote, true);
+    assert.ok(peak.musicNod > .08);
+    assert.equal(pet.step(0, true).musicNote, false);
+  }
+});
+
+test('only real onsets emit live notes, including after long passages without drums', () => {
+  const pet = new PetStateMachine();
+  pet.setMusic('taeyeon');
+  function send(dt, beat) {
+    pet.setAudioBeat({ bpm: 120, energy: .8, beat });
+    return pet.step(dt, true);
+  }
+  for (let i = 0; i < 40; i++) assert.equal(send(.05, false).musicNote, false);
+  assert.equal(send(.01, true).musicNote, true);
+  assert.equal(send(.25, true).musicNote, false);
+  assert.equal(send(.01, true).musicNote, true);
+  assert.equal(send(.01, false).musicNote, false);
+  const fallback = Array.from({ length: 160 }, () => pet.step(.01, true));
+  assert.ok(fallback.some(frame => frame.musicPulse === null && frame.musicNote));
+});
+
+import { MusicCadence } from '../src/engine/scene/MusicCadence.ts';
+
+test('high refresh music frames use whole display ticks under the selected cap', () => {
+  for (const [hz, cap, stride] of [[80, 60, 2], [90, 60, 2], [120, 60, 2], [120, 30, 4], [80, 120, 1]]) {
+    const cadence = new MusicCadence();
+    for (let i = 0; i < 120; i++) {
+      const due = cadence.frame(Math.round(i * 1000 / hz), cap, true);
+      if (i >= 24) assert.equal(due, (i - 24) % stride === 0);
+    }
+    assert.equal(cadence.frame(2000, cap, false), null);
+  }
+});
+
+test('a slower display or resume releases the high refresh limiter immediately', () => {
+  const cadence = new MusicCadence();
+  for (let i = 0; i <= 24; i++) cadence.frame(i * 12.5, 60, true);
+  assert.equal(cadence.frame(325, 60, true), null);
+});
+
+test('stalls expire old input without skipping a whole nod', () => {
+  const pet = new PetStateMachine();
+  pet.setMusic('normal');
+  pet.setAudioBeat({ bpm: 120, energy: .8, beat: true });
+  pet.step(.02, true);
+  const frame = pet.step(1, true, .05);
+  assert.equal(frame.musicPulse, null);
+  assert.ok(frame.musicBeat < .15);
+  assert.equal(frame.musicNote, false);
+});

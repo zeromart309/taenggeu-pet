@@ -188,7 +188,7 @@ export class KeyboardStage {
   private readonly middleBtnState: CuteMouseButtonState = { held: false, dwell: 0, press: 0 };
   private readonly pointerTarget = new THREE.Vector2();
 
-  constructor(onReady?: () => void) {
+  constructor(onReady?: () => void, private readonly keyShadows = true) {
     this.cuteMouse = new CuteEggMouse(onReady);
     this.mouse = this.cuteMouse.group;
     this.group.position.set(.14, 0, .66);
@@ -295,7 +295,8 @@ export class KeyboardStage {
     const mesh = new THREE.Mesh(capGeometry(width, slope), surface);
     const x = left + units * PITCH / 2;
     mesh.position.set(x, BASE_Y, z);
-    mesh.castShadow = true;
+    // The tray already casts the desktop silhouette. Reserve individual keys for close-ups.
+    mesh.castShadow = this.keyShadows;
 
     const material = new THREE.MeshBasicMaterial({
       color: ink, map: this.legendTexture(label), transparent: true,

@@ -18,6 +18,7 @@ export interface PetStateSnapshot {
   musicBpm: number;
   musicBeat: number | null;
   musicPulse: boolean | null;
+  musicNote: boolean;
   musicEnergy: number;
   musicSway: number;
   musicNod: number;
@@ -58,7 +59,8 @@ export class PetStateMachine {
   private musicBeat = 0;
   private live?: AudioBeat;
   private signalAge = Infinity;
-  private onsetAge = Infinity;
+  private noteAge = Infinity;
+  private lastDownbeat = -1;
   private tempo = 100;
   private energy = 0;
   private phaseError = 0;
@@ -68,7 +70,7 @@ export class PetStateMachine {
   public setAudioBeat(pulse: AudioBeat | null): void {
     if (!pulse || !this.musicPlaying) {
       this.live = undefined;
-      this.signalAge = this.onsetAge = Infinity;
+      this.signalAge = Infinity;
       this.phaseError = this.impulse = 0;
       return;
     }
@@ -85,7 +87,11 @@ export class PetStateMachine {
   }
 
   public setMusic(mode: MusicMode, bpm = 100): void {
-    if (mode !== this.musicMode) this.musicBeat = 0;
+    if (mode !== this.musicMode) {
+      this.musicBeat = 0;
+      this.lastDownbeat = -1;
+      this.noteAge = Infinity;
+    }
     this.musicMode = mode;
     this.musicBpm = bpm;
     if (mode === 'off') {
@@ -404,7 +410,7 @@ export class PetStateMachine {
     this.onActivity();
   }
 
-  public step(dt: number, listening = false): PetStateSnapshot {
+  public step(dt: number, listening = false, musicDt = dt): PetStateSnapshot {
     this.elapsed += dt;
     this.typingHeat = Math.max(0, this.typingHeat - dt * 0.85);
     this.petBounce = Math.max(0, this.petBounce - dt * 2.8);
@@ -588,24 +594,29 @@ export class PetStateMachine {
     // One sway per two beats, with a short dip on each downbeat.
     const dancing = this.musicPlaying && state !== 'sleep' && state !== 'privacy';
     this.signalAge += dt;
-    this.onsetAge += dt;
+    this.noteAge += dt;
     if (!dancing || (this.live && this.signalAge > .85)) this.setAudioBeat(null);
     const onset = !!this.live?.beat;
     if (onset) {
-      this.onsetAge = 0;
       this.phaseError = Math.round(this.musicBeat) - this.musicBeat;
       this.impulse = 1;
     }
     if (this.live) this.live.beat = false;
-    const damp = 1 - Math.exp(-dt * 8);
+    const damp = 1 - Math.exp(-musicDt * 8);
     this.tempo += ((this.live?.bpm ?? this.musicBpm) - this.tempo) * damp;
     this.energy += ((this.live?.energy ?? 0) - this.energy) * damp;
-    this.accent += (this.impulse - this.accent) * (1 - Math.exp(-dt * 22));
-    this.impulse *= Math.exp(-dt * 11);
+    this.accent += (this.impulse - this.accent) * (1 - Math.exp(-musicDt * 22));
+    this.impulse *= Math.exp(-musicDt * 11);
     // Pull toward the nearest downbeat without reversing the sway.
-    const correction = Math.max(-dt, Math.min(dt, this.phaseError * damp));
+    const correction = Math.max(-musicDt, Math.min(musicDt, this.phaseError * damp));
     this.phaseError -= correction;
-    if (dancing) this.musicBeat = (this.musicBeat + dt * this.tempo / 60 + correction) % 8;
+    if (dancing) this.musicBeat = (this.musicBeat + musicDt * this.tempo / 60 + correction) % 8;
+    // Follow the same phase as the nod, including wraparound. A live stream
+    // without an onset must never produce a synthetic downbeat.
+    const downbeat = Math.floor(this.musicBeat);
+    const musicNote = dancing && this.noteAge >= .26 && (this.live ? onset : downbeat !== this.lastDownbeat);
+    if (musicNote) this.noteAge = 0;
+    this.lastDownbeat = downbeat;
     const angle = this.musicBeat * Math.PI;
     const musicExpression = dancing && this.musicMode === 'taeyeon' && state === 'idle' && !dragging
       ? 'cozy'
@@ -614,7 +625,8 @@ export class PetStateMachine {
     return {
       musicMode: this.musicMode,
       musicBpm: Math.round(this.tempo),
-      musicPulse: this.onsetAge < 1.1 ? onset : null,
+      musicPulse: this.live ? onset : null,
+      musicNote,
       musicEnergy: this.energy,
       musicBeat: dancing ? this.musicBeat : null,
       musicSway: dancing ? (.064 + this.energy * .025) * Math.sin(angle) : 0,

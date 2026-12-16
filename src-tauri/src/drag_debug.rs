@@ -11,17 +11,7 @@ static ENABLED: OnceLock<bool> = OnceLock::new();
 static LOG_FILE: Mutex<Option<File>> = Mutex::new(None);
 
 pub fn is_enabled() -> bool {
-    *ENABLED.get_or_init(|| {
-        if cfg!(debug_assertions) {
-            return true;
-        }
-        std::env::var("TAENGGEU_DEBUG_DRAG")
-            .map(|value| {
-                let trimmed = value.trim();
-                trimmed == "1" || trimmed.eq_ignore_ascii_case("true")
-            })
-            .unwrap_or(false)
-    })
+    *ENABLED.get_or_init(|| std::env::var("TAENGGEU_DEBUG_DRAG").as_deref() == Ok("1"))
 }
 
 pub fn log_event(source: &str, event: &str, detail: &Value) {
