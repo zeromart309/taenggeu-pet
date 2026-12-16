@@ -28,6 +28,80 @@ TaenggeuPet 从 `v0.1.0` 开始独立编号和分发。旧 `taenggeu`、`taengge
    `publish` 自带预览验证，可直接运行。它在公开发行仓逐步补齐草稿附件，验证公开下载后切换正式官网。中途失败后用同一 tag 和 run ID 重跑；已有附件必须与 CI 一致，命令不会覆盖附件。正式发布由同一台机器串行执行。仅复核现网使用 `--mode verify`。
 5. 把已核验的线上 `/releases/latest.json` 回写源码仓。交付时附上源码 tag、Actions 运行、公开 Release 和官网下载页。若已发布的安装包需要更改，递增版本后重新发布。
 
+### 混合发布（本机 macOS + CI Windows）
+
+当 GitHub Hosted `macos-15` runner 容量不足导致 `build-macos` 长期排队或被取消，但同一次 `release.yml` 运行中的 Windows 任务（`verify`、`test-windows`、`build-windows`、`smoke-windows-installer`）已全部成功时，可使用混合发布路径：从该 CI run 拉取 Windows 产物，在本机完成 macOS Universal 构建与签名并合并校验。默认全 CI 模式行为不变，仍要求 `taenggeupet-verified-release`。
+
+#### 本机环境与签名变量
+
+- Rust 目标：`rustup target add aarch64-apple-darwin x86_64-apple-darwin`
+- **更新包签名密钥（必需）**：
+  - `TAURI_SIGNING_PRIVATE_KEY`：Tauri Minisign 私钥（用于签名 `.app.tar.gz`）
+  - `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`：私钥密码（若私钥设有密码则必需）
+  - `TAENGGEU_UPDATER_PUBLIC_KEY`：可选；未设置时自动通过 `gh variable get TAENGGEU_UPDATER_PUBLIC_KEY` 读取
+- **macOS 应用签名（建议配置，否则回退 ad-hoc 签名并提示）**：
+  - `MACOS_SIGNING_CERT_P12_BASE64` 与 `MACOS_SIGNING_CERT_PASSWORD`（与 CI 一致，需成对设置），或本机钥匙串证书 `MACOS_SIGNING_IDENTITY`
+
+#### 命令示例
+
+1. **本机现打 macOS + 拉取 CI Windows，先做离线安全校验（不部署 Pages、不改 GitHub Release）**：
+
+   ```sh
+   python3 scripts/publish-release.py v0.4.1 <run-id> --build-local-macos --mode preview --dry-run
+   ```
+
+2. **预览部署与正式发布**：
+
+   ```sh
+   python3 scripts/publish-release.py v0.4.1 <run-id> --build-local-macos --mode preview
+   python3 scripts/publish-release.py v0.4.1 <run-id> --build-local-macos --mode publish
+   ```
+
+3. **使用本机预先构建并签好名的 macOS 产物目录**（目录内需包含 `.dmg`、`.dmg.sha256`、`.app.tar.gz`、`.app.tar.gz.sha256` 和 `.app.tar.gz.sig`）：
+
+   ```sh
+   python3 scripts/publish-release.py v0.4.1 <run-id> --local-macos-dir ./release-assets --mode preview --dry-run
+   python3 scripts/publish-release.py v0.4.1 <run-id> --local-macos-dir ./release-assets --mode publish
+   ```
+
+### 使用本机 Mac mini Self-Hosted Runner 发版
+
+当 GitHub Hosted `macos-15` runner 排队较久，且需要在本地 Mac mini 上直接由 GitHub Actions 完成 `build-macos` 时，可通过手动触发（`workflow_dispatch`）并选择 `macos_runner=self-hosted-macos` 使用本机按需 Runner。
+
+#### 安全须知（公开仓库必读）
+
+- **切勿常驻运行**：`zeromart309/taenggeu-pet` 为公开仓库。绝不要在本机长期后台常驻 Self-Hosted Runner，也绝不要为任何 `pull_request` / `pull_request_target` 工作流配置 `self-hosted`。
+- **按需启停 / 一次性模式**：仅在发版或手动验证时启动 Runner，建议优先使用 `--ephemeral`（执行完单个 job 自动退出并注销）或前台运行 `./run.sh`，任务结束后立即 `Ctrl+C` 停止。
+- **Runner 标签要求**：本机注册 Runner 时需包含标签 `self-hosted,macOS,ARM64,taenggeu-release`（工作流仅在 `macos_runner=self-hosted-macos` 时调度到 `['self-hosted', 'macOS', 'ARM64', 'taenggeu-release']`）。
+- **钥匙串隔离**：`scripts/macos-codesign.sh` 使用 `rcodesign` 直接读取 CI 传入的 `.p12` 证书签名，不会修改本机 `login.keychain-db` 或默认钥匙串搜索列表。
+
+#### 操作流程
+
+1. 在本机 Mac mini 的 Runner 目录按需启动（推荐使用一次性模式）：
+
+   ```sh
+   ./run.sh --ephemeral
+   ```
+
+2. 手动触发 `release.yml`，将 `macos_runner` 设为 `self-hosted-macos`（发正式版或带 tag 校验时保留 `release_candidate=true` 并填写 `release_tag`）：
+
+   ```sh
+   gh workflow run release.yml --ref main -f macos_runner=self-hosted-macos -f release_candidate=true -f release_tag=v0.4.1
+   ```
+
+3. 等待 `build-macos` 完成后，确认本机 Runner 已退出（若未使用 `--ephemeral`，请手动 `Ctrl+C` 停止 `./run.sh`）。
+
+#### 回退到 GitHub Hosted Runner（如 `macos-15-intel`）
+
+若本机 Mac mini 不可用或需要立即回退到 GitHub Hosted Runner：
+
+- 默认 `push` tag 触发或未指定 `macos_runner` 时，仍默认使用 `macos-15`；
+- 手动触发时可将 `macos_runner` 切回 `macos-15-intel`（或 `macos-15` / `macos-14`）：
+
+  ```sh
+  gh workflow run release.yml --ref main -f macos_runner=macos-15-intel -f release_candidate=true -f release_tag=v0.4.1
+  ```
+
 ### macOS 构建计时
 
 macOS 的 Rust 测试与 Universal 签名打包并行，正式产物校验仍要求两项都通过。用同一提交分别发起两次仅 macOS 的试包，比较 Actions 的作业总耗时、缓存恢复、编译和缓存保存步骤，至少复测一次以区分冷缓存和热缓存。正式构建继续使用完整缓存，按实测数据决定是否切换。

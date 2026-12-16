@@ -25,9 +25,14 @@ name: Build Cross-Platform Installers
         type: choice
         options: [full, dependencies]
         default: full
+      macos_runner:
+        description: macOS runner for build-macos
+        type: choice
+        options: [macos-15, macos-15-intel, macos-14, self-hosted-macos]
+        default: macos-15
 
 concurrency:
-  group: desktop-build-${{ github.ref }}-${{ github.event_name }}-${{ inputs.macos_only }}-${{ inputs.windows_only }}-${{ inputs.macos_cache }}
+  group: desktop-build-${{ github.ref }}-${{ github.event_name }}-${{ inputs.macos_only }}-${{ inputs.windows_only }}-${{ inputs.macos_cache }}-${{ inputs.macos_runner }}
 
 permissions:
   contents: read
@@ -252,7 +257,7 @@ jobs:
   build-macos:
     needs: verify
     if: ${{ !inputs.windows_only }}
-    runs-on: macos-15
+    runs-on: ${{ inputs.macos_runner == 'self-hosted-macos' && fromJSON('["self-hosted", "macOS", "ARM64", "taenggeu-release"]') || inputs.macos_runner || 'macos-15' }}
     steps:
       - name: Require release signing credentials
         if: ${{ github.ref_type == 'tag' || inputs.release_candidate || inputs.release_tag != '' }}
@@ -314,7 +319,8 @@ jobs:
           ditto "$app" "$staging/TaenggeuPet.app"
           ln -s /Applications "$staging/Applications"
 
-          mkdir release-assets
+          rm -rf release-assets
+          mkdir -p release-assets
           prefix="TaenggeuPet-$VERSION-macos-universal"
           dmg="release-assets/$prefix.dmg"
           archive="release-assets/$prefix.app.tar.gz"
