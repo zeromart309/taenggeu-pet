@@ -418,6 +418,13 @@ async function bootstrap(): Promise<void> {
   bubble.append(title, artist, controls);
   stageHost.append(bubble);
 
+  // The preview stage can be centered or scaled independently of the viewport.
+  function updateMusicBounds() {
+    bubble.style.setProperty('--stage-right', `${stageHost.getBoundingClientRect().right}px`);
+  }
+  new ResizeObserver(updateMusicBounds).observe(stageHost);
+  window.addEventListener('resize', updateMusicBounds);
+
   let anchorTimer: number | undefined;
   function positionMusic() {
     // Keep the hover target still while reading the expanded sticker.
@@ -463,7 +470,10 @@ async function bootstrap(): Promise<void> {
       anchorTimer = window.setInterval(positionMusic, 100);
     }
   }
-  bubble.addEventListener('pointerenter', () => bubble.classList.add('expanded'));
+  bubble.addEventListener('pointerenter', () => {
+    updateMusicBounds();
+    bubble.classList.add('expanded');
+  });
   bubble.addEventListener('pointerleave', () => {
     bubble.classList.remove('expanded');
     if (paused) refreshMusic();

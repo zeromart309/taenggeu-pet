@@ -1790,21 +1790,35 @@ body.web-preview-mode {
   }
 }
 
+/* Animate only the design limit so the viewport cap applies immediately on resize. */
+@property --music-pill-limit {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 160px;
+}
+
 .now-playing {
+  --music-pill-limit: 160px;
   --pill-bg: #3e3128;
   --pill-text: #fffaf2;
   --pill-accent: #f59e0b;
   position: absolute;
   right: 8px;
-  translate: min(0px, 100% - var(--sticker-room, 0px)) 0;
+  /* Clamp each animation frame, including when the preview stage is narrower than the window. */
+  --stage-right: 100vw;
+  translate: clamp(
+    100% + 16px - var(--stage-right),
+    min(0px, 100% - var(--sticker-room, 0px)),
+    100vw - var(--stage-right)
+  ) 0;
   top: var(--sticker-top, 7px);
   pointer-events: auto;
   user-select: none;
   box-sizing: border-box;
   display: flex;
   align-items: center;
-  width: fit-content;
-  max-width: min(160px, 100% - 16px);
+  width: max-content;
+  max-width: min(var(--music-pill-limit), 100vw - 16px);
   padding: 4px 10px;
   border-radius: 999px;
   background: var(--pill-bg);
@@ -1812,7 +1826,7 @@ body.web-preview-mode {
   box-shadow: 0 2px 6px #20150c26;
   font: 600 12px/20px system-ui, sans-serif;
   white-space: nowrap;
-  transition: max-width .22s, background-color .2s, color .2s;
+  transition: --music-pill-limit .22s, background-color .2s, color .2s;
 }
 
 .now-playing[data-preset="baked-egg-official"] {
@@ -1864,7 +1878,7 @@ body.web-preview-mode {
 }
 
 .now-playing.expanded {
-  max-width: min(300px, 100% - 16px);
+  --music-pill-limit: 300px;
 }
 
 .now-playing::before {
@@ -1881,44 +1895,41 @@ body.web-preview-mode {
 
 .now-playing span,
 .now-playing small {
+  min-width: 0;
+  flex: 1 1 auto;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.now-playing small,
-.music-controls {
+.now-playing small {
   max-width: 0;
   opacity: 0;
   visibility: hidden;
   transition: max-width .22s, opacity .18s, visibility .22s;
-}
-
-.now-playing small {
-  flex: none;
+  flex: 0 1 auto;
   font: 500 11px/20px system-ui, sans-serif;
 }
 
 .now-playing.expanded small {
-  max-width: min(90px, 100% - 86px);
+  max-width: 90px;
   opacity: .85;
   visibility: visible;
 }
 
 .music-controls {
-  display: flex;
-  flex: none;
+  display: none;
+  flex: 0 0 auto;
   gap: 3px;
-  overflow: hidden;
 }
 
 .now-playing.expanded .music-controls {
-  max-width: 74px;
-  opacity: 1;
-  visibility: visible;
+  display: flex;
 }
 
 .music-controls button {
   flex: 0 0 20px;
+  width: 20px;
+  min-width: 20px;
   height: 20px;
   padding: 0;
   border: none;
@@ -1970,5 +1981,19 @@ body.web-preview-mode {
 @media (max-width: 225px) {
   .now-playing.expanded small {
     display: none;
+  }
+}
+
+@media (max-width: 130px) {
+  .now-playing.expanded {
+    padding-inline: 4px;
+  }
+
+  .now-playing.expanded::before {
+    display: none;
+  }
+
+  .music-controls button:first-child {
+    margin-left: 0;
   }
 }
