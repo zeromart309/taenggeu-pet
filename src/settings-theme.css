@@ -40,20 +40,21 @@
   --desktop-control-border: #e7d3b4;
   --desktop-hover: #fff6e6;
 
-  /* Brand Accents — Warm Egg Yolk & Restrained Taeyeon Lavender */
+  /* Brand Accents — Warm Egg Yolk & Caramel Amber */
   --desktop-accent: #f59e0b;
   --desktop-accent-hover: #d97706;
   --desktop-accent-lip: #d97706;
   --desktop-accent-ink: #3e3128;
   --desktop-emphasis: #fef3c7;
-  --desktop-lavender: #7c3aed;
-  --desktop-lavender-soft: #f3e8ff;
-  --desktop-lavender-border: #ddd6fe;
-  --desktop-lavender-lip: #c4b5fd;
+  --desktop-caramel: #b45309;
+  --desktop-caramel-ink: #92400e;
+  --desktop-caramel-soft: #fdf2df;
+  --desktop-caramel-border: #e7d3b4;
+  --desktop-caramel-lip: #d9b88c;
 
   /* Semantic & Interactive */
-  --desktop-focus: #7c3aed;
-  --desktop-nav-active: #5b3df5;
+  --desktop-focus: #d97706;
+  --desktop-nav-active: #3e3128;
   --desktop-error: #dc2626;
   --desktop-success: #16a34a;
   --desktop-switch: #e8dcc8;
@@ -88,20 +89,21 @@
   --desktop-control-border: #56473e;
   --desktop-hover: #3a302a;
 
-  /* Brand Accents — Soft Glow Egg Yolk & Soft Lavender */
+  /* Brand Accents — Soft Glow Egg Yolk & Caramel Gold */
   --desktop-accent: #fbbf24;
   --desktop-accent-hover: #fcd34d;
   --desktop-accent-lip: #b45309;
   --desktop-accent-ink: #28211d;
   --desktop-emphasis: rgba(251, 191, 36, 0.16);
-  --desktop-lavender: #c4b5fd;
-  --desktop-lavender-soft: rgba(196, 181, 253, 0.16);
-  --desktop-lavender-border: rgba(196, 181, 253, 0.34);
-  --desktop-lavender-lip: #5b4690;
+  --desktop-caramel: #fbbf24;
+  --desktop-caramel-ink: #fcd34d;
+  --desktop-caramel-soft: rgba(251, 191, 36, 0.14);
+  --desktop-caramel-border: rgba(251, 191, 36, 0.32);
+  --desktop-caramel-lip: #92400e;
 
   /* Semantic & Interactive */
-  --desktop-focus: #c4b5fd;
-  --desktop-nav-active: #c4b5fd;
+  --desktop-focus: #fbbf24;
+  --desktop-nav-active: #fbbf24;
   --desktop-error: #fca5a5;
   --desktop-success: #86efac;
   --desktop-switch: #4a3d35;
@@ -140,13 +142,14 @@
     --desktop-accent-lip: #b45309;
     --desktop-accent-ink: #28211d;
     --desktop-emphasis: rgba(251, 191, 36, 0.16);
-    --desktop-lavender: #c4b5fd;
-    --desktop-lavender-soft: rgba(196, 181, 253, 0.16);
-    --desktop-lavender-border: rgba(196, 181, 253, 0.34);
-    --desktop-lavender-lip: #5b4690;
+    --desktop-caramel: #fbbf24;
+    --desktop-caramel-ink: #fcd34d;
+    --desktop-caramel-soft: rgba(251, 191, 36, 0.14);
+    --desktop-caramel-border: rgba(251, 191, 36, 0.32);
+    --desktop-caramel-lip: #92400e;
 
-    --desktop-focus: #c4b5fd;
-    --desktop-nav-active: #c4b5fd;
+    --desktop-focus: #fbbf24;
+    --desktop-nav-active: #fbbf24;
     --desktop-error: #fca5a5;
     --desktop-success: #86efac;
     --desktop-switch: #4a3d35;

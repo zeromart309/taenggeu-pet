@@ -78,9 +78,9 @@
 .sidebar-version {
   padding: 1.5px 7px;
   border-radius: var(--radius-pill);
-  border: 1px solid var(--desktop-lavender-border);
-  background: var(--desktop-lavender-soft);
-  color: var(--desktop-lavender);
+  border: 1px solid var(--desktop-caramel-border);
+  background: var(--desktop-caramel-soft);
+  color: var(--desktop-caramel-ink);
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.04em;
@@ -154,9 +154,7 @@
 .settings-main {
   min-width: 0;
   padding: 24px 28px 40px;
-  background:
-    radial-gradient(560px 240px at 92% -4%, var(--desktop-lavender-soft), transparent 72%),
-    var(--desktop-bg);
+  background: var(--desktop-bg);
   display: flex;
   flex-direction: column;
   gap: 18px;
@@ -183,9 +181,9 @@
   flex: none;
   padding: 3px 10px;
   border-radius: var(--radius-pill);
-  border: 1px solid var(--desktop-lavender-border);
-  background: var(--desktop-lavender-soft);
-  color: var(--desktop-lavender);
+  border: 1px solid var(--desktop-caramel-border);
+  background: var(--desktop-caramel-soft);
+  color: var(--desktop-caramel-ink);
   font-size: 11px;
   font-weight: 650;
   letter-spacing: 0.06em;
@@ -324,7 +322,7 @@
 
 .settings-link {
   min-width: 0;
-  color: var(--desktop-lavender);
+  color: var(--desktop-caramel);
   font-weight: 620;
   text-align: right;
   text-underline-offset: 0.22em;
@@ -570,7 +568,7 @@
 }
 
 #update-notes-text a {
-  color: var(--desktop-lavender);
+  color: var(--desktop-caramel);
 }
 
 .settings-update-dialog {
@@ -689,8 +687,8 @@
 }
 
 .my-stats > div:hover {
-  border-color: var(--desktop-lavender-border);
-  box-shadow: 0 3px 0 var(--desktop-lavender-border);
+  border-color: var(--desktop-caramel-border);
+  box-shadow: 0 3px 0 var(--desktop-caramel-border);
   transform: translateY(-1px);
 }
 
@@ -749,7 +747,7 @@
   width: min(18px, 66%);
   min-height: 4px;
   border-radius: var(--radius-pill);
-  background: linear-gradient(180deg, var(--desktop-lavender) 0%, var(--desktop-accent) 100%);
+  background: linear-gradient(180deg, var(--desktop-accent) 0%, var(--desktop-caramel) 100%);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
   transition: height var(--dur-slow) var(--ease-out), filter var(--dur-fast) var(--ease-out);
 }
@@ -791,7 +789,7 @@
 }
 
 .my-profile-form input:focus {
-  border-color: var(--desktop-lavender);
+  border-color: var(--desktop-focus);
   background: var(--desktop-panel);
 }
 
@@ -836,7 +834,7 @@
   border-radius: var(--radius-pill);
   background: var(--desktop-bg-elevated);
   overflow: hidden;
-  accent-color: var(--desktop-lavender);
+  accent-color: var(--desktop-accent);
 }
 
 .my-achievement-progress::-webkit-progress-bar {
@@ -845,13 +843,13 @@
 }
 
 .my-achievement-progress::-webkit-progress-value {
-  background: linear-gradient(90deg, var(--desktop-lavender), var(--desktop-accent));
+  background: linear-gradient(90deg, var(--desktop-accent), var(--desktop-caramel));
   border-radius: var(--radius-pill);
   transition: width var(--dur-slow) var(--ease-out);
 }
 
 .my-achievement-progress::-moz-progress-bar {
-  background: linear-gradient(90deg, var(--desktop-lavender), var(--desktop-accent));
+  background: linear-gradient(90deg, var(--desktop-accent), var(--desktop-caramel));
   border-radius: var(--radius-pill);
 }
 

@@ -2,7 +2,7 @@
 
 ## 1. 设计定调：风格 D（现代奶油微拟物治愈风）
 
-参考 **Nintendo / Spirit City / 软萌手账** 的温暖治愈调性，确立「奶油温润、微立体触感、克制紫海点缀」的统一视觉语言，全面覆盖设置中心、皮肤工坊（TAENG-GEU STUDIO）、桌宠右键菜单、HUD 胶囊与键鼠气泡。
+参考 **Nintendo / Spirit City / 软萌手账** 的温暖治愈调性，确立「奶油温润、焦糖微立体、暖蛋黄点缀」的统一视觉语言，全面覆盖设置中心、皮肤工坊（TAENG-GEU STUDIO）、桌宠右键菜单、HUD 胶囊与键鼠气泡。
 
 ---
 
@@ -18,7 +18,7 @@
 | **温润边框 (`--desktop-border` / `--desktop-border-strong`)** | `#f0e2cc` / `#e7d3b4` | `#443831` / `#56473e` | `1.5px solid` 卡片描边与 `1.5px dashed` 手账分隔线 |
 | **主文字 / 次级文字 (`--desktop-text` / `--desktop-muted`)** | `#3e3128` / `#7c6655` | `#fbf3e8` / `#c4b09d` | 暖可可深棕主文与柔和拿铁次级文 |
 | **暖蛋黄强调 (`--desktop-accent` / `--desktop-accent-lip`)** | `#f59e0b` / `#d97706` | `#fbbf24` / `#b45309` | 开关激活态、滑块描边、主操作按钮微立体底边 |
-| **泰妍淡紫 (`--desktop-lavender` / `--desktop-lavender-soft`)** | `#7c3aed` / `#f3e8ff` | `#c4b5fd` / `rgba(196,181,253,0.16)` | 选中导航、胶囊徽章、成就高光、趋势图渐变 |
+| **焦糖琥珀 (`--desktop-caramel` / `--desktop-caramel-soft`)** | `#b45309`（字 `#92400e`）/ `#fdf2df` | `#fbbf24`（字 `#fcd34d`）/ `rgba(251,191,36,0.14)` | 胶囊徽章、链接、选中态高亮、趋势图渐变 |
 
 ### 2.2 圆角、微立体阴影与触感反馈
 
@@ -36,19 +36,19 @@
 ## 3. 核心界面改造要点
 
 ### 3.1 设置中心（`settings.html`, `src/settings.css`, `src/camera-selector.css`）
-- **左侧软萌胶囊导航**：桌面端（`>= 720px`）`#settings-controls` 采用两栏布局，`.settings-tabs` 固定于左侧 `196px` 软奶黄虚线边框容器内，选中页签呈 `#f3e8ff` 淡紫胶囊与 `#c4b5fd` 微立体底边；窄屏自动折叠为顶部胶囊网格。
-- **顶部标题与徽章**：保留 `#settings-title` 与 `#settings-error`，`.settings-header` 采用 `1.5px dashed` 虚线底边分隔，`.settings-brand-tag`（`TAENG-GEU`）使用淡紫胶囊微立体徽章。
+- **左侧软萌胶囊导航**：桌面端（`>= 720px`）`#settings-controls` 采用两栏布局，`.settings-tabs` 固定于左侧 `196px` 软奶黄虚线边框容器内，选中页签呈纯白微立体卡片配暖深棕 `#3e3128` 文字（深色为暖蛋黄 `#fbbf24`）与微立体底边；窄屏自动折叠为顶部胶囊网格。
+- **顶部标题与徽章**：保留 `#settings-title` 与 `#settings-error`，`.settings-header` 采用 `1.5px dashed` 虚线底边分隔，`.settings-brand-tag`（`TAENG-GEU`）与版本胶囊使用柔和奶油焦糖胶囊（`#fdf2df` 底 + `#92400e` 字）。
 - **手账卡片与控件**：`.settings-panel` 为 `18px` 圆角纯白卡片，行间使用 `1px dashed` 柔暖虚线分隔；`.settings-toggle input` 与 `.settings-range input` 采用圆润微立体开关/滑块；主要操作按钮使用暖蛋黄 `#f59e0b` 微立体质感。
-- **「我的」标签页**：`.my-stats > div` 3 列数据卡片独立成卡并支持悬停轻浮；`.my-trend-track` 与 `.my-trend-bar` 采用圆润胶囊柱体与淡紫-蛋黄渐变；`.my-achievement-progress` 统一样式化渐变进度条。
+- **「我的」标签页**：`.my-stats > div` 3 列数据卡片独立成卡并支持悬停轻浮；`.my-trend-track` 与 `.my-trend-bar` 采用圆润胶囊柱体与暖蛋黄-焦糖渐变；`.my-achievement-progress` 统一样式化渐变进度条。
 
 ### 3.2 皮肤工坊 TAENG-GEU STUDIO（`workshop.html`, `src/style.css`）
 - 全面同步 `--ws-*` 令牌至风格 D 双主题体系；顶栏与左右侧栏使用 `1.5px dashed` 暖棕虚线分隔。
-- 展台画布（`.ws-canvas-host`）包裹 `20px` 圆角虚线手账画框与双色环境光晕；顶部 `.ws-control-pill` 浮窗、`.ws-slot-tab` 插槽胶囊、`.ws-expr-btn` 表情试戴按钮、`.ws-tint-card` 配色卡片、`.ws-swatch` 色盘圆点与 `.ws-range` 滑块均具备大圆角与 `translateY(1px)` 按压触感反馈。
+- 展台画布（`.ws-canvas-host`）包裹 `20px` 圆角虚线手账画框与暖蛋黄柔光舞台；顶部 `.ws-control-pill` 浮窗、`.ws-slot-tab` 插槽胶囊、`.ws-expr-btn` 表情试戴按钮、`.ws-tint-card` 配色卡片、`.ws-swatch` 色盘圆点与 `.ws-range` 滑块均具备大圆角与 `translateY(1px)` 按压触感反馈。
 
 ### 3.3 桌宠右键菜单、HUD 胶囊与键鼠气泡（`src/style.css`）
-- **右键菜单（`#context-menu`）**：`18px` 圆角奶油卡片、`1.5px solid` 温润边框、虚线分组分隔（`.menu-sep`）、弹簧进场动效（`menu-pop-in`）；「设置」项使用柔蛋黄底色，单选/复选激活项使用淡紫胶囊高亮。
-- **HUD 胶囊（`#permission-pill`, `#status-badge`）**：圆润胶囊造型搭配淡紫/蛋黄微立体投影与弹性入场动画。
-- **键鼠反馈气泡（`.pet-input-feedback span`）**：键帽微立体高光与底部投影，组合键（`[data-chord="true"]`）以泰妍淡紫描边高亮。
+- **右键菜单（`#context-menu`）**：`18px` 圆角奶油卡片、`1.5px solid` 温润边框、虚线分组分隔（`.menu-sep`）、弹簧进场动效（`menu-pop-in`）；「设置」项与单选/复选激活项均使用柔蛋黄底色与焦糖棕高亮。
+- **HUD 胶囊（`#permission-pill`, `#status-badge`）**：圆润胶囊造型搭配焦糖暖边框与微立体投影、弹性入场动画。
+- **键鼠反馈气泡（`.pet-input-feedback span`）**：键帽微立体高光与底部投影，组合键（`[data-chord="true"]`）以暖蛋黄描边高亮。
 - **3D 拖拽保护**：完整保留 `7a79369` 的 `.pet-stage-host` / `#pet-canvas-3d` 拖拽光标与命中逻辑。
 
 ---
@@ -57,4 +57,4 @@
 
 1. **新增设置项**：使用 `.settings-section > h2` + `.settings-panel` + `.settings-row`（开关使用 `.settings-toggle`），自动继承 `18px` 奶油卡片、虚线分割与微立体控件。
 2. **新增浮窗/HUD/弹窗**：使用 `background: var(--glass-bg-strong); border: 1.5px solid var(--desktop-border-strong); border-radius: var(--radius-lg); box-shadow: var(--glass-highlight), var(--shadow-menu);`。
-3. **新增状态徽章或主操作按钮**：状态徽章/次级高亮使用 `--desktop-lavender-soft` + `--desktop-lavender-border` + `--desktop-lavender`；主操作按钮使用 `--desktop-accent` + `--desktop-accent-ink` + `0 2px 0 var(--desktop-accent-lip)`。
+3. **新增状态徽章或主操作按钮**：状态徽章/次级高亮使用 `--desktop-caramel-soft` + `--desktop-caramel-border` + `--desktop-caramel-ink`；主操作按钮使用 `--desktop-accent` + `--desktop-accent-ink` + `0 2px 0 var(--desktop-accent-lip)`。
