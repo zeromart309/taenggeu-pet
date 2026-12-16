@@ -4,6 +4,10 @@ import { createTranslator, type Language } from './index';
 // Columns follow the language order used to build the dictionaries below.
 const copy = {
   ...cameraCopy,
+  "mediaPrevious": ["上一首", "Previous track", "이전 곡", "前の曲"],
+  "mediaPause": ["暂停", "Pause", "일시 정지", "一時停止"],
+  "mediaPlay": ["播放", "Play", "재생", "再生"],
+  "mediaNext": ["下一首", "Next track", "다음 곡", "次の曲"],
   "myTaenggeu": ["我的", "My Space", "내 공간", "マイページ"],
   "mySetup": ["当前配置", "Current setup", "현재 구성", "現在の設定"],
   "myHeadphones": ["耳机配色", "Headphone colors", "헤드폰 색상", "ヘッドホンの配色"],

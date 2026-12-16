@@ -1794,7 +1794,8 @@ body.web-preview-mode {
   position: absolute;
   right: var(--sticker-right, 8px);
   top: var(--sticker-top, 7px);
-  pointer-events: none;
+  pointer-events: auto;
+  user-select: none;
   box-sizing: border-box;
   width: max-content;
   max-width: min(128px, 46%);
@@ -1806,7 +1807,67 @@ body.web-preview-mode {
   color: #714d29;
   font: 600 12px/1.4 system-ui, sans-serif;
   transform: rotate(2.5deg);
-  transition: transform .2s, max-width .2s;
+  transition: transform .2s, max-width .2s, opacity .18s, display .18s allow-discrete;
+}
+
+.now-playing.suppressed {
+  transition: none;
+}
+
+.now-playing[hidden] {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.now-playing.paused::before {
+  content: 'Ⅱ';
+}
+
+.music-controls {
+  display: flex;
+  justify-content: center;
+  gap: 7px;
+  max-height: 0;
+  width: 0;
+  overflow: hidden;
+  opacity: 0;
+  visibility: hidden;
+  transition: max-height .2s, opacity .18s;
+}
+
+.now-playing.expanded .music-controls {
+  max-height: 40px;
+  width: auto;
+  margin: 0 0 0 -16px;
+  opacity: 1;
+  visibility: visible;
+}
+
+.music-controls button {
+  margin: 5px 0 4px;
+  flex: 0 0 28px;
+  height: 25px;
+  padding: 0;
+  border-radius: 14px;
+  border: 1px solid #ebce9e;
+  background: linear-gradient(#fffaf0, #ffecc9);
+  color: #835322;
+  box-shadow: 0 2px 0 #dab680;
+  font: 600 14px/1 system-ui, sans-serif;
+  cursor: pointer;
+  transition: transform .1s, box-shadow .1s;
+}
+
+.music-controls button:hover,
+.music-controls button:focus-visible {
+  background: #ffe2a8;
+  outline: 1px solid #c58943;
+  outline-offset: -2px;
+}
+
+.music-controls button:active {
+  transform: translateY(2px);
+  box-shadow: none;
 }
 
 .now-playing::before {
@@ -1844,7 +1905,10 @@ body.web-preview-mode {
 
 .now-playing.expanded {
   transform: rotate(0);
+  min-width: 126px;
   max-width: min(240px, 62%);
+  max-height: calc(100% - var(--sticker-top, 7px) - 8px);
+  overflow: auto;
 }
 
 .now-playing.expanded span,
@@ -1865,5 +1929,5 @@ body.web-preview-mode {
 .focus-timer:not([hidden]) ~ .now-playing {
   top: max(78px, var(--sticker-top, 7px));
   max-height: calc(100% - max(78px, var(--sticker-top, 7px)) - 8px);
-  overflow: hidden;
+  overflow: auto;
 }

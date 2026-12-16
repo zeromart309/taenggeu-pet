@@ -2,7 +2,7 @@ import { actionLabel, mountFocusPet } from './focusPet';
 import { actions as focusActions, type Action } from '../state/focus';
 import { copy } from './focusCopy';
 import type { AudioBeat } from '../state/petStateMachine';
-import { parseTrack, type Track } from '../state/music';
+import { keepPausedSticker, parseTrack, pauseHoldMs, playerName, type Track } from '../state/music';
 import '../style.css';
 import { getVersion } from '@tauri-apps/api/app';
 import { applyTranslations, normalizeLanguagePreference, resolveLanguage, type Language } from '../i18n';
@@ -368,7 +368,54 @@ async function bootstrap(): Promise<void> {
   bubble.hidden = true;
   const title = document.createElement('span');
   const artist = document.createElement('small');
-  bubble.append(title, artist);
+  const controls = document.createElement('div');
+  controls.className = 'music-controls';
+  let paused: { track: Track; at: number } | null = null;
+  let pauseTimer: number | undefined;
+  function checkPauseExpiry() {
+    if (!paused) return;
+    const remaining = pauseHoldMs - (performance.now() - paused.at);
+    if (remaining > 0) pauseTimer = window.setTimeout(checkPauseExpiry, Math.ceil(remaining));
+    else refreshMusic();
+  }
+  let busy = false;
+  const buttons = (['previous', 'toggle', 'next'] as const).map(action => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.addEventListener('click', () => void runAction(async () => {
+      if (busy || bubble.hidden) return;
+      busy = true;
+      const playing = track;
+      if (action === 'toggle' && playing) {
+        paused = { track: playing, at: performance.now() };
+        track = null;
+        window.clearTimeout(pauseTimer);
+        pauseTimer = window.setTimeout(checkPauseExpiry, pauseHoldMs);
+        refreshMusic();
+      }
+      try {
+        if (isTauriRuntime) await invoke('control_media', { action });
+        else if (action === 'toggle' && !playing) {
+          track = paused?.track ?? null;
+          refreshMusic();
+        }
+      } catch (error) {
+        if (paused?.track === playing) {
+          track = playing;
+          refreshMusic();
+        }
+        throw error;
+      } finally {
+        busy = false;
+      }
+    }));
+    controls.append(button);
+    return button;
+  });
+  for (const event of ['pointerdown', 'pointerup', 'click', 'dblclick']) {
+    bubble.addEventListener(event, e => e.stopPropagation());
+  }
+  bubble.append(title, artist, controls);
   stageHost.append(bubble);
 
   let anchorTimer: number | undefined;
@@ -380,16 +427,29 @@ async function bootstrap(): Promise<void> {
     stageHost.style.setProperty('--sticker-top', `clamp(7px, ${y * 100}% - 40px, 50%)`);
   }
   function refreshMusic() {
-    const active = (settings.musicHeadphones || settings.audioBeat) && !privacyActive && !powerSaveActive
-      && forcedPreview !== 'privacy' && forcedPreview !== 'sleep' ? track : null;
-    // Legacy taeyeonStars is retained for backup compatibility only.
-    const stars = !!active?.isTaeyeon;
-    scene.setMusicPlaying(!!active, stars, settings.musicHeadphones);
+    const allowed = (settings.musicHeadphones || settings.audioBeat) && !privacyActive && !powerSaveActive
+      && forcedPreview !== 'privacy' && forcedPreview !== 'sleep';
+    const active = allowed ? track : null;
+    if (paused && (!allowed || active || !keepPausedSticker(paused.at, performance.now(), bubble.classList.contains('expanded')))) {
+      paused = null;
+      window.clearTimeout(pauseTimer);
+    }
+    const displayed = active ?? paused?.track;
+    scene.setMusicPlaying(!!active, !!active?.isTaeyeon, settings.musicHeadphones);
     if (!settings.audioBeat) scene.setAudioBeat(null);
-    title.textContent = active?.title || active?.artist || '';
-    artist.textContent = active?.title ? active.artist : '';
+    title.textContent = displayed?.title || displayed?.artist || '';
+    artist.textContent = displayed
+      ? [displayed.title && displayed.artist, playerName(displayed.app)].filter(Boolean).join(' · ') : '';
+    bubble.classList.toggle('suppressed', !allowed);
     bubble.hidden = !title.textContent;
-    bubble.classList.toggle('stars', stars);
+    bubble.classList.toggle('stars', !!displayed?.isTaeyeon);
+    bubble.classList.toggle('paused', !!paused);
+    const labels = ['mediaPrevious', paused ? 'mediaPlay' : 'mediaPause', 'mediaNext'] as const;
+    buttons.forEach((button, i) => {
+      button.textContent = ['⏮︎', paused ? '▶︎' : '⏸︎', '⏭︎'][i];
+      button.title = translate(labels[i]);
+      button.setAttribute('aria-label', button.title);
+    });
     if (bubble.hidden) {
       bubble.classList.remove('expanded');
       window.clearInterval(anchorTimer);
@@ -399,15 +459,11 @@ async function bootstrap(): Promise<void> {
       anchorTimer = window.setInterval(positionMusic, 100);
     }
   }
-  stageHost.addEventListener('pointermove', e => {
-    if (bubble.hidden) return;
-    // Hit-test without intercepting canvas drag or petting events.
-    const rect = bubble.getBoundingClientRect();
-    const overSticker = e.clientX >= rect.left && e.clientX <= rect.right
-      && e.clientY >= rect.top && e.clientY <= rect.bottom;
-    bubble.classList.toggle('expanded', !e.buttons && (overSticker || scene.hitTestInteractive(e.clientX, e.clientY).target === 'character'));
+  bubble.addEventListener('pointerenter', () => bubble.classList.add('expanded'));
+  bubble.addEventListener('pointerleave', () => {
+    bubble.classList.remove('expanded');
+    if (paused) refreshMusic();
   });
-  stageHost.addEventListener('pointerleave', () => bubble.classList.remove('expanded'));
 
   let dismissedPermission = false;
   const updatePermissionBanner = (status: PermissionStatus) => {

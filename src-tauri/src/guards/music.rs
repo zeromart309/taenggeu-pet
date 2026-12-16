@@ -1,5 +1,5 @@
 use std::{
-    sync::{atomic::Ordering, Mutex},
+    sync::{atomic::Ordering, mpsc, Mutex, OnceLock},
     time::Duration,
 };
 use tauri::{AppHandle, Emitter, Manager};
@@ -47,25 +47,61 @@ fn track(title: &str, artist: &str, app: &str) -> Track {
 }
 
 #[derive(Default)]
-pub struct MusicPlayback(Mutex<Track>);
+pub struct MusicPlayback {
+    track: Mutex<Track>,
+    commands: OnceLock<mpsc::Sender<(MediaAction, mpsc::Sender<bool>)>>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MediaAction {
+    Previous,
+    Toggle,
+    Next,
+}
+
+// Serialize controls with polling on the monitor's WinRT-initialized thread.
+#[tauri::command(async)]
+pub fn control_media(app: AppHandle, action: MediaAction) -> Result<(), String> {
+    let playback = app.state::<MusicPlayback>();
+    let (tx, rx) = mpsc::channel();
+    if enabled(&app)
+        && playback
+            .commands
+            .get()
+            .is_some_and(|c| c.send((action, tx)).is_ok())
+        && rx.recv_timeout(Duration::from_secs(6)) == Ok(true)
+    {
+        Ok(())
+    } else {
+        Err("Media control unavailable".into())
+    }
+}
 
 fn enabled(app: &AppHandle) -> bool {
     let state = app.state::<crate::AppState>();
     !state.paused.load(Ordering::Relaxed)
         && !crate::cursor::guards_active()
-        && state.settings.lock().is_ok_and(|s| s.music_headphones || s.audio_beat)
+        && state
+            .settings
+            .lock()
+            .is_ok_and(|s| s.music_headphones || s.audio_beat)
 }
 
 #[tauri::command]
 pub fn get_music_playing(app: AppHandle, playback: tauri::State<'_, MusicPlayback>) -> Track {
     if enabled(&app) {
-        playback.0.lock().unwrap().clone()
+        playback.track.lock().unwrap().clone()
     } else {
         Track::default()
     }
 }
 
 pub fn start(app: AppHandle) {
+    let (tx, commands) = mpsc::channel();
+    if app.state::<MusicPlayback>().commands.set(tx).is_err() {
+        return;
+    }
     std::thread::spawn(move || {
         #[cfg(windows)]
         if unsafe {
@@ -78,22 +114,67 @@ pub fn start(app: AppHandle) {
             return;
         }
         let playback = app.state::<MusicPlayback>();
+        #[cfg(target_os = "macos")]
+        let mut source = String::new();
+        let mut refresh = false;
+        #[cfg(windows)]
+        let mut manager = None;
         loop {
+            #[cfg(windows)]
+            let poll = || {
+                if manager.is_none() {
+                    manager = SessionManager::RequestAsync().ok()?.join().ok();
+                }
+                read_track(manager.as_ref()?)
+            };
+            #[cfg(not(windows))]
+            let poll = read_track;
             let next = enabled(&app)
-                .then(read_track)
+                .then(poll)
                 .flatten()
                 .filter(|_| enabled(&app))
                 .unwrap_or_default();
-            app.state::<super::audio_beat::Monitor>().update(next.playing);
+            #[cfg(target_os = "macos")]
+            if next.playing || !enabled(&app) {
+                source.clone_from(&next.app);
+            }
+            app.state::<super::audio_beat::Monitor>()
+                .update(next.playing);
             {
-                let mut last = playback.0.lock().unwrap();
-                if *last != next {
+                let mut last = playback.track.lock().unwrap();
+                if refresh || *last != next {
                     *last = next.clone();
                     drop(last);
                     let _ = app.emit_to("main", "taeng-music-playing", next);
                 }
             }
-            std::thread::sleep(Duration::from_secs(2));
+            refresh = false;
+            match commands.recv_timeout(Duration::from_secs(2)) {
+                Ok((action, reply)) => {
+                    let ok = enabled(&app) && {
+                        #[cfg(windows)]
+                        {
+                            manager.as_ref().is_some_and(|m| control_windows(m, action))
+                        }
+                        #[cfg(target_os = "macos")]
+                        {
+                            control_mac(&source, action)
+                        }
+                        #[cfg(not(any(windows, target_os = "macos")))]
+                        {
+                            false
+                        }
+                    };
+                    let _ = reply.send(ok);
+                    if ok {
+                        // Let the player publish changed metadata before the immediate poll.
+                        std::thread::sleep(Duration::from_millis(180));
+                        refresh = true;
+                    }
+                }
+                Err(mpsc::RecvTimeoutError::Disconnected) => return,
+                Err(mpsc::RecvTimeoutError::Timeout) => {}
+            }
         }
     });
 }
@@ -121,20 +202,80 @@ fn parse(bytes: &[u8]) -> Option<Track> {
 }
 
 #[cfg(target_os = "macos")]
-fn read_track() -> Option<Track> {
-    use std::{
-        io::Read,
-        process::{Command, Stdio},
-        time::Instant,
-    };
-    // System session includes browsers, QQMusic and NeteaseMusic when they publish metadata.
-    let mut command = if let Some(path) = [
-        "/opt/homebrew/bin/media-control",
-        "/usr/local/bin/media-control",
+fn media_control() -> Option<std::path::PathBuf> {
+    use std::path::PathBuf;
+    [
+        PathBuf::from("/opt/homebrew/bin"),
+        PathBuf::from("/usr/local/bin"),
     ]
     .into_iter()
-    .find(|p| std::path::Path::new(p).is_file())
-    {
+    .chain(std::env::split_paths(
+        &std::env::var_os("PATH").unwrap_or_default(),
+    ))
+    .filter(|dir| dir.is_absolute())
+    .map(|dir| dir.join("media-control"))
+    .find(|path| path.is_file())
+}
+
+#[cfg(target_os = "macos")]
+fn control_mac(source: &str, action: MediaAction) -> bool {
+    use std::process::Command;
+    let (script, cli, key) = match action {
+        MediaAction::Previous => ("previous track", "previous-track", 18),
+        MediaAction::Toggle => ("playpause", "toggle-play-pause", 16),
+        MediaAction::Next => ("next track", "next-track", 17),
+    };
+    let player = match source {
+        "com.apple.Music" | "Music" => Some("Music"),
+        "com.spotify.client" | "Spotify" => Some("Spotify"),
+        _ => None,
+    };
+    if let Some(name) = player {
+        let code = format!(
+            r#"if application "{name}" is running then
+            tell application "{name}" to {script}
+        else
+            error "Player stopped"
+        end if"#
+        );
+        if run(Command::new("/usr/bin/osascript").args(["-e", &code]), 1500).is_some() {
+            return true;
+        }
+    }
+    if let Some(path) = media_control() {
+        if run(Command::new(path).arg(cli), 1500).is_some() {
+            return true;
+        }
+    }
+    post_media_key(key)
+}
+
+#[cfg(target_os = "macos")]
+fn post_media_key(key: isize) -> bool {
+    use objc2_app_kit::{NSEvent, NSEventModifierFlags, NSEventType};
+    #[link(name = "CoreGraphics", kind = "framework")]
+    extern "C" {
+        fn CGEventPost(tap: u32, event: *const std::ffi::c_void);
+    }
+    objc2::rc::autoreleasepool(|_| {
+        // NX_SUBTYPE_AUX_CONTROL_BUTTONS, down then up. High word is NX_KEYTYPE.
+        for flags in [0xa00, 0xb00] {
+            let Some(event) = NSEvent::otherEventWithType_location_modifierFlags_timestamp_windowNumber_context_subtype_data1_data2(
+                NSEventType::SystemDefined, Default::default(),
+                NSEventModifierFlags::from_bits_retain(flags), 0., 0, None, 8,
+                (key << 16) | flags as isize, -1,
+            ).and_then(|e| e.CGEvent()) else { return false };
+            // SAFETY: retained CGEvent lives through the synchronous HID tap call.
+            unsafe { CGEventPost(0, std::ptr::from_ref(&*event).cast()) };
+        }
+        true
+    })
+}
+
+#[cfg(target_os = "macos")]
+fn read_track() -> Option<Track> {
+    use std::process::Command;
+    let mut command = if let Some(path) = media_control() {
         let mut cmd = Command::new(path);
         cmd.arg("get");
         cmd
@@ -162,6 +303,12 @@ fn read_track() -> Option<Track> {
             .args(players);
         cmd
     };
+    parse(&run(&mut command, 1200)?)
+}
+
+#[cfg(target_os = "macos")]
+fn run(command: &mut std::process::Command, timeout_ms: u64) -> Option<Vec<u8>> {
+    use std::{io::Read, process::Stdio, time::Instant};
     let mut child = command
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -173,10 +320,10 @@ fn read_track() -> Option<Track> {
     std::thread::spawn(move || {
         let mut bytes = Vec::new();
         if stdout.take(8 * 1024 * 1024).read_to_end(&mut bytes).is_ok() {
-            let _ = sender.send(parse(&bytes));
+            let _ = sender.send(bytes);
         }
     });
-    let deadline = Instant::now() + Duration::from_millis(1200);
+    let deadline = Instant::now() + Duration::from_millis(timeout_ms);
     loop {
         match child.try_wait() {
             Ok(Some(status)) => {
@@ -184,7 +331,6 @@ fn read_track() -> Option<Track> {
                     reader
                         .recv_timeout(deadline.saturating_duration_since(Instant::now()))
                         .ok()
-                        .flatten()
                 } else {
                     None
                 }
@@ -200,15 +346,28 @@ fn read_track() -> Option<Track> {
 }
 
 #[cfg(windows)]
-fn read_track() -> Option<Track> {
+use windows::Media::Control::GlobalSystemMediaTransportControlsSessionManager as SessionManager;
+
+#[cfg(windows)]
+fn control_windows(manager: &SessionManager, action: MediaAction) -> bool {
+    let Ok(session) = manager.GetCurrentSession() else {
+        return false;
+    };
+    match action {
+        MediaAction::Previous => session.TrySkipPreviousAsync(),
+        MediaAction::Toggle => session.TryTogglePlayPauseAsync(),
+        MediaAction::Next => session.TrySkipNextAsync(),
+    }
+    .and_then(|op| op.join())
+    .unwrap_or(false)
+}
+
+#[cfg(windows)]
+fn read_track(manager: &SessionManager) -> Option<Track> {
     use windows::Media::{
-        Control::{
-            GlobalSystemMediaTransportControlsSessionManager as Manager,
-            GlobalSystemMediaTransportControlsSessionPlaybackStatus as Status,
-        },
+        Control::GlobalSystemMediaTransportControlsSessionPlaybackStatus as Status,
         MediaPlaybackType,
     };
-    let manager = Manager::RequestAsync().ok()?.join().ok()?;
     let session_track =
         |session: windows::Media::Control::GlobalSystemMediaTransportControlsSession| {
             let info = session.GetPlaybackInfo().ok()?;
@@ -256,6 +415,20 @@ fn read_track() -> Option<Track> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn actions() {
+        for (value, expected) in [
+            ("previous", MediaAction::Previous),
+            ("toggle", MediaAction::Toggle),
+            ("next", MediaAction::Next),
+        ] {
+            assert_eq!(
+                serde_json::from_value::<MediaAction>(value.into()).unwrap(),
+                expected
+            );
+        }
+        assert!(serde_json::from_str::<MediaAction>(r#""playpause""#).is_err());
+    }
     #[test]
     fn collaborations() {
         for name in [

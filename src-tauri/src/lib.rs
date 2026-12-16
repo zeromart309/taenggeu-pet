@@ -792,6 +792,7 @@ pub fn run() {
             usage::reward_state,
             usage::update_collection,
             guards::music::get_music_playing,
+            guards::music::control_media,
             guards::audio_beat::audio_beat_status,
             usage::set_usage_enabled,
             usage::clear_usage,

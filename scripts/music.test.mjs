@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { parseTrack } from '../src/state/music.ts';
+import { keepPausedSticker, parseTrack, playerName } from '../src/state/music.ts';
 
 test('only accepts structured playing events and drops unrelated data', () => {
   const track = { playing: true, artist: '태연', title: 'INVU', app: 'Spotify', isTaeyeon: true };
@@ -85,4 +85,17 @@ test('invalid events, privacy, sleep and stop cannot leave a pending beat', () =
   pet.setMusic('off');
   pet.setMusic('normal');
   assert.equal(pet.step(.02, true).musicBpm, 100);
+});
+
+test('paused sticker expires after five seconds unless still hovered', () => {
+  assert.equal(keepPausedSticker(100, 5099, false), true);
+  assert.equal(keepPausedSticker(100, 5100, false), false);
+  assert.equal(keepPausedSticker(100, 9000, true), true);
+  assert.equal(keepPausedSticker(100, 9001, false), false);
+});
+
+test('sticker labels known players and preserves other session names', () => {
+  assert.equal(playerName('com.spotify.client'), 'Spotify');
+  assert.equal(playerName('com.apple.Music'), 'Apple Music');
+  assert.equal(playerName('Browser'), 'Browser');
 });
