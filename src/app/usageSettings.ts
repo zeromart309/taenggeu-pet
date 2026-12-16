@@ -1,3 +1,4 @@
+import rewards from '../workshop/rewards.json';
 import { invoke } from '@tauri-apps/api/core';
 
 type Totals = { seconds: number; keyPresses: number; mouseClicks: number };
@@ -11,6 +12,7 @@ type Summary = {
   allTime: Totals;
   daily: Daily[];
   achievements: Achievement[];
+  collection: Record<string, number>;
 };
 
 export function bindUsageSettings(translate: (key: string) => string): () => void {
@@ -22,6 +24,17 @@ export function bindUsageSettings(translate: (key: string) => string): () => voi
   const trend = document.getElementById('usage-trend')!;
   const metric = document.querySelector<HTMLSelectElement>('#usage-chart-metric')!;
   const achievements = document.getElementById('my-achievements-list')!;
+  const claim = document.createElement('button');
+  const reset = document.createElement('button');
+  claim.type = reset.type = 'button';
+  const actions = document.createElement('div');
+  actions.className = 'settings-row my-actions';
+  actions.append(claim, reset);
+  achievements.after(actions);
+  claim.onclick = () => void refresh('update_collection', { clear: false });
+  reset.onclick = () => {
+    if (confirm(translate('clearCollection') + '?')) void refresh('update_collection', { clear: true });
+  };
   const achievementsStatus = document.getElementById('my-achievements-status')!;
   const dialog = document.querySelector<HTMLDialogElement>('#usage-clear-dialog')!;
   let summary: Summary | undefined;
@@ -65,6 +78,12 @@ export function bindUsageSettings(translate: (key: string) => string): () => voi
       : items.length
         ? translate('myAchievementsCount').replace('{count}', String(items.filter((item) => item.unlockedOn).length)).replace('{total}', String(items.length))
         : '';
+    claim.textContent = translate('claimAll');
+    reset.textContent = translate('clearCollection');
+    reset.hidden = !Object.keys(data?.collection ?? {}).length;
+    reset.disabled = busy;
+    claim.disabled = busy || !Object.entries(rewards).some(([id, goal]) =>
+      !data?.collection[id] && items.some(item => item.id === goal && item.unlockedOn));
     achievements.replaceChildren(...items.map((item) => {
       const row = document.createElement('li');
       row.className = 'settings-row';
@@ -79,6 +98,13 @@ export function bindUsageSettings(translate: (key: string) => string): () => voi
         ? translate('myAchievementUnlocked').replace('{date}', formatDate(item.unlockedOn))
         : minutes ? translate('myAchievementMinutes').replace('{progress}', progressText) : progressText;
       copy.append(name, detail);
+      for (const [id, goal] of Object.entries(rewards)) {
+        if (goal !== item.id) continue;
+        const reward = document.createElement('small');
+        const state = data?.collection[id] ? translate('claimed') : item.unlockedOn ? translate('availableReward') : '🔒';
+        reward.textContent = state + ' · ' + translate('part.' + id);
+        copy.append(reward);
+      }
       row.append(copy);
       if (!item.unlockedOn) {
         const progress = document.createElement('progress');
@@ -119,6 +145,7 @@ export function bindUsageSettings(translate: (key: string) => string): () => voi
     render();
     try {
       summary = await invoke<Summary>(command, args);
+      if (command === 'update_collection') localStorage.setItem('taenggeu.collectionChanged', String(Date.now()));
       failed = false;
     } catch (error) {
       console.error(error);

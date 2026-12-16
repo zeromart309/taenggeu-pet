@@ -38,6 +38,7 @@ pub struct Preview {
     has_presets: bool,
     has_draft: bool,
     has_usage: bool,
+    collection: Vec<String>,
     conflicts: Vec<String>,
 }
 
@@ -364,6 +365,19 @@ pub async fn preview_user_backup(
             conflicts,
             has_presets: temp.path().join(PRESETS).exists(),
             has_draft: temp.path().join(DRAFT).exists(),
+            collection: if temp.path().join(USAGE).exists() {
+                let data: serde_json::Value = serde_json::from_slice(&bounded_read(
+                    &temp.path().join(USAGE),
+                    MAX_ENTRY_BYTES,
+                )?)
+                .map_err(|e| e.to_string())?;
+                data["collection"]
+                    .as_object()
+                    .map(|m| m.keys().cloned().collect())
+                    .unwrap_or_default()
+            } else {
+                Vec::new()
+            },
             has_usage: temp.path().join(USAGE).exists(),
         };
         *app.state::<BackupSelection>()

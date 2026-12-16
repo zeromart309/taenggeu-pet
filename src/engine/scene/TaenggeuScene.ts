@@ -6,6 +6,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import freshGlbUrl from '../../../assets/models/taenggeu-fresh.glb?url';
 import bakedGlbUrl from '../../../assets/models/taenggeu-baked-egg.glb?url';
 import bakedNakedGlbUrl from '../../../assets/models/taenggeu-baked-naked.glb?url';
+import patchworkUrl from '../../../assets/models/parts/patchwork-egg.glb?url';
+import collarUrl from '../../../assets/models/parts/winter-collar.glb?url';
 import shellPartUrl from '../../../assets/models/parts/yellow-jagged-shell.glb?url';
 import capPartUrl from '../../../assets/models/parts/polka-dot-cap.glb?url';
 import glassesPartUrl from '../../../assets/models/parts/round-sunglasses.glb?url';
@@ -686,8 +688,8 @@ export class TaenggeuScene implements TaenggeuStage {
       this.registerTint(capGltf.scene, settings.slots.headwear);
       this.extraHeadwear = capGltf.scene;
       this.mountAtAnchor(headAnchor, this.extraHeadwear);
-    } else if (settings.slots.headwear === 'sauna-yangmeori') {
-      const towelGltf = await this.loader.loadAsync(saunaYangmeoriUrl);
+    } else if (settings.slots.headwear === 'sauna-yangmeori' || settings.slots.headwear === 'winter-collar') {
+      const towelGltf = await this.loader.loadAsync(settings.slots.headwear === 'winter-collar' ? collarUrl : saunaYangmeoriUrl);
       if (seq !== this.loadSeq) {
         this.disposeObjectTree(towelGltf.scene);
         return;
@@ -720,10 +722,11 @@ export class TaenggeuScene implements TaenggeuStage {
         child.visible = false;
       }
       if (
+        settings.slots.shell === 'patchwork-egg' ||
         settings.slots.shell === 'yellow-jagged-shell' ||
         settings.slots.shell === 'baked-caramel-shell'
       ) {
-        const sh = await this.loader.loadAsync(shellPartUrl);
+        const sh = await this.loader.loadAsync(settings.slots.shell === 'patchwork-egg' ? patchworkUrl : shellPartUrl);
         if (seq !== this.loadSeq) {
           this.disposeObjectTree(sh.scene);
           return;

@@ -21,10 +21,28 @@
       "partId": "round-sunglasses",
       "slot": "eyewear",
       "entry": "parts/round-sunglasses/part.json"
+    },
+    {
+      "partId": "sauna-yangmeori",
+      "slot": "headwear",
+      "entry": "parts/sauna-yangmeori/part.json"
+    },
+    {
+      "partId": "winter-collar",
+      "slot": "headwear",
+      "entry": "parts/winter-collar/part.json"
+    },
+    {
+      "partId": "patchwork-egg",
+      "slot": "shell",
+      "entry": "parts/patchwork-egg/part.json"
     }
   ],
   "presets": [
     "presets/classic-fresh.json",
-    "presets/baked-egg.json"
+    "presets/baked-egg.json",
+    "presets/sauna-yangmeori.json",
+    "presets/winter-collar.json",
+    "presets/patchwork-egg.json"
   ]
 }

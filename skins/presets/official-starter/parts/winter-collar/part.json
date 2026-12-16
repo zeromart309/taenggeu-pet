@@ -1,0 +1,8 @@
+{
+  "partId": "winter-collar",
+  "slot": "headwear",
+  "displayName": "Letter To Myself",
+  "bodyScaleTarget": "regular",
+  "model": "model.glb",
+  "anchor": "Anchor_HeadTop"
+}

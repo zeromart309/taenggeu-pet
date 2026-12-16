@@ -718,6 +718,8 @@ pub fn run() {
             profiles::manage_desk_profile,
             settings_recovered,
             usage::get_usage,
+            usage::reward_state,
+            usage::update_collection,
             guards::music::get_music_playing,
             usage::set_usage_enabled,
             usage::clear_usage,

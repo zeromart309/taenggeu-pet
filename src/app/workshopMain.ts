@@ -1,3 +1,5 @@
+import rewards from '../workshop/rewards.json';
+import { createDesktopTranslator } from '../i18n/desktop';
 import { invoke } from '@tauri-apps/api/core';
 import { createCameraSelector } from './cameraSelector';
 import { headphonePart } from '../workshop/headphonePalette';
@@ -373,6 +375,13 @@ async function bootstrapWorkshop(): Promise<void> {
     }
   };
 
+  const goals = new Map(Object.entries(rewards));
+  let collected = new Set<string>();
+  const locked = (id: string) => isTauriRuntime && goals.has(id) && !collected.has(id);
+  const condition = (id: string) => {
+    const label = createDesktopTranslator(language);
+    return '🔒 ' + label('achievement.' + goals.get(id)) + ' · ' + label('claimHint');
+  };
   const renderPresets = () => {
     presetList.innerHTML = '';
     for (const p of BUILTIN_PRESETS) {
@@ -392,6 +401,32 @@ async function bootstrapWorkshop(): Promise<void> {
       presetList.appendChild(btn);
     }
 
+    for (const id of goals.keys()) {
+      const part = BUILTIN_PARTS.find(p => p.partId === id)!;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'ws-choice-btn';
+      const label = document.createElement('span');
+      label.className = 'ws-part-meta';
+      label.textContent = t('preset.' + id);
+      button.append(label);
+      button.disabled = locked(id);
+      if (button.disabled) {
+        const hint = document.createElement('small');
+        hint.textContent = condition(id);
+        label.append(hint);
+      }
+      button.onclick = () => {
+        const base = BUILTIN_PRESETS[0];
+        draft.bodyVariant = base.bodyVariant;
+        draft.slots = { ...base.slots, [slotToKey(part.slot)]: id };
+        draft.tints = {};
+        draft.activePreset = 'custom';
+        void refreshStage();
+        setNotice(translate => translate('notice.switched', { name: translate('preset.' + id) }));
+      };
+      presetList.append(button);
+    }
     for (const cp of customPresets) {
       const wrap = document.createElement('div');
       wrap.className = `ws-custom-preset ${draft.activePreset === cp.presetId ? 'active' : ''}`;
@@ -476,6 +511,13 @@ async function bootstrapWorkshop(): Promise<void> {
     }
   };
 
+  const syncCollection = async () => {
+    if (!isTauriRuntime) return;
+    const [, ids] = await invoke<[string[], string[]]>('reward_state');
+    collected = new Set(ids);
+    renderPresets();
+    renderSlotPanel();
+  };
   const renderSlotPanel = () => {
     slotPanel.innerHTML = '';
     const header = document.createElement('div');
@@ -523,6 +565,17 @@ async function bootstrapWorkshop(): Promise<void> {
           <strong>${escapeHtml(partName(part.partId))}</strong>
         </span>
       `;
+      if (locked(part.partId)) {
+        card.disabled = true;
+        const hint = document.createElement('small');
+        hint.textContent = condition(part.partId);
+        card.querySelector('.ws-part-meta')!.append(hint);
+        const swatch = card.querySelector<HTMLElement>('.ws-part-swatch')!;
+        swatch.style.background = 'linear-gradient(145deg,#a6a3b0,#575769)';
+        swatch.style.clipPath = part.slot === 'shell'
+          ? 'polygon(0 25%,25% 42%,50% 22%,75% 42%,100% 25%,85% 85%,50% 100%,15% 85%)'
+          : 'polygon(0 60%,15% 25%,50% 10%,85% 25%,100% 60%,90% 90%,50% 70%,10% 90%)';
+      }
       card.addEventListener('click', () => {
         draft.slots[key] = part.partId;
         draft.activePreset = 'custom';
@@ -1126,7 +1179,19 @@ async function bootstrapWorkshop(): Promise<void> {
     setNotice('notice.mouseReset');
   });
 
+  if (isTauriRuntime) {
+    const update = () => void syncCollection().catch(console.error);
+    window.addEventListener('focus', update);
+    window.addEventListener('storage', e => {
+      if (e.key === 'taenggeu.collectionChanged') update();
+    });
+    update();
+  }
   applyBtn.addEventListener('click', async () => {
+    if (Object.values(draft.slots).some(id => id && locked(id) && !Object.values(savedSnapshot.slots).includes(id))) {
+      setNotice(() => createDesktopTranslator(language)('claimHint'));
+      return;
+    }
     let updated: AppSettings;
     try {
       updated = await updateAppearance({

@@ -39,7 +39,7 @@ TRIANGLE_LIMITS = {
     "taenggeu-fresh": 22000,
     "taenggeu-baked-egg": 34000, "taenggeu-baked-naked": 22000,
     "yellow-jagged-shell": 8000, "polka-dot-cap": 8000, "round-sunglasses": 6000,
-    "sauna-yangmeori": 8000,
+    "sauna-yangmeori": 8000, "winter-collar": 8000, "patchwork-egg": 8000,
     "music-headphones": 8000,
     "taenggeu-mouse": 7500,
 }
@@ -218,12 +218,63 @@ def body(parent, mat, rings=RINGS, sides=SIDES):
     return ob
 
 
-def skirt(parent, mat, baked=False):
+def patchwork():
+    v, u = np.mgrid[0:512, 0:1024]
+    x = ((u+512)%1024-512) + 5*np.sin(v/90)
+    panel = np.floor((x+35)/70).astype(int)
+    colors = np.array([[205,163,136], [185,40,74], [49,43,44],
+                       [128,179,195], [91,37,49]], dtype=float)[panel%5]
+    plaid = (panel%5 != 0)
+    colors[plaid & ((u%32 < 6) | (v%70 < 10))] *= .64
+    colors[plaid & ((u%32 == 9) | (v%70 < 2))] += 28
+    seam = (x+35)%70
+    colors[seam < 2] *= .45
+    colors[(abs(seam-4)<1.3) & (v%28<16)] = [237,207,178]
+    return image("Tartan panels", np.dstack((np.clip(colors/255,0,1), np.ones_like(x))))
+
+
+def patchwork_egg(root, pile):
+    skirt(root, material("Patchwork", "FFFFFF", .96, pile, patchwork()), patch=True)
+    thread = material("Caramel thread", "B58060", .91)
+    # Embroidered highlight on the right of the doll's forehead.
+    for start, end, width in ((0, .15, .005), (.2, .76, .006), (.85, 1, .012)):
+        points = [(.174+.136*t-.026*t*t, -.003, 1.024-.166*t)
+                  for t in np.linspace(start, end, 8)]
+        tube("Highlight stitch", points, [width]*8, .68, thread, root, surface=front)
+
+
+def collar(root, pile):
+    # Letter To Myself outfit, relative to Anchor_HeadTop.
+    for lapel in (False, True):
+        rows = []
+        for v in np.linspace(0,1,9):
+            row = []
+            for a in np.linspace(-pi,pi,96,endpoint=False):
+                angle = abs(a)
+                top = .465
+                low = .294 + .135*max(0,1-angle/.34)
+                if lapel:
+                    low = .46 - .092*max(0,1-abs(angle-.48)/.48)
+                z = low+(top-low)*v
+                t = (z-REGULAR_BOTTOM)/(REGULAR_HEIGHT-REGULAR_BOTTOM)
+                x,y,_ = body_point(t,a,.032+.025*(1-v)+.01*lapel)
+                row.append((x,y,z-HEAD[2]))
+            rows.append(row)
+        fabric = material("Snow lapels" if lapel else "Navy cape",
+                          "DBEDFC" if lapel else "243661", .94, pile)
+        ob = ring_mesh("Collar" if lapel else "Cape", rows, fabric, root)
+        solid = ob.modifiers.new("Hem", "SOLIDIFY")
+        solid.thickness = .005
+
+
+def skirt(parent, mat, baked=False, patch=False):
     angles = [2*pi*i/96 for i in range(96)]
     stops = (0, .017, .055, .13, .26, .41, .58, .75, .88, .95, .985, 1)
     bottom, height = (REGULAR_BOTTOM, REGULAR_HEIGHT)
     profile_angles = (0, .55, 1.16, 1.57, 2.04, 2.62, pi)
     profile_height = (.285,.350,.290,.405,.293,.353,.279)
+    if patch:
+        profile_height = (.357,.433,.358,.447,.355,.409,.337)
     rows = []
     for v in stops:
         row = []
@@ -1199,7 +1250,8 @@ def main():
         generate_mouse("--models-only" not in sys.argv)
     if "--mouse-only" in sys.argv:
         return
-    generate_headphones()
+    if "--rewards-only" not in sys.argv:
+        generate_headphones()
     pile = normal_tile()
     mats = {}
     for variant, (fabric, shell, thread) in PALETTE.items():
@@ -1219,6 +1271,8 @@ def main():
     roll = material("Rolled terrycloth hem", "F1E4CB", .96, pile)
     starter = ROOT / "skins/presets/official-starter/parts"
     for filename, name, attach in (
+        ("winter-collar", "WinterCollar", lambda root: collar(root, pile)),
+        ("patchwork-egg", "PatchworkEgg", lambda root: patchwork_egg(root, pile)),
         ("yellow-jagged-shell", "YellowJaggedShellPart",
          lambda root: skirt(root, mats["freshShell"])),
         ("polka-dot-cap", "PolkaDotCapPart",
@@ -1228,13 +1282,16 @@ def main():
         ("sauna-yangmeori", "SaunaYangmeoriPart",
          lambda root: towel(root, terry, roll)),
     ):
+        if "--rewards-only" in sys.argv and filename not in ("winter-collar", "patchwork-egg"):
+            continue
         part = empty(name)
         path = MODELS / "parts" / (filename+".glb")
         attach(part)
         export(part, path)
-        if filename != "sauna-yangmeori":
-            copyfile(path, starter / filename / "model.glb")
+        copyfile(path, starter / filename / "model.glb")
         remove_tree(part)
+    if "--rewards-only" in sys.argv:
+        return
     wants_renders = "--models-only" not in sys.argv
     if wants_renders:
         scene, camera, floor = studio()

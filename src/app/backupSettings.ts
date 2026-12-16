@@ -5,6 +5,7 @@ type BackupPreview = {
   hasPresets: boolean;
   hasDraft: boolean;
   hasUsage: boolean;
+  collection: string[];
   conflicts: string[];
 };
 
@@ -30,6 +31,7 @@ export function bindBackupSettings(translate: (key: string) => string): () => vo
     const items = [translate('backupPreferences')];
     if (preview.hasPresets) items.push(translate('backupPresets'));
     if (preview.hasDraft) items.push(translate('backupDraft'));
+    for (const id of preview.collection ?? []) items.push(translate('part.' + id));
     if (preview.hasUsage) items.push(translate('usageTitle'));
     items.push(translate('backupPacks').replace('{count}', String(preview.packs)));
     if (preview.conflicts.length) {

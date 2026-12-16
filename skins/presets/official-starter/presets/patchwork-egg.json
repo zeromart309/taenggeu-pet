@@ -1,0 +1,13 @@
+{
+  "presetId": "patchwork-egg",
+  "name": "Patchwork Egg",
+  "bodyVariant": "regular",
+  "slots": {
+    "body_finish": "fresh-ivory",
+    "shell": "patchwork-egg",
+    "face": "official-omega",
+    "headwear": null,
+    "eyewear": null,
+    "keyboard": "cream-65"
+  }
+}

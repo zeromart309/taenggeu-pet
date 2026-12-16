@@ -146,6 +146,8 @@ export const BUILTIN_PARTS: BuiltinSlotPart[] = [
       },
     ],
   },
+  { partId: 'winter-collar', slot: 'headwear', displayName: '联名蓝白翻领', previewHex: '#243661', tintChannels: [] },
+  { partId: 'patchwork-egg', slot: 'shell', displayName: '拼布补丁蛋', previewHex: '#a83251', tintChannels: [] },
   {
     partId: 'sauna-yangmeori',
     slot: 'headwear',

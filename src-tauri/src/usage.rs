@@ -36,6 +36,7 @@ struct History {
     enabled: bool,
     days: BTreeMap<NaiveDate, Totals>,
     unlocked: BTreeMap<String, NaiveDate>,
+    collection: BTreeMap<String, i64>,
 }
 
 struct Recorder {
@@ -59,6 +60,7 @@ pub struct UsageSummary {
     last_seven_days: Totals,
     all_time: Totals,
     daily: Vec<DailyUsage>,
+    collection: BTreeMap<String, i64>,
     achievements: Vec<achievements::Progress>,
 }
 
@@ -217,8 +219,12 @@ impl Usage {
         bytes: &[u8],
         commit: impl FnOnce() -> Result<(), String>,
     ) -> Result<(), String> {
-        let history = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
+        let mut history: History = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
         let mut recorder = self.recorder.lock().map_err(|e| e.to_string())?;
+        for (id, time) in &recorder.history.collection {
+            let entry = history.collection.entry(id.clone()).or_insert(*time);
+            *entry = (*entry).min(*time);
+        }
         self.write(&history)?;
         if let Err(mut error) = commit() {
             if let Err(rollback) = self.write(&recorder.history) {
@@ -273,6 +279,7 @@ impl Usage {
                     }
                 })
                 .collect(),
+            collection: recorder.history.collection.clone(),
             achievements: achievements::progress(&recorder.history.unlocked, |measure| {
                 metric(measure, active_days, all_time)
             }),
@@ -319,6 +326,7 @@ pub fn clear_usage(
     {
         let mut recorder = usage.recorder.lock().unwrap_or_else(|err| err.into_inner());
         let history = History {
+            collection: recorder.history.collection.clone(),
             enabled: recorder.history.enabled,
             ..History::default()
         };
@@ -331,9 +339,75 @@ pub fn clear_usage(
     Ok(usage.summary())
 }
 
+fn claim(history: &mut History, now: i64) -> Result<(), String> {
+    let catalog: BTreeMap<String, String> =
+        serde_json::from_str(include_str!("../../src/workshop/rewards.json"))
+            .map_err(|e| e.to_string())?;
+    for (id, goal) in catalog {
+        if history.unlocked.contains_key(&goal) {
+            history.collection.entry(id).or_insert(now);
+        }
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn reward_state(usage: State<'_, Usage>) -> Result<(Vec<String>, Vec<String>), String> {
+    let mut recorder = usage.recorder.lock().map_err(|e| e.to_string())?;
+    record_achievements(&mut recorder);
+    Ok((
+        recorder.history.unlocked.keys().cloned().collect(),
+        recorder.history.collection.keys().cloned().collect(),
+    ))
+}
+
+#[tauri::command]
+pub fn update_collection(
+    window: tauri::WebviewWindow,
+    usage: State<'_, Usage>,
+    clear: bool,
+) -> Result<UsageSummary, String> {
+    crate::ensure_settings_window(&window)?;
+    {
+        let mut recorder = usage.recorder.lock().map_err(|e| e.to_string())?;
+        record_achievements(&mut recorder);
+        let mut history = recorder.history.clone();
+        if clear {
+            history.collection.clear();
+        } else {
+            claim(&mut history, Local::now().timestamp_millis())?;
+        }
+        usage.write(&history)?;
+        recorder.history = history;
+        recorder.dirty = false;
+    }
+    Ok(usage.summary())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn claims_survive_legacy_restore() {
+        let mut history: History = serde_json::from_str("{}").unwrap();
+        claim(&mut history, 1).unwrap();
+        assert!(history.collection.is_empty());
+        history
+            .unlocked
+            .insert("first-day".into(), Local::now().date_naive());
+        claim(&mut history, 2).unwrap();
+        claim(&mut history, 3).unwrap();
+        assert_eq!(history.collection["sauna-yangmeori"], 2);
+        let file = std::env::temp_dir().join(format!("reward-test-{}.json", std::process::id()));
+        let usage = Usage::new(file.clone());
+        usage
+            .restore_backup(&serde_json::to_vec(&history).unwrap(), || Ok(()))
+            .unwrap();
+        usage.restore_backup(b"{}", || Ok(())).unwrap();
+        assert_eq!(usage.summary().collection["sauna-yangmeori"], 2);
+        fs::remove_file(file).unwrap();
+    }
 
     fn enabled_history() -> History {
         History {

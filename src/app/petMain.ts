@@ -295,6 +295,34 @@ async function bootstrap(): Promise<void> {
   let privacyActive = false;
   let powerSaveActive = false;
   let forcedPreview: PetAnimationState | null = null;
+  const toast = document.createElement('div');
+  if (isTauriRuntime) {
+    toast.className = 'status-badge';
+    toast.style.cssText = 'bottom:14%;width:max-content;max-width:90%;text-align:center';
+    toast.hidden = true;
+    document.body.append(toast);
+    let seen: Set<string> | undefined;
+    let pending = false;
+    const checkAchievements = async () => {
+      if (pending) return;
+      pending = true;
+      try {
+        const [ids] = await invoke<[string[], string[]]>('reward_state');
+        const earned = ids.filter(id => seen && !seen.has(id));
+        seen = new Set(ids);
+        if (!earned.length || privacyActive || forcedPreview === 'privacy') return;
+        toast.textContent = '✦ ' + translate('celebrate') + ' ' + earned.map(id => translate('achievement.' + id)).join(' · ');
+        toast.hidden = false;
+        window.setTimeout(() => { toast.hidden = true; }, 4000);
+      } catch (error) {
+        console.error(error);
+      } finally {
+        pending = false;
+      }
+    };
+    void checkAchievements();
+    window.setInterval(checkAchievements, 5000);
+  }
   const scene = await createStage(stageHost, { orbit: !isTauriRuntime, soundPreferences: true });
   await scene.applySettings(settings);
 
@@ -394,6 +422,7 @@ async function bootstrap(): Promise<void> {
 
   function setPrivacy(active: boolean): void {
     privacyActive = active;
+    if (active) toast.hidden = true;
     if (active) {
       pressedVks.clear();
       clearFeedback();
