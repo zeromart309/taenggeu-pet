@@ -10,6 +10,7 @@ export interface CuteMouseButtonState {
 
 export interface CuteMouseTheme {
   domeHex: number;
+  gingham?: boolean;
   buttonHex?: number;
   shellHex: number;
   accentHex: number;
@@ -48,6 +49,8 @@ export class CuteEggMouse {
   readonly group = new THREE.Group();
   private modelRoot: THREE.Object3D | null = null;
   private domeMats: THREE.MeshStandardMaterial[] = [];
+  private readonly checkPixels = new Uint8Array(16);
+  private checks?: THREE.DataTexture;
   private shellMats: THREE.MeshStandardMaterial[] = [];
   private wheelMats: THREE.MeshStandardMaterial[] = [];
   private wellMats: THREE.MeshStandardMaterial[] = [];
@@ -90,7 +93,19 @@ export class CuteEggMouse {
       const leftNode = this.modelRoot.getObjectByName('MouseLeftBtn');
       const rightNode = this.modelRoot.getObjectByName('MouseRightBtn');
 
-      if (domeNode) this.domeMats = collectStandardMaterials(domeNode, true);
+      if (domeNode) {
+        this.domeMats = collectStandardMaterials(domeNode, true);
+        // Project the check over the untextured dome and down its curved sides.
+        domeNode.traverse(node => {
+          if (!(node instanceof THREE.Mesh)) return;
+          const pos = node.geometry.getAttribute('position');
+          const uv = [];
+          for (let i = 0; i < pos.count; i++) {
+            uv.push(pos.getX(i) * 11, (pos.getZ(i) - pos.getY(i) * .6) * 11);
+          }
+          node.geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+        });
+      }
       if (shellNode) this.shellMats = collectStandardMaterials(shellNode, true);
       if (wheelWellNode) this.wellMats = collectStandardMaterials(wheelWellNode, true);
       if (this.wheelNode) this.wheelMats = collectStandardMaterials(this.wheelNode, true);
@@ -122,7 +137,25 @@ export class CuteEggMouse {
     this.accentColor.setHex(theme.accentHex);
     this.buttonRestColor.setHex(theme.buttonHex ?? theme.domeHex);
 
-    for (const mat of this.domeMats) mat.color.setHex(theme.domeHex);
+    if (theme.gingham) {
+      const light = new THREE.Color(theme.buttonHex);
+      const dark = new THREE.Color(theme.domeHex);
+      const mid = dark.clone().lerp(light, .36);
+      this.checks ??= new THREE.DataTexture(this.checkPixels, 2, 2);
+      this.checks.wrapS = this.checks.wrapT = THREE.RepeatWrapping;
+      [light, mid, mid, dark].forEach(({ r, g, b }, i) => {
+        this.checkPixels.set([r * 255, g * 255, b * 255, 255], i * 4);
+      });
+      this.checks.needsUpdate = true;
+    }
+    for (const mat of this.domeMats) {
+      mat.color.setHex(theme.gingham ? 0xffffff : theme.domeHex);
+      const map = theme.gingham ? this.checks! : null;
+      if (mat.map !== map) {
+        mat.map = map;
+        mat.needsUpdate = true;
+      }
+    }
     for (const mat of this.shellMats) mat.color.setHex(theme.shellHex);
     for (const mat of this.wellMats) mat.color.setHex(theme.wheelDarkHex);
     for (const mat of this.wheelMats) {
@@ -205,6 +238,7 @@ export class CuteEggMouse {
 
   dispose(): void {
     this.disposed = true;
+    if (!this.domeMats.some(mat => mat.map === this.checks)) this.checks?.dispose();
     if (this.modelRoot) {
       this.disposeTree(this.modelRoot);
       this.modelRoot = null;

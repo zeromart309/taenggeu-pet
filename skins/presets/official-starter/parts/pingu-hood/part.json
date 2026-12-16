@@ -1,0 +1,8 @@
+{
+  "partId": "pingu-hood",
+  "slot": "headwear",
+  "displayName": "Penguin hood",
+  "bodyScaleTarget": "regular",
+  "model": "model.glb",
+  "anchor": "Anchor_HeadTop"
+}

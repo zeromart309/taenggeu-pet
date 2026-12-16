@@ -1,3 +1,17 @@
+import saunaYangmeoriUrl from '../../assets/models/parts/sauna-yangmeori.glb?url';
+import capPartUrl from '../../assets/models/parts/polka-dot-cap.glb?url';
+import collarUrl from '../../assets/models/parts/winter-collar.glb?url';
+import patchworkUrl from '../../assets/models/parts/patchwork-egg.glb?url';
+import pinguPreset from '../../skins/presets/official-starter/presets/pingu-hood.json';
+import pinguHoodUrl from '../../assets/models/parts/pingu-hood.glb?url';
+import pinguShellUrl from '../../assets/models/parts/pingu-shell.glb?url';
+import weekendPreset from '../../skins/presets/official-starter/presets/weekend-scarf.json';
+import weekendScarfUrl from '../../assets/models/parts/weekend-scarf.glb?url';
+import weekendGlassesUrl from '../../assets/models/parts/weekend-glasses.glb?url';
+import weekendShellUrl from '../../assets/models/parts/weekend-shell.glb?url';
+import ginghamPreset from '../../skins/presets/official-starter/presets/gingham-wrap.json';
+import ginghamWrapUrl from '../../assets/models/parts/gingham-wrap.glb?url';
+import ginghamShellUrl from '../../assets/models/parts/gingham-shell.glb?url';
 import winterGlasses from '../../skins/presets/official-starter/parts/winter-glasses/part.json';
 import winterGlassesUrl from '../../assets/models/parts/winter-glasses.glb?url';
 import sunglassesUrl from '../../assets/models/parts/round-sunglasses.glb?url';
@@ -175,6 +189,7 @@ export const BUILTIN_PARTS: BuiltinSlotPart[] = [
   },
   {
     partId: 'polka-dot-cap',
+    modelUrl: capPartUrl,
     slot: 'headwear',
     displayName: '波点头巾',
     previewHex: '#f3dfb4',
@@ -193,10 +208,18 @@ export const BUILTIN_PARTS: BuiltinSlotPart[] = [
       },
     ],
   },
-  { partId: 'winter-collar', slot: 'headwear', displayName: '联名蓝白翻领', previewHex: '#243661', tintChannels: [] },
-  { partId: 'patchwork-egg', slot: 'shell', displayName: '拼布补丁蛋', previewHex: '#a83251', tintChannels: [] },
+  { partId: 'pingu-hood', slot: 'headwear', displayName: '企鹅绒帽', previewHex: '#292832', modelUrl: pinguHoodUrl, tintChannels: [] },
+  { partId: 'pingu-shell', slot: 'shell', displayName: '奶白企鹅壳', previewHex: '#fffaf0', modelUrl: pinguShellUrl, tintChannels: [] },
+  { partId: 'weekend-scarf', slot: 'headwear', displayName: '粉色系带头巾', previewHex: '#ffbcd4', modelUrl: weekendScarfUrl, tintChannels: [] },
+  { partId: 'weekend-glasses', slot: 'eyewear', displayName: '玫粉窄镜', previewHex: '#ffbcd4', modelUrl: weekendGlassesUrl, tintChannels: [] },
+  { partId: 'weekend-shell', slot: 'shell', displayName: '草莓奶霜壳', previewHex: '#ffbcd4', modelUrl: weekendShellUrl, tintChannels: [] },
+  { partId: 'gingham-wrap', slot: 'headwear', displayName: '红格蝴蝶结包巾', previewHex: '#e52b37', modelUrl: ginghamWrapUrl, tintChannels: [] },
+  { partId: 'gingham-shell', slot: 'shell', displayName: '红格野餐壳', previewHex: '#e52b37', modelUrl: ginghamShellUrl, tintChannels: [] },
+  { partId: 'winter-collar', modelUrl: collarUrl, slot: 'headwear', displayName: '联名蓝白翻领', previewHex: '#243661', tintChannels: [] },
+  { partId: 'patchwork-egg', modelUrl: patchworkUrl, slot: 'shell', displayName: '拼布补丁蛋', previewHex: '#a83251', tintChannels: [] },
   {
     partId: 'sauna-yangmeori',
+    modelUrl: saunaYangmeoriUrl,
     slot: 'headwear',
     displayName: '羊角毛巾帽',
     previewHex: '#f7f1e3',
@@ -302,4 +325,7 @@ export const BUILTIN_PRESETS: BuiltinPreset[] = [
   presetFromPack(saunaPreset),
   presetFromPack(winterPreset),
   presetFromPack(patchworkPreset),
+  presetFromPack(pinguPreset),
+  presetFromPack(weekendPreset),
+  presetFromPack(ginghamPreset),
 ];

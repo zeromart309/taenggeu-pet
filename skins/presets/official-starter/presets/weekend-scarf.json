@@ -1,0 +1,13 @@
+{
+  "presetId": "weekend-scarf",
+  "name": "Weekend · Pink Holiday",
+  "bodyVariant": "regular",
+  "slots": {
+    "body_finish": "fresh-ivory",
+    "shell": "weekend-shell",
+    "face": "official-omega",
+    "headwear": "weekend-scarf",
+    "eyewear": "weekend-glasses",
+    "keyboard": "weekend-desk"
+  }
+}

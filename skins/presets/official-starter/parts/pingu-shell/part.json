@@ -1,0 +1,8 @@
+{
+  "partId": "pingu-shell",
+  "slot": "shell",
+  "displayName": "Ivory penguin shell",
+  "bodyScaleTarget": "regular",
+  "model": "model.glb",
+  "anchor": "Slot_Shell"
+}

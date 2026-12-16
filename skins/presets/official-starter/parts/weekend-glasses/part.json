@@ -1,0 +1,8 @@
+{
+  "partId": "weekend-glasses",
+  "slot": "eyewear",
+  "displayName": "Rose shades",
+  "bodyScaleTarget": "regular",
+  "model": "model.glb",
+  "anchor": "Anchor_EyeBridge"
+}

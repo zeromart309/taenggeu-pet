@@ -6,11 +6,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import freshGlbUrl from '../../../assets/models/taenggeu-fresh.glb?url';
 import bakedGlbUrl from '../../../assets/models/taenggeu-baked-egg.glb?url';
 import bakedNakedGlbUrl from '../../../assets/models/taenggeu-baked-naked.glb?url';
-import patchworkUrl from '../../../assets/models/parts/patchwork-egg.glb?url';
-import collarUrl from '../../../assets/models/parts/winter-collar.glb?url';
 import shellPartUrl from '../../../assets/models/parts/yellow-jagged-shell.glb?url';
-import capPartUrl from '../../../assets/models/parts/polka-dot-cap.glb?url';
-import saunaYangmeoriUrl from '../../../assets/models/parts/sauna-yangmeori.glb?url';
 import headphonesUrl from '../../../assets/models/parts/music-headphones.glb?url';
 import type {
   AppSettings,
@@ -675,25 +671,16 @@ export class TaenggeuScene implements TaenggeuStage {
     const eyeAnchor = root.getObjectByName('Anchor_EyeBridge') ?? this.bodyGroup ?? root;
     const shellSlot = root.getObjectByName('Slot_Shell') ?? root;
 
-    if (settings.slots.headwear === 'polka-dot-cap' && !hasBakedFull) {
-      const capGltf = await this.loader.loadAsync(capPartUrl);
+    const headwear = BUILTIN_PARTS.find(part => part.slot === 'headwear' && part.partId === settings.slots.headwear);
+    if (headwear?.modelUrl && !hasBakedFull) {
+      const hat = await this.loader.loadAsync(headwear.modelUrl);
       if (seq !== this.loadSeq) {
-        this.disposeObjectTree(capGltf.scene);
+        this.disposeObjectTree(hat.scene);
         return;
       }
-      this.enableShadows(capGltf.scene);
-      this.registerTint(capGltf.scene, settings.slots.headwear);
-      this.extraHeadwear = capGltf.scene;
-      this.mountAtAnchor(headAnchor, this.extraHeadwear);
-    } else if (settings.slots.headwear === 'sauna-yangmeori' || settings.slots.headwear === 'winter-collar') {
-      const towelGltf = await this.loader.loadAsync(settings.slots.headwear === 'winter-collar' ? collarUrl : saunaYangmeoriUrl);
-      if (seq !== this.loadSeq) {
-        this.disposeObjectTree(towelGltf.scene);
-        return;
-      }
-      this.enableShadows(towelGltf.scene);
-      this.registerTint(towelGltf.scene, settings.slots.headwear);
-      this.extraHeadwear = towelGltf.scene;
+      this.enableShadows(hat.scene);
+      this.registerTint(hat.scene, settings.slots.headwear);
+      this.extraHeadwear = hat.scene;
       this.mountAtAnchor(headAnchor, this.extraHeadwear);
     }
 
@@ -726,12 +713,13 @@ export class TaenggeuScene implements TaenggeuStage {
       for (const child of shellSlot.children) {
         child.visible = false;
       }
+      const shell = BUILTIN_PARTS.find(part => part.slot === 'shell' && part.partId === settings.slots.shell);
       if (
-        settings.slots.shell === 'patchwork-egg' ||
+        shell?.modelUrl ||
         settings.slots.shell === 'yellow-jagged-shell' ||
         settings.slots.shell === 'baked-caramel-shell'
       ) {
-        const sh = await this.loader.loadAsync(settings.slots.shell === 'patchwork-egg' ? patchworkUrl : shellPartUrl);
+        const sh = await this.loader.loadAsync(shell?.modelUrl ?? shellPartUrl);
         if (seq !== this.loadSeq) {
           this.disposeObjectTree(sh.scene);
           return;

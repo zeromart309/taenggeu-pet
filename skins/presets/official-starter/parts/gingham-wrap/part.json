@@ -1,0 +1,8 @@
+{
+  "partId": "gingham-wrap",
+  "slot": "headwear",
+  "displayName": "Gingham bow wrap",
+  "bodyScaleTarget": "regular",
+  "model": "model.glb",
+  "anchor": "Anchor_HeadTop"
+}

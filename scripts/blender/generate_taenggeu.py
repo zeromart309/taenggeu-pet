@@ -532,8 +532,9 @@ def hood_texture():
     return image("Cream polka dots", np.dstack((colors, np.ones_like(mask))))
 
 
-def cap(parent, mat, trim, origin):
-    bands = [i/24 for i in range(25)]
+def cap(parent, mat, trim, origin, costume=False):
+    steps = 22 if costume else 24
+    bands = [i/steps for i in range(steps+1)]
     rows = [[tuple(p-o for p,o in zip(hood_coordinates(i/64, v), origin))
              for i in range(64)] for v in bands]
     ob = ring_mesh("PolkaDotBonnet", rows, mat, parent)
@@ -558,6 +559,8 @@ def cap(parent, mat, trim, origin):
     weld = ob.modifiers.new("Closed rear", "WELD")
     weld.merge_threshold = 0.00001
     thickness(ob, 0.017, 0.005)
+    if costume:
+        return ob
     # The official hood closes with two short folded fabric ends.
     for sign, name in ((-1,"Left"), (1,"Right")):
         x, z = .038*sign, hem+.010
@@ -569,12 +572,17 @@ def cap(parent, mat, trim, origin):
     return ob
 
 
-def winter_glasses(parent):
+def winter_glasses(parent, weekend=False):
     # PINGU outfit 04 sits over the eyes, unlike the brow-mounted sunglasses.
     # Bake all fitting into the meshes so the exported root stays at identity.
     frame = material("WinterFrame", "201E26", .27)
     lens = material("WinterLens", "C4E5F7", .18)
     lens.node_tree.nodes.get("Principled BSDF").inputs["Alpha"].default_value = .12
+    if weekend:
+        frame = material("Rose frame", "F069A0", .3)
+        lens = material("Candy lenses", "FF82BD", .2)
+        lens.node_tree.nodes.get("Principled BSDF").inputs["Alpha"].default_value = .48
+    half_height = .051 if weekend else .085
     ox, oy, oz = BRIDGE
     cy = -.489-oy
     centers = []
@@ -582,10 +590,10 @@ def winter_glasses(parent):
         x, z = regular_point(REGULAR_LANDMARKS[key])
         cx, cz = x-ox, z+.046-oz
         centers.append((cx-side*.113, cy-.026, cz+.024))
-        rim = [(cx+.113*cos(a), cy+side*.026*cos(a), cz+.085*sin(a))
+        rim = [(cx+.113*cos(a), cy+side*.026*cos(a), cz+half_height*sin(a))
                for a in np.linspace(0, 2*pi, 48, endpoint=False)]
         tube("OvalFrame"+name, rim, [.010]*len(rim), .85, frame, parent, closed=True)
-        oval("ClearLens"+name, (cx,cy,cz), (.119,.005,.085), lens, parent,
+        oval("ClearLens"+name, (cx,cy,cz), (.119,.005,half_height), lens, parent,
              side*atan2(.026,.113))
         hinge = (cx+side*.119, cy+.028, cz+.025)
         oval("Hinge"+name, hinge, (.022,.016,.019), frame, parent)
@@ -644,7 +652,7 @@ def glasses(parent, materials, origin, bonnet=None):
     tube("NoseBridge", bridge, [.015]*len(bridge), .85, frame, parent)
 
 
-def towel(parent, terry, fold):
+def towel(parent, terry, fold, kerchief=False):
     height = REGULAR_HEIGHT
     # Fit to the evaluated subdivision surface as well as the digitized profile.
     probe = body(parent, terry)
@@ -676,6 +684,16 @@ def towel(parent, terry, fold):
     wrap = ring_mesh("CrossedTerryWrap", rows, terry, parent)
     weld = wrap.modifiers.new("Closed crown and hem", "WELD")
     weld.merge_threshold = .00001
+
+    if kerchief:
+        band = [cloth_point(a, .025, True, .004) for a in angles]
+        tube("Ribbon", band, [.014]*len(band), 1, fold, parent, closed=True)
+        for sign in (-1,1):
+            end = oval("Ribbon end", (sign*.122,.471,-.335), (.151,.026,.032),
+                       fold, parent, trim=True)
+            end.rotation_euler.y = sign*.45
+        oval("Ribbon knot", (0,.447,-.277), (.044,.043,.043), fold, parent, trim=True)
+        return
 
     def forehead_fold(name, start, end, lower, upper, lift, material):
         vertices, faces, uvs = [], [], []
@@ -1268,6 +1286,84 @@ def generate_headphones():
     remove_tree(part)
 
 
+def pop_up_parts(pile):
+    # Withmuu POP-UP MD 01, 03 and 05. Keep the calibrated ivory body underneath.
+    v, u = np.mgrid[0:256, 0:512]
+    check = ((u//16)%2 + (v//32)%2)
+    colors = np.array([[255,247,230], [251,108,105], [208,17,37]])[check]
+    plaid = image("Picnic check", np.dstack((colors/255, np.ones_like(u))))
+    cotton = material("Check cotton", "FFFFFF", .93, pile, plaid)
+    red = material("Cherry binding", "D52233", .9, pile)
+    pink = material("Candy kerchief", "FF9DC7", .93, pile)
+    rose = material("Satin ribbon", "E95A96", .8)
+    black = material("Penguin fleece", "171721", .94, pile)
+    white = material("Snow felt", "FFF8ED", .94, pile)
+    coral = material("Vermilion", "FF3620", .82, pile)
+
+    def penguin(root):
+        cap(root, black, coral, HEAD, costume=True)
+        for side in (-1, 1):
+            x, z = side*.129, 1.043
+            y = front(x,z)-.048
+            oval("Eye patch", (x,y,z-HEAD[2]), (.053,.024,.057), white, root, side*.35, trim=True).rotation_euler.x = -.73
+            oval("Embroidery", (x-side*.007,y-.019,z-HEAD[2]), (.033,.014,.039),
+                 black, root, side*.35, trim=True).rotation_euler.x = -.73
+        for z, width, depth in ((.987,.105,.045), (.954,.086,.027)):
+            oval("Plush bill", (0,front(0,z)-.093,z-HEAD[2]), (width,.079,depth),
+                 coral, root, trim=True)
+
+    def wrap(root):
+        cloth = cap(root, cotton, red, HEAD, costume=True)
+        # Use vertical checks around the sides instead of spokes around the face.
+        uv = cloth.data.uv_layers["SurfaceUV"]
+        for face in cloth.data.polygons:
+            points = [cloth.data.vertices[i].co for i in face.vertices]
+            angles = [atan2(p.x,-p.y) for p in points]
+            split = max(angles)-min(angles) > pi
+            for i, p, a in zip(face.loop_indices, points, angles):
+                u = a/(2*pi) + int(split and a < 0)
+                uv.data[i].uv = (u*.75, p.z*.96)
+        for side in (-1, 1):
+            loop = oval("Folded bow", (side*.105,-.062,.078), (.121,.06,.062),
+                        cotton, root, trim=True)
+            loop.rotation_euler.y = -side*.41
+        oval("Tie", (0,-.069,.061), (.061,.063,.055), red, root, trim=True)
+
+    return {
+        "pingu-hood": penguin,
+        "pingu-shell": lambda root: skirt(root, white),
+        "gingham-wrap": wrap,
+        "gingham-shell": lambda root: skirt(root, cotton),
+        "weekend-scarf": lambda root: towel(root, pink, rose, kerchief=True),
+        "weekend-glasses": lambda root: winter_glasses(root, weekend=True),
+        "weekend-shell": lambda root: skirt(root, material("Strawberry milk", "FFBFD1", .92, pile)),
+    }
+
+
+def verify_pop_up():
+    for style, hat in (("pingu","hood"), ("gingham","wrap"), ("weekend","scarf")):
+        root = mount(MODELS / "taenggeu-fresh.glb")
+        group = next(ob for ob in root.children if ob.name == "BodyGroup")
+        slots = {ob.name: ob for ob in group.children}
+        shell = slots["Slot_Shell"]
+        for ob in list(shell.children):
+            remove_tree(ob)
+        replacement = mount_part(style+"-shell", shell)
+        for ob in list(replacement.children):
+            ob.parent = shell
+        remove_tree(replacement)
+        verify_postures(root)
+        head = mount_part(style+"-"+hat, slots["Anchor_HeadTop"])
+        verify_fit(head, slots["BodyMesh"], slots["Slot_Face"], shell, .015)
+        if style == "weekend":
+            eyes = mount_part("weekend-glasses", slots["Anchor_EyeBridge"])
+            verify_fit(eyes, slots["BodyMesh"], slots["Slot_Face"], shell, .015)
+            for ob in eyes.children:
+                tree = BVHTree.FromPolygons(*world_mesh(ob))
+                assert not any(tree.overlap(BVHTree.FromPolygons(*world_mesh(h))) for h in head.children)
+        remove_tree(root)
+
+
 def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     (MODELS / "parts").mkdir(parents=True, exist_ok=True)
@@ -1275,6 +1371,20 @@ def main():
     if "--headphones-only" in sys.argv:
         generate_headphones()
         return
+    starter = ROOT / "skins/presets/official-starter/parts"
+    if "--mouse-only" not in sys.argv:
+        for filename, attach in pop_up_parts(normal_tile()).items():
+            TRIANGLE_LIMITS[filename] = 8000
+            part = empty(filename)
+            attach(part)
+            path = MODELS / "parts" / (filename+".glb")
+            export(part, path)
+            copyfile(path, starter / filename / "model.glb")
+            remove_tree(part)
+        if "--pop-up-only" in sys.argv or "--rewards-only" in sys.argv:
+            verify_pop_up()
+        if "--pop-up-only" in sys.argv:
+            return
     if "--character-only" not in sys.argv:
         generate_mouse("--models-only" not in sys.argv)
     if "--mouse-only" in sys.argv:
@@ -1298,7 +1408,6 @@ def main():
                        material("Smoked brown lenses", "281C14", .20))
     terry = material("Ivory terrycloth", "F6EAD3", .96, pile)
     roll = material("Rolled terrycloth hem", "F1E4CB", .96, pile)
-    starter = ROOT / "skins/presets/official-starter/parts"
     for filename, name, attach in (
         ("winter-glasses", "WinterGlasses", winter_glasses),
         ("winter-collar", "WinterCollar", lambda root: collar(root, pile)),
@@ -1365,6 +1474,7 @@ def main():
         if wants_renders:
             subprocess.run(["python3", str(Path(__file__).with_name("calibrate_reference.py")),
                             str(matte_dir)], check=True)
+        verify_pop_up()
         baked = mount(MODELS / "taenggeu-baked-egg.glb")
         group = next(ob for ob in baked.children if ob.name == "BodyGroup")
         slots = {ob.name: ob for ob in group.children}

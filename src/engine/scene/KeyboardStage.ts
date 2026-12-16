@@ -175,6 +175,7 @@ export class KeyboardStage {
   private currentLayout: KeyboardLayoutId = '65';
   private horizontal = false;
   private trayWidth = 16.2 * PITCH;
+  private gingham = false;
   private trayDepth = 5 * ROW + .07;
   private keyboardScale = 1.0;
   private mouseScale = 1.0;
@@ -239,7 +240,13 @@ export class KeyboardStage {
     paint('trim', color('trim', light), ink);
     paint('arrow', color('trim', accent), accentInk);
 
+    const gingham = id === 'gingham-desk';
+    if (gingham !== this.gingham) {
+      this.gingham = gingham;
+      this.rebuild(this.currentLayout);
+    }
     this.cuteMouse.applyTheme({
+      gingham,
       buttonHex: desk ? color('main', light) : undefined,
       domeHex: color('modifier', theme === 'walnut-65' ? 0xf5e5d1 : theme === 'dark-geek' ? light : 0xf7f4ec),
       shellHex: color('trim', theme === 'cream-65' ? 0xf5e2a8 : accent),
@@ -267,7 +274,13 @@ export class KeyboardStage {
   }
 
   private addKey([label, vk, units = 1]: Key, left: number, z: number): void {
-    const { surface, ink } = this.caps[capGroup(label, vk)];
+    let group = capGroup(label, vk);
+    if (this.gingham && group === 'main') {
+      const column = Math.round((left + this.trayWidth / 2) / PITCH);
+      const row = Math.round((z + this.trayDepth / 2) / ROW);
+      group = column % 2 && row % 2 ? 'modifier' : (column + row) % 2 ? 'trim' : 'main';
+    }
+    const { surface, ink } = this.caps[group];
     const width = units * PITCH - .018;
     const slope = this.horizontal ? 0 : z / ROW * .065;
     const mesh = new THREE.Mesh(capGeometry(width, slope), surface);

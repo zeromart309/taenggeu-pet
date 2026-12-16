@@ -1,0 +1,13 @@
+{
+  "presetId": "pingu-hood",
+  "name": "PINGU · Penguin Hood",
+  "bodyVariant": "regular",
+  "slots": {
+    "body_finish": "fresh-ivory",
+    "shell": "pingu-shell",
+    "face": "official-omega",
+    "headwear": "pingu-hood",
+    "eyewear": null,
+    "keyboard": "pingu-desk"
+  }
+}

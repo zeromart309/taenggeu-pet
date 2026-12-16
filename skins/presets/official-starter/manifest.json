@@ -41,6 +41,41 @@
       "partId": "patchwork-egg",
       "slot": "shell",
       "entry": "parts/patchwork-egg/part.json"
+    },
+    {
+      "partId": "pingu-hood",
+      "slot": "headwear",
+      "entry": "parts/pingu-hood/part.json"
+    },
+    {
+      "partId": "pingu-shell",
+      "slot": "shell",
+      "entry": "parts/pingu-shell/part.json"
+    },
+    {
+      "partId": "weekend-scarf",
+      "slot": "headwear",
+      "entry": "parts/weekend-scarf/part.json"
+    },
+    {
+      "partId": "weekend-glasses",
+      "slot": "eyewear",
+      "entry": "parts/weekend-glasses/part.json"
+    },
+    {
+      "partId": "weekend-shell",
+      "slot": "shell",
+      "entry": "parts/weekend-shell/part.json"
+    },
+    {
+      "partId": "gingham-wrap",
+      "slot": "headwear",
+      "entry": "parts/gingham-wrap/part.json"
+    },
+    {
+      "partId": "gingham-shell",
+      "slot": "shell",
+      "entry": "parts/gingham-shell/part.json"
     }
   ],
   "presets": [
@@ -48,6 +83,9 @@
     "presets/baked-egg.json",
     "presets/sauna-yangmeori.json",
     "presets/winter-collar.json",
-    "presets/patchwork-egg.json"
+    "presets/patchwork-egg.json",
+    "presets/pingu-hood.json",
+    "presets/weekend-scarf.json",
+    "presets/gingham-wrap.json"
   ]
 }
