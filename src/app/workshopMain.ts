@@ -377,7 +377,7 @@ async function bootstrapWorkshop(): Promise<void> {
 
   const goals = new Map(Object.entries(rewards));
   let collected = new Set<string>();
-  const locked = (id: string) => isTauriRuntime && goals.has(id) && !collected.has(id);
+  const locked = (id: string) => !import.meta.env.DEV && isTauriRuntime && goals.has(id) && !collected.has(id);
   const condition = (id: string) => {
     const label = createDesktopTranslator(language);
     return '🔒 ' + label('achievement.' + goals.get(id)) + ' · ' + label('claimHint');
