@@ -145,7 +145,10 @@ export function bindUsageSettings(translate: (key: string) => string): () => voi
     render();
     try {
       summary = await invoke<Summary>(command, args);
-      if (command === 'update_collection') localStorage.setItem('taenggeu.collectionChanged', String(Date.now()));
+      if (command === 'update_collection') {
+        localStorage.setItem('taenggeu.collectionChanged', String(Date.now()));
+        window.dispatchEvent(new Event('taenggeu:collection-changed'));
+      }
       failed = false;
     } catch (error) {
       console.error(error);

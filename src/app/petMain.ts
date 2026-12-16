@@ -26,7 +26,7 @@ import {
   updatePreferences,
   type PreferencesPatch,
 } from '../platform/bridge';
-import { BUILTIN_PARTS, BUILTIN_PRESETS } from '../workshop/catalog';
+import { BUILTIN_PARTS, BUILTIN_PRESETS, lockedPresetPart } from '../workshop/catalog';
 import type {
   AppSettings,
   CameraPresetId,
@@ -83,6 +83,15 @@ async function bootstrap(): Promise<void> {
   const soundButtons = document.querySelectorAll<HTMLButtonElement>('[data-pet-sound]');
   const clickThroughButton = menu.querySelector<HTMLButtonElement>('[data-action="toggle-click-through"]')!;
   if (!isTauriRuntime) clickThroughButton.hidden = true;
+  const presetGroup = document.getElementById('context-presets')!;
+  for (const { presetId } of BUILTIN_PRESETS) {
+    const button = document.createElement('button');
+    button.className = 'menu-item';
+    button.type = 'button';
+    button.dataset.presetId = presetId;
+    button.dataset.i18n = presetId;
+    presetGroup.append(button);
+  }
   const cameraGroup = document.getElementById('context-camera')!;
   for (const { id, label } of CAMERA_PRESETS) {
     const button = document.createElement('button');
@@ -295,6 +304,7 @@ async function bootstrap(): Promise<void> {
   let privacyActive = false;
   let powerSaveActive = false;
   let forcedPreview: PetAnimationState | null = null;
+  let collected = new Set<string>();
   const toast = document.createElement('div');
   if (isTauriRuntime) {
     toast.className = 'status-badge';
@@ -307,7 +317,8 @@ async function bootstrap(): Promise<void> {
       if (pending) return;
       pending = true;
       try {
-        const [ids] = await invoke<[string[], string[]]>('reward_state');
+        const [ids, collectedIds] = await invoke<[string[], string[]]>('reward_state');
+        collected = new Set(collectedIds);
         const earned = ids.filter(id => seen && !seen.has(id));
         seen = new Set(ids);
         if (!earned.length || privacyActive || forcedPreview === 'privacy') return;
@@ -618,6 +629,7 @@ async function bootstrap(): Promise<void> {
 
   type NativeMenu = {
     language: Language;
+    collectionKey: string;
     menu: Menu;
     clickThrough: CheckMenuItem;
     positionLock: MenuItem;
@@ -639,7 +651,7 @@ async function bootstrap(): Promise<void> {
     }
   };
 
-  const createNativeMenu = async (locale: Language): Promise<NativeMenu> => {
+  const createNativeMenu = async (locale: Language, collectionKey: string): Promise<NativeMenu> => {
     const { CheckMenuItem, Menu, MenuItem, Submenu } = await import('@tauri-apps/api/menu');
     const label = createDesktopTranslator(locale);
     const resources: Resource[] = [];
@@ -653,8 +665,9 @@ async function bootstrap(): Promise<void> {
     try {
       const settingsItem = await item('openSettings', openSettings);
       const presetItems = [];
-      for (const { presetId } of BUILTIN_PRESETS) {
-        presetItems.push(await item(presetId, () => applyPresetById(presetId)));
+      for (const preset of BUILTIN_PRESETS) {
+        if (lockedPresetPart(preset, collected, isTauriRuntime)) continue;
+        presetItems.push(await item(preset.presetId, () => applyPresetById(preset.presetId)));
       }
       const skins = track(await Submenu.new({ text: label('skin'), items: presetItems }));
       const cameras: NativeMenu['cameras'] = [];
@@ -678,7 +691,7 @@ async function bootstrap(): Promise<void> {
       const menu = track(await Menu.new({
         items: [settingsItem, skins, cameraMenu, workshop, { item: 'Separator' }, clickThrough, positionLock, hide],
       }));
-      return { language: locale, menu, clickThrough, positionLock, cameras, resources };
+      return { language: locale, collectionKey, menu, clickThrough, positionLock, cameras, resources };
     } catch (error) {
       await releaseResources(resources);
       throw error;
@@ -693,11 +706,12 @@ async function bootstrap(): Promise<void> {
     const request = ++nativePopupRequest;
     nativePopup = nativePopup.then(async () => {
       const locale = language;
+      const collectionKey = [...collected].sort().join(',');
       if (request !== nativePopupRequest) return;
-      if (nativeMenu?.language !== locale) {
+      if (nativeMenu?.language !== locale || nativeMenu.collectionKey !== collectionKey) {
         if (nativeMenu) await releaseResources(nativeMenu.resources);
         nativeMenu = undefined;
-        nativeMenu = await createNativeMenu(locale);
+        nativeMenu = await createNativeMenu(locale, collectionKey);
       }
       await nativeMenu.clickThrough.setChecked(settings.clickThrough);
       await nativeMenu.positionLock.setText(translate(settings.positionLocked ? 'unlockPosition' : 'lockPosition'));
@@ -778,13 +792,13 @@ async function bootstrap(): Promise<void> {
     'open-workshop': openWorkshop,
     'toggle-posture': togglePosture,
     'toggle-click-through': toggleClickThrough,
-    'preset-baked': () => applyPresetById('baked-egg-official'),
-    'preset-fresh': () => applyPresetById('classic-fresh-taenggeu'),
   };
   for (const button of menuItems) {
     const action = button.dataset.cameraPreset
       ? () => applyPreferences({ cameraPreset: normalizeCameraPreset(button.dataset.cameraPreset) })
-      : actions[button.dataset.action ?? ''];
+      : button.dataset.presetId
+        ? () => applyPresetById(button.dataset.presetId!)
+        : actions[button.dataset.action ?? ''];
     if (!action) continue;
     button.addEventListener('click', () => {
       closeMenu(true);

@@ -1,6 +1,10 @@
 import winterGlasses from '../../skins/presets/official-starter/parts/winter-glasses/part.json';
 import winterGlassesUrl from '../../assets/models/parts/winter-glasses.glb?url';
 import sunglassesUrl from '../../assets/models/parts/round-sunglasses.glb?url';
+import saunaPreset from '../../skins/presets/official-starter/presets/sauna-yangmeori.json';
+import winterPreset from '../../skins/presets/official-starter/presets/winter-collar.json';
+import patchworkPreset from '../../skins/presets/official-starter/presets/patchwork-egg.json';
+import rewards from './rewards.json';
 import type { BodyVariantId, ExpressionId, WorkshopSlotId, WorkshopSlotSelection } from '../state/types';
 
 export interface ExpressionMeta {
@@ -51,6 +55,44 @@ export interface BuiltinPreset {
   description?: string;
   bodyVariant: BodyVariantId;
   slots: WorkshopSlotSelection;
+}
+
+interface PackPresetJson {
+  presetId: string;
+  name: string;
+  bodyVariant: string;
+  slots: {
+    body_finish: string;
+    shell: string | null;
+    face: string;
+    headwear: string | null;
+    eyewear: string | null;
+    keyboard: string;
+  };
+}
+
+function presetFromPack(raw: PackPresetJson): BuiltinPreset {
+  const { body_finish, ...parts } = raw.slots;
+  return {
+    presetId: raw.presetId,
+    name: raw.name,
+    bodyVariant: 'regular',
+    slots: { ...parts, bodyFinish: body_finish },
+  };
+}
+
+const REWARD_GOALS = new Map(Object.entries(rewards));
+
+export function isPartLocked(partId: string, collected: ReadonlySet<string>, isTauri: boolean): boolean {
+  return !import.meta.env.DEV && isTauri && REWARD_GOALS.has(partId) && !collected.has(partId);
+}
+
+export function lockedPresetPart(
+  preset: BuiltinPreset,
+  collected: ReadonlySet<string>,
+  isTauri: boolean,
+): string | undefined {
+  return Object.values(preset.slots).find((part) => part && isPartLocked(part, collected, isTauri)) ?? undefined;
 }
 
 export const SLOT_LABELS: Record<WorkshopSlotId, string> = {
@@ -250,4 +292,7 @@ export const BUILTIN_PRESETS: BuiltinPreset[] = [
       keyboard: 'walnut-65',
     },
   },
+  presetFromPack(saunaPreset),
+  presetFromPack(winterPreset),
+  presetFromPack(patchworkPreset),
 ];

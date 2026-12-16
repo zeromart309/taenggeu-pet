@@ -1,6 +1,3 @@
-import winterPreset from '../../skins/presets/official-starter/presets/winter-collar.json';
-import saunaPreset from '../../skins/presets/official-starter/presets/sauna-yangmeori.json';
-import patchworkPreset from '../../skins/presets/official-starter/presets/patchwork-egg.json';
 import rewards from '../workshop/rewards.json';
 import { createDesktopTranslator } from '../i18n/desktop';
 import { invoke } from '@tauri-apps/api/core';
@@ -36,6 +33,8 @@ import {
   BUILTIN_PARTS,
   BUILTIN_PRESETS,
   SLOT_LABELS,
+  isPartLocked,
+  lockedPresetPart,
 } from '../workshop/catalog';
 import type {
   AppSettings,
@@ -380,7 +379,7 @@ async function bootstrapWorkshop(): Promise<void> {
 
   const goals = new Map(Object.entries(rewards));
   let collected = new Set<string>();
-  const locked = (id: string) => !import.meta.env.DEV && isTauriRuntime && goals.has(id) && !collected.has(id);
+  const locked = (id: string) => isPartLocked(id, collected, isTauriRuntime);
   const condition = (id: string) => {
     const label = createDesktopTranslator(language);
     return '🔒 ' + label('achievement.' + goals.get(id)) + ' · ' + label('claimHint');
@@ -388,10 +387,26 @@ async function bootstrapWorkshop(): Promise<void> {
   const renderPresets = () => {
     presetList.innerHTML = '';
     for (const p of BUILTIN_PRESETS) {
+      const lockedPart = lockedPresetPart(p, collected, isTauriRuntime);
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = `ws-choice-btn ${draft.activePreset === p.presetId ? 'active' : ''}`;
-      btn.innerHTML = `<span class="ws-choice-title">${escapeHtml(presetName(p.presetId))}</span>${p.tag ? `<span class="ws-custom-tag">${escapeHtml(p.tag)}</span>` : ''}`;
+      btn.disabled = Boolean(lockedPart);
+      const meta = document.createElement('span');
+      meta.className = 'ws-part-meta';
+      meta.textContent = presetName(p.presetId);
+      if (lockedPart) {
+        const hint = document.createElement('small');
+        hint.textContent = condition(lockedPart);
+        meta.append(hint);
+      }
+      btn.append(meta);
+      if (p.tag) {
+        const tag = document.createElement('span');
+        tag.className = 'ws-custom-tag';
+        tag.textContent = p.tag;
+        btn.append(tag);
+      }
       btn.addEventListener('click', () => {
         draft.activePreset = p.presetId;
         draft.bodyVariant = p.bodyVariant;
@@ -402,33 +417,6 @@ async function bootstrapWorkshop(): Promise<void> {
           translate('notice.switched', { name: translate(`preset.${p.presetId}`) }));
       });
       presetList.appendChild(btn);
-    }
-
-    for (const { presetId: id, slots } of [saunaPreset, winterPreset, patchworkPreset]) {
-      const lockedPart = Object.values(slots).find(part => part && locked(part));
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'ws-choice-btn';
-      const label = document.createElement('span');
-      label.className = 'ws-part-meta';
-      label.textContent = t('preset.' + id);
-      button.append(label);
-      button.disabled = Boolean(lockedPart);
-      if (lockedPart) {
-        const hint = document.createElement('small');
-        hint.textContent = condition(lockedPart);
-        label.append(hint);
-      }
-      button.onclick = () => {
-        const { body_finish, ...parts } = slots;
-        draft.bodyVariant = 'regular';
-        draft.slots = { ...parts, bodyFinish: body_finish };
-        draft.tints = {};
-        draft.activePreset = 'custom';
-        void refreshStage();
-        setNotice(translate => translate('notice.switched', { name: translate('preset.' + id) }));
-      };
-      presetList.append(button);
     }
     for (const cp of customPresets) {
       const wrap = document.createElement('div');
