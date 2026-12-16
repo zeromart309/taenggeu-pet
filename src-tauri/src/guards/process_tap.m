@@ -2,6 +2,7 @@
 #import <CoreAudio/CoreAudio.h>
 #import <CoreAudio/AudioHardwareTapping.h>
 #import <CoreAudio/CATapDescription.h>
+#import <dlfcn.h>
 #import <stdatomic.h>
 
 // Single producer (HAL) and single consumer (Rust). Never allocate, wait or
@@ -38,53 +39,66 @@ unsigned beat_read(Tap *t, float *out, unsigned limit) {
     return count;
 }
 
+static BOOL tap_supported(void) {
+    return [[NSProcessInfo processInfo] isOperatingSystemAtLeastVersion:(NSOperatingSystemVersion){14, 2, 0}];
+}
+
 void beat_close(Tap *t) {
     if (t->proc) {
         AudioDeviceStop(t->device, t->proc);
         AudioDeviceDestroyIOProcID(t->device, t->proc);
     }
     if (t->device) AudioHardwareDestroyAggregateDevice(t->device);
-    if (@available(macOS 14.2, *)) {
-        if (t->tap) AudioHardwareDestroyProcessTap(t->tap);
+    if (tap_supported() && t->tap) {
+        OSStatus (*destroy_tap)(AudioObjectID) = dlsym(RTLD_DEFAULT, "AudioHardwareDestroyProcessTap");
+        if (destroy_tap) destroy_tap(t->tap);
     }
     free(t);
 }
 
 Tap *beat_open(unsigned *rate, int *error) {
     *error = 1;
-    if (@available(macOS 14.2, *)) {
+    if (tap_supported()) {
         @autoreleasepool {
             *error = 3;
             Tap *t = calloc(1, sizeof(Tap));
             if (!t) return NULL;
-            CATapDescription *desc = [[CATapDescription alloc] initMonoGlobalTapButExcludeProcesses:@[]];
-            desc.privateTap = YES;
-            desc.name = @"Taenggeu Beat";
-            OSStatus status = AudioHardwareCreateProcessTap(desc, &t->tap);
-            if (!status) {
-                AudioObjectPropertyAddress address = { kAudioTapPropertyFormat,
-                    kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
-                AudioStreamBasicDescription fmt = {0};
-                UInt32 size = sizeof(fmt);
-                status = AudioObjectGetPropertyData(t->tap, &address, 0, NULL, &size, &fmt);
-                if (!status && fmt.mFormatID == kAudioFormatLinearPCM &&
-                    (fmt.mFormatFlags & kAudioFormatFlagIsFloat) && fmt.mBitsPerChannel == 32 &&
-                    fmt.mChannelsPerFrame == 1 && fmt.mSampleRate >= 8000 && fmt.mSampleRate <= 384000) {
-                    *rate = fmt.mSampleRate;
-                    NSDictionary *spec = @{
-                        @kAudioAggregateDeviceNameKey: desc.name,
-                        @kAudioAggregateDeviceUIDKey: NSUUID.UUID.UUIDString,
-                        @kAudioAggregateDeviceIsPrivateKey: @YES,
-                        @kAudioAggregateDeviceTapAutoStartKey: @YES,
-                        @kAudioAggregateDeviceTapListKey: @[@{ @kAudioSubTapUIDKey: desc.UUID.UUIDString }]
-                    };
-                    status = AudioHardwareCreateAggregateDevice((__bridge CFDictionaryRef)spec, &t->device);
-                    if (!status) status = AudioDeviceCreateIOProcID(t->device, collect, t, &t->proc);
-                    if (!status) status = AudioDeviceStart(t->device, t->proc);
-                    if (!status) return t;
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wunguarded-availability-new"
+            Class tap_cls = NSClassFromString(@"CATapDescription");
+            OSStatus (*create_tap)(CATapDescription *, AudioObjectID *) =
+                dlsym(RTLD_DEFAULT, "AudioHardwareCreateProcessTap");
+            CATapDescription *desc = tap_cls ? [[tap_cls alloc] initMonoGlobalTapButExcludeProcesses:@[]] : nil;
+            if (desc && create_tap) {
+                desc.privateTap = YES;
+                desc.name = @"Taenggeu Beat";
+                OSStatus status = create_tap(desc, &t->tap);
+                if (!status) {
+                    AudioObjectPropertyAddress address = { kAudioTapPropertyFormat,
+                        kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
+                    AudioStreamBasicDescription fmt = {0};
+                    UInt32 size = sizeof(fmt);
+                    status = AudioObjectGetPropertyData(t->tap, &address, 0, NULL, &size, &fmt);
+                    if (!status && fmt.mFormatID == kAudioFormatLinearPCM &&
+                        (fmt.mFormatFlags & kAudioFormatFlagIsFloat) && fmt.mBitsPerChannel == 32 &&
+                        fmt.mChannelsPerFrame == 1 && fmt.mSampleRate >= 8000 && fmt.mSampleRate <= 384000) {
+                        *rate = fmt.mSampleRate;
+                        NSDictionary *spec = @{
+                            @kAudioAggregateDeviceNameKey: desc.name,
+                            @kAudioAggregateDeviceUIDKey: NSUUID.UUID.UUIDString,
+                            @kAudioAggregateDeviceIsPrivateKey: @YES,
+                            @kAudioAggregateDeviceTapAutoStartKey: @YES,
+                            @kAudioAggregateDeviceTapListKey: @[@{ @kAudioSubTapUIDKey: desc.UUID.UUIDString }]
+                        };
+                        status = AudioHardwareCreateAggregateDevice((__bridge CFDictionaryRef)spec, &t->device);
+                        if (!status) status = AudioDeviceCreateIOProcID(t->device, collect, t, &t->proc);
+                        if (!status) status = AudioDeviceStart(t->device, t->proc);
+                        if (!status) return t;
+                    }
                 }
+                if (status == kAudioDevicePermissionsError || status == 'perm') *error = 2;
             }
-            if (status == kAudioDevicePermissionsError || status == 'perm') *error = 2;
+#pragma clang diagnostic pop
             beat_close(t);
         }
     }
