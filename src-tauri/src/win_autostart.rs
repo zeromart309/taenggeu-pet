@@ -1,9 +1,9 @@
 #[cfg(windows)]
-pub use registry::{is_autostart_enabled, set_windows_autostart};
+pub use registry::{is_autostart_enabled, repair_existing, set_windows_autostart};
 
 #[cfg(not(windows))]
-pub fn is_autostart_enabled() -> bool {
-    false
+pub fn is_autostart_enabled() -> Result<bool, String> {
+    Ok(false)
 }
 
 #[cfg(not(windows))]
@@ -24,8 +24,9 @@ mod registry {
     const RUN_KEY: *const u16 = w!(r"Software\Microsoft\Windows\CurrentVersion\Run");
     const VALUE_NAME: *const u16 = w!("TaenggeuPet");
 
-    pub fn is_autostart_enabled() -> bool {
-        let mut bytes = 0;
+    fn read_command() -> Result<Option<Vec<u16>>, String> {
+        let mut value = vec![0u16; 32768];
+        let mut bytes = size_of_val(value.as_slice()) as u32;
         let status = unsafe {
             RegGetValueW(
                 HKEY_CURRENT_USER,
@@ -33,14 +34,34 @@ mod registry {
                 VALUE_NAME,
                 RRF_RT_REG_SZ,
                 ptr::null_mut(),
-                ptr::null_mut(),
+                value.as_mut_ptr().cast(),
                 &mut bytes,
             )
         };
-        status == ERROR_SUCCESS && bytes > 2
+        if status == ERROR_FILE_NOT_FOUND {
+            return Ok(None);
+        }
+        check_status(status)?;
+        value.truncate(bytes as usize / 2);
+        Ok((value.len() > 1).then_some(value))
+    }
+
+    pub fn is_autostart_enabled() -> Result<bool, String> {
+        Ok(read_command()?.is_some())
+    }
+
+    pub fn repair_existing() -> Result<(), String> {
+        if !cfg!(debug_assertions) {
+            write_command(true, true)?;
+        }
+        Ok(())
     }
 
     pub fn set_windows_autostart(enabled: bool) -> Result<(), String> {
+        write_command(enabled, false)
+    }
+
+    fn write_command(enabled: bool, repair: bool) -> Result<(), String> {
         let command = if enabled {
             let executable = std::env::current_exe().map_err(|err| err.to_string())?;
             let mut command = OsString::from("\"");
@@ -51,9 +72,18 @@ mod registry {
             None
         };
 
+        if repair {
+            let Some(old) = read_command()? else {
+                return Ok(());
+            };
+            let path = String::from_utf16_lossy(&old[..old.len() - 1]);
+            if command.as_ref() == Some(&old) || !super::is_startup_path(&path) {
+                return Ok(());
+            }
+        }
         let mut key: HKEY = ptr::null_mut();
         let status = unsafe {
-            if enabled {
+            if enabled && !repair {
                 RegCreateKeyExW(
                     HKEY_CURRENT_USER,
                     RUN_KEY,
@@ -101,5 +131,25 @@ mod registry {
         } else {
             Err(io::Error::from_raw_os_error(status as i32).to_string())
         }
+    }
+}
+
+#[cfg(any(windows, test))]
+fn is_startup_path(command: &str) -> bool {
+    let path = command
+        .strip_prefix('"')
+        .and_then(|s| s.strip_suffix('"'))
+        .unwrap_or(command);
+    !path.contains(['"', '\0'])
+        && path.to_ascii_lowercase().ends_with(".exe")
+        && (path.as_bytes().get(1..3) == Some(b":\\") || path.starts_with(r"\\"))
+}
+
+#[test]
+fn only_repair_existing_executable_commands() {
+    assert!(is_startup_path(r#""C:\My Pet\泰蛋.exe""#));
+    assert!(is_startup_path(r"D:\pet.EXE"));
+    for invalid in ["", "pet.exe", r#""C:\pet.exe" --admin"#, "disabled"] {
+        assert!(!is_startup_path(invalid));
     }
 }

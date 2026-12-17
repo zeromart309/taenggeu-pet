@@ -283,6 +283,7 @@ impl Usage {
     ) -> Result<(), String> {
         let mut history: History = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
         let mut recorder = self.recorder.lock().map_err(|e| e.to_string())?;
+        history.enabled = recorder.history.enabled;
         complete_outfits(&mut history);
         for (id, time) in &recorder.history.collection {
             let entry = history.collection.entry(id.clone()).or_insert(*time);
@@ -503,6 +504,20 @@ mod tests {
             .unwrap();
         usage.restore_backup(b"{}", || Ok(())).unwrap();
         assert_eq!(usage.summary().collection["sauna-yangmeori"], 2);
+        fs::remove_file(file).unwrap();
+    }
+
+    #[test]
+    fn importing_usage_preserves_local_consent_and_rolls_back_on_failure() {
+        let file = std::env::temp_dir().join(format!("tg-consent-{}.json", std::process::id()));
+        let usage = Usage::new(file.clone());
+        let incoming = br#"{"enabled":true,"days":{},"collection":{"example":42}}"#;
+        assert!(usage.restore_backup(incoming, || Err("failed".into())).is_err());
+        assert!(usage.summary().collection.is_empty());
+        usage.restore_backup(incoming, || Ok(())).unwrap();
+        let restored = usage.summary();
+        assert!(!restored.enabled);
+        assert_eq!(restored.collection["example"], 42);
         fs::remove_file(file).unwrap();
     }
 

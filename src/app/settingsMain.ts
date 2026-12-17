@@ -1,7 +1,7 @@
 import { mountFocusSettings } from "./focusSettings";
 import '../settings.css';
 import { bindUsageSettings } from './usageSettings';
-import { bindBackupSettings } from './backupSettings';
+import { bindBackupSettings, bindWindowsStorage } from './backupSettings';
 import { bindMyTaenggeu } from './myTaenggeu';
 import { renderReleaseNotesMarkdown } from './releaseNotesMarkdown';
 import { invoke } from '@tauri-apps/api/core';
@@ -407,6 +407,9 @@ function renderPermissions(status: PermissionStatus): void {
   permissions = status;
   document.getElementById('permissions-section')!.hidden = status.platform !== 'macos';
   if (status.platform === 'windows') {
+    if (document.getElementById('windows-storage')!.hidden) {
+      renderControls.push(bindWindowsStorage(key => translate(key)));
+    }
     void loadAutostart();
     void loadAdministratorAction();
   }
@@ -433,14 +436,14 @@ async function loadAdministratorAction(): Promise<void> {
   administratorActionLoaded = true;
   try {
     const status = await getWindowsElevationStatus();
-    if (!status.supported) return;
+
     const row = document.createElement('div');
     row.className = 'settings-row';
     const label = document.createElement('span');
-    label.dataset.i18n = status.elevated ? 'runningAsAdministrator' : 'administratorMode';
+    label.dataset.i18n = !status.supported ? 'permissionUnknown' : status.elevated ? 'runningAsAdministrator' : 'normalMode';
     label.textContent = translate(label.dataset.i18n);
     row.append(label);
-    if (!status.elevated) {
+    if (status.supported && !status.elevated) {
       const button = document.createElement('button');
       button.type = 'button';
       button.dataset.i18n = 'restartAsAdministrator';
@@ -459,6 +462,13 @@ async function loadAdministratorAction(): Promise<void> {
       row.append(button);
     }
     document.getElementById('general-controls')!.append(row);
+    if (!status.elevated) {
+      const hint = document.createElement('small');
+      hint.className = 'settings-help';
+      hint.dataset.i18n = 'restrictedInput';
+      hint.textContent = translate('restrictedInput');
+      row.after(hint);
+    }
   } catch (error) {
     administratorActionLoaded = false;
     console.error(error);

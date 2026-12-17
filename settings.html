@@ -272,6 +272,17 @@
               <section class="settings-section" id="backup-section" aria-labelledby="backup-title" hidden>
                 <h2 id="backup-title" data-i18n="backupTitle">数据与备份</h2>
                 <div class="settings-panel">
+                  <div id="windows-storage" hidden>
+                    <div class="settings-row">
+                      <button type="button" data-action="data" data-i18n="openData">打开数据目录</button>
+                      <button type="button" data-action="logs" data-i18n="openLogs">打开日志目录</button>
+                    </div>
+                    <div class="settings-row">
+                      <span><span data-i18n="webCache">网页缓存（估算）</span><small id="cache-size"></small></span>
+                      <button type="button" data-action="clear" data-i18n="clearCache">清理缓存</button>
+                    </div>
+                    <small id="storage-status" role="status" hidden></small>
+                  </div>
                   <label class="settings-row settings-toggle">
                     <span>
                       <span id="usage-enabled-label" data-i18n="usageEnable">记录使用统计</span>
@@ -288,15 +299,18 @@
                     <input type="checkbox" id="backup-include-usage" />
                   </div>
                   <div class="settings-row">
+                    <button id="preferences-export" type="button" data-i18n="exportPreferences">仅导出配置</button>
                     <button id="backup-export" type="button" data-i18n="backupExport">导出备份</button>
                     <button id="backup-import" type="button" data-i18n="backupImport">导入备份</button>
                   </div>
+                  <small class="settings-help" data-i18n="backupPrivacy"></small>
                   <small id="backup-status" class="settings-help" role="status"></small>
                 </div>
                 <dialog id="backup-preview" class="settings-update-dialog" aria-labelledby="backup-preview-title">
                   <form method="dialog">
                     <h3 id="backup-preview-title" data-i18n="backupPreview">恢复备份</h3>
                     <ul id="backup-summary"></ul>
+                    <p data-i18n="snapshotHint"></p>
                     <p data-i18n="backupRestoreHint">恢复会覆盖备份中列出的本地设置和记录，并重启泰蛋。</p>
                     <div class="settings-row settings-update-actions">
                       <button value="cancel" autofocus data-i18n="cancel">取消</button>

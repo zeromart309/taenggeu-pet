@@ -116,11 +116,20 @@ fn bounded_read(path: &Path, limit: u64) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
-fn export(app: &AppHandle, include_usage: bool) -> Result<Vec<u8>, String> {
-    let state = app.state::<AppState>();
-    let settings = state.settings.lock().map_err(|e| e.to_string())?;
-    let data = app.state::<super::user_data::WorkshopData>();
-    let _data_guard = data.0.lock().map_err(|e| e.to_string())?;
+#[derive(Clone, Copy, PartialEq)]
+enum Scope {
+    Preferences,
+    User,
+    BeforeRestore,
+}
+
+// Caller holds the settings and workshop locks in that order.
+fn export(
+    app: &AppHandle,
+    settings: &AppSettings,
+    scope: Scope,
+    include_usage: bool,
+) -> Result<Vec<u8>, String> {
     let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
     let mut budget = (0, 0);
     let metadata = Metadata {
@@ -133,15 +142,17 @@ fn export(app: &AppHandle, include_usage: bool) -> Result<Vec<u8>, String> {
         &serde_json::to_vec(&metadata).map_err(|e| e.to_string())?,
         &mut budget,
     )?;
+    if scope == Scope::Preferences {
+        return Ok(zip.finish().map_err(|e| e.to_string())?.into_inner());
+    }
     for name in [PRESETS, DRAFT] {
         let path = config_dir(app).join(name);
-        if path.exists() {
-            add(
-                &mut zip,
-                name,
-                &bounded_read(&path, MAX_ENTRY_BYTES)?,
-                &mut budget,
-            )?;
+        if path.try_exists().map_err(|e| e.to_string())? {
+            let meta = fs::symlink_metadata(&path).map_err(|e| e.to_string())?;
+            if !is_regular_entry(&meta) || !meta.is_file() {
+                return Err("Unsafe workshop file".into());
+            }
+            add(&mut zip, name, &workshop_bytes(name, &path)?, &mut budget)?;
         }
     }
     if include_usage {
@@ -152,8 +163,9 @@ fn export(app: &AppHandle, include_usage: bool) -> Result<Vec<u8>, String> {
             &mut budget,
         )?;
     }
-    let root = skin_directory_path(app, &settings);
-    if root.exists() {
+    // Restores only add new packs, never overwrite installed ones.
+    let root = skin_directory_path(app, settings);
+    if scope == Scope::User && root.try_exists().map_err(|e| e.to_string())? {
         for entry in fs::read_dir(checked_directory(&root)?).map_err(|e| e.to_string())? {
             let pack = entry.map_err(|e| e.to_string())?.path();
             let Some(manifest) = read_manifest(&pack) else {
@@ -161,6 +173,9 @@ fn export(app: &AppHandle, include_usage: bool) -> Result<Vec<u8>, String> {
             };
             let name = sanitize_pack_id(&manifest.pack_id).ok_or("Invalid pack ID")?;
             for relative in pack_files(&pack)? {
+                if !portable_asset(&relative) {
+                    continue;
+                }
                 let zip_name = format!(
                     "packs/{name}/{}",
                     relative.to_string_lossy().replace('\\', "/")
@@ -179,6 +194,83 @@ fn export(app: &AppHandle, include_usage: bool) -> Result<Vec<u8>, String> {
         return Err("Backup file is too large".into());
     }
     Ok(bytes)
+}
+
+// Project only the fields persisted by workshopAppearance / CustomPreset.
+// Older drafts may have been saved with extra machine-local preferences.
+fn workshop_bytes(name: &str, path: &Path) -> Result<Vec<u8>, String> {
+    use serde_json::Value;
+    let mut value: Value =
+        serde_json::from_slice(&bounded_read(path, 2 * 1024 * 1024)?).map_err(|e| e.to_string())?;
+    let sanitize = |item: &mut Value| -> Result<(), String> {
+        if !item["slots"].is_object()
+            || (name == PRESETS && (!item["name"].is_string() || !item["presetId"].is_string()))
+        {
+            return Err("Invalid workshop appearance".into());
+        }
+        serde_json::from_value::<AppSettings>(item.clone()).map_err(|e| e.to_string())?;
+        let fields = item.as_object_mut().ok_or("Expected workshop object")?;
+        fields.retain(|key, _| {
+            matches!(
+                key.as_str(),
+                "presetId"
+                    | "name"
+                    | "activePreset"
+                    | "scale"
+                    | "opacity"
+                    | "fpsCap"
+                    | "bodyVariant"
+                    | "posture"
+                    | "keyboardScale"
+                    | "mouseScale"
+                    | "slots"
+                    | "tints"
+                    | "keyboardLayout"
+                    | "cameraPreset"
+            )
+        });
+        if let Some(slots) = fields.get_mut("slots").and_then(Value::as_object_mut) {
+            slots.retain(|key, _| {
+                matches!(
+                    key.as_str(),
+                    "bodyFinish" | "shell" | "face" | "headwear" | "eyewear" | "keyboard"
+                )
+            });
+        }
+        Ok(())
+    };
+    if name == PRESETS {
+        for item in value.as_array_mut().ok_or("Expected workshop presets")? {
+            sanitize(item)?;
+        }
+    } else if !value.is_null() {
+        sanitize(&mut value)?;
+    }
+    serde_json::to_vec(&value).map_err(|e| e.to_string())
+}
+
+fn portable_asset(path: &Path) -> bool {
+    if path
+        .components()
+        .any(|c| c.as_os_str().to_string_lossy().starts_with('.'))
+    {
+        return false;
+    }
+    match path
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase()
+        .as_str()
+    {
+        "json" => {
+            path == Path::new("manifest.json")
+                || path.starts_with("parts")
+                || path.starts_with("presets")
+        }
+        "png" | "webp" | "jpg" | "jpeg" | "glb" | "wav" | "ogg" | "mp3" => true,
+        _ => false,
+    }
 }
 
 fn unpack(bytes: &[u8], dir: &Path) -> Result<Metadata, String> {
@@ -222,31 +314,30 @@ fn unpack(bytes: &[u8], dir: &Path) -> Result<Metadata, String> {
             .and_then(|mut file| file.write_all(&content))
             .map_err(|e| e.to_string())?;
     }
-    let metadata: Metadata =
+    let value: serde_json::Value =
         serde_json::from_slice(&bounded_read(&dir.join(SETTINGS), MAX_ENTRY_BYTES)?)
             .map_err(|e| e.to_string())?;
+    if !value["settings"]["scale"].is_number() || !value["settings"]["activePreset"].is_string() {
+        return Err("Incomplete settings backup".into());
+    }
+    let metadata: Metadata = serde_json::from_value(value).map_err(|e| e.to_string())?;
     if metadata.version != 1 {
         return Err("Unsupported backup format".into());
     }
-    for (name, valid) in [
-        (
-            PRESETS,
-            serde_json::Value::is_array as fn(&serde_json::Value) -> bool,
-        ),
-        (DRAFT, |value: &serde_json::Value| {
-            value.is_object() || value.is_null()
-        }),
-    ] {
-        if dir.join(name).exists() {
-            let value = serde_json::from_slice(&bounded_read(&dir.join(name), MAX_ENTRY_BYTES)?)
-                .map_err(|e| e.to_string())?;
-            if !valid(&value) {
-                return Err("Invalid workshop backup data".into());
-            }
+    for name in [PRESETS, DRAFT] {
+        let path = dir.join(name);
+        if path.exists() {
+            let bytes = workshop_bytes(name, &path)?;
+            fs::write(path, bytes).map_err(|e| e.to_string())?;
         }
     }
     if dir.join(USAGE).exists() {
-        Usage::validate_backup(&bounded_read(&dir.join(USAGE), MAX_ENTRY_BYTES)?)?;
+        let bytes = bounded_read(&dir.join(USAGE), MAX_ENTRY_BYTES)?;
+        let usage: serde_json::Value = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+        if !usage["days"].is_object() || !usage["enabled"].is_boolean() {
+            return Err("Incomplete usage backup".into());
+        }
+        Usage::validate_backup(&bytes)?;
     }
     Ok(metadata)
 }
@@ -331,12 +422,22 @@ pub async fn export_user_backup(
     window: WebviewWindow,
     app: AppHandle,
     include_usage: bool,
+    preferences_only: Option<bool>,
 ) -> Result<bool, String> {
     let Some(path) = choose_file(&window, true).await? else {
         return Ok(false);
     };
     tauri::async_runtime::spawn_blocking(move || {
-        let bytes = export(&app, include_usage)?;
+        let state = app.state::<AppState>();
+        let settings = state.settings.lock().map_err(|e| e.to_string())?;
+        let data = app.state::<super::user_data::WorkshopData>();
+        let _data_guard = data.0.lock().map_err(|e| e.to_string())?;
+        let scope = if preferences_only.unwrap_or(false) {
+            Scope::Preferences
+        } else {
+            Scope::User
+        };
+        let bytes = export(&app, &settings, scope, include_usage)?;
         // A sibling staging file preserves an existing backup if writing fails.
         crate::config::write_atomic(&path, &bytes)?;
         Ok(true)
@@ -421,6 +522,9 @@ pub async fn restore_user_backup(window: WebviewWindow, app: AppHandle) -> Resul
         let mut replacement = portable(metadata.settings);
         // Consent to system audio capture stays local to this installation.
         replacement.audio_beat = settings.audio_beat;
+        replacement.global_input_enabled = settings.global_input_enabled;
+        replacement.privacy_password_guard = settings.privacy_password_guard;
+        replacement.onboarding_completed = settings.onboarding_completed;
         replacement.x = settings.x;
         replacement.y = settings.y;
         replacement.display_id = settings.display_id.clone();
@@ -432,6 +536,24 @@ pub async fn restore_user_backup(window: WebviewWindow, app: AppHandle) -> Resul
         if !inspect_packs(&packs, &root, true)?.1.is_empty() {
             return Err("A pack in the backup conflicts with an installed skin".into());
         }
+        // Keep one portable, re-importable snapshot. Fail closed before changing any files.
+        let snapshot_scope = if [PRESETS, DRAFT, USAGE]
+            .iter()
+            .any(|name| temp.path().join(name).exists())
+        {
+            Scope::BeforeRestore
+        } else {
+            Scope::Preferences
+        };
+        let snapshot = export(
+            &app,
+            &settings,
+            snapshot_scope,
+            temp.path().join(USAGE).exists(),
+        )?;
+        let check = TemporaryDirectory::create(&config)?;
+        unpack(&snapshot, check.path())?;
+        crate::config::write_atomic(&config.join("before-restore.taengbackup"), &snapshot)?;
         let mut previous = Vec::new();
         let commit = || {
             let result = (|| {
@@ -542,6 +664,37 @@ mod tests {
         assert!(!restored.settings.audio_beat);
         assert!(!restored.settings.cursor_enabled);
         assert!(temp.path().join(USAGE).is_file());
+    }
+
+    #[test]
+    fn workshop_export_strips_machine_data_and_rejects_invalid_presets() {
+        let temp = TemporaryDirectory::create(&std::env::temp_dir()).unwrap();
+        let file = temp.path().join(DRAFT);
+        fs::write(&file, br#"{"skinDirectory":"secret","slots":{"face":"ok","token":"secret"},"password":"secret"}"#).unwrap();
+        let bytes = workshop_bytes(DRAFT, &file).unwrap();
+        assert_eq!(
+            String::from_utf8(bytes).unwrap(),
+            r#"{"slots":{"face":"ok"}}"#
+        );
+        fs::write(&file, b"[{}]").unwrap();
+        assert!(workshop_bytes(PRESETS, &file).is_err());
+    }
+
+    #[test]
+    fn excludes_unrelated_pack_files() {
+        for name in ["manifest.json", "parts/a/model.glb", "presets/blue.json"] {
+            assert!(portable_asset(Path::new(name)));
+        }
+        for name in [
+            "token.json",
+            ".git/config",
+            ".private/key.png",
+            "cursor.log",
+            "secret.pem",
+            "update.exe",
+        ] {
+            assert!(!portable_asset(Path::new(name)));
+        }
     }
 
     #[test]

@@ -420,7 +420,7 @@ mod windows {
         Ok((File::from(pipe), parent))
     }
 
-    fn elevated_webview_directory() -> io::Result<PathBuf> {
+    fn local_root() -> io::Result<PathBuf> {
         let mut raw_path = ptr::null_mut();
         let result = unsafe {
             SHGetKnownFolderPath(&FOLDERID_LocalAppData, 0, ptr::null_mut(), &mut raw_path)
@@ -441,14 +441,13 @@ mod windows {
             CoTaskMemFree(raw_path.cast());
             path
         };
-        Ok(PathBuf::from(path)
-            .join("com.taenggeu.pet")
-            .join("WebView2-Administrator"))
+        Ok(PathBuf::from(path).join("com.taenggeu.pet"))
     }
 
     pub(crate) fn prepare_startup() -> Result<(), String> {
         let mut args = std::env::args_os().skip(1);
         let handoff = args.next().is_some_and(|arg| arg == HANDOFF_FLAG);
+        let root = local_root().map_err(|error| error.to_string())?;
         let elevated = is_elevated();
         if handoff && !matches!(elevated, Ok(true)) {
             return Err("The restart did not start with administrator privileges".into());
@@ -456,11 +455,14 @@ mod windows {
         if matches!(elevated, Ok(true)) {
             // Run from main before Tauri creates any threads or WebViews. Settings and
             // packs still use Tauri's original per-user app-data directories.
-            let path = elevated_webview_directory().map_err(|error| error.to_string())?;
+            let path = root.join("WebView2-Administrator");
             std::env::set_var("WEBVIEW2_USER_DATA_FOLDER", path);
         }
         if !handoff {
-            return Ok(());
+            if std::env::args_os().nth(1).as_deref() == Some(OsStr::new("--restore-cursors-for-uninstall")) {
+                return Ok(());
+            }
+            return crate::windows_instance::claim(&root, false);
         }
         let pid = args
             .next()
@@ -473,6 +475,7 @@ mod windows {
             return Err("Invalid elevation handoff arguments".into());
         };
         let (mut pipe, parent) = open_parent_pipe(pid, nonce).map_err(|error| error.to_string())?;
+        crate::windows_instance::claim(&root, true)?;
         let (ready_tx, ready_rx) = mpsc::sync_channel(1);
         *STARTUP_READY.lock().expect("startup readiness lock") = Some(ready_tx);
         thread::spawn(move || {
