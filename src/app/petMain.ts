@@ -205,6 +205,7 @@ async function bootstrap(): Promise<void> {
     label: string,
     options?: { vk?: number; comboKey?: string; isChord?: boolean },
   ) => {
+    if (scene.hatch) return;
     const now = performance.now();
     const comboKey = options?.comboKey ?? `${kind}:${label}`;
 
@@ -324,6 +325,10 @@ async function bootstrap(): Promise<void> {
   const quiet = () => privacyActive || powerSaveActive || forcedPreview === 'privacy' || document.hidden;
   const muted = async () => isTauriRuntime && invoke<boolean>('reminders_muted');
   const scene = await createStage(stageHost, { orbit: !isTauriRuntime, soundPreferences: true });
+  // The scene starts rendering before settings and native permissions finish loading.
+  if (!settings.onboardingCompleted) {
+    scene.hatch = { phase: 'whole', gift: false, start: performance.now(), reduced: matchMedia('(prefers-reduced-motion: reduce)').matches };
+  }
   scene.setStrokingEnabled(true);
   await scene.applySettings(settings);
   if (settings.customCameraOrbit) scene.setCameraOrbit(settings.customCameraOrbit, true);
@@ -561,7 +566,7 @@ async function bootstrap(): Promise<void> {
     if (revision === eventRevision) await applySettings(next);
   };
   const welcome = mountWelcome(stageHost, scene, () => settings, key => translate(key),
-    patch => runAction(() => applyPreferences(patch)), target => runAction(() => openSettings(target)), currentPerms.platform);
+    patch => runAction(() => applyPreferences(patch)), target => runAction(() => openSettings(target)), currentPerms.platform, clearFeedback);
   const togglePosture = () => applyPreferences({ posture: nextPosture(settings.posture) });
 
   function setPrivacy(active: boolean): void {

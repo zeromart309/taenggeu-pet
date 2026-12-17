@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { PetStateSnapshot } from '../../state/petStateMachine';
 
-type Kind = 'heart' | 'sparkle' | 'sleep' | 'key' | 'anger' | 'note' | 'warmNote' | 'glint';
+type Kind = 'heart' | 'sparkle' | 'sleep' | 'key' | 'desk' | 'anger' | 'note' | 'warmNote' | 'glint';
 
 const noteShapes = ['quarter', 'eighth', 'pair', 'sixteenths'] as const;
 type NoteShape = typeof noteShapes[number];
@@ -135,7 +135,7 @@ export class ParticleFx {
   }
 
   private inputSparkle({ x, y, z }: THREE.Vector3, offsetX = 0): void {
-    this.spawn('key', x + offsetX, y + .10, z, .38, .14);
+    this.spawn('desk', x + offsetX, y + .10, z, .38, .14);
   }
 
   wheel(anchor: THREE.Object3D | null): void {
@@ -161,7 +161,7 @@ export class ParticleFx {
       this.lastShape = (this.lastShape + 1 + Math.floor(Math.random() * count)) % choices.length;
       p.sprite.material.map = choices[this.lastShape];
     } else {
-      p.sprite.material.map = this.textures[kind];
+      p.sprite.material.map = this.textures[kind === 'desk' ? 'key' : kind];
     }
     p.sprite.material.rotation = 0;
     p.sprite.material.opacity = 0;
@@ -170,7 +170,7 @@ export class ParticleFx {
     p.sprite.visible = true;
   }
 
-  step(dt: number, snap: PetStateSnapshot, crown: THREE.Vector3): void {
+  step(dt: number, snap: PetStateSnapshot, crown: THREE.Vector3, hideDesk = false): void {
     if (snap.state !== this.state) {
       this.state = snap.state;
       this.cooldown = 0;
@@ -219,7 +219,7 @@ export class ParticleFx {
       this.spawn('sleep', crown.x + .18, crown.y - .02, crown.z + .14, 1.9, .24);
       this.cooldown = .9;
     }
-    if (this.pendingKey && snap.state === 'typing' && this.keyCooldown <= 0) {
+    if (!hideDesk && this.pendingKey && snap.state === 'typing' && this.keyCooldown <= 0) {
       this.inputSparkle(this.pendingKey, snap.activeSide * .045);
       this.keyCooldown = .075;
     }
@@ -228,7 +228,7 @@ export class ParticleFx {
       if (!p.sprite.visible) continue;
       p.age += dt;
       const progress = p.age / p.life;
-      if (progress >= 1 || snap.state === 'privacy' || (p.kind === 'sleep' && snap.state !== 'sleep')
+      if ((hideDesk && p.kind === 'desk') || progress >= 1 || snap.state === 'privacy' || (p.kind === 'sleep' && snap.state !== 'sleep')
           || (p.kind === 'note' && (beat < 0 || warm))
           || ((p.kind === 'warmNote' || p.kind === 'glint') && (beat < 0 || !warm))
           || (p.kind === 'anger' && snap.moodOverride !== 'grumpy')

@@ -39,6 +39,7 @@ export interface TaenggeuStage {
   welcomePosition?: NonNullable<TaenggeuStage['focusHud']>['position'];
   onHeadStroke?: () => void;
   hatch?: { phase: import('./scene/HatchShell').HatchPhase; gift: boolean; start: number; reduced: boolean };
+  revealDesk?(reduced: boolean): void;
   playShellTap(): void;
   getDomElement(): HTMLCanvasElement;
   hitTestInteractive(clientX: number, clientY: number): InteractiveHitResult;

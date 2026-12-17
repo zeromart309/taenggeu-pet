@@ -3,6 +3,7 @@ import { MusicCadence } from './MusicCadence';
 import { FocusBase } from './FocusBase';
 import { getCameraPresetSpec, type CameraOrbit } from '../cameraPresets';
 import { PET_BASE_SCALE } from '../stage';
+import { HatchDesk } from './hatchDesk';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -36,6 +37,7 @@ export class TaenggeuScene implements TaenggeuStage {
   private readonly resizeObserver: ResizeObserver | null = null;
   private readonly isOrbitStage: boolean;
   private readonly loader = new GLTFLoader();
+  private readonly desk = new HatchDesk();
   private readonly keyboard: KeyboardStage;
   private privacyRenderPending = false;
   private readonly particles = new ParticleFx();
@@ -160,7 +162,8 @@ export class TaenggeuScene implements TaenggeuStage {
 
     this.characterSlot.position.set(0, 0, -0.18);
     this.scene.add(this.characterSlot);
-    this.scene.add(this.keyboard.group, this.particles.group);
+    this.desk.add(this.keyboard.group);
+    this.scene.add(this.desk, this.particles.group);
     this.renderer.domElement.addEventListener('pointermove', this.onLocalPointer);
     this.renderer.domElement.addEventListener('pointerleave', this.resetPointer);
     this.renderer.domElement.addEventListener('pointerdown', this.onLocalMouseDown);
@@ -679,6 +682,10 @@ export class TaenggeuScene implements TaenggeuStage {
     }
     const { phase, start, reduced } = this.hatch;
     root.visible = this.shell.update(phase, (now - start) / 1000, reduced, lift, this.hatch.gift);
+  }
+
+  public revealDesk(reduced: boolean): void {
+    this.desk.reveal(performance.now(), reduced);
   }
 
   public playShellTap(): void {
@@ -1280,7 +1287,7 @@ export class TaenggeuScene implements TaenggeuStage {
       }
 
       this.crownAnchor?.getWorldPosition(this.crown);
-      this.particles.step(dt, snap, this.crown);
+      this.particles.step(dt, snap, this.crown, !!this.hatch);
       this.stepOrbit(dt);
       this.controls?.update();
       if (this.focusHud && this.activeModelRoot && !isPrivacy) {
@@ -1294,7 +1301,7 @@ export class TaenggeuScene implements TaenggeuStage {
         this.focusBase.mesh.visible = false;
       }
       this.updateHatch(now, snap.lift);
-      this.renderer.render(this.scene, this.camera);
+      this.desk.renderFrame(!!this.hatch, now, () => this.renderer.render(this.scene, this.camera));
       if (this.focusHud || this.welcomePosition) this.projectFocusFrame();
     };
     this.rafId = requestAnimationFrame(tick);

@@ -9,7 +9,7 @@ type Step = 'welcomeTap' | 'welcomeHi' | 'welcomeDrag' | 'welcomePet' | 'welcome
 
 export function mountWelcome(host: HTMLElement, scene: TaenggeuStage, settings: () => AppSettings,
   t: (key: string) => string, save: (patch: PreferencesPatch) => Promise<void>,
-  open: (target?: SettingsDestination) => Promise<void>, platform: string) {
+  open: (target?: SettingsDestination) => Promise<void>, platform: string, clearFeedback: () => void) {
   const root = document.createElement('div');
   root.className = 'welcome';
   root.innerHTML = `
@@ -128,6 +128,7 @@ export function mountWelcome(host: HTMLElement, scene: TaenggeuStage, settings: 
     clearTimeout(timer);
     timer = 0;
     if (!next || next === 'welcomeTap') canvas.style.translate = '';
+    if (next === 'welcomeDrag' && step === 'welcomeHi') scene.revealDesk?.(reduced.matches);
     step = next;
     render();
   }
@@ -141,6 +142,7 @@ export function mountWelcome(host: HTMLElement, scene: TaenggeuStage, settings: 
   }
 
   function replay() {
+    clearFeedback();
     taps = 0;
     replied = false;
     const current = ++run;
