@@ -1,58 +1,15 @@
+import { gingerbread } from './Gingerbread';
 import * as THREE from 'three';
 import type { HatchPhase } from './HatchShell';
 
 type Point = (latitude: number, angle: number, padding: number) => number[];
 const smooth = THREE.MathUtils.smoothstep;
 
-// One repeat of a two-colour stranded knit. Each cell is a pair of yarn legs.
-function knit() {
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 256;
-  const ctx = canvas.getContext('2d')!;
-  const pattern = [
-    '###############',
-    '...............',
-    '.......#.......',
-    '....#..#..#....',
-    '.....#.#.#.....',
-    '......###......',
-    '.#..#######..#.',
-    '......###......',
-    '.....#.#.#.....',
-    '....#..#..#....',
-    '.......#.......',
-    '...............',
-    '###############',
-  ];
-  ctx.scale(256 / 15, 256 / pattern.length);
-  ctx.fillStyle = '#800d26';
-  ctx.fillRect(0, 0, 15, pattern.length);
-  ctx.lineCap = 'round';
-  pattern.forEach((line, y) => [...line].forEach((cell, x) => {
-    const white = cell === '#';
-    ctx.fillStyle = white ? '#ffedcd' : '#ab122d';
-    ctx.fillRect(x, y, 1.03, 1.03);
-    for (const side of [-1, 1]) {
-      ctx.strokeStyle = white ? '#fffdf1' : side > 0 ? '#d32a40' : '#bb1931';
-      ctx.lineWidth = .35;
-      ctx.beginPath();
-      ctx.moveTo(x + .5 + side * .29, y + .16);
-      ctx.lineTo(x + .5 + side * .06, y + .84);
-      ctx.stroke();
-    }
-  }));
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.wrapS = THREE.RepeatWrapping;
-  texture.repeat.x = 12;
-  return texture;
-}
-
 // Sample the same elliptical rings as the shell, including the bow's folds.
 // Padding lifts each strip along the body profile rather than toward the camera.
-export function giftWrap(point: Point) {
+export function giftWrap(point: Point, shadowMap: THREE.Texture) {
   const group = new THREE.Group();
-  const satin = new THREE.MeshStandardMaterial({ color: 0x97102b, roughness: .91, vertexColors: true, side: THREE.DoubleSide });
+  const satin = new THREE.MeshStandardMaterial({ color: 0x980c23, roughness: .91, vertexColors: true, side: THREE.DoubleSide });
   const pine = new THREE.MeshStandardMaterial({ color: 0x176049, roughness: .82, side: THREE.DoubleSide });
   const knotMaterial = satin.clone();
   knotMaterial.vertexColors = false;
@@ -64,7 +21,7 @@ export function giftWrap(point: Point) {
   group.add(knot);
 
   const velvet = satin.color.clone();
-  const trim = new THREE.Color(0xffbf48);
+  const trim = new THREE.Color(0xe14748);
   satin.color.setHex(0xffffff);
   function strip(steps: number, material: THREE.MeshStandardMaterial,
     sample: (u: number, v: number) => number[]) {
@@ -90,7 +47,7 @@ export function giftWrap(point: Point) {
     group.add(mesh);
     return mesh;
   }
-  strip(128, satin, (u, v) => point(.74 + .039 * v, angle + u * Math.PI * 2, .075 + .009 * (1 - v * v)));
+
   const loops = new THREE.Group();
   group.add(loops);
   for (const side of [-1, 1]) {
@@ -119,7 +76,7 @@ export function giftWrap(point: Point) {
   const dark = new THREE.MeshStandardMaterial({ color: 0x64300c });
   const berry = new THREE.MeshStandardMaterial({ color: 0xdb1026, roughness: .27 });
   const fleece = new THREE.MeshStandardMaterial({ color: 0xfff6df, roughness: 1 });
-  const yarn = new THREE.MeshStandardMaterial({ map: knit(), side: THREE.DoubleSide });
+  const village = gingerbread(shadowMap);
   const sphere = new THREE.SphereGeometry(1, 20, 14);
   function ball<T extends THREE.Material>(parent: THREE.Object3D, mat: T, pos: number[], radius: number) {
     const mesh = new THREE.Mesh(sphere, mat);
@@ -151,11 +108,33 @@ export function giftWrap(point: Point) {
   }
 
   const cuff = new THREE.Group();
-  const band = strip(192, yarn, (u,v) => point(.252 + .079*v, u*Math.PI*2, .079 + .009*(1-v*v)));
-  const uv: number[] = [];
-  for (let i = 0; i <= 192; i++) for (let j = 0; j <= 8; j++) uv.push(i/192, j/8);
-  band.geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  cuff.add(band);
+  const filigree = gold.clone();
+  for (const [y,width] of [[.18,.006],[.204,.003],[.318,.005]]) {
+    cuff.add(strip(160, filigree, (u,v) => point(y + width*v, u*Math.PI*2, .073)));
+  }
+  strip(160, gold, (u,v) => point(.745+.006*v,u*Math.PI*2,.074));
+  // Paired sprays following a scalloped bough around the porcelain.
+  const sprig = (a: number) => .696 + .037*Math.cos(6*(a-angle));
+  strip(192,pine,(u,v) => point(sprig(u*Math.PI*2)+.011*v,u*Math.PI*2,.081));
+  const needles = new THREE.InstancedMesh(sphere,pine,192);
+  const leaf = new THREE.Object3D();
+  for (let i=0; i<96; i++) {
+    const a = angle + i*Math.PI/48;
+    for (const side of [-1,1]) {
+      const start = new THREE.Vector3().fromArray(point(sprig(a),a,.086));
+      const end = new THREE.Vector3().fromArray(point(sprig(a+.102)+side*.034,a+.102,.108));
+      leaf.position.lerpVectors(start,end,.5);
+      leaf.scale.set(.011*height,.009*height,start.distanceTo(end)*.64);
+      leaf.lookAt(end);
+      leaf.updateMatrix();
+      needles.setMatrixAt(2*i+(side+1)/2,leaf.matrix);
+    }
+    if (i%8 === 0) {
+      ball(group,i%16 ? berry : gold,point(sprig(a),a,.135),.021);
+      ball(cuff,filigree,point(.26,a,.084),.014);
+    }
+  }
+  group.add(needles);
 
   const wire = (a: number, pad: number) => point(.38 - .023*Math.cos(6*a), a, pad);
   const cord = pine.clone();
@@ -220,12 +199,18 @@ export function giftWrap(point: Point) {
   for (let i=0; i<26; i++) ball(snow, i%3 ? ice : fleece, [0,0,0], .009 + .005*(i%3));
   const fades = [satin, gold, dark, berry, pine, knotMaterial];
 
-  const cuffMaterials = [yarn, cord, ...bulbs.map(b => b.material)];
+  const cuffMaterials = [filigree, cord, ...bulbs.map(b => b.material)];
   return {
-    group, cuff, hat, snow,
+    group, cuff, hat, snow, floor: village.floor, height,
     update(phase: HatchPhase, t: number, gift: boolean, reduced: boolean) {
       const open = phase === 'open';
       const fade = open ? 1 - smooth(t, .68, 1.16) : 1;
+      const remaining = open ? 1 - smooth(t, .96, 1.52) : 1;
+      village.floor.visible = gift && remaining > 0;
+      for (const mat of village.materials) {
+        mat.opacity = remaining;
+        mat.transparent = mat === village.contact || mat === village.glow || remaining < 1;
+      }
       cuff.visible = gift && fade > 0;
       for (const mat of cuffMaterials) {
         mat.opacity = fade;
@@ -264,19 +249,20 @@ export function giftWrap(point: Point) {
     },
     dispose() {
       const resources = new Set<THREE.BufferGeometry | THREE.Material>();
-      for (const root of [group, cuff, hat, snow]) {
+      for (const root of [group, cuff, hat, snow, village.floor]) {
         root.removeFromParent();
         root.traverse(mesh => {
           if (mesh instanceof THREE.Mesh) {
+            if (mesh instanceof THREE.InstancedMesh) mesh.dispose();
             resources.add(mesh.geometry);
             resources.add(mesh.material);
           }
         });
       }
-      wool.dispose();
+      village.stripe.dispose();
       halo.map?.dispose();
       halo.dispose();
-      yarn.map?.dispose();
+
       resources.forEach(resource => resource.dispose());
     },
   };

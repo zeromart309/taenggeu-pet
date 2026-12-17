@@ -145,13 +145,13 @@ export class HatchShell {
 
   get wearingHat() { return !!this.wrap?.hat.visible; }
 
-  update(phase: HatchPhase, elapsed: number, reduced: boolean, lift: number, gift = false) {
+  update(phase: HatchPhase, elapsed: number, reduced: boolean, lift: number, camera: THREE.Camera, gift = false) {
     this.body.updateWorldMatrix(true, false);
     this.group.matrix.copy(this.body.matrixWorld);
     this.group.matrixWorldNeedsUpdate = true;
     const t = reduced ? 2 : Math.max(0, elapsed);
     const open = phase === 'open';
-    if (gift && !this.wrap) this.wrap = giftWrap(this.point);
+    if (gift && !this.wrap) this.wrap = giftWrap(this.point, this.shadow.material.map!);
     if (this.wrap) {
       const { cuff, hat, snow } = this.wrap;
       const lower = open || phase === 'crack' ? this.cup : this.whole;
@@ -183,7 +183,9 @@ export class HatchShell {
     this.cup.scale.x = this.cup.scale.z = 1 + .035 * drop;
     for (const mesh of [this.whole, this.lid, this.cup]) {
       const material = mesh.material;
-      material.color.copy(this.source.color).lerp(this.ivory, mesh === this.cup ? .35 : .63);
+      if (gift) material.color.copy(this.ivory);
+      else material.color.copy(this.source.color).lerp(this.ivory, mesh === this.cup ? .35 : .63);
+      material.roughness = gift ? .23 : this.source.roughness;
       material.emissive.setHex(0xffc458);
       material.emissiveIntensity = flash * (gift ? .3 : .09);
       material.opacity = !open ? 1 : 1 - (mesh === this.lid ? smooth(t, .13, .49) : smooth(t, .68, 1.16));
@@ -194,6 +196,16 @@ export class HatchShell {
     this.shadow.position.setFromMatrixPosition(this.group.matrix);
     this.shadow.position.y = .001;
     this.shadow.scale.setScalar(this.group.matrix.getMaxScaleOnAxis());
+    if (gift && this.wrap) {
+      const { floor, height } = this.wrap;
+      if (!floor.parent) this.group.parent?.add(floor);
+      floor.position.copy(this.shadow.position);
+      floor.scale.setScalar(height * this.shadow.scale.x);
+      // Keep the foreground clear for the bottom guide in steep overhead views.
+      const view = camera.matrixWorld.elements;
+      floor.rotation.y = Math.atan2(view[8], view[10]);
+      floor.translateZ(-.52 * floor.scale.z * smooth(view[9], .32, .79));
+    }
     this.shadow.material.opacity = this.cup.material.opacity * (1 - pulse * .36);
     this.chipMaterial.color.copy(this.source.color);
     this.chips.forEach((chip, i) => {

@@ -681,7 +681,7 @@ export class TaenggeuScene implements TaenggeuStage {
       this.scene.add(this.shell.group, this.shell.shadow);
     }
     const { phase, start, reduced } = this.hatch;
-    root.visible = this.shell.update(phase, (now - start) / 1000, reduced, lift, this.hatch.gift);
+    root.visible = this.shell.update(phase, (now - start) / 1000, reduced, lift, this.camera, this.hatch.gift);
   }
 
   public revealDesk(reduced: boolean): void {
