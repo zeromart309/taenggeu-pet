@@ -274,7 +274,7 @@ async fn start_pet_drag(
             "posAfter": pos_after,
         }),
     );
-    Ok(true)
+    Ok(pos_after.is_some() && pos_before != pos_after)
 }
 
 #[tauri::command]

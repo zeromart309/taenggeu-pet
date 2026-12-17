@@ -4,6 +4,14 @@ import { createTranslator, type Language } from './index';
 // Columns follow the language order used to build the dictionaries below.
 const copy = {
   ...cameraCopy,
+  replayWelcome: ["重播开箱与引导", "Replay unboxing & tour", "개봉과 안내 다시 보기", "開封とガイドをもう一度"],
+  welcomeSkip: ["跳过", "Skip", "건너뛰기", "スキップ"],
+  welcomeTap: ["轻轻敲敲蛋壳，唤醒你的专属泰蛋", "Tap the shell to wake your Taenggeu", "껍질을 톡톡 두드려 나만의 탱구를 깨워 주세요", "殻を軽くたたいて、あなただけのテングを起こそう"],
+  welcomeHi: ["初次见面，以后请多关照！", "Hi! I’m happy to be here with you!", "처음 뵙겠습니다! 잘 부탁드려요!", "はじめまして、これからよろしくね！"],
+  welcomeDrag: ["拖一拖泰蛋，挪个舒服的位置", "Drag Taenggeu to a cozy spot", "탱구를 편한 곳으로 끌어 주세요", "テングを居心地のいい場所にドラッグしよう"],
+  welcomePet: ["松开鼠标，在泰蛋头顶来回搓一搓", "Move back and forth over my head without clicking", "클릭하지 말고 머리를 좌우로 쓰다듬어 주세요", "クリックせずに頭を左右になでてね"],
+  welcomeMenu: ["右键点泰蛋，打开快捷菜单", "Right-click Taenggeu for the quick menu", "탱구를 우클릭해 빠른 메뉴를 열어 보세요", "テングを右クリックしてメニューを開こう"],
+  welcomeSettings: ["打开设置", "Open settings", "설정 열기", "設定を開く"],
   "mediaPrevious": ["上一首", "Previous track", "이전 곡", "前の曲"],
   "mediaPause": ["暂停", "Pause", "일시 정지", "一時停止"],
   "mediaPlay": ["播放", "Play", "재생", "再生"],

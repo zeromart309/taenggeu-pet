@@ -882,6 +882,11 @@ async function bootstrap(): Promise<void> {
     void syncCollection();
   }
 
+  document.getElementById('replay-welcome')!.onclick = () => {
+    change('onboardingCompleted', false);
+    localStorage.setItem('taenggeu.replayWelcome', String(Date.now()));
+  };
+
   if (isTauriRuntime) {
     bindMaintenance();
     bindCursorControls();

@@ -12,6 +12,7 @@ interface Preview {
   stageHost: HTMLElement;
   scene: TaenggeuStage;
   focus: ReturnType<typeof mountFocusPet>;
+  replayWelcome(): void;
   settings(): AppSettings;
   applyPresetById(id: string): Promise<void>;
   applyPreferences(patch: PreferencesPatch): Promise<void>;
@@ -81,6 +82,7 @@ export function mountWorkbench(app: Preview) {
       () => app.applyPreferences({ posture }), () => settings().posture === posture);
   }
   button(tools, '复位视角', () => scene.resetCameraView());
+  button(tools, '重播开箱与引导', () => { prepare(); app.replayWelcome(); });
   tools.append(...tools.querySelectorAll('a'));
   // Panel input must not trigger the desktop mouse or interrupt idle gestures.
   for (const area of [tools, panel, toggle]) {

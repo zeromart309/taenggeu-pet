@@ -1,0 +1,112 @@
+.wrapped canvas { visibility: hidden; }
+.welcome {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 12;
+  color: #754622;
+  font: 600 13px/1.45 var(--font-sans);
+}
+.welcome [hidden] { display: none !important; }
+.welcome .welcome-card {
+  position: absolute;
+  pointer-events: auto;
+  width: min(194px, 100% - 14px);
+  padding: 9px 13px 12px;
+  background: linear-gradient(145deg, #fffefa, #fff2cf);
+  border: 1px solid #f2c783;
+  border-radius: 19px;
+  box-shadow: inset 0 0 0 3px #fffaf0, 0 5px 15px #9c611824;
+  text-align: start;
+  text-wrap: pretty;
+}
+.welcome-card div { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+.welcome-card strong { color: #935309; letter-spacing: .07em; }
+.welcome .welcome-card button {
+  background: #ffdc80;
+  border: none;
+  font: inherit;
+  padding: 3px 8px;
+  margin-top: 5px;
+  color: #754622;
+  border-radius: 14px;
+  cursor: pointer;
+}
+.welcome .welcome-card div button { background: transparent; margin: 0; font-size: 12px; min-height: 24px; }
+.welcome .welcome-card button[aria-pressed=false] { text-decoration: line-through; opacity: .68; }
+.welcome .welcome-card button[aria-pressed=true] { background: #ffdc80; }
+.welcome { container-type: size; }
+@container (height < 330px) {
+  .welcome .welcome-card { width: min(265px, 100% - 14px); padding: 5px 9px; font-size: 12px; }
+  .welcome .welcome-card div { margin-bottom: 0; }
+}
+.welcome .welcome-card button:hover { background: #ffc54a; }
+.welcome button.parcel {
+  position: absolute;
+  pointer-events: auto;
+  translate: -50% -50%;
+  aspect-ratio: 10 / 13;
+  cursor: pointer;
+  border: none;
+  padding: 0;
+  border-radius: 50%;
+  background: transparent;
+  box-shadow: none;
+  transform-origin: center bottom;
+  filter: drop-shadow(0 12px 10px #a6671626);
+}
+.welcome .shell {
+  display: block;
+  position: absolute;
+  inset: 0;
+  border-radius: 50% 50% 49% 49% / 60% 60% 40% 40%;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 8% 4% at 32% 19%, #fff, transparent),
+    radial-gradient(ellipse at 37% 32%, #fff 10%, #fff8dd 49%, #ffe3a6 69%, #e59b49);
+  border: 1px solid #f0c687;
+}
+.shell i, .shell i::before {
+  position: absolute;
+  inset: 0 42%;
+  background: linear-gradient(90deg, #e58a21, #ffca42 24%, #ffe583 55%, #f8a324);
+}
+.shell i::before { content: ''; inset: 52% -300% 36%; background: linear-gradient(#ffe890, #ffbb2d 55%, #e68116); }
+.shell b {
+  position: absolute;
+  top: 58%;
+  left: 50%;
+  translate: -50% -50%;
+  display: grid;
+  place-items: center;
+  width: 19%;
+  overflow: visible;
+  text-indent: 0;
+  font-size: 16px;
+  aspect-ratio: 1;
+  background: linear-gradient(140deg,#fff1a5,#ffbd31);
+  border: 2px solid #fff2ad;
+  color: #a95611;
+  border-radius: 50%;
+  box-shadow: 0 3px 8px #9b450c55;
+}
+.shell b::before, .shell b::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  right: 94%;
+  width: 133%;
+  height: 128%;
+  background: conic-gradient(from 235deg at right, #ffce4d, #fff39b, #ffa01c, #f78b13);
+  border-radius: 45% 75% 70% 40%;
+  border: 2px solid #ffdb6f;
+  box-shadow: 0 5px 7px #a7531744;
+}
+.shell b::after { right: auto; left: 94%; transform: scaleX(-1); }
+.shell svg { position: absolute; inset: 0; fill: none; stroke: #a26934; stroke-width: 1.4; stroke-linejoin: round; }
+.parcel[data-taps="0"] svg, .parcel[data-taps="1"] path + path { visibility: hidden; }
+.welcome button.parcel[style]::before { display: none; }
+.welcome .parcel:disabled { pointer-events: none; animation: unwrap .55s ease-in forwards; }
+@keyframes unwrap { to { transform: translateY(-55%) rotate(24deg); opacity: 0; } }
+.welcome-star { position: absolute; font-size: 24px; color: #ffb81e; text-shadow: 0 0 6px #fff7b9; }

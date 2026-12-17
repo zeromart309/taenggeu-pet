@@ -15,6 +15,7 @@ import type { CheckMenuItem, Menu, MenuItem } from '@tauri-apps/api/menu';
 import { bakeCursorPack, buildCursorPackSignature } from '../cursor/baker';
 import { createStage } from '../engine/createStage';
 import { CAMERA_PRESETS, normalizeCameraPreset } from '../engine/cameraPresets';
+import { mountWelcome } from './welcome';
 import { initDragDebug, logDragDebug } from './dragDebug';
 import {
   applyBuiltinPreset,
@@ -535,6 +536,7 @@ async function bootstrap(): Promise<void> {
     settings = next;
     void runAction(() => syncCursor(next));
     syncPresentation();
+    welcome.sync();
     refreshMusic();
     if (!menu.classList.contains('hidden')) positionMenu();
     updatePermissionBanner(currentPerms);
@@ -548,6 +550,8 @@ async function bootstrap(): Promise<void> {
     const next = await updatePreferences(patch);
     if (revision === eventRevision) await applySettings(next);
   };
+  const welcome = mountWelcome(stageHost, scene, () => settings, key => translate(key),
+    patch => runAction(() => applyPreferences(patch)), () => runAction(openSettings));
   const togglePosture = () => applyPreferences({ posture: nextPosture(settings.posture) });
 
   function setPrivacy(active: boolean): void {
@@ -682,6 +686,7 @@ async function bootstrap(): Promise<void> {
   }
 
   // Direct local interaction: left click pets Taenggeu; in Tauri drag repositions window
+  let draggingCharacter = false;
   let dragStartPos: { x: number; y: number } | null = null;
   let dragPointerId: number | null = null;
   let dragInProgress = false;
@@ -774,6 +779,7 @@ async function bootstrap(): Promise<void> {
     if (!hit.hit || dragInProgress || dragPointerId !== null) return;
 
     const now = performance.now();
+    draggingCharacter = hit.target === 'character';
     dragStartPos = { x: e.clientX, y: e.clientY };
     dragPointerId = e.pointerId;
     lastDragSample = { x: e.clientX, y: e.clientY, t: now };
@@ -828,7 +834,10 @@ async function bootstrap(): Promise<void> {
             pos,
             elapsedMs: Math.round(performance.now() - startedAt),
           });
-          if (pos) await saveWindowPosition(pos.x, pos.y);
+          if (pos) {
+            await saveWindowPosition(pos.x, pos.y);
+            if (draggingCharacter) welcome.moved();
+          }
         } catch (error) {
           logDragDebug('drag.js.invoke_error', {
             error: error instanceof Error ? error.message : String(error),
@@ -1048,13 +1057,16 @@ async function bootstrap(): Promise<void> {
 
   window.addEventListener('languagechange', () => {
     syncPresentation();
+    welcome.sync();
     refreshMusic();
     if (!menu.classList.contains('hidden')) positionMenu();
   });
 
   window.addEventListener('contextmenu', (e) => {
-    if (e.defaultPrevented || permissionPill.contains(e.target as Node)) return;
+    // OrbitControls suppresses the browser's default menu on the preview canvas.
+    if ((e.defaultPrevented && e.target !== scene.getDomElement()) || permissionPill.contains(e.target as Node)) return;
     e.preventDefault();
+    if (scene.hitTestInteractive(e.clientX, e.clientY).target === 'character') welcome.menu();
     openContextMenu(e.clientX, e.clientY);
   });
   menu.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -1125,7 +1137,7 @@ async function bootstrap(): Promise<void> {
   if (import.meta.env.DEV && !isTauriRuntime) {
     const { mountWorkbench } = await import('./devWorkbench');
     mountWorkbench({
-      stageHost, scene, focus, applyPresetById, applyPreferences, runAction, onPreviewState,
+      replayWelcome: welcome.replay, stageHost, scene, focus, applyPresetById, applyPreferences, runAction, onPreviewState,
       settings: () => settings,
       playing: () => track,
       play(next) {

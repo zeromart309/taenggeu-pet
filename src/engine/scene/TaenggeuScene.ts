@@ -583,6 +583,7 @@ export class TaenggeuScene implements TaenggeuStage {
     const radius = diameter * .5 * height * this.camera.projectionMatrix.elements[5] / (-2 * center.z);
     center.applyMatrix4(this.camera.projectionMatrix);
     this.focusHud?.position((1 + center.x) * width / 2, (1 - center.y) * height / 2, radius, width, height);
+    this.welcomePosition?.((1 + center.x) * width / 2, (1 - center.y) * height / 2, radius, width, height);
   }
 
   public setFocused(active: boolean): void {
@@ -617,12 +618,20 @@ export class TaenggeuScene implements TaenggeuStage {
     return { zone, height };
   }
 
+  public welcomePosition?: TaenggeuStage['welcomePosition'];
+  public onHeadStroke?: () => void;
+
+  public playShellTap(): void {
+    this.sound.play('shell');
+  }
+
   public sampleStroke(zone: Zone, x: number, y: number, height: number | null = null): void {
     if (!this.strokingEnabled || this.latestSettings?.clickThrough) return;
     if (!this.stateMachine.onStroke(zone, x, y, performance.now())) return;
     this.lastStrokeZone = this.lastHitZone = zone;
     this.lastHitHeight = height;
     this.strokeCount++;
+    if (zone === 'head') this.onHeadStroke?.();
     this.sound.play(zone === 'feet' ? 'tickle' : zone === 'head' ? 'pet' : 'cheek');
   }
 
@@ -1219,7 +1228,7 @@ export class TaenggeuScene implements TaenggeuStage {
         this.focusBase.mesh.visible = false;
       }
       this.renderer.render(this.scene, this.camera);
-      if (this.focusHud) this.projectFocusFrame();
+      if (this.focusHud || this.welcomePosition) this.projectFocusFrame();
     };
     this.rafId = requestAnimationFrame(tick);
   }
