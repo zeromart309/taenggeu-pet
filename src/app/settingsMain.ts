@@ -36,6 +36,7 @@ import {
   type PreferencesPatch,
   type UpdateInfo,
 } from '../platform/bridge';
+import { permissionView } from './macPermissions';
 import type { AppSettings, PermissionStatus } from '../state/types';
 import { bakeCursorPack, CURSOR_FRAME_MS, CURSOR_ROLES, drawCursorPreviewCanvas, type CursorRole } from '../cursor/baker';
 import { BUILTIN_CURSOR_PRESETS } from '../cursor/catalog';
@@ -423,12 +424,16 @@ function renderPermissions(status: PermissionStatus): void {
 }
 
 function translatePermissionStatus(status: PermissionStatus): void {
-  const permissions = [
-    ['input-monitoring-status', status.inputMonitoring],
-    ['accessibility-status', status.accessibility],
-  ] as const;
-  for (const [id, granted] of permissions) {
-    document.getElementById(id)!.textContent = translate(granted ? 'granted' : 'notGranted');
+  if (status.platform !== 'macos') return;
+  for (const target of ['input_monitoring', 'accessibility'] as const) {
+    const button = document.querySelector<HTMLButtonElement>(`[data-permission="${target}"]`)!;
+    const view = permissionView(status, target, saved.globalInputEnabled);
+    button.dataset.i18n = view.button;
+    button.textContent = translate(view.button);
+    button.hidden = !status.bundled;
+    const hint = target === 'input_monitoring' ? 'welcomeInput' : 'welcomePrivacy';
+    document.getElementById(target.replace('_', '-') + '-status')!.textContent =
+      translate(hint) + ' ' + translate(view.message);
   }
 }
 
@@ -940,9 +945,12 @@ async function bootstrap(): Promise<void> {
     for (const button of document.querySelectorAll<HTMLButtonElement>('[data-permission]')) {
       button.addEventListener('click', async () => {
         try {
+          button.disabled = true;
           renderPermissions(await requestInputPermission(button.dataset.permission!));
         } catch (error) {
           showError('permissionOpenError', error);
+        } finally {
+          button.disabled = false;
         }
       });
     }

@@ -55,68 +55,6 @@ body {
   cursor: grabbing;
 }
 
-.floating-pill {
-  position: fixed;
-  top: 10px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 900;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 10px 6px 14px;
-  border-radius: var(--radius-pill);
-  background: var(--glass-bg-strong);
-  border: 1.5px solid var(--desktop-border-strong);
-  color: var(--desktop-text);
-  font-size: 11.5px;
-  font-weight: 600;
-  white-space: nowrap;
-  box-shadow: var(--glass-highlight), var(--shadow-card);
-  backdrop-filter: blur(16px) saturate(140%);
-  -webkit-backdrop-filter: blur(16px) saturate(140%);
-  animation: pill-slide-down var(--dur-base) var(--ease-spring) both;
-}
-
-.floating-pill button {
-  border: 1.5px solid var(--desktop-accent-lip);
-  border-radius: var(--radius-pill);
-  padding: 3.5px 11px;
-  font-size: 11px;
-  cursor: pointer;
-  background: var(--desktop-accent);
-  color: var(--desktop-accent-ink);
-  font-weight: 720;
-  box-shadow: 0 2px 0 var(--desktop-accent-lip);
-  transition:
-    background-color var(--dur-fast) var(--ease-out),
-    transform var(--dur-fast) var(--ease-out),
-    box-shadow var(--dur-fast) var(--ease-out);
-}
-
-.floating-pill button:hover {
-  background: var(--desktop-accent-hover);
-}
-
-.floating-pill button:active {
-  transform: translateY(1px);
-  box-shadow: 0 1px 0 var(--desktop-accent-lip);
-}
-
-.floating-pill button#btn-dismiss-permission {
-  border-color: transparent;
-  background: transparent;
-  color: var(--desktop-muted);
-  padding: 2px 6px;
-  font-size: 13px;
-  box-shadow: none;
-}
-
-.floating-pill button#btn-dismiss-permission:hover {
-  color: var(--desktop-text);
-  background: var(--desktop-hover);
-}
-
 .status-badge {
   position: fixed;
   bottom: 8px;

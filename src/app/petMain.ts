@@ -27,7 +27,6 @@ import {
   isTauriRuntime,
   openSettings,
   openWorkshop,
-  requestInputPermission,
   saveWindowPosition,
   startWindowDrag,
   subscribeRuntimeEvents,
@@ -38,7 +37,6 @@ import { BUILTIN_PARTS, BUILTIN_PRESETS, lockedPresetPart } from '../workshop/ca
 import type {
   AppSettings,
   CameraPresetId,
-  PermissionStatus,
   PetAnimationState,
   PostureId,
   PowerSavePayload,
@@ -82,9 +80,7 @@ async function bootstrap(): Promise<void> {
     }).catch(console.error);
   }
   const stageHost = document.getElementById('pet-stage-host') as HTMLDivElement;
-  const permissionPill = document.getElementById('permission-pill') as HTMLDivElement;
-  const btnGrant = document.getElementById('btn-grant-permission') as HTMLButtonElement;
-  const btnDismiss = document.getElementById('btn-dismiss-permission') as HTMLButtonElement;
+
   const statusBadge = document.getElementById('status-badge') as HTMLDivElement;
   const menu = document.getElementById('context-menu') as HTMLDivElement;
   const actionError = document.getElementById('action-error')!;
@@ -503,27 +499,13 @@ async function bootstrap(): Promise<void> {
     if (paused) refreshMusic();
   });
 
-  let dismissedPermission = false;
-  const updatePermissionBanner = (status: PermissionStatus) => {
-    if (isTauriRuntime && settings.globalInputEnabled && !status.ready && !dismissedPermission) {
-      permissionPill.classList.remove('hidden');
-    } else {
-      permissionPill.classList.add('hidden');
-    }
-  };
-
   let currentPerms = await getPermissionStatus();
-  updatePermissionBanner(currentPerms);
-
-  btnGrant.addEventListener('click', () => void runAction(async () => {
-    currentPerms = await requestInputPermission('input_monitoring');
-    updatePermissionBanner(currentPerms);
-  }));
-
-  btnDismiss.addEventListener('click', () => {
-    dismissedPermission = true;
-    permissionPill.classList.add('hidden');
-  });
+  if (currentPerms.platform === 'macos') {
+    window.addEventListener('focus', () => void runAction(async () => {
+      currentPerms = await getPermissionStatus();
+      welcome.refreshPermissions(currentPerms);
+    }));
+  }
 
   const applyPresetById = async (presetId: string) => {
     const preset = BUILTIN_PRESETS.find((p) => p.presetId === presetId) ?? BUILTIN_PRESETS[0];
@@ -556,7 +538,6 @@ async function bootstrap(): Promise<void> {
     welcome.sync();
     refreshMusic();
     if (!menu.classList.contains('hidden')) positionMenu();
-    updatePermissionBanner(currentPerms);
     if (settings !== next || appliedSettings === next) return;
     const previous = appliedSettings.customCameraOrbit;
     const presetChanged = appliedSettings.cameraPreset !== next.cameraPreset;
@@ -576,7 +557,7 @@ async function bootstrap(): Promise<void> {
     if (revision === eventRevision) await applySettings(next);
   };
   const welcome = mountWelcome(stageHost, scene, () => settings, key => translate(key),
-    patch => runAction(() => applyPreferences(patch)), target => runAction(() => openSettings(target)), currentPerms.platform, clearFeedback);
+    patch => runAction(() => applyPreferences(patch)), target => runAction(() => openSettings(target)), currentPerms, clearFeedback);
   const togglePosture = () => applyPreferences({ posture: nextPosture(settings.posture) });
 
   function setPrivacy(active: boolean): void {
@@ -645,7 +626,7 @@ async function bootstrap(): Promise<void> {
     },
     onPermissionStatus: (perms) => {
       currentPerms = perms;
-      updatePermissionBanner(perms);
+      welcome.refreshPermissions(perms);
     },
     onInput: (input) => {
       if (hidden()) return;
@@ -852,7 +833,7 @@ async function bootstrap(): Promise<void> {
   stageHost.addEventListener('pointerdown', (e) => {
     const targetNode = e.target as Node | null;
     const isOverlay = Boolean(
-      targetNode && (permissionPill.contains(targetNode) || menu.contains(targetNode)),
+      targetNode && menu.contains(targetNode),
     );
     const cardDrag = welcome.cardDrag(e.target);
     const hit = cardDrag ? { hit: true, target: null, meshName: null }
@@ -1247,7 +1228,7 @@ async function bootstrap(): Promise<void> {
 
   window.addEventListener('contextmenu', (e) => {
     // OrbitControls suppresses the browser's default menu on the preview canvas.
-    if ((e.defaultPrevented && e.target !== scene.getDomElement()) || permissionPill.contains(e.target as Node)) return;
+    if (e.defaultPrevented && e.target !== scene.getDomElement()) return;
     e.preventDefault();
     welcome.menu(scene.hitTestInteractive(e.clientX, e.clientY).target === 'character',
       anchor => openContextMenu(anchor ?? e.clientX, e.clientY));

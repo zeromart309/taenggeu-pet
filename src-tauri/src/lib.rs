@@ -346,7 +346,7 @@ fn get_permission_status() -> PermissionStatus {
 }
 
 #[tauri::command]
-fn request_input_permission(target: String) -> PermissionStatus {
+fn request_input_permission(target: String) -> Result<PermissionStatus, String> {
     input::permission::request_or_open_settings(&target)
 }
 

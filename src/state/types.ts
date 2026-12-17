@@ -131,6 +131,10 @@ export interface BakedCursorPack {
 }
 
 export interface PermissionStatus {
+  bundled?: boolean;
+  askedInput?: boolean;
+  askedAx?: boolean;
+  hookActive?: boolean;
   inputMonitoring: boolean;
   accessibility: boolean;
   ready: boolean;

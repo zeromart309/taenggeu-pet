@@ -2,21 +2,25 @@ import './welcome.css';
 import { claimDecemberGift } from './decemberGift';
 import type { CameraOrbit } from '../engine/cameraPresets';
 import type { TaenggeuStage, WelcomeBounds } from '../engine/stage';
-import { isTauriRuntime, type PreferencesPatch, type SettingsDestination } from '../platform/bridge';
-import type { AppSettings } from '../state/types';
+import { permissionView, type MacTarget } from './macPermissions';
+import { isTauriRuntime, requestInputPermission, type PreferencesPatch, type SettingsDestination } from '../platform/bridge';
+import type { AppSettings, PermissionStatus } from '../state/types';
 
-type Step = 'welcomeTap' | 'welcomeHi' | 'welcomeDrag' | 'welcomePet' | 'welcomeMenu' | 'welcomeOrbit' | 'welcomeExplore';
+type Step = 'welcomeInput' | 'welcomePrivacy' | 'welcomeTap' | 'welcomeHi' | 'welcomeDrag' | 'welcomePet' | 'welcomeMenu' | 'welcomeOrbit' | 'welcomeExplore';
 
 export function mountWelcome(host: HTMLElement, scene: TaenggeuStage, settings: () => AppSettings,
   t: (key: string) => string, save: (patch: PreferencesPatch) => Promise<void>,
-  open: (target?: SettingsDestination) => Promise<void>, platform: string, clearFeedback: () => void) {
+  open: (target?: SettingsDestination) => Promise<void>, permissions: PermissionStatus, clearFeedback: () => void) {
+  const platform = permissions.platform;
+  let pending = false;
+  let failed = false;
   const root = document.createElement('div');
   root.className = 'welcome';
   root.innerHTML = `
     <button class="parcel" type="button"></button>
     <div class="welcome-card" aria-live="polite">
       <div><strong></strong><button type="button">♫</button><button type="button"></button></div>
-      <p></p>
+      <p></p><span class="permission-state" hidden></span>
       <details><summary></summary><span></span></details>
       <details class="welcome-focus"><summary></summary><span></span><button type="button"></button></details>
       <button type="button"></button> <button type="button"></button>
@@ -126,6 +130,9 @@ export function mountWelcome(host: HTMLElement, scene: TaenggeuStage, settings: 
     const message = step === 'welcomeTap' ? ['welcomeTap', replied ? 'welcomeEcho' : 'welcomeTap', 'welcomeLight'][taps]
       : success ? step + 'Done' : step;
     hint.textContent = t(message);
+    const state = card.querySelector<HTMLElement>('.permission-state')!;
+    const target = permissionTarget();
+    state.hidden = !target;
     const orbit = step === 'welcomeOrbit';
     const explore = step === 'welcomeExplore';
     details.hidden = focus.hidden = !explore;
@@ -156,6 +163,17 @@ export function mountWelcome(host: HTMLElement, scene: TaenggeuStage, settings: 
     skins.hidden = !explore;
     skins.textContent = t('appearance') + ' › ' + t('skin');
     action.hidden = !!timer || !((explore && music) || step === 'welcomeMenu' || locked);
+    action.disabled = false;
+    if (target) {
+      const view = permissionView(permissions, target, settings().globalInputEnabled);
+      badge.textContent = t(view.label);
+      state.textContent = t(failed ? 'permissionOpenError' : view.message);
+      skip.textContent = t(view.allowed ? 'welcomeNext' : 'welcomePass');
+      action.hidden = !permissions.bundled || view.allowed;
+      action.disabled = pending;
+      action.textContent = t(view.button);
+      return;
+    }
     action.textContent = t(explore ? 'musicAndExperimental' : locked ? 'unlockPosition' : 'welcomeSettings');
   }
 
@@ -169,6 +187,8 @@ export function mountWelcome(host: HTMLElement, scene: TaenggeuStage, settings: 
     timer = 0;
     if (!next || next === 'welcomeTap') canvas.style.translate = '';
     if (next === 'welcomeDrag' && step === 'welcomeHi') scene.revealDesk?.(reduced.matches);
+    failed = false;
+    card.scrollTop = 0;
     step = next;
     render();
   }
@@ -224,7 +244,25 @@ export function mountWelcome(host: HTMLElement, scene: TaenggeuStage, settings: 
   // The button remains keyboard-accessible. Pointer taps use the actual shell raycast.
   egg.onclick = () => knock();
   sound.onclick = () => void save({ soundEnabled: !settings().soundEnabled });
-  skip.onclick = () => step === 'welcomeOrbit' ? show('welcomeExplore') : finish();
+  function permissionTarget(): MacTarget | undefined {
+    if (step === 'welcomeInput') return 'input_monitoring';
+    if (step === 'welcomePrivacy') return 'accessibility';
+  }
+
+  function nextInteraction(inputDone = false) {
+    if (isTauriRuntime && platform === 'macos') {
+      if (!inputDone && settings().globalInputEnabled) return show('welcomeInput');
+      if (settings().privacyPasswordGuard) return show('welcomePrivacy');
+    }
+    show('welcomeMenu');
+  }
+
+  skip.onclick = () => {
+    if (step === 'welcomeInput') nextInteraction(true);
+    else if (step === 'welcomePrivacy') show('welcomeMenu');
+    else if (step === 'welcomeOrbit') show('welcomeExplore');
+    else finish();
+  };
   duration.onclick = () => {
     finish();
     void open('focus');
@@ -233,7 +271,24 @@ export function mountWelcome(host: HTMLElement, scene: TaenggeuStage, settings: 
     finish();
     void open('appearance');
   };
-  action.onclick = () => {
+  action.onclick = async () => {
+    const target = permissionTarget();
+    if (target) {
+      if (pending) return;
+      pending = true;
+      failed = false;
+      render();
+      const current = run;
+      try {
+        permissions = await requestInputPermission(target);
+      } catch {
+        failed = current === run && target === permissionTarget();
+      } finally {
+        pending = false;
+        if (permissionTarget()) render();
+      }
+      return;
+    }
     if (step === 'welcomeDrag') void save({ positionLocked: false });
     else {
       const target = step === 'welcomeExplore' ? 'music' : undefined;
@@ -242,7 +297,7 @@ export function mountWelcome(host: HTMLElement, scene: TaenggeuStage, settings: 
     }
   };
   scene.onHeadStroke = () => {
-    if (step === 'welcomePet' && !timer) after(1050, () => show('welcomeMenu'));
+    if (step === 'welcomePet' && !timer) after(1050, () => nextInteraction());
   };
   window.addEventListener('storage', event => {
     if (event.key === 'taenggeu.replayWelcome' && event.newValue) replay();
@@ -291,11 +346,17 @@ export function mountWelcome(host: HTMLElement, scene: TaenggeuStage, settings: 
   else replay();
   return {
     replay,
+    refreshPermissions(status: PermissionStatus) {
+      permissions = status;
+      if (permissionTarget()) render();
+    },
     sync() {
       const previous = completed;
       completed = settings().onboardingCompleted;
       if (previous && !completed) replay();
       else if (!previous && completed) show();
+      else if (step === 'welcomeInput' && !settings().globalInputEnabled) nextInteraction(true);
+      else if (step === 'welcomePrivacy' && !settings().privacyPasswordGuard) show('welcomeMenu');
       else render();
     },
     cardDrag,
