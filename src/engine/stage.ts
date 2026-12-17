@@ -38,6 +38,7 @@ export interface TaenggeuStage {
   };
   welcomePosition?: NonNullable<TaenggeuStage['focusHud']>['position'];
   onHeadStroke?: () => void;
+  hatch?: { phase: import('./scene/HatchShell').HatchPhase; start: number; reduced: boolean };
   playShellTap(): void;
   getDomElement(): HTMLCanvasElement;
   hitTestInteractive(clientX: number, clientY: number): InteractiveHitResult;

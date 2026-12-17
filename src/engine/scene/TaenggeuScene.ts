@@ -1,3 +1,4 @@
+import { HatchShell } from './HatchShell';
 import { MusicCadence } from './MusicCadence';
 import { FocusBase } from './FocusBase';
 import { getCameraPresetSpec, type CameraOrbit } from '../cameraPresets';
@@ -654,6 +655,30 @@ export class TaenggeuScene implements TaenggeuStage {
   public welcomePosition?: TaenggeuStage['welcomePosition'];
   public onHeadStroke?: () => void;
 
+  public hatch?: TaenggeuStage['hatch'];
+  private shell?: HatchShell;
+
+  private updateHatch(now: number, lift: number) {
+    const root = this.activeModelRoot;
+    if (!root) return;
+    if (!this.hatch) {
+      if (this.shell) {
+        this.shell.dispose();
+        this.shell = undefined;
+        root.visible = true;
+      }
+      return;
+    }
+    if (!this.shell) {
+      const body = root.getObjectByName('BodyMesh');
+      if (!(body instanceof THREE.Mesh)) return;
+      this.shell = new HatchShell(body, root.getObjectByName('Slot_Shell'));
+      this.scene.add(this.shell.group, this.shell.shadow);
+    }
+    const { phase, start, reduced } = this.hatch;
+    root.visible = this.shell.update(phase, (now - start) / 1000, reduced, lift);
+  }
+
   public playShellTap(): void {
     this.sound.play('shell');
   }
@@ -846,6 +871,9 @@ export class TaenggeuScene implements TaenggeuStage {
         this.characterBounds.union(accessoryBounds);
       }
       this.applyTints(this.latestSettings ?? settings);
+      this.shell?.dispose();
+      this.shell = undefined;
+      root.visible = true;
       this.fitStage();
       if (this.wearHeadphones && this.stateMachine.musicPlaying) void this.loadHeadphones();
     }
@@ -1058,6 +1086,8 @@ export class TaenggeuScene implements TaenggeuStage {
   }
 
   private disposeCurrentModel(): void {
+    this.shell?.dispose();
+    this.shell = undefined;
     for (const extra of [this.extraHeadwear, this.extraEyewear, this.extraShell]) {
       if (extra) {
         extra.parent?.remove(extra);
@@ -1121,7 +1151,7 @@ export class TaenggeuScene implements TaenggeuStage {
       this.lastExpression = expression;
       const blushGoal = { idle: 0, closed: 0, happy: .76, cozy: .64, surprised: .08, shy: .82, grumpy: .07, heart: .85, 'broken-heart': .16, sad: .13, focused: .62, thirsty: .98, gulp: .75 }[expression];
       const interacting =
-        this.isOrbitStage || this.orbitGoal || (snap.musicBeat !== null && !snap.powerSaveActive) || snap.focusMotion || snap.state === 'typing' || petting || snap.dragging ||
+        (this.hatch && now - this.hatch.start < 1250) || this.isOrbitStage || this.orbitGoal || (snap.musicBeat !== null && !snap.powerSaveActive) || snap.focusMotion || snap.state === 'typing' || petting || snap.dragging ||
         snap.moodOverride === 'surprised' || snap.moodOverride === 'grumpy' || expression === 'broken-heart' || snap.idleSeconds < .45 ||
         snap.blinkClose > .01 || Math.abs(this.eyeLookX - snap.gazeTargetX) > .015 ||
         Math.abs(this.bodyLookX - snap.gazeTargetX) > .015 ||
@@ -1261,6 +1291,7 @@ export class TaenggeuScene implements TaenggeuStage {
       } else if (this.focusBase) {
         this.focusBase.mesh.visible = false;
       }
+      this.updateHatch(now, snap.lift);
       this.renderer.render(this.scene, this.camera);
       if (this.focusHud || this.welcomePosition) this.projectFocusFrame();
     };
