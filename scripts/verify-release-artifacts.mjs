@@ -159,7 +159,7 @@ async function main() {
 
   const version = values.version?.replace(/^v/, "");
   const key = values["public-key"] ?? process.env.TAENGGEU_UPDATER_PUBLIC_KEY;
-  if (!version || !/^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/.test(version)
+  if (!version || !/^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-beta\.(?:0|[1-9]\d*))?$/.test(version)
     || !values.dir || !key?.trim()) {
     throw new Error(`${usage}\nProvide a release version, artifact directory and updater public key (or TAENGGEU_UPDATER_PUBLIC_KEY).`);
   }
