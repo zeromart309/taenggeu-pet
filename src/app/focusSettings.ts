@@ -4,6 +4,7 @@ import type { Language } from '../i18n';
 
 export function mountFocusSettings() {
   const panel = document.createElement('section');
+  panel.id = 'focus-settings';
   panel.className = 'settings-section';
   panel.innerHTML = '<h2></h2><div class="settings-panel"></div>';
   document.querySelector('#sound-controls')!.parentElement!.after(panel);

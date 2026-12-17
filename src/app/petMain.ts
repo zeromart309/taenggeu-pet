@@ -16,7 +16,7 @@ import type { CheckMenuItem, Menu, MenuItem } from '@tauri-apps/api/menu';
 import { bakeCursorPack, buildCursorPackSignature } from '../cursor/baker';
 import { createStage } from '../engine/createStage';
 import { mountWelcome } from './welcome';
-import { CAMERA_PRESETS, MiddleOrbitGesture, normalizeCameraPreset } from '../engine/cameraPresets';
+import { CAMERA_PRESETS, MiddleOrbitGesture, normalizeCameraPreset, type CameraOrbit } from '../engine/cameraPresets';
 import { initDragDebug, logDragDebug } from './dragDebug';
 import {
   applyBuiltinPreset,
@@ -298,6 +298,7 @@ async function bootstrap(): Promise<void> {
       applyLocale();
     }
     const hex = bubbleColor(settings);
+    stageHost.style.setProperty('--welcome-accent', hex);
     feedback.style.setProperty('--feedback-bg', hex);
     feedback.style.setProperty('--feedback-ink', bubbleTextColor(hex));
     if (!settings.showKeyBubbles) clearFeedback('key');
@@ -560,7 +561,7 @@ async function bootstrap(): Promise<void> {
     if (revision === eventRevision) await applySettings(next);
   };
   const welcome = mountWelcome(stageHost, scene, () => settings, key => translate(key),
-    patch => runAction(() => applyPreferences(patch)), () => runAction(openSettings));
+    patch => runAction(() => applyPreferences(patch)), target => runAction(() => openSettings(target)), currentPerms.platform);
   const togglePosture = () => applyPreferences({ posture: nextPosture(settings.posture) });
 
   function setPrivacy(active: boolean): void {
@@ -776,6 +777,7 @@ async function bootstrap(): Promise<void> {
   };
 
   const gesture = new MiddleOrbitGesture();
+  let practiceGesture: CameraOrbit | undefined;
   const cancelOrbit = () => {
     if (middlePointer === null) return;
     middlePointer = null;
@@ -793,26 +795,30 @@ async function bootstrap(): Promise<void> {
     middlePointer = e.pointerId;
     scene.setStrokingEnabled(false);
     localMiddle = isTauriRuntime && settings.globalInputEnabled;
-    gesture.down(e.clientX, e.clientY, scene.getCameraOrbit());
+    const start = scene.getCameraOrbit();
+    practiceGesture = welcome.orbitStart(start);
+    gesture.down(e.clientX, e.clientY, start);
     try { stageHost.setPointerCapture(e.pointerId); } catch { /* window listeners still work */ }
   }, true);
   window.addEventListener('pointermove', (e) => {
     if (middlePointer !== e.pointerId) return;
     const orbit = gesture.move(e.clientX, e.clientY);
-    if (orbit) scene.setCameraOrbit(orbit);
+    if (orbit && (!practiceGesture || welcome.practicing)) scene.setCameraOrbit(orbit, !!practiceGesture);
   });
   window.addEventListener('pointerup', (e) => {
     if (middlePointer !== e.pointerId) return;
     middlePointer = null;
     scene.setStrokingEnabled(menu.classList.contains('hidden'));
     const result = gesture.up(e.clientX, e.clientY, e.timeStamp);
+    if (practiceGesture && !welcome.practicing) return;
     if (result === 'click') middleClick();
     else if (result === 'reset') {
       scene.resetCameraView();
-      void runAction(() => applyPreferences({ cameraPreset: settings.cameraPreset }));
+      if (!practiceGesture) void runAction(() => applyPreferences({ cameraPreset: settings.cameraPreset }));
     } else if (result) {
-      scene.setCameraOrbit(result);
-      void runAction(() => applyPreferences({ customCameraOrbit: result }));
+      scene.setCameraOrbit(result, !!practiceGesture);
+      if (practiceGesture) welcome.rotated(practiceGesture);
+      else void runAction(() => applyPreferences({ customCameraOrbit: result }));
     }
   });
   for (const name of ['pointercancel', 'lostpointercapture'] as const) {
@@ -994,7 +1000,7 @@ async function bootstrap(): Promise<void> {
   const margin = 8;
   let menuAnchor = { x: 0, y: 0 };
   const positionMenu = () => {
-    const { width, height } = menu.getBoundingClientRect();
+    const { offsetWidth: width, offsetHeight: height } = menu;
     menu.style.left = `${Math.max(margin, Math.min(menuAnchor.x, window.innerWidth - width - margin))}px`;
     menu.style.top = `${Math.max(margin, Math.min(menuAnchor.y, window.innerHeight - height - margin))}px`;
   };
@@ -1015,6 +1021,7 @@ async function bootstrap(): Promise<void> {
   const closeMenu = (restoreFocus = false) => {
     if (menu.classList.contains('hidden')) return;
     menu.classList.add('hidden');
+    welcome.menuClosed();
     scene.setStrokingEnabled(true);
     stageHost.setAttribute('aria-expanded', 'false');
     if (restoreFocus) stageHost.focus({ preventScroll: true });
@@ -1130,7 +1137,10 @@ async function bootstrap(): Promise<void> {
         actionError.hidden = false;
       }
     }).finally(() => {
-      if (request === nativePopupRequest) scene.setStrokingEnabled(true);
+      if (request === nativePopupRequest) {
+        scene.setStrokingEnabled(true);
+        welcome.menuClosed();
+      }
     });
   };
 
@@ -1145,15 +1155,15 @@ async function bootstrap(): Promise<void> {
     // OrbitControls suppresses the browser's default menu on the preview canvas.
     if ((e.defaultPrevented && e.target !== scene.getDomElement()) || permissionPill.contains(e.target as Node)) return;
     e.preventDefault();
-    if (scene.hitTestInteractive(e.clientX, e.clientY).target === 'character') welcome.menu();
-    openContextMenu(e.clientX, e.clientY);
+    welcome.menu(scene.hitTestInteractive(e.clientX, e.clientY).target === 'character',
+      anchor => openContextMenu(anchor ?? e.clientX, e.clientY));
   });
   menu.addEventListener('contextmenu', (e) => e.preventDefault());
   stageHost.addEventListener('keydown', (e) => {
     if (e.key !== 'ContextMenu' && !(e.shiftKey && e.key === 'F10')) return;
     e.preventDefault();
     const { left, top } = stageHost.getBoundingClientRect();
-    openContextMenu(left + margin, top + margin);
+    welcome.menu(true, anchor => openContextMenu(anchor ?? left + margin, top + margin));
   });
   window.addEventListener('pointerdown', (e) => {
     if (!menu.contains(e.target as Node)) closeMenu();
