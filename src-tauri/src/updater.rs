@@ -534,10 +534,8 @@ fn fetch(url: &Url, path: &Path, metadata: bool) -> Result<(), CheckFailure> {
     if !output.status.success() {
         return Err(curl_failure(output.status.code(), &output.stdout));
     }
-    if metadata {
-        if let failure @ CheckFailure::Http(_) = http_failure(&output.stdout) {
-            return Err(failure);
-        }
+    if let failure @ CheckFailure::Http(_) = http_failure(&output.stdout) {
+        return Err(failure);
     }
     Ok(())
 }
@@ -684,7 +682,9 @@ impl TempDownload {
             "taeng-update-{}-{now}-{sequence}",
             std::process::id()
         ));
-        let mut builder = fs::DirBuilder::new();
+        let builder = fs::DirBuilder::new();
+        #[cfg(unix)]
+        let mut builder = builder;
         #[cfg(unix)]
         {
             use std::os::unix::fs::DirBuilderExt;
@@ -746,6 +746,12 @@ fn emit(
     message: impl Into<String>,
     info: Option<UpdateInfo>,
 ) {
+    if matches!(
+        stage,
+        "downloading" | "verifying" | "installing" | "restarting"
+    ) {
+        crate::cursor::diagnostics::record_update(app, &format!("install.{stage}"));
+    }
     let _ = app.emit(
         PROGRESS_EVENT,
         UpdateProgressEvent {
@@ -812,17 +818,63 @@ pub fn get_cached_update_info() -> Option<UpdateInfo> {
     CACHE.get()?.lock().ok()?.clone()
 }
 
-fn validate_expected_version(info: &UpdateInfo, expected_version: &str) -> Result<(), String> {
+fn validate_expected_version(
+    info: &UpdateInfo,
+    expected_version: &str,
+) -> Result<(), &'static str> {
     if !info.has_update || !is_newer_version(&info.latest_version, &info.current_version) {
-        return Err("The release is no longer newer than the installed version".into());
+        return Err("changed");
     }
     if info.latest_version != expected_version {
-        return Err("The available release changed. Check for updates again".into());
+        return Err("changed");
     }
     if !info.can_install {
-        return Err("This release requires installation from the official download page".into());
+        return Err("manual");
     }
     Ok(())
+}
+
+fn install_error(app: &AppHandle, reason: &'static str) -> String {
+    let code = format!("install.{reason}");
+    crate::cursor::diagnostics::record_update(app, &code);
+    let code = format!("update.{code}");
+    emit(app, "error", &code, get_cached_update_info());
+    code
+}
+
+#[cfg(any(windows, target_os = "macos"))]
+fn download(app: &AppHandle, url: &Url, path: &Path) -> Result<(), &'static str> {
+    for attempt in 0..2 {
+        match fetch(url, path, false) {
+            Ok(()) => return Ok(()),
+            Err(error) => {
+                error.report(app);
+                if attempt == 0 && retryable(error) {
+                    // Windows opens the file with CreateNew. Remove only our partial download.
+                    if let Err(e) = fs::remove_file(path) {
+                        if e.kind() != std::io::ErrorKind::NotFound {
+                            return Err("storage");
+                        }
+                    }
+                    std::thread::sleep(Duration::from_secs(1));
+                    continue;
+                }
+                return Err(if error == CheckFailure::Local {
+                    "storage"
+                } else {
+                    "download"
+                });
+            }
+        }
+    }
+    unreachable!()
+}
+
+fn retryable(error: CheckFailure) -> bool {
+    matches!(
+        error,
+        CheckFailure::Timeout | CheckFailure::Network | CheckFailure::Http(502..=504)
+    )
 }
 
 #[tauri::command]
@@ -830,35 +882,44 @@ pub async fn install_available_update(
     app: AppHandle,
     expected_version: String,
 ) -> Result<(), String> {
-    let flight = UpdateFlight::acquire()?;
-    // Keep the whole operation alive even if the invoking WebView closes.
+    let flight = UpdateFlight::acquire().map_err(|_| CheckFailure::Busy.report(&app))?;
+    let worker = app.clone();
     tauri::async_runtime::spawn(async move {
-        let result = install_update(&app, &expected_version).await;
-        if let Err(err) = &result {
-            emit(&app, "error", err, get_cached_update_info());
-        } else {
-            // A successful handoff has requested shutdown or restart.
-            std::mem::forget(flight);
-        }
-        result
+        crate::cursor::diagnostics::record_update(&worker, "install.started");
+        install_update(&worker, &expected_version).await?;
+        std::mem::forget(flight);
+        Ok(())
     })
     .await
-    .map_err(|err| format!("Update installation failed: {err}"))?
+    .unwrap_or(Err("internal"))
+    .map_err(|reason| install_error(&app, reason))
 }
 
-async fn install_update(app: &AppHandle, expected_version: &str) -> Result<(), String> {
+async fn install_update(app: &AppHandle, expected_version: &str) -> Result<(), &'static str> {
     if version_parts(expected_version).is_none() {
-        return Err("Invalid expected release version".into());
+        return Err("changed");
     }
     #[cfg(target_os = "macos")]
-    let endpoint = https_url(DEFAULT_RELEASE_API)?;
+    let endpoint = https_url(DEFAULT_RELEASE_API).map_err(|_| "manifest")?;
     #[cfg(not(target_os = "macos"))]
-    let endpoint = release_endpoint()?;
+    let endpoint = release_endpoint().map_err(|_| "manifest")?;
     let metadata_url = endpoint.clone();
     let current = app.package_info().version.to_string();
-    let info = tauri::async_runtime::spawn_blocking(move || check_release(current, &metadata_url))
-        .await
-        .map_err(|err| format!("Update check failed: {err}"))??;
+    let info = tauri::async_runtime::spawn_blocking(move || {
+        match check_release(current.clone(), &metadata_url) {
+            Err(failure) if retryable(failure) => {
+                std::thread::sleep(Duration::from_secs(1));
+                check_release(current, &metadata_url)
+            }
+            result => result,
+        }
+    })
+    .await
+    .map_err(|_| "internal")?
+    .map_err(|error| {
+        error.report(app);
+        "manifest"
+    })?;
     validate_expected_version(&info, expected_version)?;
 
     #[cfg(windows)]
@@ -866,17 +927,19 @@ async fn install_update(app: &AppHandle, expected_version: &str) -> Result<(), S
         let app = app.clone();
         tauri::async_runtime::spawn_blocking(move || windows::install(&app, &info))
             .await
-            .map_err(|err| format!("Update installation failed: {err}"))?
+            .map_err(|_| "internal")?
     }
     #[cfg(target_os = "macos")]
     {
         macos::install(app, &info, endpoint).await
     }
     #[cfg(not(any(windows, target_os = "macos")))]
-    Err("This platform requires the official download page".into())
+    Err("manual")
 }
 
 pub fn start_background_update_check(app: AppHandle) {
+    #[cfg(windows)]
+    windows::listen_for_setup(app.clone());
     let _ = std::thread::Builder::new()
         .name("taeng-update-check".into())
         .spawn(move || {
@@ -1035,15 +1098,29 @@ mod tests {
     }
 
     #[test]
+    fn retries_only_transient_download_failures() {
+        assert!(retryable(CheckFailure::Http(503)));
+        assert!(retryable(CheckFailure::Timeout));
+        for failure in [
+            CheckFailure::Tls,
+            CheckFailure::Http(404),
+            CheckFailure::Metadata,
+            CheckFailure::Local,
+        ] {
+            assert!(!retryable(failure));
+        }
+    }
+
+    #[test]
     fn binds_install_to_the_reviewed_newer_version() {
         let release = serde_json::from_value(serde_json::json!({ "version": "v0.2.0" })).unwrap();
         let mut info = release_info(release, "0.1.0".into(), "windows-nsis").unwrap();
         assert!(!info.can_install);
-        assert!(validate_expected_version(&info, "0.2.0").is_err());
+        assert_eq!(validate_expected_version(&info, "0.2.0"), Err("manual"));
         info.can_install = true;
         assert!(validate_expected_version(&info, "0.2.0").is_ok());
         assert!(validate_expected_version(&info, "0.2.0+other").is_err());
-        assert!(validate_expected_version(&info, "0.3.0").is_err());
+        assert_eq!(validate_expected_version(&info, "0.3.0"), Err("changed"));
         info.current_version = "0.2.0".into();
         assert!(validate_expected_version(&info, "0.2.0").is_err());
     }
@@ -1172,6 +1249,28 @@ mod tests {
             assert_eq!(info.asset_sha256.as_deref(), Some(digest.as_str()));
             assert_eq!(info.asset_size, Some(42));
             assert_eq!(info.install_kind, kind);
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn binds_signature_to_target_and_exact_asset_and_keeps_it_out_of_ipc() {
+        let url = "https://example.com/mac.tar.gz";
+        for (target, signed_url, matches) in [
+            (macos::MANIFEST_TARGET, url, true),
+            ("windows-x86_64", url, false),
+            (macos::MANIFEST_TARGET, "https://example.com/other", false),
+        ] {
+            let release = serde_json::from_value(serde_json::json!({
+                "version": "0.5.0",
+                "platforms": { (target): { "url": signed_url, "signature": "test-signature" } },
+                "assets": [{"name": "pet-macos-universal.app.tar.gz", "url":url, "sha256":"ab".repeat(32)}]
+            })).unwrap();
+            let info = release_info(release, "0.4.1".into(), "macos-app").unwrap();
+            assert_eq!(info.signature.is_some(), matches);
+            assert!(!serde_json::to_string(&info)
+                .unwrap()
+                .contains("test-signature"));
         }
     }
 

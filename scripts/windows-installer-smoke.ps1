@@ -45,7 +45,8 @@ $customMachineDirectory = Join-Path $machineParent 'TaenggeuPet Custom'
 $directories = @($defaultDirectory, $legacyDirectory, $machineDirectory, $customMachineDirectory)
 $machineArguments = '/S /TAENGELEVATED=1033'
 $principal = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
-if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+$elevated = $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+if (-not $elevated -and -not $InteractiveUpgrade) {
     throw 'The machine installation smoke test requires an elevated Windows runner.'
 }
 $desktop = [Environment]::GetFolderPath('DesktopDirectory', 'DoNotVerify')
@@ -132,6 +133,57 @@ function Assert-Installed {
     Write-Host "Verified TaenggeuPet $Version at '$Directory' and its $registryRoot registration."
 }
 
+function Stop-SmokeApp([Diagnostics.Process] $Process, [string] $Image) {
+    Assert-Equal 'Running image' $Image $Process.Path
+    $quit = [Threading.EventWaitHandle]::OpenExisting("Local\TaenggeuPet.Quit.$($Process.Id)")
+    try {
+        $null = $quit.Set()
+        if (-not $Process.WaitForExit(30000) -or $Process.ExitCode -ne 0) {
+            throw 'Tray app did not shut down normally.'
+        }
+    } finally { $quit.Dispose() }
+}
+
+# Exercise the actual helper and installer on an interactive disposable runner.
+# The harness substitutes for Rust only at the nonce and shutdown boundary.
+function Test-CooperativeRestart([string] $Directory) {
+    $image = Join-Path $Directory 'TaenggeuPet.exe'
+    $app = Start-Process -FilePath $image -WorkingDirectory $Directory -PassThru
+    $nonce = [guid]::NewGuid().ToString('N')
+    $ready = [Threading.EventWaitHandle]::new($false, 'ManualReset', "Local\TaenggeuPet.UpdateReady.$nonce")
+    $scratch = (New-Item -ItemType Directory -Path (Join-Path $env:TEMP "taeng-smoke-$nonce")).FullName
+    $copy = Join-Path $scratch 'setup.exe'
+    $marker = Join-Path $scratch 'app-shutdown'
+    Copy-Item -LiteralPath $installer -Destination $copy
+    try {
+        if (-not $app.WaitForInputIdle(30000)) { throw 'App startup timed out.' }
+        $script = Get-Content -Raw -LiteralPath "$PSScriptRoot/../src-tauri/src/updater/windows_launcher.ps1"
+        $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($script))
+        $start = [Diagnostics.ProcessStartInfo]::new("$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe")
+        $start.UseShellExecute = $false
+        $start.Arguments = "-NoProfile -NonInteractive -EncodedCommand $encoded"
+        $start.Environment['TAENG_UPDATER_EXE'] = $image
+        $start.Environment['TAENG_UPDATER_INSTALLER'] = $copy
+        $start.Environment['TAENG_UPDATER_DIR'] = $scratch
+        $start.Environment['TAENG_UPDATER_HANDOFF'] = $marker
+        $start.Environment['TAENG_UPDATER_PID'] = [string]$app.Id
+        $start.Environment['TAENG_UPDATER_NONCE'] = $nonce
+        $helper = [Diagnostics.Process]::Start($start)
+        if (-not $ready.WaitOne(60000) -or $app.HasExited) { throw 'Setup did not request shutdown.' }
+        New-Item -ItemType File -Path $marker | Out-Null
+        Stop-SmokeApp $app $image
+        if (-not $helper.WaitForExit(90000) -or $helper.ExitCode -ne 0) { throw 'Update helper failed.' }
+        $running = @(Get-Process -Name TaenggeuPet | Where-Object { $_.Path -eq $image })
+        Assert-Equal 'Restart count' '1' $running.Count
+        if (-not $running[0].WaitForInputIdle(30000)) { throw 'Restart timed out.' }
+        Stop-SmokeApp $running[0] $image
+        if (Test-Path -LiteralPath $scratch) { throw 'Helper did not clean up.' }
+    } finally {
+        $ready.Dispose()
+        $app.Dispose()
+    }
+}
+
 function Invoke-Uninstall {
     param([string] $Directory)
 
@@ -182,6 +234,24 @@ try {
         $lock.Dispose()
     }
 
+    $phase = 'locked uninstaller preserves legacy app'
+    $lock = [IO.File]::Open((Join-Path $legacyDirectory 'uninstall.exe'), 'Open', 'Read', 'Read')
+    try {
+        Invoke-Nsis -Path $installer -ExpectedExitCode 1
+        Assert-Equal 'Unchanged executable' $legacyBinaryHash (Get-FileHash -LiteralPath $legacyBinary).Hash
+    } finally { $lock.Dispose() }
+
+    $phase = 'reject unrelated process before shutdown'
+    Invoke-Nsis -Path $installer -Arguments "/S /TAENGUPDATE /TAENGPID=$PID /TAENGNONCE=$([guid]::NewGuid().ToString('N'))" -ExpectedExitCode 2
+    Assert-Installed -Directory $legacyDirectory -Version '0.1.0' -ScopeMarker ''
+    $sentinel = Join-Path $legacyDirectory 'user-data.txt'
+    Set-Content -LiteralPath $sentinel -Value 'preserve' -NoNewline
+    if ($InteractiveUpgrade) {
+        Write-Host 'Cancel this upgrade before installation.'
+        Invoke-Nsis -Path $installer -Arguments '' -ExpectedExitCode 1
+        Assert-Installed -Directory $legacyDirectory -Version '0.1.0' -ScopeMarker ''
+    }
+
     $phase = "in-place v$Version upgrade"
     if ($InteractiveUpgrade) {
         $app = Start-Process -FilePath $legacyBinary -WorkingDirectory $legacyDirectory -PassThru
@@ -202,8 +272,36 @@ try {
     }
     Assert-Installed -Directory $legacyDirectory -Version $Version -ScopeMarker '1'
 
+    if ($InteractiveUpgrade) {
+        $phase = 'cooperative in-place reinstall and restart'
+        Test-CooperativeRestart $legacyDirectory
+        Assert-Installed -Directory $legacyDirectory -Version $Version -ScopeMarker '1'
+    }
+    Assert-Equal 'Preserved data' 'preserve' (Get-Content -Raw -LiteralPath $sentinel)
+    Remove-Item -LiteralPath $sentinel
     $phase = "upgraded v$Version uninstall"
     Invoke-Uninstall -Directory $legacyDirectory
+
+    if (-not $elevated) {
+        $phase = 'declined UAC from standard user'
+        Write-Host 'Choose All users, then decline UAC.'
+        Invoke-Nsis -Path $installer -Arguments '' -ExpectedExitCode 1
+        foreach ($path in $cleanPaths) {
+            if (Test-Path -LiteralPath $path) { throw "Cancelled setup left '$path'." }
+        }
+        $phase = 'protected default directory and machine upgrade'
+        Write-Host 'Choose All users, approve UAC, keep the default location and clear Run TaenggeuPet.'
+        Invoke-Nsis -Path $installer -Arguments ''
+        Assert-Installed -Directory $machineDirectory -Version $Version -AllUsers
+        Write-Host 'Decline UAC during this upgrade.'
+        Invoke-Nsis -Path $installer -ExpectedExitCode 1
+        Assert-Installed -Directory $machineDirectory -Version $Version -AllUsers
+        Write-Host 'Approve UAC during the upgrade and uninstall.'
+        Invoke-Nsis -Path $installer
+        Assert-Installed -Directory $machineDirectory -Version $Version -AllUsers
+        Invoke-Uninstall -Directory $machineDirectory
+        return
+    }
 
     $phase = 'reject unprotected machine destination'
     Invoke-Nsis -Path $installer -Arguments "$machineArguments /D=$defaultDirectory" -ExpectedExitCode 2

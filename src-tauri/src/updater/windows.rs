@@ -1,5 +1,5 @@
 use super::{
-    emit, fetch, https_url, is_windows_x64_installer, powershell, safe_filename, verify_sha256,
+    download, emit, https_url, is_windows_x64_installer, powershell, safe_filename, verify_sha256,
     AppHandle, TempDownload, UpdateInfo,
 };
 use std::{
@@ -106,6 +106,26 @@ impl Drop for Handle {
     }
 }
 
+// Manual setup identifies this process by its registered image and session
+// before signalling it. The default event DACL keeps it local to this user.
+pub(super) fn listen_for_setup(app: AppHandle) {
+    let _ = std::thread::Builder::new()
+        .name("taeng-setup-exit".into())
+        .spawn(move || {
+            let name = wide(format!(r"Local\TaenggeuPet.Quit.{}", std::process::id()));
+            let event = unsafe { CreateEventW(ptr::null(), 0, 0, name.as_ptr()) };
+            if event.is_null() {
+                return;
+            }
+            let existing = unsafe { GetLastError() } == ERROR_ALREADY_EXISTS;
+            let event = Handle(event);
+            if !existing && unsafe { WaitForSingleObject(event.0, u32::MAX) } == WAIT_OBJECT_0 {
+                crate::cursor::diagnostics::record_update(&app, "install.setup_exit");
+                app.exit(0);
+            }
+        });
+}
+
 fn require_normal_privileges() -> Result<(), String> {
     let mut token = ptr::null_mut();
     if unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) } == 0 {
@@ -192,46 +212,36 @@ fn ready_event() -> Result<(String, Handle), String> {
     Ok((nonce, event))
 }
 
-pub(super) fn install(app: &AppHandle, info: &UpdateInfo) -> Result<(), String> {
-    require_normal_privileges()?;
-    let executable = installed_executable()?;
-    let filename = safe_filename(
-        info.asset_name
-            .as_deref()
-            .ok_or("Missing NSIS update filename")?,
-    )?;
+pub(super) fn install(app: &AppHandle, info: &UpdateInfo) -> Result<(), &'static str> {
+    require_normal_privileges().map_err(|_| "privilege")?;
+    let executable = installed_executable().map_err(|_| "location")?;
+    let filename =
+        safe_filename(info.asset_name.as_deref().ok_or("manual")?).map_err(|_| "manual")?;
     if info.install_kind != "windows-nsis" || !is_windows_x64_installer(filename) {
-        return Err("The release has no matching Windows NSIS installer".into());
+        return Err("manual");
     }
-    let url = https_url(
-        info.download_url
-            .as_deref()
-            .ok_or("Missing NSIS update URL")?,
-    )?;
-    let digest = info
-        .asset_sha256
-        .as_deref()
-        .ok_or("The Windows update requires SHA-256")?;
-    let temp = TempDownload::new()?;
+    let url = https_url(info.download_url.as_deref().ok_or("manual")?).map_err(|_| "manual")?;
+    let digest = info.asset_sha256.as_deref().ok_or("manual")?;
+    let temp = TempDownload::new().map_err(|_| "storage")?;
     let installer = temp.directory.join(filename);
     emit(app, "downloading", "Downloading update", Some(info.clone()));
-    fetch(&url, &installer, false)?;
+    download(app, &url, &installer)?;
     // Prevent replacement or modification from verification through launch.
     const FILE_SHARE_READ: u32 = 1;
     let verified_file = fs::OpenOptions::new()
         .read(true)
         .share_mode(FILE_SHARE_READ)
         .open(&installer)
-        .map_err(|err| format!("Locking the installer for verification: {err}"))?;
+        .map_err(|_| "storage")?;
     emit(
         app,
         "verifying",
         "Verifying update SHA-256",
         Some(info.clone()),
     );
-    verify_sha256(&verified_file, digest)?;
+    verify_sha256(&verified_file, digest).map_err(|_| "digest")?;
 
-    let (nonce, ready) = ready_event()?;
+    let (nonce, ready) = ready_event().map_err(|_| "launch")?;
     let handoff = temp.directory.join("app-shutdown");
     emit(
         app,
@@ -239,7 +249,8 @@ pub(super) fn install(app: &AppHandle, info: &UpdateInfo) -> Result<(), String> 
         "Waiting for the Windows installer",
         Some(info.clone()),
     );
-    let mut helper = powershell(include_str!("windows_launcher.ps1"))?
+    let mut helper = powershell(include_str!("windows_launcher.ps1"))
+        .map_err(|_| "launch")?
         .env("TAENG_UPDATER_EXE", executable)
         .env("TAENG_UPDATER_DIR", &temp.directory)
         .env("TAENG_UPDATER_INSTALLER", &installer)
@@ -251,41 +262,42 @@ pub(super) fn install(app: &AppHandle, info: &UpdateInfo) -> Result<(), String> 
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
-        .map_err(|err| format!("Launching the update helper: {err}"))?;
+        .map_err(|_| "launch")?;
 
+    let started = std::time::Instant::now();
     loop {
-        if let Some(status) = helper
-            .try_wait()
-            .map_err(|err| format!("Waiting for update helper: {err}"))?
-        {
+        // Closing the nonce event revokes a pending handoff. NSIS cannot
+        // replace the app without observing this process exit.
+        if started.elapsed() > std::time::Duration::from_secs(180) {
+            return Err("launch");
+        }
+        if let Some(status) = helper.try_wait().map_err(|_| "launch")? {
             return Err(match status.code() {
-                Some(0) => "The installer exited without requesting app shutdown".into(),
-                Some(1) => "The Windows update was cancelled".into(),
-                Some(2) => "The Windows installer failed its preflight or installation".into(),
-                Some(3) => "Windows could not launch the installer".into(),
-                _ => format!("The Windows update helper failed ({status})"),
+                Some(1) => "cancelled",
+                Some(2) => "location",
+                Some(4) => "locked",
+                _ => "launch",
             });
         }
         match unsafe { WaitForSingleObject(ready.0, 100) } {
             WAIT_TIMEOUT => {}
             WAIT_OBJECT_0 => {
-                if let Err(err) = fs::OpenOptions::new()
+                if fs::OpenOptions::new()
                     .write(true)
                     .create_new(true)
                     .open(&handoff)
+                    .is_err()
                 {
-                    let _ = helper.wait();
-                    return Err(format!("Authorizing update shutdown: {err}"));
+                    return Err("launch");
                 }
                 // The helper now owns restart and cleanup, including on NSIS failure.
                 std::mem::forget(temp);
+                crate::cursor::diagnostics::record_update(app, "install.handoff");
                 app.exit(0);
                 return Ok(());
             }
             _ => {
-                let error = io::Error::last_os_error();
-                let _ = helper.wait();
-                return Err(format!("Waiting for installer handshake: {error}"));
+                return Err("launch");
             }
         }
     }
