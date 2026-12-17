@@ -1332,3 +1332,10 @@
   border: 1px solid currentColor;
   border-radius: 8px;
 }
+
+#my-achievements-title::before {
+  width: 18px;
+  height: 18px;
+  border-radius: 0;
+  background: url('./achievement-medal.svg') center / contain no-repeat;
+}
