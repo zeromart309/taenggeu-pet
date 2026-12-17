@@ -141,13 +141,16 @@ export function mountWelcome(host: HTMLElement, scene: TaenggeuStage, settings: 
     render();
   }
 
+  // Opt-in native preview, including repeat runs, without consuming the annual claim.
+  const previewGift = import.meta.env.DEV && import.meta.env.VITE_PREVIEW_DECEMBER_GIFT === '1';
   function replay() {
     clearFeedback();
     taps = 0;
     replied = false;
     const current = ++run;
-    gift = false;
+    gift = previewGift;
     show('welcomeTap');
+    if (previewGift) return;
     void claimDecemberGift().then(claimed => {
       if (!claimed || run !== current || !scene.hatch) return;
       gift = scene.hatch.gift = true;
@@ -242,7 +245,7 @@ export function mountWelcome(host: HTMLElement, scene: TaenggeuStage, settings: 
     canvas.addEventListener('pointercancel', end);
   }, true);
 
-  if (completed) show();
+  if (completed && !previewGift) show();
   else replay();
   return {
     replay,

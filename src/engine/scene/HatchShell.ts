@@ -1,3 +1,4 @@
+import { giftWrap } from './GiftWrap';
 import * as THREE from 'three';
 
 export type HatchPhase = 'whole' | 'knock' | 'reply' | 'crack' | 'open';
@@ -81,91 +82,6 @@ function surface(point: ReturnType<typeof profile>, part: 'whole' | 'lid' | 'cup
   return geometry;
 }
 
-// Sample the same elliptical rings as the shell, including the bow's folds.
-// Padding lifts each strip along the body profile rather than toward the camera.
-function giftWrap(point: ReturnType<typeof profile>) {
-  const group = new THREE.Group();
-  const satin = new THREE.MeshStandardMaterial({ color: 0xad1c33, roughness: .67, vertexColors: true, side: THREE.DoubleSide });
-  const pine = new THREE.MeshStandardMaterial({ color: 0x176049, roughness: .82, side: THREE.DoubleSide });
-  const knotMaterial = satin.clone();
-  knotMaterial.vertexColors = false;
-  const knot = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 12), knotMaterial);
-  const angle = .32;
-  const height = point(1, 0, 0)[1] - point(0, 0, 0)[1];
-  knot.position.fromArray(point(.74, angle, .17));
-  knot.scale.set(.055, .053, .052).multiplyScalar(height);
-  group.add(knot);
-
-  function strip(steps: number, material: THREE.MeshStandardMaterial,
-    sample: (u: number, v: number) => number[]) {
-    const vertices: number[] = [], shades: number[] = [], indices: number[] = [];
-    for (let i = 0; i <= steps; i++) {
-      for (let j = 0; j <= 8; j++) {
-        vertices.push(...sample(i / steps, j / 4 - 1));
-        const shade = [.54, 1.28, .94, .84, .9, 1, 1.06, 1.36, .63][j];
-        shades.push(shade, shade, shade);
-        if (!i || !j) continue;
-        const a = i * 9 + j;
-        indices.push(a - 10, a - 1, a, a - 10, a, a - 9);
-      }
-    }
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
-    if (material.vertexColors) geometry.setAttribute('color', new THREE.Float32BufferAttribute(shades, 3));
-    geometry.setIndex(indices);
-    geometry.computeVertexNormals();
-    const mesh = new THREE.Mesh(geometry, material);
-    mesh.castShadow = mesh.receiveShadow = true;
-    group.add(mesh);
-    return mesh;
-  }
-  strip(128, satin, (u, v) => point(.74 + .039 * v, angle + u * Math.PI * 2, .075 + .009 * (1 - v * v)));
-  const loops = new THREE.Group();
-  group.add(loops);
-  for (const side of [-1, 1]) {
-    const loop = strip(40, satin, (u, v) => {
-      const s = Math.sin(Math.PI * u);
-      return point(.74 + .053 * s + v * (.021 + .042 * s),
-        angle + side * (.49 * s - .072 * s ** 6 * v * v + .025 * v), .126 + .18 * s * s + .088 * Math.sin(2 * Math.PI * u) + .018 * v * v);
-    });
-    // Hinge the loop at its knot when the wrapping slackens.
-    const hinge = new THREE.Group();
-    hinge.position.copy(knot.position);
-    loop.position.copy(knot.position).negate();
-    hinge.add(loop);
-    loops.add(hinge);
-    strip(18, satin, (u, v) => point(.74 - .12 * u + .018 * u ** 6 * Math.abs(v),
-      angle + side * (.24 * u + .07 * v), .098 + .022 * Math.sin(Math.PI * u)));
-  }
-  for (const dir of [-1, 1]) {
-    strip(24, pine, (u, v) => {
-      const width = Math.sin(Math.PI * u) * (.8 + .2 * Math.cos(6 * Math.PI * u));
-      return point(.764 + u * (.102 + dir * .032) + .025 * v * width,
-        angle + u * (.23 - dir * .24) - .076 * v * width, .164 + width * .05 * (1 - Math.abs(v)));
-    });
-  }
-  return {
-    group,
-    update(phase: HatchPhase, t: number) {
-      const loosen = phase === 'whole' ? 0 : phase === 'knock' ? smooth(t, 0, .31)
-        : phase === 'crack' ? 1 + smooth(t, 0, .35) : 1;
-      loops.children.forEach((hinge, i) => { hinge.rotation.z = (i ? -1 : 1) * loosen * .14; });
-      const opacity = phase === 'open' ? 0 : phase === 'crack' ? 1 - smooth(t, .16, .61) : 1;
-      group.visible = opacity > 0;
-      for (const material of [satin, pine, knotMaterial]) {
-        material.transparent = opacity < 1;
-        material.opacity = opacity;
-      }
-    },
-    dispose() {
-      group.traverse(mesh => { if (mesh instanceof THREE.Mesh) mesh.geometry.dispose(); });
-      knotMaterial.dispose();
-      satin.dispose();
-      pine.dispose();
-    },
-  };
-}
-
 function contactShadow() {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 64;
@@ -227,6 +143,8 @@ export class HatchShell {
     });
   }
 
+  get wearingHat() { return !!this.wrap?.hat.visible; }
+
   update(phase: HatchPhase, elapsed: number, reduced: boolean, lift: number, gift = false) {
     this.body.updateWorldMatrix(true, false);
     this.group.matrix.copy(this.body.matrixWorld);
@@ -235,9 +153,13 @@ export class HatchShell {
     const open = phase === 'open';
     if (gift && !this.wrap) this.wrap = giftWrap(this.point);
     if (this.wrap) {
+      const { cuff, hat, snow } = this.wrap;
+      const lower = open || phase === 'crack' ? this.cup : this.whole;
+      if (cuff.parent !== lower) lower.add(cuff);
+      if (!hat.parent) this.group.add(hat, snow);
       const parent = open || phase === 'crack' ? this.lid : this.whole;
       if (this.wrap.group.parent !== parent) parent.add(this.wrap.group);
-      this.wrap.update(phase, t);
+      this.wrap.update(phase, t, gift, reduced);
       this.wrap.group.visible &&= gift;
     }
     const split = phase === 'crack' || open;
@@ -251,6 +173,7 @@ export class HatchShell {
     this.light.visible = split && !open;
     const flash = phase === 'crack' ? Math.sin(Math.PI * Math.min(1, t / .73)) : 0;
     this.light.material.color.setHex(0xa8754b).lerp(this.ivory, flash);
+    if (gift) this.light.material.color.setHex(0xff962a).lerp(this.ivory, flash * .65);
     this.light.material.color.multiplyScalar(1 + flash * 1.5);
     const gap = open ? 1 : smooth(t, 0, .22);
     this.lid.position.y = gap * .018 + flash * .024 + rise * .44;
@@ -262,7 +185,7 @@ export class HatchShell {
       const material = mesh.material;
       material.color.copy(this.source.color).lerp(this.ivory, mesh === this.cup ? .35 : .63);
       material.emissive.setHex(0xffc458);
-      material.emissiveIntensity = flash * .09;
+      material.emissiveIntensity = flash * (gift ? .3 : .09);
       material.opacity = !open ? 1 : 1 - (mesh === this.lid ? smooth(t, .13, .49) : smooth(t, .68, 1.16));
       material.transparent = material.opacity < 1;
       mesh.visible &&= material.opacity > 0;

@@ -1301,7 +1301,14 @@ export class TaenggeuScene implements TaenggeuStage {
         this.focusBase.mesh.visible = false;
       }
       this.updateHatch(now, snap.lift);
-      this.desk.renderFrame(!!this.hatch, now, () => this.renderer.render(this.scene, this.camera));
+      this.desk.renderFrame(!!this.hatch, now, () => {
+        // Keep saved headwear intact while the temporary Christmas hat is on screen.
+        const crown = this.crownAnchor;
+        if (!crown?.visible || !this.shell?.wearingHat) return this.renderer.render(this.scene, this.camera);
+        crown.visible = false;
+        try { this.renderer.render(this.scene, this.camera); }
+        finally { crown.visible = true; }
+      });
       if (this.focusHud || this.welcomePosition) this.projectFocusFrame();
     };
     this.rafId = requestAnimationFrame(tick);
