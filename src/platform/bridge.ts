@@ -261,12 +261,16 @@ export async function updatePreferences(patch: PreferencesPatch): Promise<AppSet
   return next;
 }
 
-export async function openSettings(): Promise<void> {
+export const settingsDestination = 'taenggeu.settingsDestination';
+
+export async function openSettings(target?: 'music' | 'appearance'): Promise<void> {
   if (isTauriRuntime) {
+    // A running settings window receives storage events. A cold one reads the same request at startup.
+    if (target) localStorage.setItem(settingsDestination, JSON.stringify({ target, at: Date.now() }));
     await invoke('open_settings');
     return;
   }
-  window.open('/settings.html', '_blank', 'noopener');
+  window.open('/settings.html' + (target ? '#' + target : ''), '_blank', 'noopener');
 }
 
 export function applyBuiltinPreset(preset: BuiltinPreset): Promise<AppSettings> {

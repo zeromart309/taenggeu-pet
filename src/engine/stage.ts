@@ -38,7 +38,7 @@ export interface TaenggeuStage {
   };
   welcomePosition?: NonNullable<TaenggeuStage['focusHud']>['position'];
   onHeadStroke?: () => void;
-  hatch?: { phase: import('./scene/HatchShell').HatchPhase; start: number; reduced: boolean };
+  hatch?: { phase: import('./scene/HatchShell').HatchPhase; gift: boolean; start: number; reduced: boolean };
   playShellTap(): void;
   getDomElement(): HTMLCanvasElement;
   hitTestInteractive(clientX: number, clientY: number): InteractiveHitResult;
@@ -47,6 +47,7 @@ export interface TaenggeuStage {
   getFeedbackAnchor(target?: FeedbackAnchorTarget): { x: number; y: number };
   resize(): void;
   setCameraPreset(preset: CameraPresetId, force?: boolean): void;
+  readonly supportsOrbit?: boolean;
   getCameraOrbit(): CameraOrbit;
   setCameraOrbit(orbit: CameraOrbit, immediate?: boolean): void;
   resetCameraView(): void;

@@ -23,6 +23,7 @@ import {
   getWindowsElevationStatus,
   installAvailableUpdate,
   isTauriRuntime,
+  settingsDestination,
   openOfficialWebsite,
   openReleasePage,
   requestInputPermission,
@@ -902,8 +903,9 @@ async function bootstrap(): Promise<void> {
   }
 
   document.getElementById('replay-welcome')!.onclick = () => {
-    change('onboardingCompleted', false);
-    localStorage.setItem('taenggeu.replayWelcome', String(Date.now()));
+    // A completed tour replays on the settings transition. Send only one trigger.
+    if (saved.onboardingCompleted) change('onboardingCompleted', false);
+    else localStorage.setItem('taenggeu.replayWelcome', String(Date.now()));
   };
 
   if (isTauriRuntime) {
@@ -977,6 +979,30 @@ async function bootstrap(): Promise<void> {
   if (revision === settingsRevision) saved = settings;
   render();
   controls.removeAttribute('inert');
+
+  function navigate() {
+    let target = location.hash.slice(1);
+    if (isTauriRuntime) {
+      const raw = localStorage.getItem(settingsDestination);
+      if (!raw) return;
+      localStorage.removeItem(settingsDestination);
+      const request = JSON.parse(raw);
+      if (Date.now() - request.at > 30000) return;
+      target = request.target;
+    }
+    if (target === 'appearance') {
+      document.getElementById('tab-appearance')!.click();
+      document.getElementById('skin-cards-host')!.scrollIntoView({ block: 'nearest' });
+    } else if (target === 'music' && isTauriRuntime) {
+      document.getElementById('tab-interaction')!.click();
+      document.getElementById('musicHeadphones')!.focus({ preventScroll: true });
+      document.getElementById('music-experimental-section')!.scrollIntoView({ block: 'center' });
+    }
+  }
+  window.addEventListener('storage', event => {
+    if (event.key === settingsDestination) navigate();
+  });
+  navigate();
 }
 
 void bootstrap().catch((error) => showError('settingsReadError', error));

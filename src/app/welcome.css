@@ -60,3 +60,30 @@
 .welcome .welcome-card {
   background: linear-gradient(145deg, #fffefa, color-mix(in srgb, var(--welcome-accent) 28%, white));
 }
+.welcome-card details span { display: block; white-space: pre-line; }
+.welcome[data-step="welcomeExplore"] .welcome-card {
+  width: min(286px, 100% - 14px);
+  max-height: calc(100% - 12px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.welcome[data-step="welcomeExplore"] .welcome-card div {
+  position: sticky;
+  top: 0;
+  background: #fffaf0;
+  border-radius: 10px;
+  padding-inline-start: 6px;
+}
+@container (height < 260px) {
+  .welcome .welcome-card { padding: 3px 6px; font-size: 11px; line-height: 1.25; border-radius: 12px; }
+  .welcome .welcome-card p { margin: 0; }
+  .welcome .welcome-card button { margin-top: 1px; padding: 2px 5px; }
+}
+.welcome-card summary {
+  cursor: pointer;
+  color: #935309;
+  padding-block: 4px;
+}
+@container (height < 260px) {
+  .welcome[data-step="welcomeOrbit"] .welcome-card div button { font-size: 11px; min-height: 18px; }
+}

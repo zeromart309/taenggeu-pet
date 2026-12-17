@@ -353,6 +353,8 @@ export class TaenggeuScene implements TaenggeuStage {
     this.fitStage();
   }
 
+  public readonly supportsOrbit = true;
+
   public getCameraOrbit(): CameraOrbit {
     const { target } = getCameraPresetSpec(this.cameraPreset);
     const offset = this.camera.position.clone().sub(new THREE.Vector3(...target));
@@ -676,7 +678,7 @@ export class TaenggeuScene implements TaenggeuStage {
       this.scene.add(this.shell.group, this.shell.shadow);
     }
     const { phase, start, reduced } = this.hatch;
-    root.visible = this.shell.update(phase, (now - start) / 1000, reduced, lift);
+    root.visible = this.shell.update(phase, (now - start) / 1000, reduced, lift, this.hatch.gift);
   }
 
   public playShellTap(): void {

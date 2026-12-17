@@ -1,30 +1,41 @@
 import './welcome.css';
+import { claimDecemberGift } from './decemberGift';
+import type { CameraOrbit } from '../engine/cameraPresets';
 import type { TaenggeuStage } from '../engine/stage';
 import { isTauriRuntime, type PreferencesPatch } from '../platform/bridge';
 import type { AppSettings } from '../state/types';
 
-type Step = 'welcomeTap' | 'welcomeHi' | 'welcomeDrag' | 'welcomePet' | 'welcomeMenu';
+type Step = 'welcomeTap' | 'welcomeHi' | 'welcomeDrag' | 'welcomePet' | 'welcomeMenu' | 'welcomeOrbit' | 'welcomeExplore';
 
 export function mountWelcome(host: HTMLElement, scene: TaenggeuStage, settings: () => AppSettings,
-  t: (key: string) => string, save: (patch: PreferencesPatch) => Promise<void>, open: () => Promise<void>) {
+  t: (key: string) => string, save: (patch: PreferencesPatch) => Promise<void>,
+  open: (target?: 'music' | 'appearance') => Promise<void>, platform: string) {
   const root = document.createElement('div');
   root.className = 'welcome';
   root.innerHTML = `
     <button class="parcel" type="button"></button>
     <div class="welcome-card" aria-live="polite">
       <div><strong></strong><button type="button">♫</button><button type="button"></button></div>
-      <p></p><button type="button"></button>
+      <p></p>
+      <details><summary></summary><span></span></details>
+      <button type="button"></button> <button type="button"></button>
     </div>`;
   host.append(root);
-  const [egg, sound, skip, action] = root.querySelectorAll('button');
+  const [egg, sound, skip, action, skins] = root.querySelectorAll('button');
   const card = root.querySelector<HTMLElement>('.welcome-card')!;
   const badge = card.querySelector('strong')!;
   const hint = card.querySelector('p')!;
+  const details = card.querySelector('details')!;
   const canvas = scene.getDomElement();
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   let projection = { x: 0, radius: 0 };
   let cancelDrag: (() => void) | undefined;
   let step: Step | undefined;
+  const music = isTauriRuntime && (platform === 'macos' || platform === 'windows');
+  let awaitingMenu = false;
+  let originalView: CameraOrbit | undefined;
+  let gift = false;
+  let run = 0;
   let taps = 0;
   let replied = false;
   let timer = 0;
@@ -56,11 +67,11 @@ export function mountWelcome(host: HTMLElement, scene: TaenggeuStage, settings: 
   }
 
   function render() {
-    root.hidden = !step;
+    root.hidden = !step || awaitingMenu;
     const phase = step === 'welcomeHi' ? 'open' : step !== 'welcomeTap' ? undefined
       : taps === 0 ? 'whole' : taps === 2 ? 'crack' : replied ? 'reply' : 'knock';
-    if (phase !== scene.hatch?.phase) {
-      scene.hatch = phase ? { phase, start: performance.now(), reduced: reduced.matches } : undefined;
+    if (phase !== scene.hatch?.phase || (phase && gift !== scene.hatch?.gift)) {
+      scene.hatch = phase ? { phase, gift, start: performance.now(), reduced: reduced.matches } : undefined;
     }
     scene.welcomePosition = step ? position : undefined;
     if (!step) return;
@@ -74,22 +85,42 @@ export function mountWelcome(host: HTMLElement, scene: TaenggeuStage, settings: 
     const message = step === 'welcomeTap' ? ['welcomeTap', replied ? 'welcomeEcho' : 'welcomeTap', 'welcomeLight'][taps]
       : success ? step + 'Done' : step;
     hint.textContent = t(message);
+    const orbit = step === 'welcomeOrbit';
+    const explore = step === 'welcomeExplore';
+    details.hidden = !explore;
+    if (explore) {
+      const source = !music ? 'welcomeDesktop' : platform === 'macos' ? 'welcomeMac' : 'welcomeWindows';
+      hint.textContent = t('welcomePlayback');
+      details.querySelector('summary')!.textContent = t(music ? 'welcomeHow' : 'welcomeDesktopHow');
+      details.querySelector('span')!.textContent =
+        [t('settings'), t('interaction'), t('musicAndExperimental'), t('musicHeadphones')].join(' › ')
+        + '\n' + t(source);
+    }
     egg.setAttribute('aria-label', hint.textContent);
     sound.hidden = step !== 'welcomeTap';
     sound.title = t(settings().soundEnabled ? 'soundOn' : 'soundOff');
     sound.setAttribute('aria-label', sound.title);
     sound.setAttribute('aria-pressed', String(settings().soundEnabled));
-    skip.textContent = t('welcomeSkip');
+    skip.textContent = t(explore ? 'welcomeFinish' : orbit ? 'welcomePass' : 'welcomeSkip');
     const index = ['welcomeDrag', 'welcomePet', 'welcomeMenu'].indexOf(step);
-    badge.textContent = step === 'welcomeHi' ? '✦  ♥  ✦' :
-      (success ? '✓ ' : '✦ ') + (index < 0 ? taps : index + 1) + ' / 3';
+    const mark = success ? '✓ ' : '✦ ';
+    if (explore) badge.textContent = '♫ ' + t('welcomeExplore');
+    else if (orbit) badge.textContent = mark + t('welcomeAngle');
+    else if (step === 'welcomeHi') badge.textContent = '✦  ♥  ✦';
+    else badge.textContent = mark + (index < 0 ? taps : index + 1) + ' / 3';
     const locked = step === 'welcomeDrag' && settings().positionLocked;
-    action.hidden = !!timer || (step !== 'welcomeMenu' && !locked);
-    action.textContent = t(locked ? 'unlockPosition' : 'welcomeSettings');
+    skins.hidden = !explore;
+    skins.textContent = t('appearance') + ' › ' + t('skin');
+    action.hidden = !!timer || !((explore && music) || step === 'welcomeMenu' || locked);
+    action.textContent = t(explore ? 'musicAndExperimental' : locked ? 'unlockPosition' : 'welcomeSettings');
   }
 
   function show(next?: Step) {
     cancelDrag?.();
+    details.open = false;
+    awaitingMenu = false;
+    if (originalView) scene.setCameraOrbit(originalView, true);
+    originalView = undefined;
     clearTimeout(timer);
     timer = 0;
     if (!next || next === 'welcomeTap') canvas.style.translate = '';
@@ -108,7 +139,13 @@ export function mountWelcome(host: HTMLElement, scene: TaenggeuStage, settings: 
   function replay() {
     taps = 0;
     replied = false;
+    const current = ++run;
+    gift = false;
     show('welcomeTap');
+    void claimDecemberGift().then(claimed => {
+      if (!claimed || run !== current || !scene.hatch) return;
+      gift = scene.hatch.gift = true;
+    });
   }
 
   function finish() {
@@ -136,12 +173,17 @@ export function mountWelcome(host: HTMLElement, scene: TaenggeuStage, settings: 
     }
   };
   sound.onclick = () => void save({ soundEnabled: !settings().soundEnabled });
-  skip.onclick = finish;
+  skip.onclick = () => step === 'welcomeOrbit' ? show('welcomeExplore') : finish();
+  skins.onclick = () => {
+    finish();
+    void open('appearance');
+  };
   action.onclick = () => {
     if (step === 'welcomeDrag') void save({ positionLocked: false });
     else {
+      const target = step === 'welcomeExplore' ? 'music' : undefined;
       finish();
-      void open();
+      void open(target);
     }
   };
   scene.onHeadStroke = () => {
@@ -202,12 +244,31 @@ export function mountWelcome(host: HTMLElement, scene: TaenggeuStage, settings: 
       else render();
     },
     moved,
+    get practicing() { return step === 'welcomeOrbit'; },
+    orbitStart(start: CameraOrbit) {
+      if (step !== 'welcomeOrbit') return;
+      originalView ??= start;
+      return start;
+    },
+    rotated(start: CameraOrbit) {
+      if (!originalView || timer) return;
+      const now = scene.getCameraOrbit();
+      const yaw = now.yaw - start.yaw;
+      if (Math.hypot(Math.atan2(Math.sin(yaw), Math.cos(yaw)), now.pitch - start.pitch) < .001) return;
+      if (!reduced.matches) scene.playFocusMotion('stretch-done');
+      after(3000, () => show('welcomeExplore'));
+    },
+    menuClosed() {
+      if (awaitingMenu) show(scene.supportsOrbit ? 'welcomeOrbit' : 'welcomeExplore');
+    },
     menu(onCharacter: boolean, popup: (anchor?: number) => void) {
       if (!step) return popup();
-      if (step !== 'welcomeMenu' || timer || !onCharacter) return;
+      if (awaitingMenu || step !== 'welcomeMenu' || timer || !onCharacter) return;
       if (!reduced.matches) scene.playFocusMotion('complete');
       after(1100, () => {
-        finish();
+        awaitingMenu = true;
+        root.hidden = true;
+        canvas.style.translate = '';
         const { x, radius } = projection;
         const center = canvas.getBoundingClientRect().left + x;
         popup(center > window.innerWidth / 2 ? 8 : center + radius + 12);
