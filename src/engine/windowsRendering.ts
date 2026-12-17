@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
-import { channelName, identify, parsePreferences, preferenceKey, resolvePolicy, type Policy, type Report } from './renderPolicy';
+import { channelName, identify, parsePreferences, preferenceKey, resolvePolicy, type Policy, type Report } from './renderPolicy.ts';
 
 const native = '__TAURI_INTERNALS__' in window;
 export const windowsRendering = native ? /^Win/.test(navigator.platform)
@@ -12,19 +12,40 @@ export function monitorPet(context: () => WebGLRenderingContext, apply: (policy:
   const frames = new Float64Array(128).fill(-Infinity);
   let cursor = 0, version = '', generation = 0;
   let mouseWake: boolean | undefined;
+  let lost = false;
+  function onLost() {
+    lost = true;
+    frames.fill(-Infinity);
+  }
   let prefs = parsePreferences(localStorage.getItem(preferenceKey));
   let device = identify(context());
   let environment = [false, false, false];
   let policy = resolvePolicy(prefs, device.kind);
   let timer: number | undefined;
   function configure() {
+    const previous = context();
+    if (previous.isContextLost()) return;
+    previous.canvas.removeEventListener('webglcontextlost', onLost);
+    lost = false;
+    device = identify(previous);
     policy = resolvePolicy(prefs, device.kind, environment);
     apply(policy);
+    // Changing MSAA replaces the canvas. A replacement can select another
+    // adapter, so a software verdict must not stick to a new hardware context.
+    if (previous !== context()) {
+      device = identify(context());
+      const next = resolvePolicy(prefs, device.kind, environment);
+      if (next.mode !== policy.mode) {
+        policy = next;
+        apply(policy);
+        device = identify(context());
+      } else policy = next;
+    }
+    context().canvas.addEventListener('webglcontextlost', onLost);
     if (native && mouseWake !== policy.mouse) {
       mouseWake = policy.mouse;
       void invoke('set_mouse_wake', { enabled: mouseWake }).catch(() => { mouseWake = undefined; });
     }
-    device = identify(context());
   }
   async function poll(id: number, first: boolean) {
     if (!native) return;
@@ -45,9 +66,10 @@ export function monitorPet(context: () => WebGLRenderingContext, apply: (policy:
   function refresh(event?: StorageEvent) {
     if (event?.key && event.key !== preferenceKey) return;
     clearTimeout(timer);
-    prefs = parsePreferences(localStorage.getItem(preferenceKey));
-    environment = [false, false, false];
-    device = identify(context());
+    const next = parsePreferences(localStorage.getItem(preferenceKey));
+    // Preserve active rules across unrelated edits and context restoration.
+    if (next.apps !== prefs.apps) environment[2] = false;
+    prefs = next;
     configure();
     void poll(++generation, true);
   }
@@ -65,12 +87,13 @@ export function monitorPet(context: () => WebGLRenderingContext, apply: (policy:
   window.addEventListener('storage', refresh);
   refresh();
   return {
-    rendered() { frames[cursor++ % frames.length] = performance.now(); },
+    rendered() { if (!lost) frames[cursor++ % frames.length] = performance.now(); },
     refresh,
     dispose() {
       generation++;
       clearTimeout(timer);
       window.removeEventListener('storage', refresh);
+      context().canvas.removeEventListener('webglcontextlost', onLost);
       channel.close();
     },
   };

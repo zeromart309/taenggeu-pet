@@ -46,3 +46,44 @@ test('software, explicit overrides and temporary auto rules are reversible', () 
   }
   assert.deepEqual(resolvePolicy(prefs, 'software'), soft);
 });
+
+test('live canvas replacement, context restore and active power rule preserve the correct mode', async t => {
+  const gl = name => ({ canvas: new EventTarget(), getExtension: () => ({}), getParameter: () => name, isContextLost: () => false });
+  let current = gl('SwiftShader');
+  let prefs = {};
+  let battery = false;
+  const applied = [];
+  const win = new EventTarget();
+  win.__TAURI_INTERNALS__ = { invoke: async cmd => cmd === 'render_environment' ? [battery, false, false, '1.2'] : null };
+  globalThis.window = win;
+  globalThis.localStorage = { getItem: () => JSON.stringify(prefs) };
+  t.after(() => { monitor.dispose(); delete globalThis.window; delete globalThis.localStorage; });
+  const { monitorPet } = await import('../src/engine/windowsRendering.ts');
+  const monitor = monitorPet(() => current, policy => {
+    applied.push(policy);
+    if (applied.length === 1) current = gl('Intel UHD Graphics');
+  }, () => ({ cap: 60, saving: false }));
+  assert.deepEqual(applied.map(p => p.mode), ['saver', 'original']);
+  assert.equal(applied.at(-1).aa, true);
+  current.isContextLost = () => true;
+  current.canvas.dispatchEvent(new Event('webglcontextlost'));
+  monitor.refresh();
+  assert.equal(applied.length, 2);
+  current.isContextLost = () => false;
+  current.getParameter = () => '';
+  monitor.refresh();
+  assert.equal(applied.at(-1).reason, 'unknown');
+  assert.equal(applied.at(-1).mode, 'original');
+  prefs = { battery: 'on' };
+  battery = true;
+  win.setTimeout = () => 0;
+  monitor.refresh();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(applied.at(-1).reason, 'battery');
+  monitor.refresh();
+  assert.equal(applied.at(-1).mode, 'saver');
+  battery = false;
+  monitor.refresh();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(applied.at(-1).mode, 'original');
+});

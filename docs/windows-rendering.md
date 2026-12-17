@@ -23,3 +23,17 @@
 ## 浏览器回归
 
 本地开发服务器的桌宠和 settings.html 均可加 ?windowsRender 预览 Windows 控件。使用同一浏览器会话的两个标签页，后台隐藏时 FPS 为零是预期行为。启动 Chromium 时用 --use-angle=swiftshader 可测试软件分支，须核对实际渲染器。浏览器无法验证 Win32 输入钩子、桌面拖动、系统策略和 Windows 合成。
+
+## 本地对照脚本
+
+在候选提交的仓库根目录使用 Windows x64、PowerShell 7.4+、Git、tar、Node 24、pnpm 12、Rust MSVC、Visual Studio C++ 构建工具和 WebView2。确保本地 Git 有 912d163 的完整对象。关闭已安装的桌宠和音乐播放器，使用普通用户的解锁桌面，保持显示缩放、电源和显卡一致。运行期间脚本会移动鼠标，测试窗口默认位于右下角，保持桌面左上方空白。
+
+```powershell
+pwsh -NoProfile -File scripts/windows-render/compare.ps1
+pwsh -NoProfile -File scripts/windows-render/compare.ps1 -ManualDrag -Seconds 60
+```
+
+- 默认对照 912d163 与已提交的 HEAD。可用 `-Candidate <commit>` 指定本地提交。`-PrepareOnly` 仅创建和插桩两个 Git 归档，支持在 Mac 检查。脚本不改工作区，在临时目录用独立配置和 WebView2 数据目录执行 `pnpm tauri build --no-bundle -- --locked`，禁用测试副本的自动启动修复、更新检查和提权交接。不要分发测试副本。
+- 沿用 Actions 49995702159 的进程树采样。每版预热 15 秒，依次测持续模拟音乐、闲置、全局鼠标移动和拖动。默认每段 30 秒，闲置超过 42 秒会进入睡眠。默认 syntheticDrag 用 SetWindowPos 配合场景拖动态，未经过真实按键、命中检测及原生拖动循环。加 `-ManualDrag` 后按两次提示分别连续拖动两个版本，配合录屏检查响应和松手位置。
+- 首行输出临时目录。results.jsonl 含每个 PID 及角色的单核 CPU 百分比、实际绘制 FPS、帧提交间隔 P50/P95/最长毫秒、渲染器与画质参数。每个提交下的 measure/frames.jsonl 留存帧间隔。WebView2 每 250 毫秒读取阶段命令，CPU 与帧采样边界略有偏差。stable 为 false 表示进程变动，需复测。globalMoves 是到达前端的全局移动事件数，结合 FPS 和 CPU 判断唤醒。脚本检查原画质参数一致性，仍需人工核对画面、动画和 DWM。
+- 本地运行无需推送。远程复验需要执行环境能检出两个版本，并单独授权测试分支及 CI。保留结果后可移除这次生成的临时目录。

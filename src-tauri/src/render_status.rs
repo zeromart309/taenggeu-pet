@@ -9,9 +9,20 @@ pub fn set_mouse_wake(enabled: bool) {
 
 #[cfg(windows)]
 pub fn needs_motion() -> bool {
-    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON};
+    use windows_sys::Win32::UI::{
+        Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_RBUTTON},
+        WindowsAndMessaging::{GetSystemMetrics, SM_SWAPBUTTON},
+    };
     // Keep drag velocity samples even when background motion is suppressed.
-    MOUSE_WAKE.load(Ordering::Relaxed) || unsafe { GetAsyncKeyState(i32::from(VK_LBUTTON)) < 0 }
+    MOUSE_WAKE.load(Ordering::Relaxed)
+        || unsafe {
+            let primary = if GetSystemMetrics(SM_SWAPBUTTON) == 0 {
+                VK_LBUTTON
+            } else {
+                VK_RBUTTON
+            };
+            GetAsyncKeyState(i32::from(primary)) < 0
+        }
 }
 
 // Only return a match bit. Never expose the foreground executable or title.
