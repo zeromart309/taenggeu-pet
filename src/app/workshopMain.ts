@@ -1,3 +1,4 @@
+import { windowsRendering } from '../engine/windowsRendering';
 import { badgeIcon, badgeView, badgeIds } from './badges';
 import rewards from '../workshop/rewards.json';
 import { createDesktopTranslator } from '../i18n/desktop';
@@ -362,13 +363,19 @@ async function bootstrapWorkshop(): Promise<void> {
     draftTimer = undefined;
     persist('draft', pendingDraft);
   };
+  let offscreen = false;
   const syncVisibility = () => {
-    if (document.hidden) {
+    if (document.hidden || offscreen) {
       for (const id of simTimerIds) window.clearTimeout(id);
       simTimerIds = [];
     }
-    scene.setPaused(document.hidden);
+    scene.setPaused(document.hidden || offscreen);
   };
+  const observer = windowsRendering ? new IntersectionObserver(([entry]) => {
+    offscreen = !entry.isIntersecting;
+    syncVisibility();
+  }) : null;
+  observer?.observe(canvasHost);
   document.addEventListener('visibilitychange', syncVisibility);
   window.addEventListener('pageshow', syncVisibility);
   syncVisibility();
@@ -377,6 +384,7 @@ async function bootstrapWorkshop(): Promise<void> {
     scene.setPaused(true);
     if (!event.persisted) {
       for (const id of simTimerIds) window.clearTimeout(id);
+      observer?.disconnect();
       scene.dispose();
     }
   });

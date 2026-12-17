@@ -1,3 +1,4 @@
+import { windowsRendering } from '../engine/windowsRendering';
 import { createStage } from '../engine/createStage';
 import type { TaenggeuStage } from '../engine/stage';
 import { openWorkshop } from '../platform/bridge';
@@ -251,8 +252,16 @@ export function createSkinPreview(options: SkinPreviewOptions): SkinPreviewHandl
   });
   grid.append(customPill);
 
+  let offscreen = windowsRendering;
+  const observer = windowsRendering ? new IntersectionObserver(([entry]) => {
+    offscreen = !entry.isIntersecting;
+    if (visible && !offscreen) ensureStage();
+    syncPaused();
+  }) : null;
+  observer?.observe(stageViewport);
+
   function syncStageState(): void {
-    if (!visible || document.hidden || !stage || !latestSettings) return;
+    if (offscreen || !visible || document.hidden || !stage || !latestSettings) return;
     const preview = toPreviewSettings(latestSettings);
     const key = JSON.stringify({
       fpsCap: preview.fpsCap,
@@ -277,12 +286,12 @@ export function createSkinPreview(options: SkinPreviewOptions): SkinPreviewHandl
   }
 
   function syncPaused(): void {
-    stage?.setPaused(!visible || document.hidden);
+    stage?.setPaused(offscreen || !visible || document.hidden);
     syncStageState();
   }
 
   function ensureStage(): void {
-    if (disposed || stage || stagePromise) return;
+    if (offscreen || disposed || stage || stagePromise) return;
     stagePromise = createStage(stageViewport, { orbit: true, soundPreferences: false })
       .then((instance) => {
         if (disposed) {
@@ -399,6 +408,7 @@ export function createSkinPreview(options: SkinPreviewOptions): SkinPreviewHandl
     },
     dispose() {
       disposed = true;
+      observer?.disconnect();
       document.removeEventListener('visibilitychange', onVisibilityChange);
       stage?.dispose();
       stage = null;

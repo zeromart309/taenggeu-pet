@@ -2,6 +2,7 @@ mod achievements;
 mod config;
 mod cursor;
 mod drag_debug;
+mod render_status;
 mod guards;
 mod input;
 mod locale;
@@ -884,6 +885,8 @@ pub fn run() {
             set_click_through,
             set_global_input_enabled,
             get_permission_status,
+            render_status::render_environment,
+            render_status::set_mouse_wake,
             request_input_permission,
             open_workshop,
             open_settings,

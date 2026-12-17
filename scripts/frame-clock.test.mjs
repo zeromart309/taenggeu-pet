@@ -91,3 +91,25 @@ test('resume ages inactivity, clears stale input and retains privacy', () => {
   pet.suspend(); pet.resume(50);
   assert.equal(pet.step(.01).state, 'privacy');
 });
+
+test('fullscreen park holds no callbacks and one wake resumes', t => {
+  const d = display(t, 60, 0, 30);
+  d.tick();
+  assert.equal(d.queue.size, 0);
+  for (let i = 0; i < 300; i++) d.tick();
+  d.clock.wake(true);
+  d.clock.wake(true);
+  d.tick();
+  assert.equal(d.frames.length, 2);
+  assert.ok(d.frames.at(-1).dt < .05);
+  assert.equal(d.queue.size, 0);
+});
+
+for (const cap of [24, 45]) test('fractional display cadence ' + cap, t => {
+  const d = display(t, 60, 60, cap);
+  for (let i = 0; i < 240; i++) {
+    d.clock.wake();
+    d.tick();
+  }
+  assert.ok(Math.abs(d.frames.length - 4 * cap) <= 1);
+});
