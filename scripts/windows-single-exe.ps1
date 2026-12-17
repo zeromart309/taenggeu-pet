@@ -32,12 +32,28 @@ $env:TAENGGEU_SMOKE_EXE = $exe[0].FullName
 $folder = (New-Item -ItemType Directory 'Standalone Test').FullName
 Copy-Item $env:TAENGGEU_SMOKE_EXE $folder
 $env:WEBVIEW2_USER_DATA_FOLDER = "$root\standalone-webview"
+# Only this disposable account's Run key and roaming profile are touched.
+$runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+if (!(Test-Path $runKey)) { New-Item -Path $runKey -Force | Out-Null }
+New-ItemProperty -Path $runKey -Name TaenggeuPet -Value '"C:\Previous Folder\pet.exe"' -PropertyType String | Out-Null
+$profileDir = Join-Path $env:APPDATA 'com.taenggeu.pet'
+New-Item -Path $profileDir -ItemType Directory -Force | Out-Null
+$marker = Join-Path $profileDir 'retention-test.txt'
+[IO.File]::WriteAllText($marker, 'preserve')
 $app = Start-Process -FilePath (Join-Path $folder $exe[0].Name) -WorkingDirectory $folder -PassThru
 try {
     if ($app.WaitForExit(10000)) { throw "GUI exited early ($($app.ExitCode))" }
     if (!(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($app.Id) AND Name='msedgewebview2.exe'")) {
         throw 'No WebView2 child for the running application'
     }
+    $expected = '"' + (Join-Path $folder $exe[0].Name) + '"'
+    if ((Get-ItemPropertyValue $runKey TaenggeuPet) -ne $expected) { throw 'Startup path was not repaired' }
+    Remove-ItemProperty $runKey TaenggeuPet
+    $duplicate = Start-Process -FilePath (Join-Path $folder $exe[0].Name) -WorkingDirectory $folder -PassThru
+    if (!$duplicate.WaitForExit(10000) -or $duplicate.ExitCode -ne 0 -or $app.HasExited) {
+        throw 'Concurrent launch failed to preserve the original instance'
+    }
+    Write-Host 'Standalone GUI, WebView2, moved startup path and duplicate launch passed'
 } finally {
     Remove-Item Env:WEBVIEW2_USER_DATA_FOLDER
     if (!$app.HasExited) { $app.Kill($true) }
@@ -49,3 +65,5 @@ $output | Write-Output
 if ($LASTEXITCODE -ne 0 -or !($output -match 'TAENGGEU_WINDOWS_SINGLE_EXE_SMOKE_OK')) {
     throw 'Native single EXE smoke failed or did not run'
 }
+if ([IO.File]::ReadAllText($marker) -ne 'preserve') { throw 'Roaming app data changed' }
+if ((Get-Item $runKey).GetValue('TaenggeuPet') -ne $null) { throw 'Autostart unexpectedly enabled' }

@@ -14,7 +14,7 @@ fn decode(text: &str) -> Option<String> {
 fn signed_for(bytes: &[u8], public: &str, signature: &str, version: &str) -> Option<()> {
     let key = PublicKey::decode(&decode(public)?).ok()?;
     let sig = Signature::decode(&decode(signature)?).ok()?;
-    key.verify(bytes, &sig, true).ok()?;
+    key.verify(bytes, &sig, false).ok()?;
     // Tauri signer --app-version authenticates both fields in its global signature.
     let mut fields = sig.trusted_comment().split('\t');
     fields.next()?;

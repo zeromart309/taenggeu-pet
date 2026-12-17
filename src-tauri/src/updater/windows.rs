@@ -350,6 +350,14 @@ mod tests {
         let bytes = fs::read(&source).unwrap();
         windows_verify::verify(&bytes, &digest, &sig, version).unwrap();
         assert!(windows_verify::verify(&bytes, &digest, "", version).is_err());
+        let mut changed = bytes.clone();
+        changed[0] ^= 1;
+        let forged = super::super::sha256(changed.as_slice()).unwrap();
+        assert_eq!(
+            windows_verify::verify(&changed, &forged, &sig, version),
+            Err("signature")
+        );
+        drop(changed);
         let old = fs::read(
             powershell_path()
                 .unwrap()
@@ -359,7 +367,8 @@ mod tests {
                 .join("whoami.exe"),
         )
         .unwrap();
-        for rollback in [true, false] {
+        for scenario in ["interrupted", "rollback", "success"] {
+            let rollback = scenario == "rollback";
             let temp = TempDownload::new().unwrap();
             let target = temp.directory.join("泰蛋 [test] & app.exe");
             let data = temp.directory.join("settings.json");
@@ -380,6 +389,15 @@ mod tests {
                     "$child = Start-Verified",
                     "$env:WEBVIEW2_USER_DATA_FOLDER = [IO.Path]::Combine($directory, 'webview')\n        $child = Start-Verified",
                 );
+            let script = match scenario {
+                // Terminate after atomic replacement, before any new GUI starts.
+                "interrupted" => script.replace("$child = Start-Verified", "exit 9; $child = Start-Verified"),
+                // Hold a real non-delete-sharing handle for two restore attempts.
+                "rollback" => script
+                    .replace("function Restore-Previous {", "function Restore-Previous { $held = Open-Verified $target $env:TAENG_DIGEST")
+                    .replace("if ([IO.File]::Exists($target))", "if ($i -eq 2) { $held.Dispose() }; if ([IO.File]::Exists($target))"),
+                _ => script,
+            };
             let mut parent = powershell("Start-Sleep -Seconds 60")
                 .unwrap()
                 .spawn()
@@ -388,12 +406,28 @@ mod tests {
             assert!(fs::read(&target).unwrap() == old);
             parent.kill().unwrap();
             parent.wait().unwrap();
-            assert_eq!(
-                helper.wait().unwrap().code(),
-                Some(if rollback { 4 } else { 0 })
-            );
+            let status = helper.wait().unwrap().code();
+            if scenario == "interrupted" {
+                assert_eq!(status, Some(9));
+                assert!(fs::read(&target).unwrap() == bytes);
+                let backup = fs::read_dir(&temp.directory)
+                    .unwrap()
+                    .flatten()
+                    .find(|f| {
+                        f.file_name()
+                            .to_string_lossy()
+                            .starts_with("TaenggeuPet-recovery-")
+                    })
+                    .unwrap()
+                    .path();
+                assert!(fs::read(&backup).unwrap() == old);
+                // Exercise manual recovery without trusting a discovered EXE on startup.
+                fs::rename(backup, &target).unwrap();
+            } else {
+                assert_eq!(status, Some(if rollback { 4 } else { 0 }));
+            }
             let actual = fs::read(&target).unwrap();
-            assert!(&actual == if rollback { &old } else { &bytes });
+            assert!(&actual == if scenario == "success" { &bytes } else { &old });
             assert_eq!(fs::read(&data).unwrap(), b"preserve");
             assert!(!fs::read_dir(&temp.directory).unwrap().flatten().any(|f| {
                 let name = f.file_name();
