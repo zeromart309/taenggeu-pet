@@ -606,7 +606,7 @@ mod windows_impl {
                     WM_MBUTTONUP => Some(RawMsg::MouseUp("middle")),
                     WM_XBUTTONDOWN => Some(RawMsg::OtherMouseDown),
                     WM_MOUSEWHEEL => Some(RawMsg::MouseWheel((mouse.mouseData >> 16) as i16)),
-                    WM_MOUSEMOVE => normalized_motion(mouse),
+                    WM_MOUSEMOVE if crate::render_status::needs_motion() => normalized_motion(mouse),
                     _ => None,
                 };
                 if let Some(event) = event {

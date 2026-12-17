@@ -4,6 +4,7 @@ export class FrameClock {
   private timer?: number;
   private raf?: number;
   private running = false;
+  private parked = false;
   private last = 0;
   private due = 0;
   private period = 0;
@@ -25,6 +26,7 @@ export class FrameClock {
   start() {
     if (this.running) return;
     this.running = true;
+    this.parked = false;
     this.last = performance.now();
     this.samples = this.probeAt = this.period = this.due = this.activeUntil = 0;
     this.request();
@@ -40,6 +42,13 @@ export class FrameClock {
   wake = (urgent = false) => {
     if (!this.running) return;
     this.activeUntil = performance.now() + 200;
+    if (this.parked) {
+      this.parked = false;
+      this.last = performance.now();
+      this.due = urgent ? 0 : this.last + this.interval(this.cap());
+      this.request();
+      return;
+    }
     // Repeated pointer/audio events must never bypass the user's frame cap.
     const fastest = this.interval(this.cap());
     const earliest = urgent ? 0 : this.last + fastest;
@@ -57,6 +66,7 @@ export class FrameClock {
     // Whole display ticks keep slow breathing and 75–120 Hz music even.
     // At 144 Hz retain active 60 fps by alternating two and three ticks.
     const ms = 1000 / fps;
+    if (this.cap() === 24 || this.cap() === 45) return ms;
     return fps < 30 || (this.refresh < 14 && this.refresh >= 8)
       ? Math.ceil(ms / this.refresh - .03) * this.refresh : ms;
   }
@@ -88,6 +98,11 @@ export class FrameClock {
       }
       const target = this.draw(now, elapsed / 1000);
       if (!this.running) return;
+      // A stationary fullscreen pose needs no timer until an explicit wake.
+      if (target === 0) {
+        this.parked = true;
+        return;
+      }
       const fps = Math.min(this.cap(), now < this.activeUntil ? 60 : target);
       const period = this.interval(fps);
       // Carry fractional error, but discard missed deadlines after stalls.

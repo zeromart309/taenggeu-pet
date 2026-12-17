@@ -1,3 +1,5 @@
+import { windowsRendering } from '../engine/windowsRendering';
+import { bindRenderSettings } from './renderSettings';
 import { mountFocusSettings } from "./focusSettings";
 import '../settings.css';
 import { bindUsageSettings } from './usageSettings';
@@ -926,6 +928,7 @@ async function bootstrap(): Promise<void> {
     else localStorage.setItem('taenggeu.replayWelcome', String(Date.now()));
   };
 
+  if (windowsRendering) renderControls.push(bindRenderSettings(key => translate(key)));
   if (isTauriRuntime) {
     bindMaintenance();
     bindCursorControls();
@@ -933,7 +936,7 @@ async function bootstrap(): Promise<void> {
     addToggle('display-controls', 'alwaysOnTop', 'alwaysOnTop', 'alwaysOnTopHint');
     addToggle('display-controls', 'positionLocked', 'lockPosition', 'lockPositionHint');
     addToggle('display-controls', 'clickThrough', 'clickThrough', 'clickThroughHint');
-    addToggle('system-advanced-controls', 'powerSaveFullscreen', 'powerSaveFullscreen', 'powerSaveFullscreenHint');
+    addToggle(windowsRendering ? 'render-controls' : 'system-advanced-controls', 'powerSaveFullscreen', 'powerSaveFullscreen', 'powerSaveFullscreenHint');
     addToggle('system-advanced-controls', 'hideOnFullscreen', 'hideOnFullscreen', 'hideOnFullscreenHint');
     addToggle('privacy-controls', 'globalInputEnabled', 'globalInputEnabled', 'globalInputEnabledHint');
     addToggle('privacy-controls', 'privacyPasswordGuard', 'privacyPasswordGuard', 'privacyPasswordGuardHint');
@@ -951,7 +954,7 @@ async function bootstrap(): Promise<void> {
   } else {
     document.getElementById('interaction-help')!.dataset.i18n = 'previewInteractionHelp';
   }
-  addSelect('size-controls', 'fpsCap', [[30, '30 FPS', true], [60, '60 FPS', true]]);
+  addSelect(windowsRendering ? 'render-controls' : 'size-controls', 'fpsCap', [[30, '30 FPS', true], [60, '60 FPS', true]]);
   addToggle('feedback-controls', 'showMouseClickHints', 'showMouseClickHints', 'showMouseClickHintsHint');
   addToggle('feedback-controls', 'showMouseWheelHints', 'showMouseWheelHints', 'showMouseWheelHintsHint');
   addToggle('feedback-controls', 'showKeyBubbles', 'showKeyBubbles', 'showKeyBubblesHint');

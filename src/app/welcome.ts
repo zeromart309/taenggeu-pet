@@ -27,7 +27,6 @@ export function mountWelcome(host: HTMLElement, scene: TaenggeuStage, settings: 
   const badge = card.querySelector('strong')!;
   const hint = card.querySelector('p')!;
   const [details, focus] = card.querySelectorAll('details');
-  const canvas = scene.getDomElement();
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   let projection = { x: 0, radius: 0 };
   let cancelDrag: (() => void) | undefined;
@@ -63,7 +62,7 @@ export function mountWelcome(host: HTMLElement, scene: TaenggeuStage, settings: 
   let lastScale = 1, lastShift = 0;
   function position(body: WelcomeBounds, desk: WelcomeBounds | undefined, width: number, height: number) {
     if (root.hidden) return;
-    const [dx, dy] = canvas.style.translate.split(' ').map(parseFloat);
+    const [dx, dy] = scene.getDomElement().style.translate.split(' ').map(parseFloat);
     const x = (body.left + body.right) / 2 + (dx || 0);
     const y = (body.top + body.bottom) / 2 + (dy || 0);
     const w = cardWidth || card.offsetWidth, h = cardHeight || card.offsetHeight;
@@ -86,8 +85,8 @@ export function mountWelcome(host: HTMLElement, scene: TaenggeuStage, settings: 
     lastScale = scale;
     lastShift = shift;
     const center = width / 2 + (x - width / 2) * scale;
-    canvas.style.transformOrigin = 'center top';
-    canvas.style.transform = `translateY(${shift + (dy || 0) * (scale - 1)}px) scale(${scale})`;
+    scene.getDomElement().style.transformOrigin = 'center top';
+    scene.getDomElement().style.transform = `translateY(${shift + (dy || 0) * (scale - 1)}px) scale(${scale})`;
     projection = { x: center - (dx || 0), radius: (body.right - body.left) * scale / 2 };
     const left = Math.max(margin, Math.min(width - w - margin, center - w / 2));
     const desired = below ? bottom * scale + shift + gap : top * scale + shift - gap - h;
@@ -113,7 +112,7 @@ export function mountWelcome(host: HTMLElement, scene: TaenggeuStage, settings: 
     }
     scene.welcomePosition = root.hidden ? undefined : position;
     if (!step) {
-      canvas.style.transform = canvas.style.transformOrigin = '';
+      scene.getDomElement().style.transform = scene.getDomElement().style.transformOrigin = '';
       return;
     }
     root.dataset.step = step;
@@ -167,7 +166,7 @@ export function mountWelcome(host: HTMLElement, scene: TaenggeuStage, settings: 
     originalView = undefined;
     clearTimeout(timer);
     timer = 0;
-    if (!next || next === 'welcomeTap') canvas.style.translate = '';
+    if (!next || next === 'welcomeTap') scene.getDomElement().style.translate = '';
     if (next === 'welcomeDrag' && step === 'welcomeHi') scene.revealDesk?.(reduced.matches);
     step = next;
     render();
@@ -254,7 +253,9 @@ export function mountWelcome(host: HTMLElement, scene: TaenggeuStage, settings: 
   }
 
   // Temporarily move the preview instead of orbiting the camera during the drag lesson.
-  if (!isTauriRuntime) canvas.addEventListener('pointerdown', event => {
+  if (!isTauriRuntime) host.addEventListener('pointerdown', event => {
+    const canvas = scene.getDomElement();
+    if (event.target !== canvas) return;
     if (step !== 'welcomeDrag' || timer || event.button !== 0 || settings().positionLocked ||
         scene.hitTestInteractive(event.clientX, event.clientY).target !== 'character') return;
     event.stopImmediatePropagation();
@@ -265,13 +266,13 @@ export function mountWelcome(host: HTMLElement, scene: TaenggeuStage, settings: 
       const dx = Math.max(-60, Math.min(60, e.clientX - event.clientX));
       const dy = Math.max(-48, Math.min(48, e.clientY - event.clientY));
       distance = Math.hypot(dx, dy);
-      canvas.style.translate = `${dx}px ${dy}px`;
+      scene.getDomElement().style.translate = `${dx}px ${dy}px`;
     }
     function end(e: PointerEvent) {
       if (e.pointerId !== event.pointerId) return;
       cancelDrag?.();
       if (e.type === 'pointerup' && distance > 5) moved();
-      else canvas.style.translate = '';
+      else scene.getDomElement().style.translate = '';
     }
     cancelDrag = () => {
       cancelDrag = undefined;
@@ -334,7 +335,7 @@ export function mountWelcome(host: HTMLElement, scene: TaenggeuStage, settings: 
         awaitingMenu = true;
         root.hidden = true;
         scene.welcomePosition = undefined;
-        canvas.style.translate = '';
+        scene.getDomElement().style.translate = '';
         const { x, radius } = projection;
         const center = host.getBoundingClientRect().left + x;
         popup(center > window.innerWidth / 2 ? 8 : center + radius + 12);

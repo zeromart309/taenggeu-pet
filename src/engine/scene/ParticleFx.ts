@@ -110,6 +110,7 @@ export class ParticleFx {
     note: noteShapes.map(shape => texture('note', shape)),
     warmNote: noteShapes.map(shape => texture('warmNote', shape)),
   };
+  limit = 16;
   private readonly pool = Array.from({ length: 16 }, () => {
     const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.textures.heart, depthWrite: false, toneMapped: false }));
     sprite.visible = false;
@@ -131,7 +132,7 @@ export class ParticleFx {
   }
 
   keyDown(target: THREE.Vector3): void {
-    this.pendingKey = target;
+    if (this.limit) this.pendingKey = target;
   }
 
   private inputSparkle({ x, y, z }: THREE.Vector3, offsetX = 0): void {
@@ -155,9 +156,10 @@ export class ParticleFx {
   }
 
   private spawn(kind: Kind, x: number, y: number, z: number, life: number, size: number, orbitAngle: number | null = null, drift = (Math.random() - 0.5) * .23, energy = 0): void {
-    const p = this.pool.find(({ sprite }) => !sprite.visible)
+    if (!this.limit) return;
+    const p = this.pool.find(({ sprite }, i) => i < this.limit && !sprite.visible)
       ?? (kind === 'anger' || orbitAngle !== null
-        ? this.pool.find((entry) => entry.kind !== 'anger' && entry.orbitAngle === null)
+        ? this.pool.find((entry, i) => i < this.limit && entry.kind !== 'anger' && entry.orbitAngle === null)
         : undefined);
     if (!p) return;
     Object.assign(p, { kind, age: 0, life, size, orbitAngle, drift, energy });
