@@ -17,6 +17,7 @@ pub struct DeskProfile {
     slots: WorkshopSlotSelection,
     tints: BTreeMap<String, BTreeMap<String, String>>,
     camera_preset: String,
+    custom_camera_orbit: Option<crate::config::CameraOrbit>,
     keyboard_layout: String,
     posture: String,
     scale: f64,
@@ -35,6 +36,7 @@ impl DeskProfile {
             active_preset: settings.active_preset.clone(),
             slots: settings.slots.clone(),
             tints: settings.tints.clone(),
+            custom_camera_orbit: settings.custom_camera_orbit,
             camera_preset: settings.camera_preset.clone(),
             keyboard_layout: settings.keyboard_layout.clone(),
             posture: settings.posture.clone(),
@@ -51,6 +53,7 @@ impl DeskProfile {
         settings.active_preset = self.active_preset.clone();
         settings.slots = self.slots.clone();
         settings.tints = self.tints.clone();
+        settings.custom_camera_orbit = self.custom_camera_orbit;
         settings.camera_preset = self.camera_preset.clone();
         settings.keyboard_layout = self.keyboard_layout.clone();
         settings.posture = self.posture.clone();

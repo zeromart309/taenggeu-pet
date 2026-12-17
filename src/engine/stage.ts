@@ -1,3 +1,4 @@
+import type { CameraOrbit } from './cameraPresets';
 import type { AudioBeat, FocusMotion } from '../state/petStateMachine';
 import type {
   AppSettings,
@@ -45,6 +46,8 @@ export interface TaenggeuStage {
   getFeedbackAnchor(target?: FeedbackAnchorTarget): { x: number; y: number };
   resize(): void;
   setCameraPreset(preset: CameraPresetId, force?: boolean): void;
+  getCameraOrbit(): CameraOrbit;
+  setCameraOrbit(orbit: CameraOrbit, immediate?: boolean): void;
   resetCameraView(): void;
   setAutoRotate(enabled: boolean): void;
   setPrivacy(active: boolean): void;

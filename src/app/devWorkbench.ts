@@ -40,7 +40,7 @@ export function mountWorkbench(app: Preview) {
       <header><span>状态 <b></b></span><span>表情 <b></b></span><span>分区 <b></b></span><span>BPM <b></b></span></header>
       <div class="viewport"></div>
       <footer>
-        <p>轻点或滑过泰蛋互动 · 拖动旋转视角</p>
+        <p>轻点或滑过泰蛋互动 · 中键拖动保存视角 · 双击中键复位</p>
         <div class="tools"><select aria-label="官方皮肤"></select>
           <a href="/settings.html" target="_blank" rel="noopener">设置 ↗</a>
           <a href="/workshop.html" target="_blank" rel="noopener">工坊 ↗</a>
@@ -81,7 +81,10 @@ export function mountWorkbench(app: Preview) {
     button(tools, posture === 'standing' ? '站姿' : '坐姿',
       () => app.applyPreferences({ posture }), () => settings().posture === posture);
   }
-  button(tools, '复位视角', () => scene.resetCameraView());
+  button(tools, '复位视角', () => {
+    scene.resetCameraView();
+    return app.applyPreferences({ cameraPreset: settings().cameraPreset });
+  });
   button(tools, '重播开箱与引导', () => { prepare(); app.replayWelcome(); });
   tools.append(...tools.querySelectorAll('a'));
   // Panel input must not trigger the desktop mouse or interrupt idle gestures.
