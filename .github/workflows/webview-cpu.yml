@@ -1,0 +1,90 @@
+name: Isolated WebView CPU comparison
+on:
+  push:
+    branches: [test/webview-cpu-6f9c22c-a]
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: windows-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.11.2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: dtolnay/rust-toolchain@stable
+      - run: pnpm install --frozen-lockfile
+      - shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          Get-CimInstance Win32_VideoController | Select-Object Name,DriverVersion
+          function Snapshot([int]$rootId) {
+            $all = @(Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe' OR Name='TaenggeuPet.exe'")
+            $ids = @($rootId)
+            do {
+              $more = @($all | Where-Object { $_.ParentProcessId -in $ids -and $_.ProcessId -notin $ids } | ForEach-Object ProcessId)
+              $ids += $more
+            } while ($more.Count)
+            $result = @{}
+            foreach ($p in $all) {
+              if ($p.ProcessId -notin $ids) {continue}
+              $role = if ($p.ProcessId -eq $rootId) {'native'} elseif ($p.CommandLine -match '--type=([^ ]+)') {$Matches[1]} else {'browser'}
+              $result[[int]$p.ProcessId] = @{role=$role;cpu=([double]$p.UserModeTime+[double]$p.KernelModeTime)/1e7}
+            }
+            return $result
+          }
+          function Sample($app,$label) {
+            $a = Snapshot $app.Id
+            $clock = [Diagnostics.Stopwatch]::StartNew()
+            Start-Sleep 30
+            $b = Snapshot $app.Id
+            $elapsed = $clock.Elapsed.TotalSeconds
+            if ($app.HasExited -or $a.Count -lt 2) {throw 'Missing WebView tree'}
+            $cpu = @{}
+            foreach ($key in $a.Keys) {
+              if (!$b.ContainsKey($key)) {Write-Warning "exited $key";continue}
+              $cpu[$a[$key].role] += 100*($b[$key].cpu-$a[$key].cpu)/$elapsed
+            }
+            $cpu['total'] = ($cpu.Values | Measure-Object -Sum).Sum
+            Write-Host "$label one-core % pid=$($app.Id) n=$($a.Count)/$($b.Count) $($cpu|ConvertTo-Json -Compress)"
+          }
+          foreach ($rev in @('6f9c22c581642d735c48f87e63adb9267a770db8',$env:GITHUB_SHA)) {
+            git restore --source=$rev --worktree -- src src-tauri
+            $path = 'src-tauri/src/lib.rs'
+            $probe = @'
+          let probe = handle.clone();
+          std::thread::spawn(move || {
+              std::thread::sleep(std::time::Duration::from_secs(85));
+              toggle_pet_visibility(probe.clone()).unwrap();
+              std::thread::sleep(std::time::Duration::from_secs(42));
+              toggle_pet_visibility(probe).unwrap();
+          });
+          '@
+            (Get-Content $path -Raw).Replace('updater::start_background_update_check(handle.clone());',$probe) | Set-Content $path
+            pnpm tauri build --no-bundle -- --locked
+            $env:WEBVIEW2_USER_DATA_FOLDER = "$env:RUNNER_TEMP/wv-$rev"
+            $config = "$env:APPDATA/com.taenggeu.pet"
+            New-Item -ItemType Directory -Force $config | Out-Null
+            '{"onboardingCompleted":true,"hideOnFullscreen":false,"powerSaveFullscreen":false}' | Set-Content "$config/settings.json"
+            $app = Start-Process src-tauri/target/release/TaenggeuPet.exe -PassThru
+            try {
+              Start-Sleep 7
+              Sample $app "$rev idle"
+              Start-Sleep 12
+              Sample $app "$rev sleep"
+              Start-Sleep 12
+              Sample $app "$rev hidden"
+              Start-Sleep 12
+              Sample $app "$rev resumed"
+            } finally {
+              if (!$app.HasExited) {taskkill /F /T /PID $app.Id}
+            }
+          }
