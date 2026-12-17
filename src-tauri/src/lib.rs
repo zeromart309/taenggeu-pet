@@ -8,6 +8,7 @@ mod locale;
 #[cfg(target_os = "macos")]
 mod macos_menu;
 mod pet_drag;
+mod pet_size;
 mod platform;
 mod profiles;
 mod tray;
@@ -46,6 +47,44 @@ pub struct AppState {
     settings_window: Mutex<()>,
     settings_recovered: AtomicBool,
     tray_update_requested: AtomicBool,
+}
+
+#[tauri::command]
+fn finish_pet(window: tauri::WebviewWindow, restart: bool) -> Result<(), String> {
+    if window.label() != "main" {
+        return Err("Main window only".into());
+    }
+    let app = window.app_handle();
+    // Settings are committed synchronously by their writers. Flush pending usage
+    // without overwriting a freshly restored backup or a concurrent settings patch.
+    app.state::<usage::Usage>().flush()?;
+    static CLOSING: AtomicBool = AtomicBool::new(false);
+    if CLOSING.swap(true, Ordering::AcqRel) {
+        return Ok(());
+    }
+    if restart {
+        #[cfg(windows)]
+        {
+            // Tauri replays argv, including one-shot elevation handoff tokens.
+            // Start this exact portable executable with a clean command line.
+            let result = std::env::current_exe().and_then(|exe| {
+                std::process::Command::new(exe)
+                    .arg(windows_instance::RESTART_FLAG)
+                    .spawn()
+            });
+            if let Err(error) = result {
+                CLOSING.store(false, Ordering::Release);
+                return Err(error.to_string());
+            }
+        }
+        #[cfg(not(windows))]
+        {
+            app.request_restart();
+            return Ok(());
+        }
+    }
+    app.exit(0);
+    Ok(())
 }
 
 #[tauri::command]
@@ -844,6 +883,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             reminders_muted,
+            pet_size::size_pet,
+            finish_pet,
             visual_state,
             get_settings,
             profiles::manage_desk_profile,
