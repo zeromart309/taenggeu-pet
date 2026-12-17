@@ -724,7 +724,7 @@ async function bootstrap(): Promise<void> {
 
   // Direct local interaction: left click pets Taenggeu; in Tauri drag repositions window
   let finishCharacterGesture: ReturnType<typeof welcome.beginGesture> | undefined;
-  let dragStartPos: { x: number; y: number } | null = null;
+  let dragStartPos: { x: number; y: number; screenX: number; screenY: number } | null = null;
   let dragPointerId: number | null = null;
   let dragInProgress = false;
   let lastDragSample: { x: number; y: number; t: number } | null = null;
@@ -871,7 +871,7 @@ async function bootstrap(): Promise<void> {
 
     const now = performance.now();
     finishCharacterGesture = hit.target === 'character' ? welcome.beginGesture() : undefined;
-    dragStartPos = { x: e.clientX, y: e.clientY };
+    dragStartPos = { x: e.clientX, y: e.clientY, screenX: e.screenX, screenY: e.screenY };
     dragPointerId = e.pointerId;
     lastDragSample = { x: e.clientX, y: e.clientY, t: now };
     dragVelocity = { vx: 0, vy: 0 };
@@ -882,7 +882,7 @@ async function bootstrap(): Promise<void> {
     }
   });
 
-  stageHost.addEventListener('pointermove', async (e) => {
+  const movePointer = async (e: PointerEvent) => {
     if (middlePointer !== null) return;
     if (!dragInProgress) {
       syncHoverState(e.clientX, e.clientY, e.target);
@@ -890,6 +890,11 @@ async function bootstrap(): Promise<void> {
     if (e.pointerId !== dragPointerId || !dragStartPos || dragInProgress) return;
     if (!isTauriRuntime || settings.positionLocked) {
       if (Math.hypot(e.clientX - dragStartPos.x, e.clientY - dragStartPos.y) > 5) finishCharacterGesture = undefined;
+      return;
+    }
+    const windows = currentPerms.platform === 'windows';
+    if (windows && e.type !== 'pointerup' && e.buttons !== 1) {
+      finishPointerAttempt('pointer.cancel', e);
       return;
     }
     const now = performance.now();
@@ -902,7 +907,11 @@ async function bootstrap(): Promise<void> {
     }
     lastDragSample = { x: e.clientX, y: e.clientY, t: now };
     const dist = Math.hypot(e.clientX - dragStartPos.x, e.clientY - dragStartPos.y);
+    // Window layout changes can move the client point under a stationary cursor.
+    if (windows && Math.hypot(e.screenX - dragStartPos.screenX, e.screenY - dragStartPos.screenY) <= 5) return;
     if (dist > 5) {
+      const drag = { x: dragStartPos.x, y: dragStartPos.y,
+        dx: e.clientX - dragStartPos.x, dy: e.clientY - dragStartPos.y };
       const { vx, vy } = dragVelocity;
       dragStartPos = null;
       lastDragSample = null;
@@ -926,14 +935,14 @@ async function bootstrap(): Promise<void> {
       });
       await runAction(async () => {
         try {
-          const pos = await startWindowDrag();
+          const pos = await startWindowDrag(drag);
           logDragDebug('drag.js.invoke_done', {
             pos,
             elapsedMs: Math.round(performance.now() - startedAt),
           });
           if (pos) {
-            await saveWindowPosition(pos.x, pos.y);
             finish?.(true);
+            await saveWindowPosition(pos.x, pos.y);
           }
         } catch (error) {
           logDragDebug('drag.js.invoke_error', {
@@ -948,7 +957,8 @@ async function bootstrap(): Promise<void> {
         }
       });
     }
-  });
+  };
+  stageHost.addEventListener('pointermove', movePointer);
 
   stageHost.addEventListener('pointerleave', () => {
     if (dragInProgress) return;
@@ -988,16 +998,26 @@ async function bootstrap(): Promise<void> {
         distFromStart,
       });
     }
+    finishCharacterGesture = undefined;
     dragStartPos = null;
     lastDragSample = null;
     releaseCaptureIfHeld();
   };
 
   window.addEventListener('pointerup', (e) => {
+    // WebView2 may coalesce a quick press and release without a move sample.
+    if (currentPerms.platform === 'windows' && e.button === 0 && e.pointerId === dragPointerId) {
+      void movePointer(e);
+    }
     finishPointerAttempt('pointer.up', e);
     if (!isTauriRuntime && (e.button === 0 || e.button === 2)) {
       scene.triggerMouseUp(e.button === 2 ? 'right' : 'left');
     }
+  });
+
+  stageHost.addEventListener('lostpointercapture', (e) => {
+    // Ignore capture transfers from the canvas and intentional native handoff.
+    if (e.target === stageHost && dragStartPos) finishPointerAttempt('pointer.cancel', e);
   });
 
   window.addEventListener('pointercancel', (e) => {

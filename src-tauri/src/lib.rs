@@ -7,6 +7,7 @@ mod input;
 mod locale;
 #[cfg(target_os = "macos")]
 mod macos_menu;
+mod pet_drag;
 mod platform;
 mod profiles;
 mod tray;
@@ -208,9 +209,10 @@ fn update_appearance(
 
 #[tauri::command]
 async fn start_pet_drag(
+    drag: pet_drag::Drag,
     window: tauri::WebviewWindow,
     state: State<'_, AppState>,
-) -> Result<bool, String> {
+) -> Result<Option<PhysicalPosition<i32>>, String> {
     let label = window.label().to_string();
     if label != "main" {
         drag_debug::log_event(
@@ -240,8 +242,34 @@ async fn start_pet_drag(
         }),
     );
     if position_locked {
-        return Ok(false);
+        return Ok(None);
     }
+    #[cfg(windows)]
+    {
+        let app = window.app_handle().clone();
+        tauri::async_runtime::spawn_blocking(move || {
+            pet_drag::follow(&window, drag, || {
+                app.state::<AppState>()
+                    .settings
+                    .lock()
+                    .map_or(true, |s| s.position_locked)
+            })
+        })
+        .await
+        .map_err(|error| error.to_string())?
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = drag;
+        system_drag(window, pos_before).await
+    }
+}
+
+#[cfg(not(windows))]
+async fn system_drag(
+    window: tauri::WebviewWindow,
+    pos_before: Option<serde_json::Value>,
+) -> Result<Option<PhysicalPosition<i32>>, String> {
     let started_at = std::time::Instant::now();
     if let Err(error) = window.start_dragging() {
         let msg = error.to_string();
@@ -261,10 +289,8 @@ async fn start_pet_drag(
     tauri::async_runtime::spawn_blocking(platform::macos_window::wait_for_drag_completion)
         .await
         .map_err(|error| error.to_string())?;
-    let pos_after = window
-        .outer_position()
-        .ok()
-        .map(|p| serde_json::json!({ "x": p.x, "y": p.y }));
+    let end = window.outer_position().ok();
+    let pos_after = end.map(|p| serde_json::json!({ "x": p.x, "y": p.y }));
     drag_debug::log_event(
         "rust",
         "drag.rust.completed",
@@ -274,7 +300,7 @@ async fn start_pet_drag(
             "posAfter": pos_after,
         }),
     );
-    Ok(pos_after.is_some() && pos_before != pos_after)
+    Ok(end.filter(|_| pos_before != pos_after))
 }
 
 #[tauri::command]

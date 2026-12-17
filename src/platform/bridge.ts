@@ -3,7 +3,6 @@ import { normalizeMouseGap } from '../engine/stage';
 import { normalizeLanguagePreference } from '../i18n';
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
-import { getCurrentWindow } from '@tauri-apps/api/window';
 import type { BuiltinPreset } from '../workshop/catalog';
 import { normalizeCursorPresetId } from '../cursor/catalog';
 import type {
@@ -375,12 +374,9 @@ export async function saveWindowPosition(x: number, y: number): Promise<void> {
   }
 }
 
-export async function startWindowDrag(): Promise<{ x: number; y: number } | null> {
+export async function startWindowDrag(drag: { x: number; y: number; dx: number; dy: number }): Promise<{ x: number; y: number } | null> {
   if (!isTauriRuntime) return null;
-  const win = getCurrentWindow();
-  if (!await invoke<boolean>('start_pet_drag')) return null;
-  const pos = await win.outerPosition();
-  return { x: pos.x, y: pos.y };
+  return invoke('start_pet_drag', { drag });
 }
 
 export async function listWorkshopPacks(): Promise<InstalledWorkshopPack[]> {
