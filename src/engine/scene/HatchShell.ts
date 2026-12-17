@@ -143,6 +143,13 @@ export class HatchShell {
     });
   }
 
+  // Only physical pieces, excluding snow, light, loose chips and the contact shadow.
+  get surfaces(): THREE.Object3D[] {
+    const pieces: THREE.Object3D[] = [this.whole, this.lid, this.cup];
+    if (this.wrap) pieces.push(this.wrap.hat);
+    return pieces.filter(piece => piece.visible);
+  }
+
   get wearingHat() { return !!this.wrap?.hat.visible; }
 
   update(phase: HatchPhase, elapsed: number, reduced: boolean, lift: number, gift = false) {

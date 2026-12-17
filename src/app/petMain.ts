@@ -723,7 +723,7 @@ async function bootstrap(): Promise<void> {
   }
 
   // Direct local interaction: left click pets Taenggeu; in Tauri drag repositions window
-  let draggingCharacter = false;
+  let finishCharacterGesture: ReturnType<typeof welcome.beginGesture> | undefined;
   let dragStartPos: { x: number; y: number } | null = null;
   let dragPointerId: number | null = null;
   let dragInProgress = false;
@@ -838,7 +838,9 @@ async function bootstrap(): Promise<void> {
     const isOverlay = Boolean(
       targetNode && (permissionPill.contains(targetNode) || menu.contains(targetNode)),
     );
-    const hit = syncHoverState(e.clientX, e.clientY, e.target);
+    const cardDrag = welcome.cardDrag(e.target);
+    const hit = cardDrag ? { hit: true, target: null, meshName: null }
+      : syncHoverState(e.clientX, e.clientY, e.target);
     let rejectReason: string | null = null;
     if (e.button !== 0) rejectReason = 'non_left_button';
     else if (isOverlay) rejectReason = 'overlay_target';
@@ -868,7 +870,7 @@ async function bootstrap(): Promise<void> {
     if (!hit.hit || dragInProgress || dragPointerId !== null) return;
 
     const now = performance.now();
-    draggingCharacter = hit.target === 'character';
+    finishCharacterGesture = hit.target === 'character' ? welcome.beginGesture() : undefined;
     dragStartPos = { x: e.clientX, y: e.clientY };
     dragPointerId = e.pointerId;
     lastDragSample = { x: e.clientX, y: e.clientY, t: now };
@@ -885,7 +887,11 @@ async function bootstrap(): Promise<void> {
     if (!dragInProgress) {
       syncHoverState(e.clientX, e.clientY, e.target);
     }
-    if (e.pointerId !== dragPointerId || !dragStartPos || !isTauriRuntime || settings.positionLocked || dragInProgress) return;
+    if (e.pointerId !== dragPointerId || !dragStartPos || dragInProgress) return;
+    if (!isTauriRuntime || settings.positionLocked) {
+      if (Math.hypot(e.clientX - dragStartPos.x, e.clientY - dragStartPos.y) > 5) finishCharacterGesture = undefined;
+      return;
+    }
     const now = performance.now();
     if (lastDragSample) {
       const dtSec = Math.max(0.008, (now - lastDragSample.t) / 1000);
@@ -900,6 +906,7 @@ async function bootstrap(): Promise<void> {
       const { vx, vy } = dragVelocity;
       dragStartPos = null;
       lastDragSample = null;
+      const finish = finishCharacterGesture;
       releaseCaptureIfHeld();
       dragInProgress = true;
       const domEl = scene.getDomElement();
@@ -926,7 +933,7 @@ async function bootstrap(): Promise<void> {
           });
           if (pos) {
             await saveWindowPosition(pos.x, pos.y);
-            if (draggingCharacter) welcome.moved();
+            finish?.(true);
           }
         } catch (error) {
           logDragDebug('drag.js.invoke_error', {
@@ -969,7 +976,7 @@ async function bootstrap(): Promise<void> {
       : null;
     if (kind === 'pointer.up' && e && distFromStart !== null && distFromStart <= 5
       && scene.hitTestInteractive(e.clientX, e.clientY).target === 'character') {
-      scene.triggerDirectPet(e);
+      finishCharacterGesture?.(false, e);
     }
     if (dragStartPos || dragInProgress) {
       logDragDebug(kind, {

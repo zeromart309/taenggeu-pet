@@ -43,7 +43,7 @@
 .welcome .welcome-card button:hover { background: #ffc54a; }
 .welcome button.parcel, .welcome button.parcel:hover {
   position: absolute;
-  pointer-events: auto;
+  pointer-events: none;
   translate: -50% -50%;
   aspect-ratio: 1;
   cursor: pointer;
@@ -54,7 +54,7 @@
   box-shadow: none;
 }
 .welcome button.parcel[style]::before { display: none; }
-.welcome[data-step="welcomeTap"], .welcome.busy { pointer-events: auto; }
+
 .welcome.success strong { color: #28684c; }
 .welcome.success .welcome-card { border-color: #88c0a2; }
 .welcome .welcome-card {
@@ -63,7 +63,9 @@
 .welcome-card details span { display: block; white-space: pre-line; }
 .welcome[data-step="welcomeExplore"] .welcome-card {
   width: min(286px, 100% - 14px);
-  max-height: calc(100% - 12px);
+}
+.welcome .welcome-card {
+  max-height: 46%;
   overflow-y: auto;
   overscroll-behavior: contain;
 }

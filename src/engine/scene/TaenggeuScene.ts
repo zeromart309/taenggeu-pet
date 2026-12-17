@@ -197,7 +197,7 @@ export class TaenggeuScene implements TaenggeuStage {
       const bounds = this.renderer.domElement.getBoundingClientRect();
       this.updatePointer((event.clientX - bounds.left) / bounds.width, (event.clientY - bounds.top) / bounds.height);
     }
-    if (!this.strokingEnabled || event.buttons || event.pointerType !== 'mouse' || this.windowDragging
+    if (this.hatch || !this.strokingEnabled || event.buttons || event.pointerType !== 'mouse' || this.windowDragging
       || this.latestSettings?.clickThrough || this.stateMachine.isPrivacyActive()) {
       this.stateMachine.cancelStroke();
       return;
@@ -239,11 +239,14 @@ export class TaenggeuScene implements TaenggeuStage {
     }
     this.rayNdc.set(nx, ny);
     this.raycaster.setFromCamera(this.rayNdc, this.camera);
-    const hits = this.raycaster.intersectObjects([this.characterSlot, this.keyboard.group], true);
+    const roots: THREE.Object3D[] = [this.characterSlot];
+    if (this.shell) roots.push(...this.shell.surfaces);
+    if (this.desk.visible && !this.hatch) roots.push(this.keyboard.group);
+    const hits = this.raycaster.intersectObjects(roots, true);
     for (const hit of hits) {
       if (!this.isObjectVisibleInHierarchy(hit.object)) continue;
       if (this.isOverlayMaterial(hit.object)) continue;
-      const target = this.isDescendantOf(hit.object, this.characterSlot)
+      const target = !this.isDescendantOf(hit.object, this.keyboard.group)
         ? 'character'
         : this.keyboard.isMouseObject(hit.object)
           ? 'mouse'
@@ -622,7 +625,50 @@ export class TaenggeuScene implements TaenggeuStage {
     const radius = diameter * .5 * height * this.camera.projectionMatrix.elements[5] / (-2 * center.z);
     center.applyMatrix4(this.camera.projectionMatrix);
     this.focusHud?.position((1 + center.x) * width / 2, (1 - center.y) * height / 2, radius, width, height);
-    this.welcomePosition?.((1 + center.x) * width / 2, (1 - center.y) * height / 2, radius, width, height);
+  }
+
+  private projectWelcome() {
+    if (!this.welcomePosition || !this.activeModelRoot) return;
+    const { x: width, y: height } = this.renderer.getSize(this.viewport);
+    const view = this.musicView.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse);
+    const matrix = this.musicProjection;
+    const point = this.anchorPoint;
+    const bounds = (roots: THREE.Object3D[], desk = false) => {
+      let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;
+      const include = () => {
+        point.applyMatrix4(matrix);
+        const x = (1 + point.x) * width / 2, y = (1 - point.y) * height / 2;
+        left = Math.min(left, x);
+        right = Math.max(right, x);
+        top = Math.min(top, y);
+        bottom = Math.max(bottom, y);
+      };
+      for (const root of roots) root.traverseVisible(mesh => {
+        if (!(mesh instanceof THREE.Mesh) || this.isOverlayMaterial(mesh)) return;
+        matrix.multiplyMatrices(view, mesh.matrixWorld);
+        const geometry = mesh.geometry;
+        if (desk || mesh instanceof THREE.InstancedMesh) {
+          // Conservative corners for the many individual keycaps.
+          const shape = mesh instanceof THREE.InstancedMesh ? mesh : geometry;
+          if (!shape.boundingBox) shape.computeBoundingBox();
+          const { min, max } = shape.boundingBox!;
+          for (let i = 0; i < 8; i++) {
+            point.set(i & 1 ? max.x : min.x, i & 2 ? max.y : min.y, i & 4 ? max.z : min.z);
+            include();
+          }
+        } else {
+          const vertices = geometry.attributes.position;
+          const stride = Math.max(1, Math.ceil(vertices.count / 2048));
+          for (let i = 0; i < vertices.count; i += stride) {
+            point.fromBufferAttribute(vertices, i);
+            include();
+          }
+        }
+      });
+      return left <= right ? { left, right, top, bottom } : undefined;
+    };
+    const egg = bounds([this.activeModelRoot, ...(this.shell?.surfaces ?? [])]);
+    if (egg) this.welcomePosition(egg, this.desk.visible ? bounds([this.desk], true) : undefined, width, height);
   }
 
   public setFocused(active: boolean): void {
@@ -1304,12 +1350,16 @@ export class TaenggeuScene implements TaenggeuStage {
       this.desk.renderFrame(!!this.hatch, now, () => {
         // Keep saved headwear intact while the temporary Christmas hat is on screen.
         const crown = this.crownAnchor;
-        if (!crown?.visible || !this.shell?.wearingHat) return this.renderer.render(this.scene, this.camera);
-        crown.visible = false;
-        try { this.renderer.render(this.scene, this.camera); }
-        finally { crown.visible = true; }
+        const hideCrown = crown?.visible && this.shell?.wearingHat;
+        if (hideCrown) crown.visible = false;
+        try {
+          this.renderer.render(this.scene, this.camera);
+          this.projectWelcome();
+        } finally {
+          if (hideCrown) crown.visible = true;
+        }
       });
-      if (this.focusHud || this.welcomePosition) this.projectFocusFrame();
+      if (this.focusHud) this.projectFocusFrame();
     };
     this.rafId = requestAnimationFrame(tick);
   }

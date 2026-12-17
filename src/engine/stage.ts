@@ -31,12 +31,19 @@ export interface InteractiveHitResult {
   meshName: string | null;
 }
 
+export interface WelcomeBounds {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
 export interface TaenggeuStage {
   focusHud?: {
     position(x: number, y: number, radius: number, width: number, height: number): void;
     progress(): number;
   };
-  welcomePosition?: NonNullable<TaenggeuStage['focusHud']>['position'];
+  welcomePosition?: (egg: WelcomeBounds, desk: WelcomeBounds | undefined, width: number, height: number) => void;
   onHeadStroke?: () => void;
   hatch?: { phase: import('./scene/HatchShell').HatchPhase; gift: boolean; start: number; reduced: boolean };
   revealDesk?(reduced: boolean): void;
