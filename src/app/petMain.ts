@@ -298,6 +298,7 @@ async function bootstrap(): Promise<void> {
       applyLocale();
     }
     const hex = bubbleColor(settings);
+    stageHost.style.setProperty('--welcome-accent', hex);
     feedback.style.setProperty('--feedback-bg', hex);
     feedback.style.setProperty('--feedback-ink', bubbleTextColor(hex));
     if (!settings.showKeyBubbles) clearFeedback('key');
@@ -1145,15 +1146,15 @@ async function bootstrap(): Promise<void> {
     // OrbitControls suppresses the browser's default menu on the preview canvas.
     if ((e.defaultPrevented && e.target !== scene.getDomElement()) || permissionPill.contains(e.target as Node)) return;
     e.preventDefault();
-    if (scene.hitTestInteractive(e.clientX, e.clientY).target === 'character') welcome.menu();
-    openContextMenu(e.clientX, e.clientY);
+    welcome.menu(scene.hitTestInteractive(e.clientX, e.clientY).target === 'character',
+      anchor => openContextMenu(anchor ?? e.clientX, e.clientY));
   });
   menu.addEventListener('contextmenu', (e) => e.preventDefault());
   stageHost.addEventListener('keydown', (e) => {
     if (e.key !== 'ContextMenu' && !(e.shiftKey && e.key === 'F10')) return;
     e.preventDefault();
     const { left, top } = stageHost.getBoundingClientRect();
-    openContextMenu(left + margin, top + margin);
+    welcome.menu(true, anchor => openContextMenu(anchor ?? left + margin, top + margin));
   });
   window.addEventListener('pointerdown', (e) => {
     if (!menu.contains(e.target as Node)) closeMenu();
