@@ -1,7 +1,7 @@
 import './welcome.css';
 import { claimDecemberGift } from './decemberGift';
 import type { CameraOrbit } from '../engine/cameraPresets';
-import type { TaenggeuStage } from '../engine/stage';
+import type { TaenggeuStage, WelcomeBounds } from '../engine/stage';
 import { isTauriRuntime, type PreferencesPatch, type SettingsDestination } from '../platform/bridge';
 import type { AppSettings } from '../state/types';
 
@@ -42,29 +42,61 @@ export function mountWelcome(host: HTMLElement, scene: TaenggeuStage, settings: 
   let timer = 0;
   let completed = settings().onboardingCompleted;
 
+  function cardDrag(target: EventTarget | null) {
+    return isTauriRuntime && target instanceof Element && card.contains(target)
+      && !target.closest('button, summary, details');
+  }
   for (const event of ['pointerdown', 'pointermove', 'pointerup', 'dblclick', 'contextmenu']) {
     root.addEventListener(event, e => {
+      if (event.startsWith('pointer') && cardDrag(e.target)) return;
       e.stopPropagation();
       if (event === 'contextmenu') e.preventDefault();
     });
   }
 
-  // Prefer the space beside the projected body. Compact windows use the desk area.
-  function position(x: number, y: number, radius: number, width: number, height: number) {
-    projection = { x, radius };
-    x += parseFloat(canvas.style.translate) || 0;
-    const w = card.offsetWidth;
-    const side = x + radius + 12;
-    const beside = side + w < width - 6;
-    const left = beside ? side : (width - w) / 2;
-    const bottom = height - card.offsetHeight - 6;
-    const top = beside ? Math.max(6, y - 54) : bottom;
-    card.style.left = Math.round(left) + 'px';
-    card.style.top = Math.round(Math.min(top, bottom)) + 'px';
+  let lastLeft = NaN, lastTop = NaN;
+  let lastScale = 1, lastShift = 0;
+  function position(body: WelcomeBounds, desk: WelcomeBounds | undefined, width: number, height: number) {
+    if (root.hidden) return;
+    const [dx, dy] = canvas.style.translate.split(' ').map(parseFloat);
+    const x = (body.left + body.right) / 2 + (dx || 0);
+    const y = (body.top + body.bottom) / 2 + (dy || 0);
+    const w = card.offsetWidth, h = card.offsetHeight;
+    const margin = 6, gap = 10;
+    const top = Math.min(body.top, desk?.top ?? Infinity) + (dy || 0);
+    const bottom = Math.max(body.bottom, desk?.bottom ?? -Infinity) + (dy || 0);
+    // Below the opening lid, then above the revealed desk. Reserve a strip only
+    // when the full projection and card cannot coexist at the current zoom.
+    const below = !!scene.hatch;
+    const room = height - h - gap - 2 * margin;
+    let scale = Math.min(1, Math.max(1, room) / Math.max(1, bottom - top));
+    const min = margin + (below ? 0 : h + gap);
+    const max = height - margin - (below ? h + gap : 0);
+    let shift = Math.max(min - top * scale, Math.min(0, max - bottom * scale));
+    // Do not continually resize a tightly fitted canvas as the egg breathes.
+    if (Math.abs(lastScale - scale) * height + Math.abs(lastShift - shift) < 3) {
+      scale = lastScale;
+      shift = lastShift;
+    }
+    lastScale = scale;
+    lastShift = shift;
+    const center = width / 2 + (x - width / 2) * scale;
+    canvas.style.transformOrigin = 'center top';
+    canvas.style.transform = `translateY(${shift + (dy || 0) * (scale - 1)}px) scale(${scale})`;
+    projection = { x: center - (dx || 0), radius: (body.right - body.left) * scale / 2 };
+    const left = Math.max(margin, Math.min(width - w - margin, center - w / 2));
+    const desired = below ? bottom * scale + shift + gap : top * scale + shift - gap - h;
+    const target = Math.max(margin, Math.min(height - margin - h, desired));
+    // Ignore breathing and one-pixel rounding changes, keeping a clearance buffer.
+    if (!Number.isFinite(lastLeft) || Math.abs(left - lastLeft) >= 4 || lastLeft + w > width - margin) lastLeft = Math.round(left);
+    if (!Number.isFinite(lastTop) || Math.abs(target - lastTop) >= 4 || lastTop + h > height - margin) lastTop = Math.round(target);
+    card.style.left = lastLeft + 'px';
+    card.style.top = lastTop + 'px';
     if (egg.hidden) return;
-    egg.style.height = Math.max(44, radius * 2.4) + 'px';
-    egg.style.left = x + 'px';
-    egg.style.top = y + 'px';
+    egg.style.width = (body.right - body.left) * scale + 'px';
+    egg.style.height = (body.bottom - body.top) * scale + 'px';
+    egg.style.left = center + 'px';
+    egg.style.top = y * scale + shift + 'px';
   }
 
   function render() {
@@ -75,7 +107,10 @@ export function mountWelcome(host: HTMLElement, scene: TaenggeuStage, settings: 
       scene.hatch = phase ? { phase, gift, start: performance.now(), reduced: reduced.matches } : undefined;
     }
     scene.welcomePosition = step ? position : undefined;
-    if (!step) return;
+    if (!step) {
+      canvas.style.transform = canvas.style.transformOrigin = '';
+      return;
+    }
     root.dataset.step = step;
     root.classList.toggle('busy', !!timer);
     const success = !!timer && step !== 'welcomeTap' && step !== 'welcomeHi';
@@ -162,7 +197,7 @@ export function mountWelcome(host: HTMLElement, scene: TaenggeuStage, settings: 
     void save({ onboardingCompleted: true });
   }
 
-  egg.onclick = () => {
+  function knock() {
     if (timer || step !== 'welcomeTap') return;
     scene.playShellTap();
     taps++;
@@ -180,7 +215,9 @@ export function mountWelcome(host: HTMLElement, scene: TaenggeuStage, settings: 
       if (!reduced.matches) scene.playFocusMotion('complete');
       after(reduced.matches ? 900 : 2050, () => show('welcomeDrag'));
     }
-  };
+  }
+  // The button remains keyboard-accessible. Pointer taps use the actual shell raycast.
+  egg.onclick = () => knock();
   sound.onclick = () => void save({ soundEnabled: !settings().soundEnabled });
   skip.onclick = () => step === 'welcomeOrbit' ? show('welcomeExplore') : finish();
   duration.onclick = () => {
@@ -256,7 +293,16 @@ export function mountWelcome(host: HTMLElement, scene: TaenggeuStage, settings: 
       else if (!previous && completed) show();
       else render();
     },
-    moved,
+    cardDrag,
+    beginGesture() {
+      const current = run, initial = step, ready = !timer;
+      return (dragged: boolean, event?: PointerEvent) => {
+        if (current !== run || initial !== step || !ready || timer) return;
+        if (dragged) moved();
+        else if (initial === 'welcomeTap') knock();
+        else if (!scene.hatch && event) scene.triggerDirectPet(event);
+      };
+    },
     get practicing() { return step === 'welcomeOrbit'; },
     orbitStart(start: CameraOrbit) {
       if (step !== 'welcomeOrbit') return;
@@ -276,14 +322,15 @@ export function mountWelcome(host: HTMLElement, scene: TaenggeuStage, settings: 
     },
     menu(onCharacter: boolean, popup: (anchor?: number) => void) {
       if (!step) return popup();
-      if (awaitingMenu || step !== 'welcomeMenu' || timer || !onCharacter) return;
+      if (awaitingMenu) return;
+      if (step !== 'welcomeMenu' || timer || !onCharacter) return popup();
       if (!reduced.matches) scene.playFocusMotion('complete');
       after(1100, () => {
         awaitingMenu = true;
         root.hidden = true;
         canvas.style.translate = '';
         const { x, radius } = projection;
-        const center = canvas.getBoundingClientRect().left + x;
+        const center = host.getBoundingClientRect().left + x;
         popup(center > window.innerWidth / 2 ? 8 : center + radius + 12);
       });
     },

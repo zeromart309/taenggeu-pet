@@ -143,6 +143,13 @@ export class HatchShell {
     });
   }
 
+  // Only physical pieces, excluding snow, light, loose chips and the contact shadow.
+  get surfaces(): THREE.Object3D[] {
+    const pieces: THREE.Object3D[] = [this.whole, this.lid, this.cup];
+    if (this.wrap) pieces.push(this.wrap.hat);
+    return pieces.filter(piece => piece.visible);
+  }
+
   get wearingHat() { return !!this.wrap?.hat.visible; }
 
   update(phase: HatchPhase, elapsed: number, reduced: boolean, lift: number, camera: THREE.Camera, gift = false) {
@@ -153,12 +160,12 @@ export class HatchShell {
     const open = phase === 'open';
     if (gift && !this.wrap) this.wrap = giftWrap(this.point, this.shadow.material.map!);
     if (this.wrap) {
-      const { cuff, hat, snow } = this.wrap;
-      const lower = open || phase === 'crack' ? this.cup : this.whole;
-      if (cuff.parent !== lower) lower.add(cuff);
-      if (!hat.parent) this.group.add(hat, snow);
-      const parent = open || phase === 'crack' ? this.lid : this.whole;
-      if (this.wrap.group.parent !== parent) parent.add(this.wrap.group);
+      const { cuff, hat, snow, group } = this.wrap;
+      // Follow the halves as siblings so the shell's measured surfaces exclude trim.
+      if (!hat.parent) {
+        this.group.add(hat, snow);
+        this.pivot.add(group, cuff);
+      }
       this.wrap.update(phase, t, gift, reduced);
       this.wrap.group.visible &&= gift;
     }
@@ -197,14 +204,20 @@ export class HatchShell {
     this.shadow.position.y = .001;
     this.shadow.scale.setScalar(this.group.matrix.getMaxScaleOnAxis());
     if (gift && this.wrap) {
-      const { floor, height } = this.wrap;
+      const { floor, height, group, cuff } = this.wrap;
+      const upper = split ? this.lid : this.whole;
+      const lower = split ? this.cup : this.whole;
+      group.position.copy(upper.position);
+      group.quaternion.copy(upper.quaternion);
+      cuff.position.copy(lower.position);
+      cuff.scale.copy(lower.scale);
       if (!floor.parent) this.group.parent?.add(floor);
       floor.position.copy(this.shadow.position);
       floor.scale.setScalar(height * this.shadow.scale.x);
       // Keep the foreground clear for the bottom guide in steep overhead views.
       const view = camera.matrixWorld.elements;
       floor.rotation.y = Math.atan2(view[8], view[10]);
-      floor.translateZ(-.52 * floor.scale.z * smooth(view[9], .32, .79));
+      floor.translateZ(-floor.scale.z * (.24 + .28 * smooth(view[9], .32, .79)));
     }
     this.shadow.material.opacity = this.cup.material.opacity * (1 - pulse * .36);
     this.chipMaterial.color.copy(this.source.color);
