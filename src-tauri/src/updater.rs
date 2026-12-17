@@ -18,6 +18,10 @@ mod macos;
 pub(crate) use macos::configure as configure_macos;
 #[cfg(windows)]
 mod windows;
+#[cfg(windows)]
+pub(crate) use windows::{check_runtime, startup_ready};
+#[cfg(any(windows, test))]
+mod windows_verify;
 
 pub const DEFAULT_RELEASE_API: &str = "https://taenggeu-pet.pages.dev/releases/latest.json";
 pub const RELEASE_PAGE_URL: &str = "https://taenggeu-pet.pages.dev/download.html";
@@ -39,7 +43,6 @@ pub struct UpdateInfo {
     pub notes_zh: Option<String>,
     pub notes_en: Option<String>,
     pub can_install: bool,
-    #[cfg(target_os = "macos")]
     #[serde(skip)]
     signature: Option<String>,
 }
@@ -89,7 +92,6 @@ struct Release {
     notes_zh: Option<String>,
     #[serde(default, rename = "notesEn")]
     notes_en: Option<String>,
-    #[cfg(target_os = "macos")]
     #[serde(default)]
     platforms: Option<std::collections::HashMap<String, SignedAsset>>,
     #[serde(default)]
@@ -98,11 +100,11 @@ struct Release {
     asset: FlatAsset,
 }
 
-#[cfg(target_os = "macos")]
 #[derive(Deserialize)]
 struct SignedAsset {
     url: Option<String>,
     signature: Option<String>,
+    sha256: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -269,17 +271,7 @@ fn safe_filename(name: &str) -> Result<&str, String> {
 fn detect_install_kind() -> &'static str {
     match (std::env::consts::OS, std::env::consts::ARCH) {
         ("macos", _) => "macos-app",
-        ("windows", "x86_64") => {
-            #[cfg(windows)]
-            let installed = windows::installed_executable().is_ok();
-            #[cfg(not(windows))]
-            let installed = false;
-            if installed {
-                "windows-nsis"
-            } else {
-                "windows-portable"
-            }
-        }
+        ("windows", "x86_64") => "windows-exe",
         _ => "manual",
     }
 }
@@ -293,12 +285,7 @@ fn select_asset<'a>(
             ("-macos-universal.app.tar.gz", "macos-app"),
             ("-macos-universal.dmg", "macos-app"),
         ],
-        "windows-nsis" => &[
-            ("-x64-setup.exe", "windows-nsis"),
-            ("_x64-setup.exe", "windows-nsis"),
-            ("-setup.exe", "windows-nsis"),
-        ],
-        "windows-portable" => &[("-windows-x64.exe", "windows-portable")],
+        "windows-exe" => &[("-windows-x64.exe", "windows-exe")],
         _ => return None,
     };
     for &(suffix, kind) in candidates {
@@ -311,12 +298,6 @@ fn select_asset<'a>(
         }
     }
     None
-}
-
-#[cfg(any(windows, test))]
-fn is_windows_x64_installer(name: &str) -> bool {
-    let name = name.to_ascii_lowercase();
-    name.ends_with("-x64-setup.exe") || name.ends_with("_x64-setup.exe")
 }
 
 fn release_info(
@@ -342,36 +323,74 @@ fn release_info(
             size: release.asset.asset_size,
         });
     }
+    let mut windows_signature = None;
+    if install_kind == "windows-exe" {
+        // Only the platform entry may authorize installation. The asset list
+        // remains useful for displaying historical releases.
+        if let Some(signed) = release
+            .platforms
+            .as_ref()
+            .and_then(|p| p.get("windows-x86_64"))
+        {
+            let name = format!("TaenggeuPet-{latest_version}-windows-x64.exe");
+            let url = signed.url.as_deref().ok_or("Missing Windows URL")?;
+            https_url(url)?;
+            let digest = extract_sha256(&signed.sha256).ok_or("Missing Windows SHA-256")?;
+            let asset = release.assets.iter().find(|a| a.name == name);
+            if asset.is_some_and(|a| {
+                a.browser_download_url != url
+                    || (a.digest.is_some() && extract_sha256(&a.digest).as_ref() != Some(&digest))
+            }) {
+                return Err("Inconsistent Windows release".into());
+            }
+            windows_signature = signed
+                .signature
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned);
+            release.assets = vec![ReleaseAsset {
+                name,
+                browser_download_url: url.into(),
+                digest: Some(digest),
+                size: asset.and_then(|a| a.size),
+            }];
+        }
+    }
     let selected = select_asset(&release.assets, install_kind);
     let asset = selected.map(|(asset, _)| asset);
     let asset_sha256 = asset.and_then(|asset| extract_sha256(&asset.digest));
     if asset.is_some_and(|asset| asset.digest.is_some()) && asset_sha256.is_none() {
         return Err("Release contains an invalid asset SHA-256 digest".into());
     }
+    let signature = windows_signature;
     #[cfg(target_os = "macos")]
-    let signature = asset
-        .filter(|asset| asset.name.to_ascii_lowercase().ends_with(".app.tar.gz"))
-        .and_then(|asset| {
-            release
-                .platforms
-                .as_ref()?
-                .get(macos::MANIFEST_TARGET)
-                .filter(|signed| {
-                    signed.url.as_deref() == Some(asset.browser_download_url.as_str())
-                })?
-                .signature
-                .as_deref()
-        })
-        .map(str::trim)
-        .filter(|signature| !signature.is_empty())
-        .map(str::to_owned);
+    let signature = signature.or_else(|| {
+        asset
+            .filter(|asset| asset.name.to_ascii_lowercase().ends_with(".app.tar.gz"))
+            .and_then(|asset| {
+                release
+                    .platforms
+                    .as_ref()?
+                    .get(macos::MANIFEST_TARGET)
+                    .filter(|signed| {
+                        signed.url.as_deref() == Some(asset.browser_download_url.as_str())
+                    })?
+                    .signature
+                    .as_deref()
+            })
+            .map(str::trim)
+            .filter(|signature| !signature.is_empty())
+            .map(str::to_owned)
+    });
     let has_update = is_newer_version(&latest_version, &current_version);
     #[cfg(windows)]
     let can_install = cfg!(target_arch = "x86_64")
         && has_update
-        && install_kind == "windows-nsis"
+        && install_kind == "windows-exe"
         && asset_sha256.is_some()
-        && asset.is_some_and(|asset| is_windows_x64_installer(&asset.name));
+        && signature.is_some()
+        && windows_verify::key().is_some();
     #[cfg(not(any(windows, target_os = "macos")))]
     let can_install = false;
     #[cfg(target_os = "macos")]
@@ -408,7 +427,6 @@ fn release_info(
         notes_zh,
         notes_en,
         can_install,
-        #[cfg(target_os = "macos")]
         signature,
     })
 }
@@ -641,7 +659,7 @@ try {
 }
 
 #[cfg(any(windows, target_os = "macos", test))]
-fn verify_sha256(mut input: impl std::io::Read, expected: &str) -> Result<(), String> {
+fn sha256(mut input: impl std::io::Read) -> Result<String, String> {
     use sha2::{Digest, Sha256};
 
     let mut hasher = Sha256::new();
@@ -660,7 +678,12 @@ fn verify_sha256(mut input: impl std::io::Read, expected: &str) -> Result<(), St
         .iter()
         .map(|byte| format!("{byte:02x}"))
         .collect();
-    if actual != expected {
+    Ok(actual)
+}
+
+#[cfg(any(windows, target_os = "macos", test))]
+fn verify_sha256(input: impl std::io::Read, expected: &str) -> Result<(), String> {
+    if sha256(input)? != expected {
         return Err("Update SHA-256 mismatch".into());
     }
     Ok(())
@@ -938,8 +961,6 @@ async fn install_update(app: &AppHandle, expected_version: &str) -> Result<(), &
 }
 
 pub fn start_background_update_check(app: AppHandle) {
-    #[cfg(windows)]
-    windows::listen_for_setup(app.clone());
     let _ = std::thread::Builder::new()
         .name("taeng-update-check".into())
         .spawn(move || {
@@ -1067,34 +1088,15 @@ mod tests {
         for (kind, subset, index, selected_kind) in [
             ("macos-app", &assets[..], 2, "macos-app"),
             ("macos-app", &assets[..2], 0, "macos-app"),
-            ("windows-nsis", &assets[..], 4, "windows-nsis"),
-            ("windows-portable", &assets[..], 3, "windows-portable"),
+            ("windows-exe", &assets[..], 3, "windows-exe"),
         ] {
             let (selected, actual_kind) = select_asset(subset, kind).unwrap();
             assert_eq!(selected.name, assets[index].name);
             assert_eq!(actual_kind, selected_kind);
         }
-        assert!(select_asset(&assets[..4], "windows-nsis").is_none());
-        assert!(select_asset(&assets[4..], "windows-portable").is_none());
+        assert!(select_asset(&assets[4..], "windows-exe").is_none());
         assert!(select_asset(&assets, "manual").is_none());
         assert!(select_asset(&assets[3..], "macos-app").is_none());
-    }
-
-    #[test]
-    fn prefers_the_x64_nsis_installer() {
-        let url = "https://example.com/download";
-        let assets = [
-            asset("pet-arm64-setup.exe", url),
-            asset("pet-x86-setup.exe", url),
-            asset("pet_x64-setup.exe", url),
-            asset("pet-windows-x64.exe", url),
-        ];
-        let (selected, kind) = select_asset(&assets, "windows-nsis").unwrap();
-        assert_eq!(selected.name, assets[2].name);
-        assert_eq!(kind, "windows-nsis");
-        assert!(is_windows_x64_installer(&selected.name));
-        assert!(!is_windows_x64_installer(&assets[0].name));
-        assert!(!is_windows_x64_installer(&assets[3].name));
     }
 
     #[test]
@@ -1114,7 +1116,7 @@ mod tests {
     #[test]
     fn binds_install_to_the_reviewed_newer_version() {
         let release = serde_json::from_value(serde_json::json!({ "version": "v0.2.0" })).unwrap();
-        let mut info = release_info(release, "0.1.0".into(), "windows-nsis").unwrap();
+        let mut info = release_info(release, "0.1.0".into(), "windows-exe").unwrap();
         assert!(!info.can_install);
         assert_eq!(validate_expected_version(&info, "0.2.0"), Err("manual"));
         info.can_install = true;
@@ -1123,6 +1125,47 @@ mod tests {
         assert_eq!(validate_expected_version(&info, "0.3.0"), Err("changed"));
         info.current_version = "0.2.0".into();
         assert!(validate_expected_version(&info, "0.2.0").is_err());
+    }
+
+    #[test]
+    fn windows_requires_consistent_signed_platform() {
+        let url = "https://example.org/app.exe";
+        let metadata = serde_json::json!({
+            "version":"0.7.0",
+            "platforms":{"windows-x86_64":{"url":url,"sha256":"ab".repeat(32),"signature":"test-signature"}}
+        });
+        let parse = |data| {
+            release_info(
+                serde_json::from_value(data).unwrap(),
+                "0.6.0".into(),
+                "windows-exe",
+            )
+        };
+        let info = parse(metadata.clone()).unwrap();
+        assert_eq!(
+            info.asset_name.as_deref(),
+            Some("TaenggeuPet-0.7.0-windows-x64.exe")
+        );
+        assert_eq!(info.signature.as_deref(), Some("test-signature"));
+        assert!(!serde_json::to_string(&info)
+            .unwrap()
+            .contains("test-signature"));
+        for (field, invalid) in [("url", "http://example.org"), ("sha256", "123")] {
+            let mut bad = metadata.clone();
+            bad["platforms"]["windows-x86_64"][field] = invalid.into();
+            assert!(parse(bad).is_err());
+        }
+        let mut bad = metadata.clone();
+        bad["assets"] = serde_json::json!([{"name":"TaenggeuPet-0.7.0-windows-x64.exe","url":url,"sha256":"cd".repeat(32)}]);
+        assert!(parse(bad).is_err());
+        let mut unsigned = metadata.clone();
+        unsigned["platforms"]["windows-x86_64"]["signature"] = serde_json::Value::Null;
+        assert!(!parse(unsigned).unwrap().can_install);
+        let mut downgrade = metadata;
+        downgrade["version"] = "0.5.0".into();
+        let info = parse(downgrade).unwrap();
+        assert!(!info.can_install);
+        assert_eq!(validate_expected_version(&info, "0.5.0"), Err("changed"));
     }
 
     #[test]
@@ -1191,25 +1234,25 @@ mod tests {
         let github = serde_json::json!({
             "tag_name": "v1.0.0", "html_url": "https://example.com/release", "body": " notes ",
             "assets": [{
-                "name": "pet-setup.exe", "browser_download_url": "https://example.com/setup.exe",
+                "name": "pet-windows-x64.exe", "browser_download_url": "https://example.com/setup.exe",
                 "digest": format!("sha256:{digest}"), "size": 42
             }]
         });
         let flat = serde_json::json!({
             "version": "1.0.0", "releaseUrl": "https://example.com/release", "notes": "notes",
-            "assetName": "pet-setup.exe", "url": "https://example.com/setup.exe",
+            "assetName": "pet-windows-x64.exe", "url": "https://example.com/setup.exe",
             "sha256": digest, "size": 42
         });
         for metadata in [github, flat] {
             let release = serde_json::from_value(metadata).unwrap();
-            let info = release_info(release, "0.9.0".into(), "windows-nsis").unwrap();
+            let info = release_info(release, "0.9.0".into(), "windows-exe").unwrap();
             assert!(info.has_update);
             assert_eq!(info.latest_version, "1.0.0");
             assert_eq!(info.release_url, "https://example.com/release");
             assert_eq!(info.notes_summary, "notes");
             assert_eq!(info.asset_size, Some(42));
             assert_eq!(info.asset_sha256.as_deref(), Some(digest.as_str()));
-            assert_eq!(info.install_kind, "windows-nsis");
+            assert_eq!(info.install_kind, "windows-exe");
         }
     }
 
@@ -1219,7 +1262,7 @@ mod tests {
         let prefix = "https://taenggeu-pet.pages.dev/api/download?file=";
         let dmg = "TaenggeuPet-0.1.0-macos-universal.dmg";
         let archive = "TaenggeuPet-0.1.0-macos-universal.app.tar.gz";
-        let installer = "TaenggeuPet-0.1.0-x64-setup.exe";
+        let installer = "TaenggeuPet-0.1.0-windows-x64.exe";
         let assets = [dmg, archive, installer].map(|name| {
             serde_json::json!({
                 "name": name,
@@ -1237,7 +1280,7 @@ mod tests {
             "assets": assets,
             "mirrors": [{"name": "国内镜像", "baseUrl": "https://example.com", "assets": []}]
         });
-        for (kind, filename) in [("macos-app", archive), ("windows-nsis", installer)] {
+        for (kind, filename) in [("macos-app", archive), ("windows-exe", installer)] {
             let release = serde_json::from_value(metadata.clone()).unwrap();
             let info = release_info(release, "0.0.9".into(), kind).unwrap();
             assert!(info.has_update);
