@@ -40,6 +40,8 @@ python3 scripts/publish-release.py v0.6.0 <run-id> --mode preview --dry-run --ca
 
 ### 混合发布（本机 macOS + CI Windows）
 
+正式打标前可将仓库变量 `MAC_MINI_RELEASE_TAG` 设置为本次完整标签名，推送标签即调度一次性 Mac mini。核对排队任务及 SHA 后再启动 runner，调度后删除变量，无需手动再触发。
+
 当 GitHub Hosted `macos-15` runner 容量不足导致 `build-macos` 长期排队或被取消，但同一次 `release.yml` 运行中的 Windows 任务（`verify`、`build-windows`，含 `Run Windows Rust tests` 与 `Smoke Windows single EXE` 两个步骤）已全部成功时，可使用混合发布路径：从该 CI run 拉取 Windows 产物，在本机完成 macOS Universal 构建与签名并合并校验。默认全 CI 模式行为不变，仍要求 `taenggeupet-verified-release`。
 
 #### 本机环境与签名变量
@@ -165,14 +167,15 @@ $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
 pnpm tauri build --no-bundle -- --locked
 $exe = "release-assets/TaenggeuPet-$version-windows-x64.exe"
 Copy-Item src-tauri/target/release/TaenggeuPet.exe $exe
-pnpm tauri signer sign --app-version $version $exe
+node node_modules/@tauri-apps/cli/tauri.js signer sign --app-version $version $exe *> $null
+if ($LASTEXITCODE -ne 0) { throw "Signing failed" }
 "$((Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant())  $(Split-Path $exe -Leaf)" | Set-Content "$exe.sha256" -Encoding ascii
 node scripts/verify-release-artifacts.mjs --windows-only --version $version --dir release-assets
 ```
 
 上述校验使用仅含 EXE、`.exe.sig` 和 `.exe.sha256` 的目录。双端汇总后，`taenggeupet-verified-release` 含三个下载文件、三份摘要、两份签名和双语清单。
 
-开发验证单独运行 `gh workflow run windows-validation.yml --ref <分支>`。此入口仅手动触发，使用临时密钥和只读仓库权限，不读取正式签名 Secrets，不上传产物或部署。普通账户在可写目录中运行独立 GUI 和原生更新测试，详见[验收说明](updater-install.md)。本地可运行 `node scripts/test-windows-release.mjs` 检查签名、篡改拒绝和历史代理路由。
+普通账户在可写目录中运行独立 GUI 和原生更新测试，详见[验收说明](updater-install.md)。本地可运行 `node scripts/test-windows-release.mjs` 检查签名、篡改拒绝和历史代理路由。
 
 ## 2. 生成更新清单
 

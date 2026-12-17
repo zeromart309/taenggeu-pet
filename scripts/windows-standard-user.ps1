@@ -2,7 +2,7 @@
 param([Parameter(Mandatory)][ValidateSet('Build','Smoke')][string]$Phase)
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
-if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_OS -ne 'Windows' -or !$env:TAENGGEU_UPDATER_PUBLIC_KEY -or $env:TAURI_SIGNING_PRIVATE_KEY) {
+if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_OS -ne 'Windows' -or !$env:TAENGGEU_UPDATER_PUBLIC_KEY -or $env:TAURI_SIGNING_PRIVATE_KEY -or $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD -or $env:TAURI_SIGNING_PRIVATE_KEY_PATH) {
     throw 'Expected a disposable hosted runner with only the public updater key.'
 }
 $root = 'C:\tg-ci'
