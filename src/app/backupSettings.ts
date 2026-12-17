@@ -12,6 +12,7 @@ type BackupPreview = {
 export function bindBackupSettings(translate: (key: string) => string): () => void {
   const section = document.getElementById('backup-section')!;
   const exportButton = document.querySelector<HTMLButtonElement>('#backup-export')!;
+  const preferences = document.querySelector<HTMLButtonElement>('#preferences-export')!;
   const importButton = document.querySelector<HTMLButtonElement>('#backup-import')!;
   const includeUsage = document.querySelector<HTMLInputElement>('#backup-include-usage')!;
   const dialog = document.querySelector<HTMLDialogElement>('#backup-preview')!;
@@ -23,6 +24,7 @@ export function bindBackupSettings(translate: (key: string) => string): () => vo
   let busy = false;
 
   function render(): void {
+    preferences.disabled = busy;
     exportButton.disabled = busy;
     importButton.disabled = busy;
     status.textContent = statusKey ? translate(statusKey) : '';
@@ -68,11 +70,16 @@ export function bindBackupSettings(translate: (key: string) => string): () => vo
       render();
     }
   }).catch(console.error);
-  exportButton.addEventListener('click', () => void run(async () => {
-    if (await invoke<boolean>('export_user_backup', { includeUsage: includeUsage.checked })) {
-      statusKey = 'backupExported';
-    }
-  }));
+  function exportBackup(preferencesOnly: boolean) {
+    return run(async () => {
+      const include = !preferencesOnly && includeUsage.checked;
+      if (await invoke<boolean>('export_user_backup', { includeUsage: include, preferencesOnly })) {
+        statusKey = 'backupExported';
+      }
+    });
+  }
+  preferences.addEventListener('click', () => void exportBackup(true));
+  exportButton.addEventListener('click', () => void exportBackup(false));
   importButton.addEventListener('click', () => void run(async () => {
     preview = await invoke<BackupPreview | undefined>('preview_user_backup');
     if (preview) {
@@ -89,5 +96,39 @@ export function bindBackupSettings(translate: (key: string) => string): () => vo
     }
     preview = undefined;
   });
+  return render;
+}
+
+export function bindWindowsStorage(translate: (key: string) => string): () => void {
+  const panel = document.getElementById('windows-storage')!;
+  const size = document.getElementById('cache-size')!;
+  const status = document.getElementById('storage-status')!;
+  const buttons = panel.querySelectorAll<HTMLButtonElement>('button');
+  let message = '';
+  const render = () => {
+    status.hidden = !message;
+    status.textContent = message ? translate(message) : '';
+  };
+  async function perform(action: string): Promise<void> {
+    buttons.forEach(button => { button.disabled = true; });
+    message = '';
+    render();
+    try {
+      const bytes = await invoke<number>('manage_storage', { action });
+      if (action === 'measure' || action === 'clear') {
+        size.textContent = bytes < 1024 ? bytes + ' B' : bytes < 1048576
+          ? Math.ceil(bytes / 1024) + ' KiB' : (bytes / 1048576).toFixed(1) + ' MiB';
+      }
+      if (action === 'clear') message = 'cacheCleared';
+    } catch {
+      message = 'storageError';
+    } finally {
+      buttons.forEach(button => { button.disabled = false; });
+      render();
+    }
+  }
+  panel.hidden = false;
+  buttons.forEach(button => button.addEventListener('click', () => void perform(button.dataset.action!)));
+  void perform('measure');
   return render;
 }

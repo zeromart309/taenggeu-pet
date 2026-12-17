@@ -12,6 +12,10 @@ mod profiles;
 mod tray;
 mod updater;
 mod usage;
+#[cfg(any(windows, test))]
+mod windows_instance;
+#[cfg(any(windows, test))]
+mod windows_storage;
 mod win_autostart;
 mod windows_elevation;
 mod workshop;
@@ -449,14 +453,15 @@ fn preview_workshop_state(app: AppHandle, state_name: String) {
 }
 
 #[tauri::command]
-fn get_windows_autostart() -> bool {
+fn get_windows_autostart() -> Result<bool, String> {
     win_autostart::is_autostart_enabled()
 }
 
 #[tauri::command]
-fn set_windows_autostart(enabled: bool) -> Result<bool, String> {
+fn set_windows_autostart(window: tauri::WebviewWindow, enabled: bool) -> Result<bool, String> {
+    ensure_settings_window(&window)?;
     win_autostart::set_windows_autostart(enabled)?;
-    Ok(win_autostart::is_autostart_enabled())
+    win_autostart::is_autostart_enabled()
 }
 
 pub fn apply_click_through_and_save(app: &AppHandle, enabled: bool) {
@@ -700,6 +705,10 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let handle = app.handle();
+            #[cfg(windows)]
+            if let Err(error) = win_autostart::repair_existing() {
+                eprintln!("Could not refresh startup path: {error}");
+            }
             let (initial_settings, settings_recovered) = load_settings(handle);
             handle.set_theme(preferred_theme(&initial_settings.theme));
             let settings_arc = Arc::new(Mutex::new(initial_settings.clone()));
@@ -834,6 +843,8 @@ pub fn run() {
             import_workshop_pack_bytes,
             export_workshop_preset_bytes,
             preview_workshop_state,
+            #[cfg(windows)]
+            windows_storage::manage_storage,
             get_windows_autostart,
             set_windows_autostart,
             windows_elevation::windows_elevation_status,

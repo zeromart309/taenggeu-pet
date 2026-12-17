@@ -1339,3 +1339,28 @@
   border-radius: 0;
   background: url('./achievement-medal.svg') center / contain no-repeat;
 }
+
+#windows-storage:not([hidden]) {
+  display: grid;
+  gap: 8px;
+}
+
+#backup-status:empty {
+  display: none;
+}
+
+#backup-section .settings-row:has(#preferences-export) {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: stretch;
+  overflow-wrap: anywhere;
+}
+
+#windows-storage .settings-row {
+  flex-wrap: wrap;
+}
+
+#cache-size {
+  display: block;
+  font-variant-numeric: tabular-nums;
+}
