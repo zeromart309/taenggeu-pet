@@ -98,6 +98,19 @@ const designs: Record<string, string> = {
       <path stroke="#fff3c7" stroke-width="2.5" stroke-dasharray="4 6" d="M17 17h30v30H17Z"/>
       <path fill="#ffde88" stroke-width="2.5" d="M32 43C9 27 26 19 32 27C38 19 55 27 32 43Z"/>
     </g>`,
+  'workshop-first-save': `
+    ${sticker('M14 14H46L52 20V50Q52 54 48 54H16Q12 54 12 50V18Q12 14 14 14Z', '#f6c177')}
+    <rect x="20" y="14" width="22" height="14" rx="3" fill="${cream}"/>
+    <rect x="19" y="34" width="26" height="16" rx="4" fill="#fff3cf"/>
+    ${shine(50,13)}`,
+  'workshop-first-export': `
+    ${sticker('M12 24H52V48Q52 54 46 54H18Q12 54 12 48Z', '#8ecae6')}
+    <path d="M32 10V36M22 20L32 10L42 20" stroke-width="4.5"/>
+    <path d="M22 44H42" stroke="#fff3cf" stroke-width="4"/>`,
+  'pet-bond-50': `
+    ${sticker('M32 54C10 40 8 20 20 14C26 11 30 15 32 19C34 15 38 11 44 14C56 20 54 40 32 54Z', '#ff9aa2')}
+    <path d="M21 24Q24 19 29 21" stroke="#fff5f5" stroke-width="3.5"/>
+    ${shine(50,15)}`,
 };
 
 const lockedShell = sticker('M32 8C10 8-5 56 32 56S54 8 32 8Z', '#eee3d2');

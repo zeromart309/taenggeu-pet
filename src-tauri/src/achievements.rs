@@ -10,6 +10,9 @@ pub enum Measure {
     MouseClicks,
     Focus,
     Album(usize),
+    WorkshopSaves,
+    WorkshopExports,
+    PetInteractions,
 }
 
 struct Goal {
@@ -73,6 +76,21 @@ const GOALS: &[Goal] = &[
         id: "album-unspecial",
         measure: Measure::Album(2),
         target: 15000,
+    },
+    Goal {
+        id: "workshop-first-save",
+        measure: Measure::WorkshopSaves,
+        target: 1,
+    },
+    Goal {
+        id: "workshop-first-export",
+        measure: Measure::WorkshopExports,
+        target: 1,
+    },
+    Goal {
+        id: "pet-bond-50",
+        measure: Measure::PetInteractions,
+        target: 50,
     },
 ];
 
@@ -140,5 +158,21 @@ mod tests {
         assert!(!record(&mut unlocked, day.succ_opt().unwrap(), value));
         assert_eq!(unlocked.len(), 1);
         assert_eq!(unlocked["keyboard-1000"], day);
+    }
+
+    #[test]
+    fn unlocks_workshop_and_interaction_branches() {
+        let day = NaiveDate::from_ymd_opt(2026, 12, 17).unwrap();
+        let mut unlocked = BTreeMap::new();
+        let value = |measure| match measure {
+            Measure::WorkshopSaves => 1,
+            Measure::WorkshopExports => 1,
+            Measure::PetInteractions => 50,
+            _ => 0,
+        };
+        assert!(record(&mut unlocked, day, value));
+        assert_eq!(unlocked.get("workshop-first-save"), Some(&day));
+        assert_eq!(unlocked.get("workshop-first-export"), Some(&day));
+        assert_eq!(unlocked.get("pet-bond-50"), Some(&day));
     }
 }

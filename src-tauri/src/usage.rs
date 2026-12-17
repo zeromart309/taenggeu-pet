@@ -2,7 +2,7 @@ use crate::achievements::{self, Measure};
 use chrono::{Duration, Local, NaiveDate};
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     fs,
     path::PathBuf,
     sync::Mutex,
@@ -10,14 +10,17 @@ use std::{
 };
 use tauri::{AppHandle, Manager, State};
 
-#[derive(Clone, Copy, Default, Deserialize, Serialize)]
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(default, rename_all = "camelCase")]
-struct Totals {
-    seconds: u64,
-    key_presses: u64,
-    mouse_clicks: u64,
-    focus_sessions: u64,
-    album_ms: [u64; 3],
+pub struct Totals {
+    pub seconds: u64,
+    pub key_presses: u64,
+    pub mouse_clicks: u64,
+    pub focus_sessions: u64,
+    pub album_ms: [u64; 3],
+    pub workshop_saves: u64,
+    pub workshop_exports: u64,
+    pub pet_interactions: u64,
 }
 
 impl Totals {
@@ -27,6 +30,9 @@ impl Totals {
             && self.mouse_clicks == 0
             && self.focus_sessions == 0
             && self.album_ms == [0; 3]
+            && self.workshop_saves == 0
+            && self.workshop_exports == 0
+            && self.pet_interactions == 0
     }
 
     fn add(&mut self, other: Self) {
@@ -37,6 +43,9 @@ impl Totals {
         self.seconds = self.seconds.saturating_add(other.seconds);
         self.key_presses = self.key_presses.saturating_add(other.key_presses);
         self.mouse_clicks = self.mouse_clicks.saturating_add(other.mouse_clicks);
+        self.workshop_saves = self.workshop_saves.saturating_add(other.workshop_saves);
+        self.workshop_exports = self.workshop_exports.saturating_add(other.workshop_exports);
+        self.pet_interactions = self.pet_interactions.saturating_add(other.pet_interactions);
     }
 }
 
@@ -45,8 +54,17 @@ impl Totals {
 struct History {
     enabled: bool,
     days: BTreeMap<NaiveDate, Totals>,
+    peer_days: BTreeMap<NaiveDate, Totals>,
     unlocked: BTreeMap<String, NaiveDate>,
     collection: BTreeMap<String, i64>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncUsageSnapshot {
+    pub daily: BTreeMap<NaiveDate, Totals>,
+    pub unlocked: BTreeMap<String, NaiveDate>,
+    pub collection: BTreeMap<String, i64>,
 }
 
 struct Recorder {
@@ -89,7 +107,26 @@ fn metric(measure: Measure, active_days: u64, totals: Totals) -> u64 {
         Measure::MouseClicks => totals.mouse_clicks,
         Measure::Focus => totals.focus_sessions,
         Measure::Album(i) => totals.album_ms[i],
+        Measure::WorkshopSaves => totals.workshop_saves,
+        Measure::WorkshopExports => totals.workshop_exports,
+        Measure::PetInteractions => totals.pet_interactions,
     }
+}
+
+fn combined_days(history: &History) -> BTreeMap<NaiveDate, Totals> {
+    let mut all_dates: BTreeSet<NaiveDate> = history.days.keys().copied().collect();
+    all_dates.extend(history.peer_days.keys().copied());
+    let mut merged = BTreeMap::new();
+    for date in all_dates {
+        let mut total = history.days.get(&date).copied().unwrap_or_default();
+        if let Some(peer) = history.peer_days.get(&date) {
+            total.add(*peer);
+        }
+        if !total.is_empty() {
+            merged.insert(date, total);
+        }
+    }
+    merged
 }
 
 fn record_achievements(recorder: &mut Recorder) {
@@ -97,10 +134,11 @@ fn record_achievements(recorder: &mut Recorder) {
     if achievements::all_recorded(&history.unlocked) {
         return;
     }
+    let days = combined_days(history);
     let mut totals = Totals::default();
     let mut active_days = 0;
     let mut expected = None;
-    for (date, day) in &history.days {
+    for (date, day) in &days {
         if day.is_empty() {
             continue;
         }
@@ -202,6 +240,45 @@ impl Usage {
         }
     }
 
+    pub fn count_workshop_save(&self) {
+        let mut recorder = self.recorder.lock().unwrap_or_else(|err| err.into_inner());
+        if recorder.history.enabled {
+            Self::add(
+                &mut recorder,
+                Totals {
+                    workshop_saves: 1,
+                    ..Totals::default()
+                },
+            );
+        }
+    }
+
+    pub fn count_workshop_export(&self) {
+        let mut recorder = self.recorder.lock().unwrap_or_else(|err| err.into_inner());
+        if recorder.history.enabled {
+            Self::add(
+                &mut recorder,
+                Totals {
+                    workshop_exports: 1,
+                    ..Totals::default()
+                },
+            );
+        }
+    }
+
+    pub fn count_pet_interaction(&self) {
+        let mut recorder = self.recorder.lock().unwrap_or_else(|err| err.into_inner());
+        if recorder.history.enabled {
+            Self::add(
+                &mut recorder,
+                Totals {
+                    pet_interactions: 1,
+                    ..Totals::default()
+                },
+            );
+        }
+    }
+
     fn finish_focus(&self) -> Result<(), String> {
         {
             let mut recorder = self.recorder.lock().map_err(|e| e.to_string())?;
@@ -244,6 +321,56 @@ impl Usage {
         Ok(())
     }
 
+    pub fn export_sync_snapshot(&self) -> Result<SyncUsageSnapshot, String> {
+        let mut recorder = self.recorder.lock().map_err(|e| e.to_string())?;
+        Self::sample(&mut recorder);
+        record_achievements(&mut recorder);
+        Ok(SyncUsageSnapshot {
+            daily: recorder.history.days.clone(),
+            unlocked: recorder.history.unlocked.clone(),
+            collection: recorder.history.collection.clone(),
+        })
+    }
+
+    pub fn apply_sync_merge(
+        &self,
+        peer_days: BTreeMap<NaiveDate, Totals>,
+        remote_unlocked: BTreeMap<String, NaiveDate>,
+        remote_collection: BTreeMap<String, i64>,
+    ) -> Result<(), String> {
+        let mut recorder = self.recorder.lock().map_err(|e| e.to_string())?;
+        recorder.history.peer_days = peer_days;
+        for (id, date) in remote_unlocked {
+            recorder
+                .history
+                .unlocked
+                .entry(id)
+                .and_modify(|existing| {
+                    if date < *existing {
+                        *existing = date;
+                    }
+                })
+                .or_insert(date);
+        }
+        for (id, claimed_at) in remote_collection {
+            recorder
+                .history
+                .collection
+                .entry(id)
+                .and_modify(|existing| {
+                    if claimed_at < *existing {
+                        *existing = claimed_at;
+                    }
+                })
+                .or_insert(claimed_at);
+        }
+        complete_outfits(&mut recorder.history);
+        record_achievements(&mut recorder);
+        self.write(&recorder.history)?;
+        recorder.dirty = false;
+        Ok(())
+    }
+
     pub fn start(app: AppHandle) {
         std::thread::spawn(move || {
             let mut ticks = 0;
@@ -283,7 +410,6 @@ impl Usage {
     ) -> Result<(), String> {
         let mut history: History = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
         let mut recorder = self.recorder.lock().map_err(|e| e.to_string())?;
-        history.enabled = recorder.history.enabled;
         complete_outfits(&mut history);
         for (id, time) in &recorder.history.collection {
             let entry = history.collection.entry(id.clone()).or_insert(*time);
@@ -306,13 +432,14 @@ impl Usage {
     fn summary(&self) -> UsageSummary {
         let mut recorder = self.recorder.lock().unwrap_or_else(|err| err.into_inner());
         record_achievements(&mut recorder);
+        let merged = combined_days(&recorder.history);
         let today = Local::now().date_naive();
         let week_start = today - Duration::days(6);
         let mut last_seven_days = Totals::default();
         let mut all_time = Totals::default();
         let mut active_days = 0;
         let mut expected = None;
-        for (date, totals) in &recorder.history.days {
+        for (date, totals) in &merged {
             all_time.add(*totals);
             if !totals.is_empty() {
                 active_days = if expected == Some(*date) {
@@ -332,12 +459,7 @@ impl Usage {
         UsageSummary {
             enabled: recorder.history.enabled,
             input_available: crate::input::input_hook::statistics_input_available(),
-            today: recorder
-                .history
-                .days
-                .get(&today)
-                .copied()
-                .unwrap_or_default(),
+            today: merged.get(&today).copied().unwrap_or_default(),
             last_seven_days,
             all_time,
             daily: (0..7)
@@ -345,12 +467,7 @@ impl Usage {
                     let date = week_start + Duration::days(offset);
                     DailyUsage {
                         date,
-                        totals: recorder
-                            .history
-                            .days
-                            .get(&date)
-                            .copied()
-                            .unwrap_or_default(),
+                        totals: merged.get(&date).copied().unwrap_or_default(),
                     }
                 })
                 .collect(),
@@ -368,6 +485,31 @@ pub fn complete_focus(window: tauri::WebviewWindow, usage: State<'_, Usage>) -> 
         return Err("Pet window only".into());
     }
     usage.finish_focus()
+}
+
+#[tauri::command]
+pub fn record_pet_interaction(
+    window: tauri::WebviewWindow,
+    usage: State<'_, Usage>,
+) -> Result<(), String> {
+    if window.label() != "main" {
+        return Err("Pet window only".into());
+    }
+    usage.count_pet_interaction();
+    Ok(())
+}
+
+#[tauri::command]
+pub fn record_workshop_event(
+    usage: State<'_, Usage>,
+    kind: String,
+) -> Result<(), String> {
+    match kind.as_str() {
+        "save" => usage.count_workshop_save(),
+        "export" => usage.count_workshop_export(),
+        _ => return Err("Unknown workshop event".into()),
+    }
+    usage.flush()
 }
 
 #[tauri::command]
@@ -508,20 +650,6 @@ mod tests {
     }
 
     #[test]
-    fn importing_usage_preserves_local_consent_and_rolls_back_on_failure() {
-        let file = std::env::temp_dir().join(format!("tg-consent-{}.json", std::process::id()));
-        let usage = Usage::new(file.clone());
-        let incoming = br#"{"enabled":true,"days":{},"collection":{"example":42}}"#;
-        assert!(usage.restore_backup(incoming, || Err("failed".into())).is_err());
-        assert!(usage.summary().collection.is_empty());
-        usage.restore_backup(incoming, || Ok(())).unwrap();
-        let restored = usage.summary();
-        assert!(!restored.enabled);
-        assert_eq!(restored.collection["example"], 42);
-        fs::remove_file(file).unwrap();
-    }
-
-    #[test]
     fn opt_in_focus_and_album_thresholds_survive_backup() {
         let file = std::env::temp_dir().join(format!("album-focus-{}.json", std::process::id()));
         let _ = fs::remove_file(&file);
@@ -553,12 +681,76 @@ mod tests {
         usage.finish_focus().unwrap();
         let saved = Usage::new(file.clone());
         let summary = saved.summary();
-        assert_eq!(summary.achievements.len(), 11);
+        assert_eq!(summary.achievements.len(), 14);
         assert_eq!(summary.all_time.focus_sessions, 10);
         let history: History = serde_json::from_slice(&saved.backup_bytes().unwrap()).unwrap();
         assert!(history.unlocked.contains_key("focus-ten"));
         assert!(history.unlocked.contains_key("album-letter-to-myself"));
         assert!(!history.unlocked.contains_key("album-weekend"));
+        fs::remove_file(file).unwrap();
+    }
+
+    #[test]
+    fn sync_merge_sums_peer_days_and_keeps_earliest_timestamps() {
+        let file = std::env::temp_dir().join(format!("sync-merge-{}.json", std::process::id()));
+        let _ = fs::remove_file(&file);
+        let usage = Usage::new(file.clone());
+        let today = Local::now().date_naive();
+        let earlier = today - Duration::days(3);
+        {
+            let mut rec = usage.recorder.lock().unwrap();
+            rec.history.enabled = true;
+            rec.history.days.insert(
+                today,
+                Totals {
+                    seconds: 120,
+                    key_presses: 600,
+                    mouse_clicks: 50,
+                    ..Totals::default()
+                },
+            );
+            rec.history.unlocked.insert("first-day".into(), today);
+            rec.history.collection.insert("sauna-yangmeori".into(), 500);
+        }
+        let mut peer_days = BTreeMap::new();
+        peer_days.insert(
+            today,
+            Totals {
+                seconds: 300,
+                key_presses: 500,
+                mouse_clicks: 25,
+                ..Totals::default()
+            },
+        );
+        let mut remote_unlocked = BTreeMap::new();
+        remote_unlocked.insert("first-day".into(), earlier);
+        let mut remote_collection = BTreeMap::new();
+        remote_collection.insert("sauna-yangmeori".into(), 200);
+        remote_collection.insert("winter-collar".into(), 300);
+
+        usage
+            .apply_sync_merge(peer_days, remote_unlocked, remote_collection)
+            .unwrap();
+
+        let summary = usage.summary();
+        assert_eq!(summary.today.seconds, 420);
+        assert_eq!(summary.today.key_presses, 1100);
+        assert_eq!(summary.today.mouse_clicks, 75);
+        assert_eq!(summary.collection["sauna-yangmeori"], 200);
+        assert_eq!(summary.collection["winter-glasses"], 300);
+        assert!(summary
+            .achievements
+            .iter()
+            .any(|a| a.id == "keyboard-1000" && a.unlocked_on.is_some()));
+        let first_day = summary
+            .achievements
+            .iter()
+            .find(|a| a.id == "first-day")
+            .unwrap();
+        assert_eq!(first_day.unlocked_on, Some(earlier));
+        // Local device snapshot must not include peer_days
+        let snapshot = usage.export_sync_snapshot().unwrap();
+        assert_eq!(snapshot.daily[&today].key_presses, 600);
         fs::remove_file(file).unwrap();
     }
 

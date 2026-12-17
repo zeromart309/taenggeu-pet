@@ -10,6 +10,7 @@ mod macos_menu;
 mod pet_drag;
 mod platform;
 mod profiles;
+mod sync;
 mod tray;
 mod updater;
 mod usage;
@@ -765,6 +766,7 @@ pub fn run() {
 
             app.manage(guards::music::MusicPlayback::default());
             app.manage(usage::Usage::new(config::config_dir(handle).join("usage.json")));
+            app.manage(sync::SyncStore::new(config::config_dir(handle).join("sync.json")));
             usage::Usage::start(handle.clone());
             app.manage(workshop::user_data::WorkshopData::default());
             app.manage(workshop::backup::BackupSelection::default());
@@ -851,7 +853,15 @@ pub fn run() {
             usage::get_usage,
             usage::reward_state,
             usage::complete_focus,
+            usage::record_pet_interaction,
+            usage::record_workshop_event,
             usage::update_collection,
+            sync::get_sync_state,
+            sync::save_sync_session,
+            sync::clear_sync_session,
+            sync::set_sync_preferences,
+            sync::prepare_sync_payload,
+            sync::apply_sync_response,
             guards::music::get_music_playing,
             guards::music::control_media,
             guards::audio_beat::audio_beat_status,

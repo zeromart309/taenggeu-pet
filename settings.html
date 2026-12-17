@@ -66,6 +66,89 @@
         <p id="settings-error" class="settings-error" role="alert" hidden></p>
         <div id="panel-myTaenggeu" class="settings-grid my-panel" role="tabpanel" aria-labelledby="tab-myTaenggeu" tabindex="0">
           <p id="my-preview-note" class="settings-help" data-i18n="myPreviewNote" hidden></p>
+          <section id="passport-section" class="settings-section" aria-labelledby="section-passport" hidden>
+            <h2 id="section-passport">泰蛋通行证与云同步</h2>
+            <div class="settings-panel">
+              <div id="passport-guest">
+                <div class="settings-row">
+                  <input type="text" id="passport-nickname" maxlength="24" placeholder="输入持证昵称（默认 Taenggeu）" aria-label="持证昵称" />
+                  <button type="button" id="passport-create">生成泰蛋通行证</button>
+                </div>
+                <form class="settings-row" id="passport-redeem-form">
+                  <input type="text" id="passport-redeem-code" placeholder="已有口令？输入 TAENG-XXXX-XXXX" aria-label="同步口令" />
+                  <button type="submit">口令登录</button>
+                </form>
+                <details class="settings-details">
+                  <summary>已绑定邮箱？使用 6 位验证码找回</summary>
+                  <div class="settings-details-body">
+                    <div class="settings-row">
+                      <input type="email" id="passport-recover-email" placeholder="输入绑定的邮箱" aria-label="找回邮箱" />
+                      <button type="button" id="passport-recover-send">发送验证码</button>
+                    </div>
+                    <div class="settings-row">
+                      <input type="text" id="passport-recover-code" maxlength="6" placeholder="输入 6 位数字验证码" aria-label="找回验证码" />
+                      <button type="button" id="passport-recover-verify">验证并恢复</button>
+                    </div>
+                  </div>
+                </details>
+              </div>
+              <div id="passport-member" hidden>
+                <div class="settings-row"><span>持证昵称</span><output id="passport-member-name">—</output></div>
+                <div class="settings-row"><span>找回邮箱</span><output id="passport-member-email">—</output></div>
+                <div class="settings-row"><span>最近同步</span><output id="passport-last-sync">—</output></div>
+                <div class="settings-row my-actions">
+                  <button type="button" id="passport-sync-now">立即同步</button>
+                  <button type="button" id="passport-logout">退出此设备</button>
+                </div>
+                <div id="passport-fresh-code-box" hidden>
+                  <div class="settings-row">
+                    <span>同步口令（仅展示一次）</span>
+                    <code id="passport-fresh-code"></code>
+                  </div>
+                  <div class="settings-row my-actions">
+                    <button type="button" id="passport-copy-code">复制口令</button>
+                    <button type="button" id="passport-save-card">保存通行证卡片 PNG</button>
+                  </div>
+                </div>
+                <label class="settings-row settings-toggle">
+                  <span>开启官网公开成就墙名片</span>
+                  <input type="checkbox" role="switch" id="passport-share-toggle" />
+                </label>
+                <small id="passport-share-url" class="settings-help" hidden></small>
+                <details class="settings-details">
+                  <summary>绑定邮箱防丢失 / 活动兑换码</summary>
+                  <div class="settings-details-body">
+                    <div class="settings-row">
+                      <input type="email" id="passport-bind-email" placeholder="QQ / 163 / Gmail 等邮箱" aria-label="绑定邮箱" />
+                      <button type="button" id="passport-bind-send">发送验证码</button>
+                    </div>
+                    <div class="settings-row">
+                      <input type="text" id="passport-bind-code" maxlength="6" placeholder="输入 6 位数字验证码" aria-label="绑定验证码" />
+                      <button type="button" id="passport-bind-verify">确认绑定</button>
+                    </div>
+                    <div class="settings-row">
+                      <input type="text" id="passport-event-code" maxlength="64" placeholder="输入限时活动兑换码" aria-label="活动兑换码" />
+                      <button type="button" id="passport-event-redeem">兑换奖励</button>
+                    </div>
+                  </div>
+                </details>
+              </div>
+              <details class="settings-details">
+                <summary>高级同步与匿名统计设置</summary>
+                <div class="settings-details-body">
+                  <div class="settings-row">
+                    <input type="url" id="passport-api-base" placeholder="https://taenggeu-pet.pages.dev" aria-label="同步 API 地址" />
+                    <button type="button" id="passport-api-save">保存地址</button>
+                  </div>
+                  <label class="settings-row settings-toggle">
+                    <span>允许上报匿名版本与功能分布统计</span>
+                    <input type="checkbox" role="switch" id="passport-telemetry-toggle" />
+                  </label>
+                </div>
+              </details>
+              <p id="passport-status" class="my-status" role="status" hidden></p>
+            </div>
+          </section>
           <section id="usage-section" class="settings-section" aria-labelledby="section-usage" hidden>
             <h2 id="section-usage" data-i18n="usageTitle">使用统计</h2>
             <div class="settings-panel">
