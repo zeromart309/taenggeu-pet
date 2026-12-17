@@ -181,7 +181,6 @@ mod mac_ax {
 
     #[link(name = "ApplicationServices", kind = "framework")]
     extern "C" {
-        fn AXIsProcessTrusted() -> bool;
         fn AXUIElementCreateSystemWide() -> AXUIElementRef;
         fn AXUIElementSetMessagingTimeout(element: AXUIElementRef, seconds: f32) -> i32;
         fn AXUIElementCopyAttributeValue(
@@ -308,7 +307,7 @@ mod mac_ax {
 
     fn is_focused_ax_secure_field() -> Result<bool, ()> {
         unsafe {
-            if !AXIsProcessTrusted() {
+            if !crate::input::permission::accessibility_trusted() {
                 return Ok(false);
             }
             let system = AXUIElementCreateSystemWide();

@@ -162,6 +162,19 @@ impl Usage {
         )
     }
 
+    fn set_enabled(&self, enabled: bool) -> Result<(), String> {
+        let mut recorder = self.recorder.lock().unwrap_or_else(|err| err.into_inner());
+        Usage::sample(&mut recorder);
+        let mut history = recorder.history.clone();
+        history.enabled = enabled;
+        self.write(&history)?;
+        recorder.history = history;
+        recorder.last_tick = Instant::now();
+        recorder.last_wall = SystemTime::now();
+        recorder.dirty = false;
+        Ok(())
+    }
+
     fn sample(recorder: &mut Recorder) {
         let tick = Instant::now();
         let wall = SystemTime::now();
@@ -379,6 +392,23 @@ pub fn get_usage(
     Ok(usage.summary())
 }
 
+// The pet can check consent and opt in, but never read history or clear it.
+#[tauri::command]
+pub fn welcome_usage(
+    window: tauri::WebviewWindow,
+    usage: State<'_, Usage>,
+    enable: bool,
+) -> Result<bool, String> {
+    if window.label() != "main" {
+        return Err("Pet window only".into());
+    }
+    if enable {
+        usage.set_enabled(true)?;
+    }
+    let recorder = usage.recorder.lock().unwrap_or_else(|err| err.into_inner());
+    Ok(recorder.history.enabled)
+}
+
 #[tauri::command]
 pub fn set_usage_enabled(
     window: tauri::WebviewWindow,
@@ -386,17 +416,7 @@ pub fn set_usage_enabled(
     enabled: bool,
 ) -> Result<UsageSummary, String> {
     crate::ensure_settings_window(&window)?;
-    {
-        let mut recorder = usage.recorder.lock().unwrap_or_else(|err| err.into_inner());
-        Usage::sample(&mut recorder);
-        let mut history = recorder.history.clone();
-        history.enabled = enabled;
-        usage.write(&history)?;
-        recorder.history = history;
-        recorder.last_tick = Instant::now();
-        recorder.last_wall = SystemTime::now();
-        recorder.dirty = false;
-    }
+    usage.set_enabled(enabled)?;
     Ok(usage.summary())
 }
 
@@ -581,6 +601,26 @@ mod tests {
         }
         claim(&mut history, 4).unwrap();
         assert!(history.collection.is_empty());
+    }
+
+    #[test]
+    fn consent_requires_successful_write_and_survives_reload() {
+        let dir = std::env::temp_dir().join(format!("tg-optin-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let blocked = Usage::new(dir.clone());
+        assert!(blocked.set_enabled(true).is_err());
+        assert!(!blocked.summary().enabled);
+        let file = dir.join("usage.json");
+        let usage = Usage::new(file.clone());
+        usage.count_input(true);
+        usage.set_enabled(true).unwrap();
+        assert_eq!(usage.summary().all_time.key_presses, 0);
+        usage.count_input(true);
+        usage.set_enabled(false).unwrap();
+        let saved = Usage::new(file).summary();
+        assert!(!saved.enabled);
+        assert_eq!(saved.all_time.key_presses, 1);
+        fs::remove_dir_all(dir).unwrap();
     }
 
     fn enabled_history() -> History {

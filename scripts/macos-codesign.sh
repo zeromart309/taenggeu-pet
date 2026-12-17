@@ -16,6 +16,7 @@
 set -euo pipefail
 
 BUNDLE_ID="com.taenggeu.pet"
+ENTITLEMENTS="$(cd "$(dirname "$0")/../src-tauri" && pwd)/Entitlements.plist"
 APP_NAME="TaenggeuPet.app"
 CERT_NAME="${MACOS_SIGNING_CERT_NAME:-TaenggeuPet Code Signing}"
 SECRET_HINT="Fix the secrets, or delete both of them to fall back to ad hoc signing."
@@ -159,6 +160,7 @@ sign_with_p12() {
     --p12-file "$WORK_DIR/signing.p12" \
     --p12-password-file "$WORK_DIR/signing.password" \
     --code-requirements-file "$WORK_DIR/dr.csreq" \
+    --entitlements-xml-file "$ENTITLEMENTS" \
     --timestamp-url none \
     "$app" "$WORK_DIR/signed.app"
   verify_app "$WORK_DIR/signed.app" || die "certificate-signed bundle failed verification"
@@ -184,12 +186,12 @@ sign_app() {
     sign_with_p12 "$app" "$BUNDLE_ID"
   elif [[ -n "${MACOS_SIGNING_IDENTITY:-}" ]]; then
     echo "Signing $app with $MACOS_SIGNING_IDENTITY"
-    codesign --force --sign "$MACOS_SIGNING_IDENTITY" --identifier "$BUNDLE_ID" --timestamp=none "$app"
+    codesign --force --sign "$MACOS_SIGNING_IDENTITY" --identifier "$BUNDLE_ID" --entitlements "$ENTITLEMENTS" --timestamp=none "$app"
   elif verify_app "$app" >/dev/null 2>&1; then
     echo "Keeping the existing valid signature of $app"
   else
     echo "Signing $app ad hoc"
-    codesign --force --sign - --identifier "$BUNDLE_ID" "$app"
+    codesign --force --sign - --identifier "$BUNDLE_ID" --entitlements "$ENTITLEMENTS" "$app"
   fi
 
   verify_app "$app" || die "$app failed signature verification after signing"

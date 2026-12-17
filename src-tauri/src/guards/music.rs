@@ -316,7 +316,12 @@ fn post_media_key(key: isize) -> bool {
     use objc2_app_kit::{NSEvent, NSEventModifierFlags, NSEventType};
     #[link(name = "CoreGraphics", kind = "framework")]
     extern "C" {
+        fn CGPreflightPostEventAccess() -> bool;
         fn CGEventPost(tap: u32, event: *const std::ffi::c_void);
+    }
+    // Never prompt for event posting from a failed media control fallback.
+    if !unsafe { CGPreflightPostEventAccess() } {
+        return false;
     }
     objc2::rc::autoreleasepool(|_| {
         // NX_SUBTYPE_AUX_CONTROL_BUTTONS, down then up. High word is NX_KEYTYPE.

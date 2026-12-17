@@ -38,6 +38,7 @@ import {
   type PreferencesPatch,
   type UpdateInfo,
 } from '../platform/bridge';
+import { permissionView } from './macPermissions';
 import type { AppSettings, PermissionStatus } from '../state/types';
 import { bakeCursorPack, CURSOR_FRAME_MS, CURSOR_ROLES, drawCursorPreviewCanvas, type CursorRole } from '../cursor/baker';
 import { BUILTIN_CURSOR_PRESETS } from '../cursor/catalog';
@@ -425,12 +426,16 @@ function renderPermissions(status: PermissionStatus): void {
 }
 
 function translatePermissionStatus(status: PermissionStatus): void {
-  const permissions = [
-    ['input-monitoring-status', status.inputMonitoring],
-    ['accessibility-status', status.accessibility],
-  ] as const;
-  for (const [id, granted] of permissions) {
-    document.getElementById(id)!.textContent = translate(granted ? 'granted' : 'notGranted');
+  if (status.platform !== 'macos') return;
+  for (const target of ['input_monitoring', 'accessibility'] as const) {
+    const button = document.querySelector<HTMLButtonElement>(`[data-permission="${target}"]`)!;
+    const view = permissionView(status, target, saved.globalInputEnabled);
+    button.dataset.i18n = view.button;
+    button.textContent = translate(view.button);
+    button.hidden = !status.bundled;
+    const hint = target === 'input_monitoring' ? 'welcomeInput' : 'welcomePrivacy';
+    document.getElementById(target.replace('_', '-') + '-status')!.textContent =
+      translate(hint) + ' ' + translate(view.message);
   }
 }
 
@@ -943,9 +948,12 @@ async function bootstrap(): Promise<void> {
     for (const button of document.querySelectorAll<HTMLButtonElement>('[data-permission]')) {
       button.addEventListener('click', async () => {
         try {
+          button.disabled = true;
           renderPermissions(await requestInputPermission(button.dataset.permission!));
         } catch (error) {
           showError('permissionOpenError', error);
+        } finally {
+          button.disabled = false;
         }
       });
     }
@@ -1003,15 +1011,17 @@ async function bootstrap(): Promise<void> {
 
   function navigate() {
     let target = location.hash.slice(1);
-    if (isTauriRuntime) {
-      const raw = localStorage.getItem(settingsDestination);
-      if (!raw) return;
+    const raw = isTauriRuntime && localStorage.getItem(settingsDestination);
+    if (raw) {
       localStorage.removeItem(settingsDestination);
       const request = JSON.parse(raw);
       if (Date.now() - request.at > 30000) return;
       target = request.target;
     }
-    if (target === 'appearance') {
+    if (['usage', 'usage-section', 'usage-enabled', 'usage-clear', 'system/usage'].includes(target)) {
+      document.getElementById('tab-usage')!.click();
+      document.getElementById('usage-section')!.scrollIntoView({ block: 'start' });
+    } else if (target === 'appearance') {
       document.getElementById('tab-appearance')!.click();
       document.getElementById('skin-cards-host')!.scrollIntoView({ block: 'nearest' });
     } else if (target === 'focus') {
@@ -1028,6 +1038,7 @@ async function bootstrap(): Promise<void> {
   window.addEventListener('storage', event => {
     if (event.key === settingsDestination) navigate();
   });
+  window.addEventListener('hashchange', navigate);
   navigate();
 }
 

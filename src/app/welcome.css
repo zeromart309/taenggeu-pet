@@ -89,3 +89,13 @@
 @container (height < 260px) {
   .welcome[data-step="welcomeOrbit"] .welcome-card div button { font-size: 11px; min-height: 18px; }
 }
+.welcome:is([data-step="welcomeInput"], [data-step="welcomePrivacy"], [data-step="welcomeUsage"]) .welcome-card {
+  width: min(286px, 100% - 14px);
+}
+.welcome .permission-state {
+  display: block;
+  font-size: .94em;
+}
+.welcome:is([data-step="welcomeInput"], [data-step="welcomePrivacy"], [data-step="welcomeUsage"]) p {
+  margin: 4px 0;
+}

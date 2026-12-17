@@ -262,7 +262,7 @@ export async function updatePreferences(patch: PreferencesPatch): Promise<AppSet
 
 export const settingsDestination = 'taenggeu.settingsDestination';
 
-export type SettingsDestination = 'music' | 'appearance' | 'focus';
+export type SettingsDestination = 'music' | 'appearance' | 'focus' | 'usage';
 
 export async function openSettings(target?: SettingsDestination): Promise<void> {
   if (isTauriRuntime) {
@@ -271,7 +271,17 @@ export async function openSettings(target?: SettingsDestination): Promise<void> 
     await invoke('open_settings');
     return;
   }
-  window.open('/settings.html' + (target ? '#' + target : ''), '_blank', 'noopener');
+  const preview = window.open('about:blank', '_blank');
+  if (!preview) throw new Error('Settings popup blocked');
+  preview.opener = null;
+  preview.location.replace('/settings.html' + (target ? '#' + target : ''));
+  await new Promise<void>(resolve => {
+    const poll = window.setInterval(() => {
+      if (!preview.closed) return;
+      clearInterval(poll);
+      resolve();
+    }, 250);
+  });
 }
 
 export function applyBuiltinPreset(preset: BuiltinPreset): Promise<AppSettings> {
