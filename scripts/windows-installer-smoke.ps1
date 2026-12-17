@@ -11,6 +11,12 @@ param(
     [Parameter(Mandatory)]
     [string] $Version,
 
+    [ValidateSet('0.1.0','0.4.1','0.5.0','0.6.0')]
+    [string] $UpgradeFrom = '0.1.0',
+
+    # Run recent user upgrades without machine fixtures or UAC on a standard account.
+    [switch] $UserOnly,
+
     # Requires an operator on the runner desktop to advance the installer UI.
     [switch] $InteractiveUpgrade
 )
@@ -24,10 +30,15 @@ if (-not $IsWindows -or -not [Environment]::Is64BitProcess) {
 
 $installer = (Resolve-Path -LiteralPath $InstallerPath).ProviderPath
 $legacyInstaller = (Resolve-Path -LiteralPath $LegacyInstallerPath).ProviderPath
-$legacyHash = 'd87f247c9b520af9cb5fe16330b2ec0a303232c7412c6371acf85ef6a7dc5155'
+$legacyHash = @{
+    '0.4.1' = '1486c78aecdaee0dbc6a256acef08b2f79a2dc4b5bbe50817e2da407d65c5106'
+    '0.5.0' = '8a60478fa54be2733100349d36a48b27466bf26cee6ce1d802c40441d22b06fd'
+    '0.6.0' = '30d4da7416c2cb1dd5b87943ce94d33dfe607945f5a4610e6625b462feb3e2f7'
+    '0.1.0' = 'd87f247c9b520af9cb5fe16330b2ec0a303232c7412c6371acf85ef6a7dc5155'
+}[$UpgradeFrom]
 $actualLegacyHash = (Get-FileHash -LiteralPath $legacyInstaller -Algorithm SHA256).Hash
 if ($actualLegacyHash -ne $legacyHash) {
-    throw "Expected the published v0.1.0 installer at '$legacyInstaller' with SHA-256 $legacyHash, got $actualLegacyHash."
+    throw "Expected the published v$UpgradeFrom installer at '$legacyInstaller' with SHA-256 $legacyHash, got $actualLegacyHash."
 }
 
 $uninstallSubkey = 'Microsoft\Windows\CurrentVersion\Uninstall\TaenggeuPet'
@@ -46,7 +57,10 @@ $directories = @($defaultDirectory, $legacyDirectory, $machineDirectory, $custom
 $machineArguments = '/S /TAENGELEVATED=1033'
 $principal = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
 $elevated = $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
-if (-not $elevated -and -not $InteractiveUpgrade) {
+if ($UserOnly -and ($UpgradeFrom -eq '0.1.0' -or $elevated)) {
+    throw 'UserOnly requires a recent fixture and a non-elevated process.'
+}
+if (-not $elevated -and -not $InteractiveUpgrade -and -not $UserOnly) {
     throw 'The machine installation smoke test requires an elevated Windows runner.'
 }
 $desktop = [Environment]::GetFolderPath('DesktopDirectory', 'DoNotVerify')
@@ -202,12 +216,152 @@ function Invoke-Uninstall {
     throw "Uninstall cleanup timed out after 60 seconds. Remaining paths: $($remaining -join ', ')"
 }
 
+# Each invocation exercises one published source on a disposable runner.
+# Repeat with -InteractiveUpgrade in a standard desktop session (UAC required).
+function Test-RecentUpgrade([string] $Directory, [bool] $Machine) {
+    $scope = if ($Machine) { 'All users' } else { 'Only me' }
+    Write-Host "Testing $UpgradeFrom to $Version ($scope, $Directory)"
+    if ($InteractiveUpgrade) {
+        Write-Host "Choose $scope and set the final path to '$Directory'. Clear Run on Finish."
+        Invoke-Nsis $legacyInstaller ''
+    } elseif ($Machine) {
+        Invoke-Nsis $legacyInstaller "$machineArguments /D=$Directory"
+    } else {
+        Invoke-Nsis $legacyInstaller
+        if ($Directory -ne $defaultDirectory) {
+            # Recent current-user setup deliberately ignores /D. Relocate the
+            # disposable fixture only. Interactive runs use the actual picker.
+            Assert-Installed $defaultDirectory $UpgradeFrom '1'
+            Move-Item -LiteralPath $defaultDirectory -Destination $Directory
+            $record = Get-Item -LiteralPath $userRecord
+            $publisherKey = "HKCU:\Software\$($record.GetValue('Publisher'))\TaenggeuPet"
+            Set-Item -LiteralPath $publisherKey -Value $Directory
+            Set-ItemProperty $userRecord InstallLocation ('"{0}"' -f $Directory)
+            Set-ItemProperty $userRecord UninstallString ('"{0}\uninstall.exe"' -f $Directory)
+            Set-ItemProperty $userRecord DisplayIcon ('"{0}\TaenggeuPet.exe"' -f $Directory)
+        }
+    }
+    $expected = @{ Directory = $Directory; ScopeMarker = '1'; AllUsers = $Machine }
+    Assert-Installed @expected -Version $UpgradeFrom
+    $image = Join-Path $Directory 'TaenggeuPet.exe'
+    $remove = Join-Path $Directory 'uninstall.exe'
+    $before = (Get-FileHash -LiteralPath $image).Hash
+    $beforeRemove = (Get-FileHash -LiteralPath $remove).Hash
+    $dataRoot = Join-Path $env:APPDATA 'com.taenggeu.pet'
+    [IO.Directory]::CreateDirectory($dataRoot) | Out-Null
+    $data = Join-Path $dataRoot ("test-{0}.txt" -f [guid]::NewGuid())
+    Set-Content -LiteralPath $data -Value 'keep' -NoNewline
+
+    function Assert-Unchanged {
+        Assert-Installed @expected -Version $UpgradeFrom
+        Assert-Equal 'Original app' $before (Get-FileHash -LiteralPath $image).Hash
+        Assert-Equal 'Original uninstaller' $beforeRemove (Get-FileHash -LiteralPath $remove).Hash
+        Assert-Equal 'User data' 'keep' (Get-Content -LiteralPath $data -Raw)
+    }
+
+    if (-not $Machine) {
+        $publisherKey = "HKCU:\Software\$((Get-Item $userRecord).GetValue('Publisher'))\TaenggeuPet"
+        # A conflicting record must never trigger a second default install.
+        try {
+            Set-Item -LiteralPath $publisherKey -Value "$Directory-conflict"
+            Invoke-Nsis $installer '/S' 2
+        } finally { Set-Item -LiteralPath $publisherKey -Value $Directory }
+        Assert-Unchanged
+        $original = Get-Acl -LiteralPath $Directory
+        $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+        try {
+            & icacls.exe $Directory /deny "*${sid}:(WD)"
+            if ($LASTEXITCODE) { throw 'Failed to deny file creation.' }
+            Invoke-Nsis $installer '/S' 2
+        } finally { Set-Acl -LiteralPath $Directory -AclObject $original }
+        Assert-Unchanged
+        foreach ($file in @($image, $remove)) {
+            $fileAcl = Get-Acl -LiteralPath $file
+            try {
+                & icacls.exe $Directory /deny "*${sid}:(DC)"
+                if ($LASTEXITCODE) { throw 'Failed to deny delete-child.' }
+                & icacls.exe $file /deny "*${sid}:(DE)"
+                if ($LASTEXITCODE) { throw 'Failed to deny DELETE.' }
+                Invoke-Nsis $installer '/S' 2
+            } finally {
+                Set-Acl -LiteralPath $file -AclObject $fileAcl
+                Set-Acl -LiteralPath $Directory -AclObject $original
+            }
+            Assert-Unchanged
+            $lock = [IO.File]::Open($file, 'Open', 'Read', 'Read')
+            try { Invoke-Nsis $installer '/S' 1 } finally { $lock.Dispose() }
+            Assert-Unchanged
+        }
+    } elseif ($elevated) {
+        $owner = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+        if ($owner -ne 'S-1-5-18') {
+            try {
+                & icacls.exe $image /setowner "*$owner"
+                if ($LASTEXITCODE) { throw 'Failed to create personal owner fixture.' }
+                Invoke-Nsis $installer $machineArguments 2
+            } finally {
+                & icacls.exe $image /setowner '*S-1-5-32-544'
+                if ($LASTEXITCODE) { throw 'Failed to restore machine ownership.' }
+            }
+            Assert-Unchanged
+        }
+        $link = Join-Path $Directory 'hardlink-test.exe'
+        New-Item -ItemType HardLink -Path $link -Target $image | Out-Null
+        try { Invoke-Nsis $installer $machineArguments 2 } finally { Remove-Item -LiteralPath $link }
+        Assert-Unchanged
+    } else {
+        Write-Host 'Decline UAC once. Then approve the upgrade and uninstall.'
+        Invoke-Nsis $installer '/S' 1
+        Assert-Unchanged
+    }
+
+    if ($InteractiveUpgrade) {
+        $app = Start-Process -FilePath $image -WorkingDirectory $Directory -PassThru
+        try {
+            if (-not $app.WaitForInputIdle(30000) -or $app.HasExited) { throw 'App not ready.' }
+            Write-Host 'Approve shutdown and clear Run on Finish. Do not select another folder.'
+            Invoke-Nsis $installer ''
+            if (-not $app.WaitForExit(5000) -or $app.ExitCode -ne 0) { throw 'Expected clean app exit.' }
+        } finally { $app.Dispose() }
+    } elseif (-not $Machine -and $Directory -eq $legacyDirectory) {
+        # Reproduce the v0.6.0 registration mismatch without weakening the
+        # independent uninstall-command check. Setup must rewrite canonical values.
+        Set-Item -LiteralPath $publisherKey -Value ('"{0}\"' -f $Directory)
+        Invoke-Nsis $installer
+    } else {
+        Invoke-Nsis $installer
+    }
+    Assert-Installed @expected -Version $Version
+    if ((Get-FileHash -LiteralPath $remove).Hash -eq $beforeRemove) {
+        throw 'Expected the candidate uninstaller even for a same-version upgrade.'
+    }
+    Assert-Equal 'User data' 'keep' (Get-Content -LiteralPath $data -Raw)
+    if (Get-ChildItem -LiteralPath $Directory -Filter 'tgp-*.tmp') { throw 'Probe leaked.' }
+    Remove-Item -LiteralPath $data
+    Invoke-Uninstall $Directory
+}
+
 $phase = 'clean runner preflight'
 try {
     foreach ($path in ($cleanPaths + $machineParent)) {
         if (Test-Path -LiteralPath $path) {
             throw "Expected a clean runner, but '$path' already exists."
         }
+    }
+
+    if ($UpgradeFrom -ne '0.1.0') {
+        $phase = "v$UpgradeFrom upgrade matrix"
+        Test-RecentUpgrade $defaultDirectory $false
+        Test-RecentUpgrade $legacyDirectory $false
+        if ($UserOnly) { return }
+        Test-RecentUpgrade $machineDirectory $true
+        # Use a direct child so even an unelevated operator can verify cleanup.
+        $custom = Join-Path $env:ProgramFiles 'TaenggeuPet Smoke Custom'
+        if (Test-Path -LiteralPath $custom) { throw 'Custom machine fixture already exists.' }
+        $directories += $custom
+        $cleanPaths += $custom
+        Test-RecentUpgrade $custom $true
+        return
     }
 
     $phase = "fresh v$Version install"
@@ -363,6 +517,7 @@ try {
     Remove-Item -LiteralPath $machineParent
 } catch {
     Write-Warning "Windows installer smoke test failed during '$phase'."
+    if ($UpgradeFrom -ne '0.1.0') { throw }
     $ancestor = [IO.DirectoryInfo]::new($defaultDirectory)
     while ($null -ne $ancestor) {
         Write-Host "Destination ancestor: $($ancestor.FullName) ($($ancestor.Attributes))"
@@ -376,7 +531,7 @@ try {
     }
     foreach ($directory in $directories) {
         Get-ChildItem -LiteralPath $directory -Force -ErrorAction SilentlyContinue |
-            Select-Object Name, Length, LastWriteTime | Format-Table | Out-Host
+            Select-Object -Property @('Name', 'Length', 'LastWriteTime') | Format-Table | Out-Host
     }
     throw
 }

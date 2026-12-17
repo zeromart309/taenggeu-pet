@@ -96,9 +96,23 @@
   !undef AppCheckId
 !macroend
 
+Var InstallScope
+Var FailureStage
+Var FailureCode
+Var FailureHint
+Var FailureDetail
+
+; Never include a directory, registry value, SID, PID or command line.
+Function ReportFailure
+  StrCpy $FailureDetail "TGP/$InstallScope/$FailureStage/$FailureCode"
+  DetailPrint "$FailureDetail"
+  System::Call 'kernel32::OutputDebugStringW(w "$FailureDetail")'
+  MessageBox MB_OK|MB_ICONSTOP "$FailureHint$\r$\n$FailureDetail" /SD IDOK
+FunctionEnd
+
 ; Restart Manager can miss non-process locks. Probe delete sharing without
 ; truncating anything. Test the uninstaller before requesting app shutdown.
-!macro RequireReplaceable NAME
+!macro RequireReplaceable NAME STAGE
   !define ProbeId ${__LINE__}
   StrCpy $R2 20
   probe_${ProbeId}:
@@ -106,18 +120,27 @@
     System::Call 'kernel32::CreateFileW(w "$INSTDIR\${NAME}", i 0x10000, i 7, p 0, i 3, i 0x200000, p 0) p.r0 ?e'
     Pop $1
     ${If} $0 P= -1
+      ; A scanner or a pending delete can briefly deny DELETE as well.
+      ${If} $1 = 5
+      ${OrIf} $1 = 32
+      ${OrIf} $1 = 33
+        ${If} $R2 > 0
+          IntOp $R2 $R2 - 1
+          Sleep 250
+          Goto probe_${ProbeId}
+        ${EndIf}
+      ${EndIf}
+      StrCpy $FailureStage "delete-${STAGE}"
+      StrCpy $FailureCode $1
       ${If} $1 != 32
       ${AndIf} $1 != 33
-        MessageBox MB_OK|MB_ICONSTOP "$(taengInvalidLocation)" /SD IDOK
+        StrCpy $FailureHint "$(taengReplace)"
+        Call ReportFailure
         SetErrorLevel 2
         Abort
       ${EndIf}
-      ${If} $R2 > 0
-        IntOp $R2 $R2 - 1
-        Sleep 250
-        Goto probe_${ProbeId}
-      ${EndIf}
-      MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(taengCloseApp)" /SD IDCANCEL IDRETRY probe_${ProbeId}
+      StrCpy $R2 20
+      MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(taengCloseApp) [TGP/$InstallScope/$FailureStage/$1]" /SD IDCANCEL IDRETRY probe_${ProbeId}
       SetErrorLevel 1
       ${If} $CooperativeUpdate = 1
         SetErrorLevel 4
@@ -130,16 +153,26 @@
 !macroend
 
 !macro CheckInstallFile NAME
-  System::Call 'kernel32::GetFileAttributesW(w "$INSTDIR\${NAME}") i.r4'
+  System::Call 'kernel32::GetFileAttributesW(w "$INSTDIR\${NAME}") i.r4 ?e'
+  Pop $FailureCode
   ${If} $4 != -1
+    StrCpy $FailureCode 0
     IntOp $5 $4 & 0x410
     ${If} $5 != 0
     ${OrIf} $RegisteredDirectory == ""
       Goto directory_invalid
     ${EndIf}
+    IntOp $5 $4 & 1 ; FILE_ATTRIBUTE_READONLY
+    ${If} $5 != 0
+      StrCpy $FailureHint "$(taengReplace)"
+      StrCpy $FailureStage "readonly-${NAME}"
+      Goto directory_invalid
+    ${EndIf}
+  ${ElseIf} $FailureCode != 2
+  ${AndIf} $FailureCode != 3
+    Goto directory_invalid
   ${EndIf}
 !macroend
-Var InstallScope
 Var MachineDirectory
 Var RegisteredDirectory
 Var LocationValid
@@ -190,6 +223,19 @@ FunctionEnd
 !insertmacro TaengElevation ""
 !insertmacro TaengElevation "un."
 
+!macro NormalizeDirectory VALUE
+  StrCpy $3 ${VALUE} 1
+  StrCpy $4 ${VALUE} 1 -1
+  ${If} $3 == '"'
+  ${AndIf} $4 == '"'
+    StrCpy ${VALUE} ${VALUE} -1 1
+  ${EndIf}
+  StrCpy $3 ${VALUE} 1 -1
+  ${If} $3 == "\"
+    StrCpy ${VALUE} ${VALUE} -1
+  ${EndIf}
+!macroend
+
 ; Match the location and uninstall command. Interactive setup can repair a
 ; partially removed installation. Cooperative updates require both files.
 ; Tauri v0.1.0 wrote these values without a scope marker.
@@ -198,40 +244,58 @@ Function ReadRegisteredDirectory
   ReadRegStr $0 SHCTX "${MANUPRODUCTKEY}" ""
   ReadRegStr $1 SHCTX "${UNINSTKEY}" "InstallLocation"
   ReadRegStr $2 SHCTX "${UNINSTKEY}" "UninstallString"
+  ; A publisher preference alone survives uninstall. An uninstall record,
+  ; however, must never silently fall through to a parallel fresh install.
+  ReadRegStr $3 SHCTX "${UNINSTKEY}" "DisplayVersion"
+  ${If} $1 == ""
+  ${AndIf} $2 == ""
+  ${AndIf} $3 == ""
+    Return
+  ${EndIf}
   ${If} $InstallScope == AllUsers
     ReadRegStr $3 SHCTX "${UNINSTKEY}" "AllUsers"
     ${If} $3 != "1"
-      Return
+      Goto registration_invalid
     ${EndIf}
   ${EndIf}
-  ; Some legacy records omit the publisher key or quotes. Recover only
-  ; when both independent uninstall values point at the same location.
+  ; Strip only paired quotes and one trailing separator. Never expand
+  ; variables, resolve aliases or parse arguments from UninstallString.
+  !insertmacro NormalizeDirectory $0
+  !insertmacro NormalizeDirectory $1
   ${If} $0 == ""
     StrCpy $0 $1
-    StrCpy $3 $1 1
-    ${If} $3 == '"'
-      StrCpy $0 $1 -1 1
-    ${EndIf}
-  ${EndIf}
-  ${If} $1 == $0
-    StrCpy $1 '"$0"'
   ${EndIf}
   ${If} $2 == "$0\uninstall.exe"
     StrCpy $2 '"$2"'
   ${EndIf}
   ${If} $0 != ""
-  ${AndIf} $1 == '$\"$0$\"'
-  ${AndIf} $2 == '$\"$0\uninstall.exe$\"'
+  ${AndIf} $1 == $0
+  ${AndIf} $2 == '"$0\uninstall.exe"'
+    ; The filtered token may not be able to enumerate the machine path.
+    ; Re-read HKLM and require real files in the elevated child.
+    ${If} $InstallScope == AllUsers
+    ${AndIf} $ElevatedStage != 1
+      StrCpy $RegisteredDirectory $0
+      Return
+    ${EndIf}
     ${If} ${FileExists} "$0\uninstall.exe"
       ${If} $CooperativeUpdate != 1
       ${OrIf} ${FileExists} "$0\${MAINBINARYNAME}.exe"
         StrCpy $RegisteredDirectory $0
+        Return
       ${EndIf}
     ${ElseIf} $CooperativeUpdate != 1
     ${AndIf} ${FileExists} "$0\${MAINBINARYNAME}.exe"
       StrCpy $RegisteredDirectory $0
+      Return
     ${EndIf}
   ${EndIf}
+  registration_invalid:
+    StrCpy $FailureStage registration
+    StrCpy $FailureCode 0
+    StrCpy $FailureHint "$(taengRegistration)"
+    Call ReportFailure
+    Abort
 FunctionEnd
 
 Function InitInstall
@@ -296,6 +360,14 @@ Function InitInstall
     Abort
   ${EndIf}
   ${If} $ElevatedStage = 1
+    ${GetOptions} $Parameters "/TAENGREQUIREEXISTING" $0
+    ${IfNot} ${Errors}
+      StrCpy $FailureStage registration-changed
+      StrCpy $FailureCode 0
+      StrCpy $FailureHint "$(taengRegistration)"
+      Call ReportFailure
+      Abort
+    ${EndIf}
     ${If} $INSTDIR == ""
     ${OrIf} $INSTDIR == "${PLACEHOLDER_INSTALL_DIR}"
       StrCpy $INSTDIR $MachineDirectory
@@ -333,6 +405,9 @@ FunctionEnd
 Function ElevateInstaller
   StrCpy $ElevationFile $EXEPATH
   StrCpy $ElevationArguments "/TAENGELEVATED=$LANGUAGE"
+  ${If} $RegisteredDirectory != ""
+    StrCpy $ElevationArguments "$ElevationArguments /TAENGREQUIREEXISTING"
+  ${EndIf}
   ${If} ${Silent}
     StrCpy $ElevationArguments "$ElevationArguments /S"
   ${EndIf}
@@ -397,7 +472,7 @@ Function ValidateDirectoryPage
   ${EndIf}
   Call ValidateDirectory
   ${If} $LocationValid != 1
-    MessageBox MB_OK|MB_ICONEXCLAMATION "$(taengInvalidLocation)"
+    Call ReportFailure
     Abort
   ${EndIf}
 FunctionEnd
@@ -450,12 +525,24 @@ FunctionEnd
 !insertmacro ValidateLocalPath "un." "Un"
 
 Function ValidateDirectory
+  StrCpy $FailureStage path
+  StrCpy $FailureCode 0
+  StrCpy $FailureHint "$(taengInvalidLocation)"
+  ${If} $RegisteredDirectory != ""
+    StrCpy $FailureHint "$(taengRegisteredPath)"
+    ${If} $INSTDIR != $RegisteredDirectory
+      StrCpy $LocationValid 0
+      Return
+    ${EndIf}
+  ${EndIf}
   Call ValidateLocalPath
   ${If} $LocationValid != 1
     Return
   ${EndIf}
   StrCpy $LocationValid 0
   ${If} $InstallScope == "AllUsers"
+    StrCpy $FailureStage machine-path
+    StrCpy $FailureHint "$(taengTrust)"
     Call ValidateMachineDirectory
     ${If} $LocationValid != 1
       Return
@@ -465,6 +552,7 @@ Function ValidateDirectory
   StrCpy $1 "$INSTDIR"
   StrCpy $2 ""
   directory_ancestor:
+    StrCpy $FailureStage ancestor
     StrLen $3 $1
     ${If} $3 > 3
       StrCpy $4 $1 1 -1
@@ -496,6 +584,7 @@ Function ValidateDirectory
       ${EndIf}
     ${ElseIf} $6 != 2
     ${AndIf} $6 != 3
+      StrCpy $FailureCode $6
       Return
     ${EndIf}
     ${If} $3 > 3
@@ -512,17 +601,41 @@ Function ValidateDirectory
   ${If} $2 == ""
     Return
   ${EndIf}
-  ; GetTempFileName creates an exclusive zero-byte probe in the nearest
-  ; existing parent. Do not create the installation directory during preflight.
-  System::Call 'kernel32::GetTempFileNameW(w r2, w "tgp", i 0, w .r0) i.r4'
-  ${If} $4 = 0
-    Return
-  ${EndIf}
-  ClearErrors
-  Delete "$0"
-  IfErrors directory_invalid
+  StrCpy $FailureStage target-app
   !insertmacro CheckInstallFile "${MAINBINARYNAME}.exe"
+  StrCpy $FailureStage target-uninstaller
   !insertmacro CheckInstallFile "uninstall.exe"
+
+  ; CREATE_NEW + DELETE_ON_CLOSE tests both rights on one handle. No
+  ; close/reopen race with scanners, no deletion of a substituted name.
+  StrCpy $FailureStage probe
+  StrCpy $FailureHint "$(taengWrite)"
+  System::Call 'kernel32::GetCurrentProcessId() i.r3'
+  StrCpy $5 10
+  probe_create:
+    System::Call 'kernel32::GetTickCount() i.r4'
+    IntFmt $4 "%08X" $4
+    StrCpy $0 "$2\tgp-$3-$4.tmp"
+    System::Call 'kernel32::CreateFileW(w r0, i 0x40010000, i 0, p 0, i 1, i 0x04000000, p 0) p.r1 ?e'
+    Pop $FailureCode
+    ${If} $1 P= -1
+      ${If} $FailureCode = 80
+      ${OrIf} $FailureCode = 32
+      ${OrIf} $FailureCode = 33
+      ${OrIf} $FailureCode = 5
+        IntOp $5 $5 - 1
+        ${If} $5 > 0
+          Sleep 100
+          Goto probe_create
+        ${EndIf}
+      ${EndIf}
+      Return
+    ${EndIf}
+    System::Call 'kernel32::CloseHandle(p r1) i.r4 ?e'
+    Pop $FailureCode
+    ${If} $4 = 0
+      Return
+    ${EndIf}
   StrCpy $LocationValid 1
   directory_invalid:
 FunctionEnd
@@ -552,6 +665,7 @@ Function ${PREFIX}ValidateMachineDirectory
   StrCpy $R2 3
   StrCpy $R3 0 ; No protected directory below the volume root yet.
   machine_component:
+    StrCpy $FailureStage machine-component
     StrCpy $0 $INSTDIR 1 $R2
     ${If} $0 == "\"
     ${OrIf} $0 == ""
@@ -579,6 +693,7 @@ Function ${PREFIX}ValidateMachineDirectory
       ${EndIf}
       ${If} $2 != 2
       ${AndIf} $2 != 3
+        StrCpy $FailureCode $2
         Return
       ${EndIf}
     ${Else}
@@ -601,6 +716,7 @@ Function ${PREFIX}ValidateMachineDirectory
       Goto machine_component
     ${EndIf}
 
+  StrCpy $FailureStage inheritance
   ${If} $R5 != 1
     Return
   ${EndIf}
@@ -615,6 +731,7 @@ Function ${PREFIX}ValidateMachineDirectory
 FunctionEnd
 
 Function ${PREFIX}CheckMachineFile
+  StrCpy $FailureStage machine-file
   StrCpy $R4 0
   System::Call 'kernel32::GetFileAttributesW(w R1) i.r0 ?e'
   Pop $1
@@ -622,6 +739,8 @@ Function ${PREFIX}CheckMachineFile
     ${If} $1 = 2
     ${OrIf} $1 = 3
       StrCpy $R4 1
+    ${Else}
+      StrCpy $FailureCode $1
     ${EndIf}
     Return
   ${EndIf}
@@ -629,6 +748,7 @@ Function ${PREFIX}CheckMachineFile
   ${If} $0 = 0
     Call ${PREFIX}CheckMachineAcl
     ${If} $R4 = 1
+      StrCpy $FailureStage links
       ; In-place file writes must not affect another hard link.
       StrCpy $R4 0
       System::Call 'kernel32::CreateFileW(w R1, i 0x80, i 7, p 0, i 3, i 0x200000, p 0) p.r0'
@@ -654,12 +774,15 @@ FunctionEnd
 ; Deny ACEs cannot grant access. CREATOR OWNER is safe only as an
 ; inheritance placeholder in a directory that already restricts creation.
 Function ${PREFIX}CheckMachineAcl
+  StrCpy $FailureStage acl-read
   StrCpy $R4 0
   StrCpy $R5 0
   System::Call 'advapi32::GetNamedSecurityInfoW(w R1, i 1, i 5, *p.r0, p 0, *p.r1, p 0, *p.r2) i.r3'
   ${If} $3 != 0
+    StrCpy $FailureCode $3
     Return
   ${EndIf}
+  StrCpy $FailureStage owner
   ${If} $0 P= 0
   ${OrIf} $1 P= 0
     Goto machine_acl_done
@@ -669,6 +792,7 @@ Function ${PREFIX}CheckMachineAcl
     Goto machine_acl_done
   ${EndIf}
 
+  StrCpy $FailureStage acl-write
   ; Delete and ACL/owner changes, generic write/all, and file write rights.
   StrCpy $8 0x500D0156
   ${If} $R2 = 3
@@ -941,6 +1065,11 @@ FunctionEnd
   LangString taengScopeDescription ${LANG_ENGLISH} "Choose who can use TaenggeuPet."
   LangString taengCurrentUser ${LANG_ENGLISH} "Only me"
   LangString taengAllUsers ${LANG_ENGLISH} "All users (administrator approval required)"
+  LangString taengRegistration ${LANG_ENGLISH} "Installation records disagree or files are missing. Ask support to verify the original installation before retrying."
+  LangString taengRegisteredPath ${LANG_ENGLISH} "Check the original drive and folder. Avoid links and protected user destinations."
+  LangString taengTrust ${LANG_ENGLISH} "Ask an administrator to verify the machine folder owner, permissions and links. Do not grant broad access."
+  LangString taengWrite ${LANG_ENGLISH} "Check free space and permission to create and delete files in the installation folder."
+  LangString taengReplace ${LANG_ENGLISH} "Close the app and check read-only attributes and replacement permissions before retrying."
   LangString taengInvalidLocation ${LANG_ENGLISH} "Choose a writable folder reserved for TaenggeuPet."
   LangString taengCloseAppAndContinue ${LANG_ENGLISH} "Close TaenggeuPet and continue the update?"
   LangString taengCloseApp ${LANG_ENGLISH} "Close TaenggeuPet, then select Retry."
@@ -950,6 +1079,11 @@ FunctionEnd
   LangString taengScopeDescription ${LANG_SIMPCHINESE} "请选择哪些用户可以使用泰蛋。"
   LangString taengCurrentUser ${LANG_SIMPCHINESE} "仅当前用户"
   LangString taengAllUsers ${LANG_SIMPCHINESE} "所有用户（需要管理员授权）"
+  LangString taengRegistration ${LANG_SIMPCHINESE} "安装记录不一致或文件缺失。请联系支持人员核实原安装，暂勿另装。"
+  LangString taengRegisteredPath ${LANG_SIMPCHINESE} "请检查原磁盘和目录是否可用，避免链接或受保护的个人安装路径。"
+  LangString taengTrust ${LANG_SIMPCHINESE} "请管理员核实全机目录和文件的所有者、权限及链接。请勿开放写入权限。"
+  LangString taengWrite ${LANG_SIMPCHINESE} "请检查磁盘空间及安装目录的文件创建和删除权限。"
+  LangString taengReplace ${LANG_SIMPCHINESE} "请退出泰蛋，检查文件只读属性和替换权限后重试。"
   LangString taengInvalidLocation ${LANG_SIMPCHINESE} "请选择泰蛋专用的可写文件夹。"
   LangString taengCloseAppAndContinue ${LANG_SIMPCHINESE} "尝试关闭正在运行的泰蛋并继续更新？"
   LangString taengCloseApp ${LANG_SIMPCHINESE} "请退出泰蛋，然后选择重试。"
@@ -959,6 +1093,11 @@ FunctionEnd
   LangString taengScopeDescription ${LANG_KOREAN} "태앵그를 사용할 사용자를 선택하세요."
   LangString taengCurrentUser ${LANG_KOREAN} "현재 사용자만"
   LangString taengAllUsers ${LANG_KOREAN} "모든 사용자 (관리자 승인 필요)"
+  LangString taengRegistration ${LANG_KOREAN} "설치 기록이나 파일을 확인하려면 지원팀에 문의하세요."
+  LangString taengRegisteredPath ${LANG_KOREAN} "기존 드라이브와 경로를 확인하세요. 링크와 보호된 경로는 피하세요."
+  LangString taengTrust ${LANG_KOREAN} "관리자에게 폴더 소유자, 권한 및 링크 확인을 요청하세요."
+  LangString taengWrite ${LANG_KOREAN} "디스크 공간과 파일 생성 및 삭제 권한을 확인하세요."
+  LangString taengReplace ${LANG_KOREAN} "앱을 닫고 읽기 전용 속성과 교체 권한을 확인한 후 다시 시도하세요."
   LangString taengInvalidLocation ${LANG_KOREAN} "태앵그 전용으로 사용할 수 있는 쓰기 가능한 폴더를 선택하세요."
   LangString taengCloseAppAndContinue ${LANG_KOREAN} "실행 중인 태앵그를 종료하고 업데이트를 계속할까요?"
   LangString taengCloseApp ${LANG_KOREAN} "태앵그를 종료한 다음 다시 시도하세요."
@@ -968,6 +1107,11 @@ FunctionEnd
   LangString taengScopeDescription ${LANG_JAPANESE} "TaenggeuPet を使用するユーザーを選択してください。"
   LangString taengCurrentUser ${LANG_JAPANESE} "現在のユーザーのみ"
   LangString taengAllUsers ${LANG_JAPANESE} "すべてのユーザー（管理者の承認が必要）"
+  LangString taengRegistration ${LANG_JAPANESE} "インストール記録やファイルをサポートに確認してください。"
+  LangString taengRegisteredPath ${LANG_JAPANESE} "元のドライブとフォルダーを確認し、リンクや保護されたパスを避けてください。"
+  LangString taengTrust ${LANG_JAPANESE} "管理者に所有者、アクセス権、リンクの確認を依頼してください。"
+  LangString taengWrite ${LANG_JAPANESE} "空き容量とファイルの作成・削除権限を確認してください。"
+  LangString taengReplace ${LANG_JAPANESE} "アプリを終了し、読み取り専用属性と置換権限を確認して再試行してください。"
   LangString taengInvalidLocation ${LANG_JAPANESE} "TaenggeuPet 専用の書き込み可能なフォルダーを選択してください。"
   LangString taengCloseAppAndContinue ${LANG_JAPANESE} "実行中の TaenggeuPet を終了して、更新を続けますか？"
   LangString taengCloseApp ${LANG_JAPANESE} "TaenggeuPet を終了してから、再試行してください。"

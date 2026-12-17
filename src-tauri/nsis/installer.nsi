@@ -278,11 +278,11 @@ Section -Preflight
   SetErrorLevel 2
   Call ValidateDirectory
   ${If} $LocationValid != 1
-    MessageBox MB_OK|MB_ICONSTOP "$(taengInvalidLocation)" /SD IDOK
+    Call ReportFailure
     Abort
   ${EndIf}
   Call CheckInstalledVersion
-  !insertmacro RequireReplaceable "uninstall.exe"
+  !insertmacro RequireReplaceable "uninstall.exe" uninstaller
   ${If} $CooperativeUpdate = 1
     Call NotifyAndWait
   ${EndIf}
@@ -384,10 +384,11 @@ Var StagedApp
 Var StagedUninstaller
 Section Install
   !insertmacro RequireAppClosed yes
-  !insertmacro RequireReplaceable "${MAINBINARYNAME}.exe"
+  !insertmacro RequireReplaceable "${MAINBINARYNAME}.exe" app
   Call ValidateDirectory
   ${If} $LocationValid != 1
-    Goto install_failed
+    Call ReportFailure
+    Abort
   ${EndIf}
   ClearErrors
   SetOutPath $INSTDIR
@@ -440,14 +441,22 @@ Section Install
   IfErrors install_failed
   WriteUninstaller "$StagedUninstaller"
   IfErrors install_failed
+  StrCpy $FailureStage move-uninstaller
   ; MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH. Commit the app last.
-  System::Call 'kernel32::MoveFileExW(w "$StagedUninstaller", w "$INSTDIR\uninstall.exe", i 9) i.r0'
+  System::Call 'kernel32::MoveFileExW(w "$StagedUninstaller", w "$INSTDIR\uninstall.exe", i 9) i.r0 ?e'
+  Pop $FailureCode
   ${If} $0 = 0
+    StrCpy $FailureHint "$(taengReplace)"
+    Call ReportFailure
     Goto install_failed
   ${EndIf}
   StrCpy $StagedUninstaller ""
-  System::Call 'kernel32::MoveFileExW(w "$StagedApp", w "$INSTDIR\${MAINBINARYNAME}.exe", i 9) i.r0'
+  StrCpy $FailureStage move-app
+  System::Call 'kernel32::MoveFileExW(w "$StagedApp", w "$INSTDIR\${MAINBINARYNAME}.exe", i 9) i.r0 ?e'
+  Pop $FailureCode
   ${If} $0 = 0
+    StrCpy $FailureHint "$(taengReplace)"
+    Call ReportFailure
     Goto install_failed
   ${EndIf}
   StrCpy $StagedApp ""
@@ -459,14 +468,11 @@ Section Install
   WriteRegStr SHCTX "${UNINSTKEY}" "$InstallScope" "1"
   WriteRegStr SHCTX "${UNINSTKEY}" "Installer Language" "$LANGUAGE"
 
-  ; Remove old main binary if it doesn't match new main binary name
+  ; Use the previous name only for shortcut matching. Never delete a path
+  ; supplied by the registry. A missing legacy value is not a write failure.
+  IfErrors install_failed
   ReadRegStr $OldMainBinaryName SHCTX "${UNINSTKEY}" "MainBinaryName"
-  ${If} $OldMainBinaryName != ""
-  ${AndIf} $OldMainBinaryName != "${MAINBINARYNAME}.exe"
-    Delete "$INSTDIR\$OldMainBinaryName"
-  ${EndIf}
-
-  ; Save current MAINBINARYNAME for future updates
+  ClearErrors
   WriteRegStr SHCTX "${UNINSTKEY}" "MainBinaryName" "${MAINBINARYNAME}.exe"
 
   ; Registry information for add/remove programs
