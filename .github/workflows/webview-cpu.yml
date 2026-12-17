@@ -1,0 +1,61 @@
+name: Isolated WebView CPU comparison
+run-name: Windows render 912d163 vs 4482f2a (non-release)
+"on":
+  push:
+    branches: [test/win-render-4482f2a-once]
+permissions:
+  contents: read
+jobs:
+  compare:
+    if: github.event.created && github.run_attempt == 1
+    runs-on: windows-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 4
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.11.2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Compare two archived revisions on this VM
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $candidate = '4482f2a8a37faf5cc77e4edddccdc74eaf83c128'
+          if ((git rev-parse HEAD^) -ne $candidate) { throw 'Unexpected candidate' }
+          git cat-file -e '912d163d513a0f38cf8d17a22f24247d5cf5bd1e^{commit}'
+          Get-CimInstance Win32_VideoController | Select-Object Name,DriverVersion | ConvertTo-Json
+          $env:TEMP = $env:TMP = $env:RUNNER_TEMP
+          # Keep independent phases observable even if a hosted input hook is unavailable.
+          # Check all probe validity conditions again after both revisions have run.
+          $script = 'scripts/windows-render/compare.ps1'
+          $text = Get-Content $script -Raw
+          foreach ($message in 'Continuous music interrupted','No global motion delivered','No drag frames detected','Original quality or adapter mismatch','Auto mode unavailable or renderer changed') {
+            $text = $text.Replace("throw '$message'", "Write-Warning '$message'; Add-Content `"`$root/invalid.txt`" '$message'")
+          }
+          Set-Content $script $text
+          & ./$script -Candidate $candidate -Seconds 30
+      - name: Verify paired samples and record diagnostics
+        if: always()
+        shell: pwsh
+        run: |
+          $root = Get-ChildItem $env:RUNNER_TEMP -Directory -Filter 'pet-compare-*' | Select-Object -First 1
+          if (!$root) { throw 'No measurement directory' }
+          $path = $root.FullName
+          Get-ChildItem $path -Filter frames.jsonl -Recurse | ForEach-Object {
+            Get-Content $_.FullName | ForEach-Object { $_ | ConvertFrom-Json | Select-Object -ExcludeProperty gaps,window | ConvertTo-Json -Compress }
+          }
+          $rows = @(Get-Content "$path/results.jsonl" | ForEach-Object { $_ | ConvertFrom-Json })
+          foreach ($rev in '912d163','4482f2a') {
+            foreach ($phase in 'music','idle','mouse','syntheticDrag') {
+              $pair = @($rows | Where-Object { $_.rev.StartsWith($rev) -and $_.phase -eq $phase })
+              if ($pair.Count -ne 1 -or !$pair[0].stable -or !$pair[0].quality.renderer) { throw "Missing or unstable $rev $phase" }
+            }
+          }
+          if (Test-Path "$path/invalid.txt") { Get-Content "$path/invalid.txt"; throw 'Invalid samples' }
