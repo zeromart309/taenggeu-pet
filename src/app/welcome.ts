@@ -2,14 +2,14 @@ import './welcome.css';
 import { claimDecemberGift } from './decemberGift';
 import type { CameraOrbit } from '../engine/cameraPresets';
 import type { TaenggeuStage } from '../engine/stage';
-import { isTauriRuntime, type PreferencesPatch } from '../platform/bridge';
+import { isTauriRuntime, type PreferencesPatch, type SettingsDestination } from '../platform/bridge';
 import type { AppSettings } from '../state/types';
 
 type Step = 'welcomeTap' | 'welcomeHi' | 'welcomeDrag' | 'welcomePet' | 'welcomeMenu' | 'welcomeOrbit' | 'welcomeExplore';
 
 export function mountWelcome(host: HTMLElement, scene: TaenggeuStage, settings: () => AppSettings,
   t: (key: string) => string, save: (patch: PreferencesPatch) => Promise<void>,
-  open: (target?: 'music' | 'appearance') => Promise<void>, platform: string) {
+  open: (target?: SettingsDestination) => Promise<void>, platform: string) {
   const root = document.createElement('div');
   root.className = 'welcome';
   root.innerHTML = `
@@ -18,14 +18,15 @@ export function mountWelcome(host: HTMLElement, scene: TaenggeuStage, settings: 
       <div><strong></strong><button type="button">♫</button><button type="button"></button></div>
       <p></p>
       <details><summary></summary><span></span></details>
+      <details class="welcome-focus"><summary></summary><span></span><button type="button"></button></details>
       <button type="button"></button> <button type="button"></button>
     </div>`;
   host.append(root);
-  const [egg, sound, skip, action, skins] = root.querySelectorAll('button');
+  const [egg, sound, skip, duration, action, skins] = root.querySelectorAll('button');
   const card = root.querySelector<HTMLElement>('.welcome-card')!;
   const badge = card.querySelector('strong')!;
   const hint = card.querySelector('p')!;
-  const details = card.querySelector('details')!;
+  const [details, focus] = card.querySelectorAll('details');
   const canvas = scene.getDomElement();
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   let projection = { x: 0, radius: 0 };
@@ -87,10 +88,13 @@ export function mountWelcome(host: HTMLElement, scene: TaenggeuStage, settings: 
     hint.textContent = t(message);
     const orbit = step === 'welcomeOrbit';
     const explore = step === 'welcomeExplore';
-    details.hidden = !explore;
+    details.hidden = focus.hidden = !explore;
     if (explore) {
       const source = !music ? 'welcomeDesktop' : platform === 'macos' ? 'welcomeMac' : 'welcomeWindows';
       hint.textContent = t('welcomePlayback');
+      focus.querySelector('summary')!.textContent = t('welcomeFocus');
+      focus.querySelector('span')!.textContent = t('welcomeFocusHint');
+      duration.textContent = t('welcomeDuration');
       details.querySelector('summary')!.textContent = t(music ? 'welcomeHow' : 'welcomeDesktopHow');
       details.querySelector('span')!.textContent =
         [t('settings'), t('interaction'), t('musicAndExperimental'), t('musicHeadphones')].join(' › ')
@@ -117,7 +121,7 @@ export function mountWelcome(host: HTMLElement, scene: TaenggeuStage, settings: 
 
   function show(next?: Step) {
     cancelDrag?.();
-    details.open = false;
+    details.open = focus.open = false;
     awaitingMenu = false;
     if (originalView) scene.setCameraOrbit(originalView, true);
     originalView = undefined;
@@ -174,6 +178,10 @@ export function mountWelcome(host: HTMLElement, scene: TaenggeuStage, settings: 
   };
   sound.onclick = () => void save({ soundEnabled: !settings().soundEnabled });
   skip.onclick = () => step === 'welcomeOrbit' ? show('welcomeExplore') : finish();
+  duration.onclick = () => {
+    finish();
+    void open('focus');
+  };
   skins.onclick = () => {
     finish();
     void open('appearance');

@@ -993,6 +993,11 @@ async function bootstrap(): Promise<void> {
     if (target === 'appearance') {
       document.getElementById('tab-appearance')!.click();
       document.getElementById('skin-cards-host')!.scrollIntoView({ block: 'nearest' });
+    } else if (target === 'focus') {
+      document.getElementById('tab-interaction')!.click();
+      const panel = document.getElementById('focus-settings')!;
+      panel.querySelector<HTMLInputElement>('input[type="number"]')!.focus({ preventScroll: true });
+      panel.scrollIntoView({ block: 'center' });
     } else if (target === 'music' && isTauriRuntime) {
       document.getElementById('tab-interaction')!.click();
       document.getElementById('musicHeadphones')!.focus({ preventScroll: true });
