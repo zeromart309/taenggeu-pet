@@ -5,16 +5,16 @@ use std::fs::{self, OpenOptions};
 use std::io::ErrorKind;
 use std::io::Write;
 use std::path::Path;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 use tauri::{AppHandle, Manager};
 
 const LIMIT: u64 = 128 * 1024;
 const CURRENT: &str = "cursor.log";
 const PREVIOUS: &str = "cursor.previous.log";
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 static LOG_LOCK: Mutex<()> = Mutex::new(());
 
 fn timestamp_ms() -> u128 {
@@ -25,7 +25,7 @@ fn timestamp_ms() -> u128 {
 }
 
 // Callers pass fixed stage names, role identifiers and numeric error codes only.
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 pub(super) fn record(app: &AppHandle, event: &str) {
     let Ok(_guard) = LOG_LOCK.lock() else { return };
     let Ok(directory) = app.path().app_log_dir() else {
@@ -40,7 +40,7 @@ pub(super) fn record(app: &AppHandle, event: &str) {
 }
 
 pub(crate) fn record_update(app: &tauri::AppHandle, event: &str) {
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     record(app, &format!("update.{event}"));
     let _ = (app, event);
 }

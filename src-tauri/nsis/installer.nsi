@@ -282,6 +282,7 @@ Section -Preflight
     Abort
   ${EndIf}
   Call CheckInstalledVersion
+  !insertmacro RequireReplaceable "uninstall.exe"
   ${If} $CooperativeUpdate = 1
     Call NotifyAndWait
   ${EndIf}
@@ -379,8 +380,15 @@ Section WebView2
   ${EndIf}
 SectionEnd
 
+Var StagedApp
+Var StagedUninstaller
 Section Install
   !insertmacro RequireAppClosed yes
+  !insertmacro RequireReplaceable "${MAINBINARYNAME}.exe"
+  Call ValidateDirectory
+  ${If} $LocationValid != 1
+    Goto install_failed
+  ${EndIf}
   ClearErrors
   SetOutPath $INSTDIR
   IfErrors install_failed
@@ -392,8 +400,10 @@ Section Install
   SetOverwrite on
   ClearErrors
 
-  ; Copy main executable
-  File "${MAINBINARYSRCPATH}"
+  ; Stage on the same volume. A failed extraction cannot truncate the running version.
+  GetTempFileName $StagedApp "$INSTDIR"
+  IfErrors install_failed
+  File "/oname=$StagedApp" "${MAINBINARYSRCPATH}"
   IfErrors install_failed
 
   ; Copy resources
@@ -426,8 +436,22 @@ Section Install
 
   IfErrors install_failed
   ; Create uninstaller
-  WriteUninstaller "$INSTDIR\uninstall.exe"
+  GetTempFileName $StagedUninstaller "$INSTDIR"
   IfErrors install_failed
+  WriteUninstaller "$StagedUninstaller"
+  IfErrors install_failed
+  ; MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH. Commit the app last.
+  System::Call 'kernel32::MoveFileExW(w "$StagedUninstaller", w "$INSTDIR\uninstall.exe", i 9) i.r0'
+  ${If} $0 = 0
+    Goto install_failed
+  ${EndIf}
+  StrCpy $StagedUninstaller ""
+  System::Call 'kernel32::MoveFileExW(w "$StagedApp", w "$INSTDIR\${MAINBINARYNAME}.exe", i 9) i.r0'
+  ${If} $0 = 0
+    Goto install_failed
+  ${EndIf}
+  StrCpy $StagedApp ""
+  ClearErrors
 
   ; Save $INSTDIR in registry for future installations
   WriteRegStr SHCTX "${MANUPRODUCTKEY}" "" $INSTDIR
@@ -490,6 +514,12 @@ Section Install
   ${EndIf}
   Goto install_done
   install_failed:
+    ${If} $StagedApp != ""
+      Delete "$StagedApp"
+    ${EndIf}
+    ${If} $StagedUninstaller != ""
+      Delete "$StagedUninstaller"
+    ${EndIf}
     SetErrorLevel 2
     Abort "$(taengInstallFailed)"
   install_done:

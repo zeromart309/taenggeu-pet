@@ -546,6 +546,27 @@ const updateCheckErrors = new Map([
   ['update.check.local', 'updateCheckLocal'],
 ]);
 
+const installErrors = new Map([
+  ['update.check.busy', 'updateCheckBusy'],
+  ['update.install.manifest', 'updateManifestError'],
+  ['update.install.changed', 'updateChanged'],
+  ['update.install.manual', 'updateManual'],
+  ['update.install.location', 'updateLocation'],
+  ['update.install.privilege', 'updatePrivilege'],
+  ['update.install.storage', 'updateStorage'],
+  ['update.install.download', 'updateDownloadError'],
+  ['update.install.digest', 'updateDigestError'],
+  ['update.install.signature', 'updateSignatureError'],
+  ['update.install.launch', 'updateLaunchError'],
+  ['update.install.locked', 'updateLocked'],
+  ['update.install.cancelled', 'updateCancelled'],
+  ['update.install.replace', 'updateReplaceError'],
+]);
+
+function installFailure(error: unknown): string {
+  return (typeof error === 'string' && installErrors.get(error)) || 'updateInstallError';
+}
+
 async function bindUpdates(): Promise<void> {
   document.getElementById('update-actions')!.hidden = false;
   const check = document.querySelector<HTMLButtonElement>('#check-update')!;
@@ -686,9 +707,8 @@ async function bindUpdates(): Promise<void> {
       await installAvailableUpdate(confirmed.release.latestVersion);
       statusKey = isMac() ? 'updateRestarting' : 'updateInstalling';
     } catch (error) {
-      console.error(error);
       installing = false;
-      statusKey = 'updateInstallError';
+      statusKey = installFailure(error);
     }
     renderUpdates();
     showInstalledNotes();
@@ -729,8 +749,7 @@ async function bindUpdates(): Promise<void> {
       if (installing) {
         const progressKey = installStages.get(stage);
         if (stage === 'error') {
-          console.error(message);
-          statusKey = 'updateInstallError';
+          statusKey = installFailure(message);
         } else if (progressKey) {
           statusKey = progressKey;
         } else {

@@ -41,13 +41,17 @@ try {
 } finally {
     $restartRequested = [IO.File]::Exists($env:TAENG_UPDATER_HANDOFF)
     if ($parent) {
-        if ($restartRequested -and $parent.WaitForExit(10000)) {
+        if ($restartRequested -and !$parent.WaitForExit(10000)) {
+            $restartError = $true
+        } elseif ($restartRequested) {
             try {
                 $launch = [Diagnostics.ProcessStartInfo]::new()
                 $launch.FileName = $env:TAENG_UPDATER_EXE
                 $launch.WorkingDirectory = [IO.Path]::GetDirectoryName($env:TAENG_UPDATER_EXE)
                 $launch.UseShellExecute = $false
-                $null = [Diagnostics.Process]::Start($launch)
+                $restarted = [Diagnostics.Process]::Start($launch)
+                if (!$restarted -or $restarted.WaitForExit(1500)) { $restartError = $true }
+                if ($restarted) { $restarted.Dispose() }
             } catch {
                 $restartError = $true
             }
@@ -60,13 +64,20 @@ try {
 }
 
 if ($restartRequested -and ($status -ne 0 -or $restartError)) {
-    $message = switch ($status) {
-        0 { 'TaenggeuPet was updated.' }
-        1 { 'The TaenggeuPet update was cancelled.' }
-        2 { 'The TaenggeuPet installer failed.' }
-        default { "The TaenggeuPet update failed (code $status)." }
+    # After the WebView exits only the helper can report a failed handoff.
+    $messages = switch ([Globalization.CultureInfo]::CurrentUICulture.TwoLetterISOLanguageName) {
+        'zh' { '安装失败，请重试。', '更新已取消。', '文件仍被占用，请退出其他泰蛋实例。', '请从原目录重新打开泰蛋。' }
+        'ko' { '설치 실패. 다시 시도하세요.', '업데이트가 취소되었습니다.', '파일이 사용 중입니다. 다른 인스턴스를 종료하세요.', '원래 폴더에서 앱을 다시 여세요.' }
+        'ja' { 'インストール失敗。再試行してください。', '更新がキャンセルされました。', 'ファイルが使用中です。他のアプリを終了してください。', '元のフォルダーからアプリを開いてください。' }
+        default { 'Setup failed. Retry.', 'Update cancelled.', 'Files in use. Close other TaenggeuPet instances.', 'Reopen TaenggeuPet from its original folder.' }
     }
-    if ($restartError) { $message += ' Windows could not restart TaenggeuPet.' }
+    $message = switch ($status) {
+        0 { '' }
+        1 { $messages[1] }
+        4 { $messages[2] }
+        default { "$($messages[0]) ($status)" }
+    }
+    if ($restartError) { $message += " $($messages[3])" }
     Add-Type -AssemblyName System.Windows.Forms
     $null = [Windows.Forms.MessageBox]::Show($message, 'TaenggeuPet Update', 'OK', 'Error')
 }

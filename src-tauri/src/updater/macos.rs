@@ -1,5 +1,5 @@
 use super::{
-    emit, fetch, https_url, safe_filename, verify_sha256, AppHandle, TempDownload, UpdateInfo,
+    download, emit, https_url, safe_filename, verify_sha256, AppHandle, TempDownload, UpdateInfo,
 };
 use std::{ffi::CString, fs, os::unix::ffi::OsStrExt, path::PathBuf};
 use tauri_plugin_updater::UpdaterExt;
@@ -67,32 +67,23 @@ pub(super) async fn install(
     app: &AppHandle,
     info: &UpdateInfo,
     endpoint: tauri::Url,
-) -> Result<(), String> {
-    let executable = installed_bundle()?;
-    let key = public_key().ok_or("This build has no macOS updater public key")?;
-    let fetch_url = https_url(
-        info.download_url
-            .as_deref()
-            .ok_or("Missing macOS archive URL")?,
-    )?;
-    let filename = safe_filename(
-        info.asset_name
-            .as_deref()
-            .ok_or("Missing macOS archive name")?,
-    )?;
-    let signature = info
-        .signature
-        .as_deref()
-        .ok_or("Missing macOS update signature")?;
+) -> Result<(), &'static str> {
+    let executable = installed_bundle().map_err(|_| "location")?;
+    let key = public_key().ok_or("manual")?;
+    let fetch_url =
+        https_url(info.download_url.as_deref().ok_or("manual")?).map_err(|_| "manual")?;
+    let filename =
+        safe_filename(info.asset_name.as_deref().ok_or("manual")?).map_err(|_| "manual")?;
+    let signature = info.signature.as_deref().ok_or("manual")?;
     let updater = app
         .updater_builder()
         .endpoints(vec![endpoint])
-        .map_err(|err| err.to_string())?
+        .map_err(|_| "manual")?
         .executable_path(executable)
         .target(MANIFEST_TARGET)
         .pubkey(key)
         .build()
-        .map_err(|err| format!("Configuring the macOS updater: {err}"))?;
+        .map_err(|_| "manual")?;
     // Use the same backend-fetched asset and version checked by the command.
     // restore_update requires the minisign trusted comment to bind that version.
     let update = updater
@@ -101,45 +92,39 @@ pub(super) async fn install(
             "url": fetch_url.as_str(),
             "signature": signature,
         }))
-        .map_err(|err| format!("Preparing the signed macOS update: {err}"))?
-        .ok_or("The macOS release is no longer newer than the installed version")?;
+        .map_err(|_| "manual")?
+        .ok_or("manual")?;
     emit(app, "downloading", "Downloading update", Some(info.clone()));
     let worker_app = app.clone();
     let info = info.clone();
     let filename = filename.to_owned();
     tauri::async_runtime::spawn_blocking(move || {
-        let temp = TempDownload::new()?;
+        let temp = TempDownload::new().map_err(|_| "storage")?;
         let path = temp.directory.join(filename);
-        fetch(&fetch_url, &path, false)?;
+        download(&worker_app, &fetch_url, &path)?;
         emit(
             &worker_app,
             "verifying",
             "Verifying the signed macOS update",
             Some(info.clone()),
         );
-        let bytes = fs::read(path).map_err(|err| format!("Reading the macOS update: {err}"))?;
-        let digest = info
-            .asset_sha256
-            .as_deref()
-            .ok_or("The macOS update requires SHA-256")?;
-        verify_sha256(bytes.as_slice(), digest)?;
-        update
-            .verify(&bytes)
-            .map_err(|err| format!("Verifying the macOS update: {err}"))?;
-        installed_bundle()?;
+        let bytes = fs::read(path).map_err(|_| "storage")?;
+        let digest = info.asset_sha256.as_deref().ok_or("manual")?;
+        verify_sha256(bytes.as_slice(), digest).map_err(|_| "digest")?;
+        update.verify(&bytes).map_err(|_| "signature")?;
+        installed_bundle().map_err(|_| "location")?;
         emit(
             &worker_app,
             "installing",
             "Installing the macOS update",
             Some(info),
         );
-        update
-            .install(&bytes)
-            .map_err(|err| format!("Installing the macOS update: {err}"))?;
-        Ok::<(), String>(())
+        update.install(&bytes).map_err(|_| "replace")?;
+        Ok::<(), &'static str>(())
     })
     .await
-    .map_err(|err| format!("The macOS update failed: {err}"))??;
+    .map_err(|_| "internal")??;
+    emit(app, "restarting", "Restarting", None);
     app.request_restart();
     Ok(())
 }

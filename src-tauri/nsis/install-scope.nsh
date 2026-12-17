@@ -2,6 +2,7 @@
   !define AppCheckId ${__LINE__}
   ${If} ${FileExists} "$INSTDIR\${MAINBINARYNAME}.exe"
     StrCpy $R1 0
+    StrCpy $R2 20
     check_running_${AppCheckId}:
     !insertmacro RestartManager_StartSession $R0
     ${If} $R0 == ""
@@ -32,18 +33,42 @@
           ${If} $4 = 0
           ${AndIf} $2 = 1
             System::Call '*$3(i .r4)'
-            System::Call 'kernel32::OpenProcess(i 0x1000, i 0, i r4) p.r4'
-            ${If} $4 <> 0
-              System::Call 'kernel32::QueryFullProcessImageNameW(p r4, i 0, w .r5, *i ${NSIS_MAX_STRLEN}) i.r6'
-              System::Call 'kernel32::CloseHandle(p r4)'
+            System::Call 'kernel32::OpenProcess(i 0x101000, i 0, i r4) p.r8'
+            ${If} $8 P<> 0
+              System::Call 'kernel32::QueryFullProcessImageNameW(p r8, i 0, w .r5, *i ${NSIS_MAX_STRLEN}) i.r6'
+              System::Call 'kernel32::GetCurrentProcessId() i.r7'
+              System::Call 'kernel32::ProcessIdToSessionId(i r7, *i.r7) i.r9'
               ${If} $6 != 0
+              ${AndIf} $9 != 0
               ${AndIf} $5 == "$INSTDIR\${MAINBINARYNAME}.exe"
-                System::Free $3
-                ; The NSIS helper forces shutdown. Use Restart Manager with zero flags.
-                System::Call 'RSTRTMGR::RmShutdown(i R0, i 0, p 0) i.r0'
-                !insertmacro RestartManager_EndSession $R0
-                Goto check_running_${AppCheckId}
+                System::Call 'kernel32::ProcessIdToSessionId(i r4, *i.r5) i.r6'
+                ${If} $6 != 0
+                ${AndIf} $5 = $7
+                  !insertmacro RestartManager_EndSession $R0
+                  ; Use the app's normal exit path even for a hidden tray window.
+                  System::Call 'kernel32::OpenEventW(i 2, i 0, w "Local\TaenggeuPet.Quit.$4") p.r5'
+                  ${If} $5 P<> 0
+                    System::Call 'kernel32::SetEvent(p r5)'
+                    System::Call 'kernel32::CloseHandle(p r5)'
+                  ${Else}
+                    ; Legacy apps: register only the verified RM_UNIQUE_PROCESS
+                    ; (PID + creation time), never all owners of a file.
+                    !insertmacro RestartManager_StartSession $R0
+                    ${If} $R0 != ""
+                      System::Call 'RSTRTMGR::RmRegisterResources(i R0, i 0, p 0, i 1, p r3, i 0, p 0) i.r0'
+                      ${If} $0 = 0
+                        System::Call 'RSTRTMGR::RmShutdown(i R0, i 0, p 0)'
+                      ${EndIf}
+                      !insertmacro RestartManager_EndSession $R0
+                    ${EndIf}
+                  ${EndIf}
+                  System::Free $3
+                  System::Call 'kernel32::WaitForSingleObject(p r8, i 10000)'
+                  System::Call 'kernel32::CloseHandle(p r8)'
+                  Goto check_running_${AppCheckId}
+                ${EndIf}
               ${EndIf}
+              System::Call 'kernel32::CloseHandle(p r8)'
             ${EndIf}
           ${EndIf}
           System::Free $3
@@ -53,6 +78,12 @@
     !insertmacro RestartManager_EndSession $R0
     ${If} $0 = 234
       ${If} $CooperativeUpdate = 1
+        ${If} $R2 > 0
+          IntOp $R2 $R2 - 1
+          Sleep 250
+          Goto check_running_${AppCheckId}
+        ${EndIf}
+        SetErrorLevel 4
         Abort "$(taengCloseApp)"
       ${EndIf}
       MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(taengCloseApp)" /SD IDCANCEL IDRETRY check_running_${AppCheckId}
@@ -63,6 +94,39 @@
     ${EndIf}
   ${EndIf}
   !undef AppCheckId
+!macroend
+
+; Restart Manager can miss non-process locks. Probe delete sharing without
+; truncating anything. Test the uninstaller before requesting app shutdown.
+!macro RequireReplaceable NAME
+  !define ProbeId ${__LINE__}
+  StrCpy $R2 20
+  probe_${ProbeId}:
+  ${If} ${FileExists} "$INSTDIR\${NAME}"
+    System::Call 'kernel32::CreateFileW(w "$INSTDIR\${NAME}", i 0x10000, i 7, p 0, i 3, i 0x200000, p 0) p.r0 ?e'
+    Pop $1
+    ${If} $0 P= -1
+      ${If} $1 != 32
+      ${AndIf} $1 != 33
+        MessageBox MB_OK|MB_ICONSTOP "$(taengInvalidLocation)" /SD IDOK
+        SetErrorLevel 2
+        Abort
+      ${EndIf}
+      ${If} $R2 > 0
+        IntOp $R2 $R2 - 1
+        Sleep 250
+        Goto probe_${ProbeId}
+      ${EndIf}
+      MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(taengCloseApp)" /SD IDCANCEL IDRETRY probe_${ProbeId}
+      SetErrorLevel 1
+      ${If} $CooperativeUpdate = 1
+        SetErrorLevel 4
+      ${EndIf}
+      Abort
+    ${EndIf}
+    System::Call 'kernel32::CloseHandle(p r0)'
+  ${EndIf}
+  !undef ProbeId
 !macroend
 
 !macro CheckInstallFile NAME
@@ -139,6 +203,21 @@ Function ReadRegisteredDirectory
     ${If} $3 != "1"
       Return
     ${EndIf}
+  ${EndIf}
+  ; Some legacy records omit the publisher key or quotes. Recover only
+  ; when both independent uninstall values point at the same location.
+  ${If} $0 == ""
+    StrCpy $0 $1
+    StrCpy $3 $1 1
+    ${If} $3 == '"'
+      StrCpy $0 $1 -1 1
+    ${EndIf}
+  ${EndIf}
+  ${If} $1 == $0
+    StrCpy $1 '"$0"'
+  ${EndIf}
+  ${If} $2 == "$0\uninstall.exe"
+    StrCpy $2 '"$2"'
   ${EndIf}
   ${If} $0 != ""
   ${AndIf} $1 == '$\"$0$\"'
@@ -262,7 +341,9 @@ Function ElevateInstaller
   ${EndIf}
   HideWindow
   Call ElevateAndWait
-  ${If} $ElevationStatus = 2
+  ${If} $ElevationStatus = 1
+    MessageBox MB_OK|MB_ICONINFORMATION "$(taengCancelled)" /SD IDOK
+  ${ElseIf} $ElevationStatus = 2
     MessageBox MB_OK|MB_ICONSTOP "$(taengInstallFailed)" /SD IDOK
   ${EndIf}
   SetErrorLevel $ElevationStatus
@@ -304,6 +385,16 @@ Function DirectoryPagePre
 FunctionEnd
 
 Function ValidateDirectoryPage
+  ; Only the known machine default may switch scope directly. Never pass
+  ; an arbitrary user-selected path through an elevated command line.
+  ${If} $InstallScope == CurrentUser
+  ${AndIf} $RegisteredDirectory == ""
+  ${AndIf} $INSTDIR == $MachineDirectory
+    MessageBox MB_OKCANCEL|MB_ICONQUESTION "$(taengAllUsers)" /SD IDCANCEL IDOK machine_default
+    Abort
+    machine_default:
+    Call ElevateInstaller
+  ${EndIf}
   Call ValidateDirectory
   ${If} $LocationValid != 1
     MessageBox MB_OK|MB_ICONEXCLAMATION "$(taengInvalidLocation)"
@@ -799,6 +890,7 @@ Function NotifyAndWait
   System::Call 'kernel32::WaitForSingleObject(p $AppProcess, i 30000) i.r0'
   System::Call 'kernel32::CloseHandle(p $AppProcess)'
   ${If} $0 != 0
+    SetErrorLevel 4
     Abort
   ${EndIf}
 FunctionEnd
@@ -844,6 +936,7 @@ Function un.InstallCancelled
   SetErrorLevel 1
 FunctionEnd
 !macro TaengLanguages
+  LangString taengCancelled ${LANG_ENGLISH} "Setup cancelled. Reopen setup to retry."
   LangString taengScope ${LANG_ENGLISH} "Installation scope"
   LangString taengScopeDescription ${LANG_ENGLISH} "Choose who can use TaenggeuPet."
   LangString taengCurrentUser ${LANG_ENGLISH} "Only me"
@@ -852,6 +945,7 @@ FunctionEnd
   LangString taengCloseAppAndContinue ${LANG_ENGLISH} "Close TaenggeuPet and continue the update?"
   LangString taengCloseApp ${LANG_ENGLISH} "Close TaenggeuPet, then select Retry."
   LangString taengInstallFailed ${LANG_ENGLISH} "TaenggeuPet setup could not finish."
+  LangString taengCancelled ${LANG_SIMPCHINESE} "已取消安装。如需重试，请重新打开安装程序。"
   LangString taengScope ${LANG_SIMPCHINESE} "安装范围"
   LangString taengScopeDescription ${LANG_SIMPCHINESE} "请选择哪些用户可以使用泰蛋。"
   LangString taengCurrentUser ${LANG_SIMPCHINESE} "仅当前用户"
@@ -860,6 +954,7 @@ FunctionEnd
   LangString taengCloseAppAndContinue ${LANG_SIMPCHINESE} "尝试关闭正在运行的泰蛋并继续更新？"
   LangString taengCloseApp ${LANG_SIMPCHINESE} "请退出泰蛋，然后选择重试。"
   LangString taengInstallFailed ${LANG_SIMPCHINESE} "泰蛋安装未能完成。"
+  LangString taengCancelled ${LANG_KOREAN} "설치가 취소되었습니다. 다시 시도하려면 설치 프로그램을 다시 여세요."
   LangString taengScope ${LANG_KOREAN} "설치 범위"
   LangString taengScopeDescription ${LANG_KOREAN} "태앵그를 사용할 사용자를 선택하세요."
   LangString taengCurrentUser ${LANG_KOREAN} "현재 사용자만"
@@ -868,6 +963,7 @@ FunctionEnd
   LangString taengCloseAppAndContinue ${LANG_KOREAN} "실행 중인 태앵그를 종료하고 업데이트를 계속할까요?"
   LangString taengCloseApp ${LANG_KOREAN} "태앵그를 종료한 다음 다시 시도하세요."
   LangString taengInstallFailed ${LANG_KOREAN} "태앵그 설치를 완료하지 못했습니다."
+  LangString taengCancelled ${LANG_JAPANESE} "キャンセルしました。再試行するにはセットアップを開き直してください。"
   LangString taengScope ${LANG_JAPANESE} "インストール範囲"
   LangString taengScopeDescription ${LANG_JAPANESE} "TaenggeuPet を使用するユーザーを選択してください。"
   LangString taengCurrentUser ${LANG_JAPANESE} "現在のユーザーのみ"
