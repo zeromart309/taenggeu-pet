@@ -76,12 +76,20 @@ fn matches_device_path(name: &str, id: &str) -> bool {
 }
 
 pub fn clamp_to_screens(window: &WebviewWindow) {
-    let (Ok(position), Ok(size), Ok(monitors)) = (
-        window.outer_position(),
-        window.outer_size(),
-        window.available_monitors(),
-    ) else {
-        return;
+    if let Ok(position) = window.outer_position() {
+        let target = clamped_position(window, position);
+        if target != position {
+            let _ = window.set_position(target);
+        }
+    }
+}
+
+pub fn clamped_position(
+    window: &WebviewWindow,
+    position: PhysicalPosition<i32>,
+) -> PhysicalPosition<i32> {
+    let (Ok(size), Ok(monitors)) = (window.outer_size(), window.available_monitors()) else {
+        return position;
     };
     let width = size.width as i32;
     let height = size.height as i32;
@@ -101,7 +109,7 @@ pub fn clamp_to_screens(window: &WebviewWindow) {
         .filter(|monitor| monitor.size().width > 0 && monitor.size().height > 0)
         .min_by(|a, b| distance(a).total_cmp(&distance(b)))
     else {
-        return;
+        return position;
     };
     let origin = monitor.position();
     let bounds = monitor.size();
@@ -115,9 +123,7 @@ pub fn clamp_to_screens(window: &WebviewWindow) {
         bounds.width as i32,
         bounds.height as i32,
     );
-    if (x, y) != (position.x, position.y) {
-        let _ = window.set_position(PhysicalPosition::new(x, y));
-    }
+    PhysicalPosition::new(x, y)
 }
 
 pub fn sync_click_through(window: &WebviewWindow, click_through: bool, alt_held: bool) {
