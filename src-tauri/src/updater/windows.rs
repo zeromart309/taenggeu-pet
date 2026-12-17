@@ -1,13 +1,11 @@
 use super::{
-    download, emit, https_url, is_windows_x64_installer, powershell, safe_filename, verify_sha256,
-    AppHandle, TempDownload, UpdateInfo,
+    download, emit, https_url, powershell, windows_verify, AppHandle, TempDownload, UpdateInfo,
 };
 use std::{
     ffi::{OsStr, OsString},
     fs, io,
     os::windows::{
         ffi::{OsStrExt, OsStringExt},
-        fs::OpenOptionsExt,
         process::CommandExt,
     },
     path::PathBuf,
@@ -25,10 +23,6 @@ use windows_sys::Win32::{
         GetTokenInformation, TokenElevation, SECURITY_ATTRIBUTES, TOKEN_ELEVATION, TOKEN_QUERY,
     },
     System::{
-        Registry::{
-            RegGetValueW, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ,
-            RRF_SUBKEY_WOW6432KEY, RRF_SUBKEY_WOW6464KEY,
-        },
         SystemInformation::GetSystemDirectoryW,
         Threading::{CreateEventW, GetCurrentProcess, OpenProcessToken, WaitForSingleObject},
     },
@@ -48,82 +42,12 @@ pub(super) fn powershell_path() -> Result<PathBuf, String> {
         .join(r"WindowsPowerShell\v1.0\powershell.exe"))
 }
 
-pub(super) fn installed_executable() -> Result<PathBuf, String> {
-    let executable =
-        std::env::current_exe().map_err(|err| format!("Locating TaenggeuPet: {err}"))?;
-    let uninstaller = executable.with_file_name("uninstall.exe");
-    let install_error = || "No matching Windows NSIS installation was found".to_owned();
-    let canonical_uninstaller = uninstaller.canonicalize().map_err(|_| install_error())?;
-    let canonical_executable = executable.canonicalize().map_err(|_| install_error())?;
-
-    // Tauri's NSIS installer registers its uninstaller under the product name.
-    let key = wide(r"Software\Microsoft\Windows\CurrentVersion\Uninstall\TaenggeuPet");
-    let name = wide("UninstallString");
-    for hive in [HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE] {
-        for view in [RRF_SUBKEY_WOW6464KEY, RRF_SUBKEY_WOW6432KEY] {
-            let mut buffer = [0_u16; 32768];
-            let mut size = std::mem::size_of_val(&buffer) as u32;
-            let result = unsafe {
-                RegGetValueW(
-                    hive,
-                    key.as_ptr(),
-                    name.as_ptr(),
-                    RRF_RT_REG_SZ | view,
-                    ptr::null_mut(),
-                    buffer.as_mut_ptr().cast(),
-                    &mut size,
-                )
-            };
-            if result != 0 || size < 2 {
-                continue;
-            }
-            let value = &buffer[..size as usize / 2 - 1];
-            let value = value
-                .strip_prefix(&[b'"' as u16])
-                .and_then(|body| body.strip_suffix(&[b'"' as u16]))
-                .unwrap_or(value);
-            let registered = PathBuf::from(OsString::from_wide(value));
-            if registered
-                .canonicalize()
-                .is_ok_and(|path| path == canonical_uninstaller)
-                && canonical_uninstaller.parent() == canonical_executable.parent()
-                && executable
-                    .file_name()
-                    .is_some_and(|name| name.eq_ignore_ascii_case("TaenggeuPet.exe"))
-            {
-                return Ok(executable);
-            }
-        }
-    }
-    Err(install_error())
-}
-
 struct Handle(HANDLE);
 
 impl Drop for Handle {
     fn drop(&mut self) {
         unsafe { CloseHandle(self.0) };
     }
-}
-
-// Manual setup identifies this process by its registered image and session
-// before signalling it. The default event DACL keeps it local to this user.
-pub(super) fn listen_for_setup(app: AppHandle) {
-    let _ = std::thread::Builder::new()
-        .name("taeng-setup-exit".into())
-        .spawn(move || {
-            let name = wide(format!(r"Local\TaenggeuPet.Quit.{}", std::process::id()));
-            let event = unsafe { CreateEventW(ptr::null(), 0, 0, name.as_ptr()) };
-            if event.is_null() {
-                return;
-            }
-            let existing = unsafe { GetLastError() } == ERROR_ALREADY_EXISTS;
-            let event = Handle(event);
-            if !existing && unsafe { WaitForSingleObject(event.0, u32::MAX) } == WAIT_OBJECT_0 {
-                crate::cursor::diagnostics::record_update(&app, "install.setup_exit");
-                app.exit(0);
-            }
-        });
 }
 
 fn require_normal_privileges() -> Result<(), String> {
@@ -169,13 +93,11 @@ fn ready_event() -> Result<(String, Handle), String> {
         )
     } != 0
     {
-        return Err("Could not generate the installer handshake nonce".into());
+        return Err("Could not generate the update handshake nonce".into());
     }
     let nonce: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
     let event_name = wide(format!(r"Local\TaenggeuPet.UpdateReady.{nonce}"));
-    // Creator and SYSTEM can manage the event. An installer elevated using
-    // another administrator account only needs EVENT_MODIFY_STATE.
-    let sddl = wide("D:P(A;;GA;;;SY)(A;;GA;;;OW)(A;;0x0002;;;BA)");
+    let sddl = wide("D:P(A;;GA;;;SY)(A;;GA;;;OW)");
     let mut descriptor = ptr::null_mut();
     if unsafe {
         ConvertStringSecurityDescriptorToSecurityDescriptorW(
@@ -212,93 +134,273 @@ fn ready_event() -> Result<(String, Handle), String> {
     Ok((nonce, event))
 }
 
+use std::{io::Write, os::windows::fs::MetadataExt, path::Path, process::Child};
+use windows_sys::Win32::{
+    System::Threading::{OpenEventW, SetEvent, EVENT_MODIFY_STATE},
+    UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR},
+};
+
+pub(crate) fn check_runtime() -> Result<(), String> {
+    if tauri::webview_version().is_ok_and(|v| !v.is_empty()) {
+        return Ok(());
+    }
+    let message = "未检测到 Microsoft Edge WebView2 Runtime，请安装后重新打开泰蛋。\nMicrosoft Edge WebView2 Runtime is required. Install the Evergreen Runtime and reopen TaenggeuPet.\nhttps://developer.microsoft.com/microsoft-edge/webview2/";
+    unsafe {
+        MessageBoxW(
+            ptr::null_mut(),
+            wide(message).as_ptr(),
+            wide("TaenggeuPet").as_ptr(),
+            MB_ICONERROR,
+        );
+    }
+    Err(message.into())
+}
+
+pub(crate) fn startup_ready() {
+    let Ok(nonce) = std::env::var("TAENG_HEALTH") else {
+        return;
+    };
+    if nonce.len() != 32 || !nonce.bytes().all(|c| c.is_ascii_hexdigit()) {
+        return;
+    }
+    let name = wide(format!(r"Local\TaenggeuPet.Health.{nonce}"));
+    unsafe {
+        let event = OpenEventW(EVENT_MODIFY_STATE, 0, name.as_ptr());
+        if !event.is_null() {
+            SetEvent(event);
+            CloseHandle(event);
+        }
+    }
+}
+
+// Only the running image is a production target. No path comes from IPC,
+// command-line arguments, the download URL, or the manifest.
+fn safe_target(path: &Path) -> bool {
+    use std::path::{Component, Prefix};
+    use windows_sys::Win32::Storage::FileSystem::GetDriveTypeW;
+    let Some(Component::Prefix(prefix)) = path.components().next() else {
+        return false;
+    };
+    let Prefix::Disk(letter) = prefix.kind() else {
+        return false;
+    };
+    let root = wide(format!(r"{}:\", char::from(letter)));
+    // DRIVE_REMOVABLE or DRIVE_FIXED, never a mapped network share.
+    matches!(unsafe { GetDriveTypeW(root.as_ptr()) }, 2 | 3)
+        && path.is_absolute()
+        && path
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("exe"))
+        && path.components().skip(1).all(|part| match part {
+            Component::RootDir => true,
+            Component::Normal(s) => s
+                .to_str()
+                .is_some_and(|s| !s.contains(':') && !s.ends_with([' ', '.'])),
+            _ => false,
+        })
+        && path
+            .ancestors()
+            .all(|p| fs::symlink_metadata(p).is_ok_and(|m| m.file_attributes() & 0x400 == 0))
+        && path
+            .metadata()
+            .is_ok_and(|m| m.is_file() && !m.permissions().readonly())
+}
+
+const LAUNCHER: &str = include_str!("windows_launcher.ps1");
+
+fn handoff(
+    target: &Path,
+    bytes: &[u8],
+    digest: &str,
+    parent: u32,
+    script: &str,
+) -> Result<Child, &'static str> {
+    require_normal_privileges().map_err(|_| "privilege")?;
+    if !safe_target(target) {
+        return Err("windowsLocation");
+    }
+    let previous = super::sha256(fs::File::open(target).map_err(|_| "windowsLocation")?)
+        .map_err(|_| "windowsLocation")?;
+    let (nonce, ready) = ready_event().map_err(|_| "launch")?;
+    let stage = target.with_file_name(format!(".taeng-{nonce}.tmp"));
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&stage)
+        .map_err(|_| "windowsLocation")?;
+    let result = (|| {
+        file.write_all(bytes)
+            .and_then(|_| file.sync_all())
+            .map_err(|_| "storage")?;
+        drop(file);
+        let mut helper = powershell(script)
+            .map_err(|_| "launch")?
+            .env("TAENG_UPDATER_EXE", target)
+            .env("TAENG_UPDATER_PID", parent.to_string())
+            .env("TAENG_UPDATER_NONCE", nonce)
+            .env("TAENG_DIGEST", digest)
+            .env("TAENG_PREVIOUS", previous)
+            .current_dir(powershell_path().map_err(|_| "launch")?.parent().unwrap())
+            .creation_flags(0x08000000)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|_| "launch")?;
+        for _ in 0..300 {
+            if let Some(status) = helper.try_wait().map_err(|_| "launch")? {
+                return Err(if status.code() == Some(2) {
+                    "windowsLocation"
+                } else {
+                    "launch"
+                });
+            }
+            match unsafe { WaitForSingleObject(ready.0, 100) } {
+                WAIT_TIMEOUT => {}
+                WAIT_OBJECT_0 => return Ok(helper),
+                _ => break,
+            }
+        }
+        let _ = helper.kill();
+        let _ = helper.wait();
+        Err("launch")
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(stage);
+    }
+    result
+}
+
 pub(super) fn install(app: &AppHandle, info: &UpdateInfo) -> Result<(), &'static str> {
     require_normal_privileges().map_err(|_| "privilege")?;
-    let executable = installed_executable().map_err(|_| "location")?;
-    let filename =
-        safe_filename(info.asset_name.as_deref().ok_or("manual")?).map_err(|_| "manual")?;
-    if info.install_kind != "windows-nsis" || !is_windows_x64_installer(filename) {
-        return Err("manual");
+    let target = std::env::current_exe().map_err(|_| "windowsLocation")?;
+    if !safe_target(&target) {
+        return Err("windowsLocation");
     }
     let url = https_url(info.download_url.as_deref().ok_or("manual")?).map_err(|_| "manual")?;
     let digest = info.asset_sha256.as_deref().ok_or("manual")?;
     let temp = TempDownload::new().map_err(|_| "storage")?;
-    let installer = temp.directory.join(filename);
+    let path = temp.directory.join("download.bin");
     emit(app, "downloading", "Downloading update", Some(info.clone()));
-    download(app, &url, &installer)?;
-    // Prevent replacement or modification from verification through launch.
-    const FILE_SHARE_READ: u32 = 1;
-    let verified_file = fs::OpenOptions::new()
-        .read(true)
-        .share_mode(FILE_SHARE_READ)
-        .open(&installer)
-        .map_err(|_| "storage")?;
+    download(app, &url, &path)?;
     emit(
         app,
         "verifying",
-        "Verifying update SHA-256",
+        "Verifying signed executable",
         Some(info.clone()),
     );
-    verify_sha256(&verified_file, digest).map_err(|_| "digest")?;
+    let bytes = fs::read(&path).map_err(|_| "storage")?;
+    drop(temp);
+    windows_verify::verify(
+        &bytes,
+        digest,
+        info.signature.as_deref().ok_or("signature")?,
+        &info.latest_version,
+    )?;
+    emit(app, "installing", "Restarting", Some(info.clone()));
+    handoff(&target, &bytes, digest, std::process::id(), LAUNCHER)?;
+    crate::cursor::diagnostics::record_update(app, "install.handoff");
+    app.exit(0);
+    Ok(())
+}
 
-    let (nonce, ready) = ready_event().map_err(|_| "launch")?;
-    let handoff = temp.directory.join("app-shutdown");
-    emit(
-        app,
-        "installing",
-        "Waiting for the Windows installer",
-        Some(info.clone()),
-    );
-    let mut helper = powershell(include_str!("windows_launcher.ps1"))
-        .map_err(|_| "launch")?
-        .env("TAENG_UPDATER_EXE", executable)
-        .env("TAENG_UPDATER_DIR", &temp.directory)
-        .env("TAENG_UPDATER_INSTALLER", &installer)
-        .env("TAENG_UPDATER_HANDOFF", &handoff)
-        .env("TAENG_UPDATER_PID", std::process::id().to_string())
-        .env("TAENG_UPDATER_NONCE", nonce)
-        .creation_flags(0x08000000) // CREATE_NO_WINDOW
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|_| "launch")?;
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-    let started = std::time::Instant::now();
-    loop {
-        // Closing the nonce event revokes a pending handoff. NSIS cannot
-        // replace the app without observing this process exit.
-        if started.elapsed() > std::time::Duration::from_secs(180) {
-            return Err("launch");
+    #[test]
+    fn windows_target_rejects_unsafe_paths() {
+        for path in [
+            r"app.exe",
+            r"\\host\share\app.exe",
+            r"\\?\C:\app.exe",
+            r"C:\app.exe:stream.exe",
+            r"C:\..\app.exe",
+        ] {
+            assert!(!safe_target(Path::new(path)));
         }
-        if let Some(status) = helper.try_wait().map_err(|_| "launch")? {
-            return Err(match status.code() {
-                Some(1) => "cancelled",
-                Some(2) => "location",
-                Some(4) => "locked",
-                _ => "launch",
-            });
+        let temp = TempDownload::new().unwrap();
+        let file = temp.directory.join("test.exe");
+        fs::write(&file, b"fixture").unwrap();
+        assert!(safe_target(&file));
+        let original = file.metadata().unwrap().permissions();
+        let mut readonly = original.clone();
+        readonly.set_readonly(true);
+        fs::set_permissions(&file, readonly).unwrap();
+        assert!(!safe_target(&file));
+        fs::set_permissions(&file, original).unwrap();
+    }
+
+    #[test]
+    fn windows_single_exe_smoke() {
+        let Some(input) = std::env::var_os("TAENGGEU_SMOKE_EXE") else {
+            return;
+        };
+        require_normal_privileges().unwrap();
+        let source = PathBuf::from(input);
+        let version = env!("CARGO_PKG_VERSION");
+        let sig = fs::read_to_string(source.with_extension("exe.sig")).unwrap();
+        let checksum = fs::read_to_string(source.with_extension("exe.sha256")).unwrap();
+        let digest = checksum
+            .trim_start_matches('\u{feff}')
+            .split_whitespace()
+            .next()
+            .unwrap()
+            .to_lowercase();
+        let bytes = fs::read(&source).unwrap();
+        windows_verify::verify(&bytes, &digest, &sig, version).unwrap();
+        assert!(windows_verify::verify(&bytes, &digest, "", version).is_err());
+        let old = fs::read(
+            powershell_path()
+                .unwrap()
+                .ancestors()
+                .nth(3)
+                .unwrap()
+                .join("whoami.exe"),
+        )
+        .unwrap();
+        for rollback in [true, false] {
+            let temp = TempDownload::new().unwrap();
+            let target = temp.directory.join("泰蛋 [test] & app.exe");
+            let data = temp.directory.join("settings.json");
+            fs::write(&target, &old).unwrap();
+            fs::write(&data, b"preserve").unwrap();
+            // Exercise the same embedded script. Inject failure after the real
+            // startup signal, suppress modal UI and stop the successful GUI.
+            let action = if rollback {
+                "$injected = $true; throw 'Simulated startup failure'"
+            } else {
+                "$child.Kill(); $child.WaitForExit(); $status = 0"
+            };
+            let script = LAUNCHER
+                .replace("if ($failure) {", "if ($false) {")
+                .replace("$status = 0", action)
+                .replace("$status = 4", "if ($injected) { $status = 4 }")
+                .replace(
+                    "$child = Start-Verified",
+                    "$env:WEBVIEW2_USER_DATA_FOLDER = [IO.Path]::Combine($directory, 'webview')\n        $child = Start-Verified",
+                );
+            let mut parent = powershell("Start-Sleep -Seconds 60")
+                .unwrap()
+                .spawn()
+                .unwrap();
+            let mut helper = handoff(&target, &bytes, &digest, parent.id(), &script).unwrap();
+            assert!(fs::read(&target).unwrap() == old);
+            parent.kill().unwrap();
+            parent.wait().unwrap();
+            assert_eq!(
+                helper.wait().unwrap().code(),
+                Some(if rollback { 4 } else { 0 })
+            );
+            let actual = fs::read(&target).unwrap();
+            assert!(&actual == if rollback { &old } else { &bytes });
+            assert_eq!(fs::read(&data).unwrap(), b"preserve");
+            assert!(!fs::read_dir(&temp.directory).unwrap().flatten().any(|f| {
+                let name = f.file_name();
+                let name = name.to_string_lossy();
+                name.starts_with(".taeng-") || name.starts_with("TaenggeuPet-recovery-")
+            }));
         }
-        match unsafe { WaitForSingleObject(ready.0, 100) } {
-            WAIT_TIMEOUT => {}
-            WAIT_OBJECT_0 => {
-                if fs::OpenOptions::new()
-                    .write(true)
-                    .create_new(true)
-                    .open(&handoff)
-                    .is_err()
-                {
-                    return Err("launch");
-                }
-                // The helper now owns restart and cleanup, including on NSIS failure.
-                std::mem::forget(temp);
-                crate::cursor::diagnostics::record_update(app, "install.handoff");
-                app.exit(0);
-                return Ok(());
-            }
-            _ => {
-                return Err("launch");
-            }
-        }
+        println!("TAENGGEU_WINDOWS_SINGLE_EXE_SMOKE_OK");
     }
 }

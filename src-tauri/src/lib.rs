@@ -374,6 +374,7 @@ fn ensure_settings_window(window: &tauri::WebviewWindow) -> Result<(), String> {
 
 #[cfg(windows)]
 pub fn prepare_windows_elevation() -> Result<(), String> {
+    updater::check_runtime()?;
     windows_elevation::prepare_startup()
 }
 
@@ -874,6 +875,7 @@ pub fn run() {
             #[cfg(windows)]
             if matches!(event, tauri::RunEvent::Ready) {
                 windows_elevation::startup_ready();
+                updater::startup_ready();
             }
             if matches!(event, tauri::RunEvent::Exit) {
                 if let Err(error) = app.state::<usage::Usage>().flush() {

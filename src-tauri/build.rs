@@ -12,5 +12,12 @@ fn main() {
         println!("cargo:rustc-link-lib=framework=ApplicationServices");
         println!("cargo:rustc-link-lib=framework=Carbon");
     }
-    tauri_build::build()
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
+        let windows =
+            tauri_build::WindowsAttributes::new().app_manifest(include_str!("windows.manifest"));
+        tauri_build::try_build(tauri_build::Attributes::new().windows_attributes(windows))
+            .expect("building Windows application resources");
+    } else {
+        tauri_build::build()
+    }
 }

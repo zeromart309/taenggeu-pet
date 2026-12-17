@@ -553,6 +553,7 @@ const installErrors = new Map([
   ['update.install.changed', 'updateChanged'],
   ['update.install.manual', 'updateManual'],
   ['update.install.location', 'updateLocation'],
+  ['update.install.windowsLocation', 'updateWindowsLocation'],
   ['update.install.privilege', 'updatePrivilege'],
   ['update.install.storage', 'updateStorage'],
   ['update.install.download', 'updateDownloadError'],
@@ -608,7 +609,7 @@ async function bindUpdates(): Promise<void> {
     status.textContent = statusKey
       ? translate(statusKey, { version: info?.latestVersion ?? '', status: httpStatus })
       : '';
-    const installLabel = translate(isMac() ? 'installUpdateAndRestart' : 'installUpdate');
+    const installLabel = translate('installUpdateAndRestart');
     install.textContent = installLabel;
     check.disabled = checking || installing;
     install.hidden = !installable();
@@ -706,7 +707,7 @@ async function bindUpdates(): Promise<void> {
     renderUpdates();
     try {
       await installAvailableUpdate(confirmed.release.latestVersion);
-      statusKey = isMac() ? 'updateRestarting' : 'updateInstalling';
+      statusKey = 'updateRestarting';
     } catch (error) {
       installing = false;
       statusKey = installFailure(error);
