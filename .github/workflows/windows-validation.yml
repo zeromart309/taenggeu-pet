@@ -1,5 +1,7 @@
 name: Windows single EXE validation
-"on": workflow_dispatch
+"on":
+  push:
+    branches: ['ci/windows-single-exe-0721810-b5b0']
 permissions:
   contents: read
 env:
