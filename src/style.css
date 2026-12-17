@@ -216,8 +216,10 @@ body {
   border-color: var(--desktop-border-strong);
 }
 
+.pet-stage-host.suppress-stage-ring:focus { outline: none; }
+
 .menu-item:focus-visible,
-.pet-stage-host:focus-visible {
+.pet-stage-host:not(.suppress-stage-ring):focus-visible {
   outline: 2px solid var(--desktop-focus);
   outline-offset: -2px;
 }
@@ -1905,4 +1907,41 @@ body {
 }
 @media (prefers-reduced-motion: reduce) {
   .unlock-pill:not([hidden]) { animation: none; }
+}
+
+.pet-resize {
+  position: fixed;
+  right: 3px;
+  bottom: 3px;
+  z-index: 10;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--desktop-border-strong);
+  border-radius: 10px;
+  background: var(--desktop-hover);
+  color: var(--desktop-caramel);
+  cursor: nwse-resize;
+  touch-action: none;
+  opacity: 0;
+}
+.pet-resize::before {
+  content: '';
+  position: absolute;
+  inset: 5px;
+  background: repeating-linear-gradient(135deg, currentColor 0 2px, transparent 2px 5px);
+  clip-path: polygon(100% 0, 100% 100%, 0 100%);
+}
+.pet-resize:is(:hover, :focus-visible, .active) { opacity: 1; }
+.pet-resize:focus-visible { outline: 2px solid var(--desktop-focus); }
+.pet-size-value {
+  position: fixed;
+  bottom: 5px;
+  right: 36px;
+  z-index: 10;
+  padding: 4px 8px;
+  font: 700 12px var(--font-sans);
+  border-radius: 12px;
+  background: var(--desktop-hover);
+  color: var(--desktop-text);
+  pointer-events: none;
 }

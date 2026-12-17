@@ -17,7 +17,7 @@ pub fn window_dimensions(layout: &str, scale: f64) -> (f64, f64) {
         _ => (BASE_WIDTH_65, BASE_HEIGHT_65),
     };
     let s = scale.clamp(0.4, 1.6);
-    ((bw * s).round().max(180.0), (bh * s).round().max(180.0))
+    ((bw * s).round(), (bh * s).round())
 }
 
 /// Clamps dragged pet coordinates against virtual display bounds while allowing partial edge peeking

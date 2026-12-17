@@ -28,14 +28,23 @@ fn acquire(root: &Path, handoff: bool) -> io::Result<File> {
 }
 
 #[cfg(windows)]
+pub(crate) const RESTART_FLAG: &str = "--restart-pet";
+
+#[cfg(windows)]
 pub(crate) fn claim(root: &Path, handoff: bool) -> Result<(), String> {
     static INSTANCE: std::sync::OnceLock<File> = std::sync::OnceLock::new();
-    for attempt in 0..=20 {
+    // A normal restart still requires exclusive acquisition. Give the old
+    // process time to finish cursor restoration and release its lifetime lock.
+    let restarting = std::env::args_os()
+        .nth(1)
+        .is_some_and(|arg| arg == RESTART_FLAG);
+    let retries = if restarting { 300 } else { 20 };
+    for attempt in 0..=retries {
         match acquire(root, handoff) {
             Ok(file) => return INSTANCE.set(file).map_err(|_| "Already initialized".into()),
             Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
                 // Allow a restart launched just before the old process exits.
-                if attempt == 20 {
+                if attempt == retries {
                     std::process::exit(0);
                 }
                 std::thread::sleep(std::time::Duration::from_millis(50));
