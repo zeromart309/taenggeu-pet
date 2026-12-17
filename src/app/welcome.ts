@@ -1,4 +1,5 @@
 import './welcome.css';
+import { invoke } from '@tauri-apps/api/core';
 import { claimDecemberGift } from './decemberGift';
 import type { CameraOrbit } from '../engine/cameraPresets';
 import type { TaenggeuStage, WelcomeBounds } from '../engine/stage';
@@ -6,7 +7,7 @@ import { permissionView, type MacTarget } from './macPermissions';
 import { isTauriRuntime, requestInputPermission, type PreferencesPatch, type SettingsDestination } from '../platform/bridge';
 import type { AppSettings, PermissionStatus } from '../state/types';
 
-type Step = 'welcomeInput' | 'welcomePrivacy' | 'welcomeTap' | 'welcomeHi' | 'welcomeDrag' | 'welcomePet' | 'welcomeMenu' | 'welcomeOrbit' | 'welcomeExplore';
+type Step = 'welcomeInput' | 'welcomePrivacy' | 'welcomeTap' | 'welcomeHi' | 'welcomeDrag' | 'welcomePet' | 'welcomeMenu' | 'welcomeOrbit' | 'welcomeUsage' | 'welcomeExplore';
 
 export function mountWelcome(host: HTMLElement, scene: TaenggeuStage, settings: () => AppSettings,
   t: (key: string) => string, save: (patch: PreferencesPatch) => Promise<void>,
@@ -38,6 +39,13 @@ export function mountWelcome(host: HTMLElement, scene: TaenggeuStage, settings: 
   let step: Step | undefined;
   const music = isTauriRuntime && (platform === 'macos' || platform === 'windows');
   let awaitingMenu = false;
+  let settingsOpen = false;
+  let opening = false;
+  let resume: (() => void) | undefined;
+  let usageRevision = 0;
+  let usageBusy: 'read' | 'write' | undefined;
+  let usageEnabled = false;
+  const paused = () => settingsOpen || opening;
   let originalView: CameraOrbit | undefined;
   let gift = false;
   let run = 0;
@@ -109,7 +117,7 @@ export function mountWelcome(host: HTMLElement, scene: TaenggeuStage, settings: 
   }
 
   function render() {
-    root.hidden = !step || awaitingMenu;
+    root.hidden = !step || awaitingMenu || paused() || (step === 'welcomeUsage' && usageBusy === 'read');
     const phase = step === 'welcomeHi' ? 'open' : step !== 'welcomeTap' ? undefined
       : taps === 0 ? 'whole' : taps === 2 ? 'crack' : replied ? 'reply' : 'knock';
     if (phase !== scene.hatch?.phase || (phase && gift !== scene.hatch?.gift)) {
@@ -132,7 +140,8 @@ export function mountWelcome(host: HTMLElement, scene: TaenggeuStage, settings: 
     hint.textContent = t(message);
     const state = card.querySelector<HTMLElement>('.permission-state')!;
     const target = permissionTarget();
-    state.hidden = !target;
+    state.hidden = !target && !failed;
+    state.textContent = failed ? t('actionError') : '';
     const orbit = step === 'welcomeOrbit';
     const explore = step === 'welcomeExplore';
     details.hidden = focus.hidden = !explore;
@@ -164,6 +173,17 @@ export function mountWelcome(host: HTMLElement, scene: TaenggeuStage, settings: 
     skins.textContent = t('appearance') + ' › ' + t('skin');
     action.hidden = !!timer || !((explore && music) || step === 'welcomeMenu' || locked);
     action.disabled = false;
+    skip.disabled = false;
+    if (step === 'welcomeUsage') {
+      badge.textContent = t('usageTitle');
+      skip.textContent = t(usageEnabled ? 'welcomeNext' : 'usageLater');
+      action.hidden = usageEnabled;
+      action.disabled = skip.disabled = !!usageBusy;
+      action.textContent = t('usageStart');
+      state.hidden = !failed && !usageEnabled;
+      state.textContent = state.hidden ? '' : t(failed ? 'usageError' : 'usageStarted');
+      return;
+    }
     if (target) {
       const view = permissionView(permissions, target, settings().globalInputEnabled);
       badge.textContent = t(view.label);
@@ -181,6 +201,8 @@ export function mountWelcome(host: HTMLElement, scene: TaenggeuStage, settings: 
     cancelDrag?.();
     details.open = focus.open = false;
     awaitingMenu = false;
+    resume = undefined;
+    usageRevision++;
     if (originalView) scene.setCameraOrbit(originalView, true);
     originalView = undefined;
     clearTimeout(timer);
@@ -195,6 +217,10 @@ export function mountWelcome(host: HTMLElement, scene: TaenggeuStage, settings: 
 
   function after(delay: number, callback: () => void) {
     timer = window.setTimeout(() => {
+      if (paused()) {
+        resume = () => { timer = 0; callback(); };
+        return;
+      }
       timer = 0;
       callback();
     }, delay);
@@ -257,19 +283,81 @@ export function mountWelcome(host: HTMLElement, scene: TaenggeuStage, settings: 
     show('welcomeMenu');
   }
 
+  async function checkUsage(enable: boolean) {
+    const revision = ++usageRevision;
+    usageBusy = enable ? 'write' : 'read';
+    failed = false;
+    render();
+    try {
+      const enabled = await invoke<boolean>('welcome_usage', { enable });
+      if (revision !== usageRevision) return;
+      if (enabled && !enable) return show('welcomeExplore');
+      usageEnabled = enabled;
+      failed = enable && !enabled;
+    } catch {
+      if (revision === usageRevision) failed = true;
+    } finally {
+      if (revision === usageRevision) {
+        usageBusy = undefined;
+        render();
+      }
+    }
+  }
+
+  function offerUsage() {
+    if (!isTauriRuntime) return show('welcomeExplore');
+    usageEnabled = false;
+    usageBusy = 'read';
+    show('welcomeUsage');
+    void checkUsage(false);
+  }
+
+  function afterMenu() {
+    if (scene.supportsOrbit) show('welcomeOrbit');
+    else offerUsage();
+  }
+
+  function syncPause() {
+    if (paused()) return render();
+    const next = resume;
+    resume = undefined;
+    if (next) next();
+    else if (step === 'welcomeUsage') void checkUsage(false);
+    else render();
+  }
+
+  async function visitSettings(target?: SettingsDestination, fromCard = false) {
+    if (opening) return;
+    const lesson = step === 'welcomeMenu' && (awaitingMenu || fromCard);
+    opening = true;
+    if (step === 'welcomeMenu' || step === 'welcomeExplore') failed = false;
+    const current = run;
+    render();
+    try {
+      await open(target);
+      if (lesson && current === run && step === 'welcomeMenu') resume = afterMenu;
+    } catch (error) {
+      if (lesson && current === run && step === 'welcomeMenu') show('welcomeMenu');
+      if (current === run && (step === 'welcomeMenu' || step === 'welcomeExplore')) failed = true;
+      throw error;
+    } finally {
+      opening = false;
+      syncPause();
+    }
+  }
+
   skip.onclick = () => {
     if (step === 'welcomeInput') nextInteraction(true);
     else if (step === 'welcomePrivacy') show('welcomeMenu');
-    else if (step === 'welcomeOrbit') show('welcomeExplore');
+    else if (step === 'welcomeOrbit') offerUsage();
+    else if (step === 'welcomeUsage') show('welcomeExplore');
     else finish();
   };
   duration.onclick = () => {
-    finish();
-    void open('focus');
+    void visitSettings('focus').catch(console.error);
   };
   skins.onclick = () => {
-    finish();
-    void open('appearance');
+    void visitSettings('appearance').catch(console.error);
   };
   action.onclick = async () => {
     const target = permissionTarget();
@@ -290,14 +378,11 @@ export function mountWelcome(host: HTMLElement, scene: TaenggeuStage, settings: 
       return;
     }
     if (step === 'welcomeDrag') void save({ positionLocked: false });
-    else {
-      const target = step === 'welcomeExplore' ? 'music' : undefined;
-      finish();
-      void open(target);
-    }
+    else if (step === 'welcomeUsage') await checkUsage(true);
+    else await visitSettings(step === 'welcomeExplore' ? 'music' : undefined, true).catch(console.error);
   };
   scene.onHeadStroke = () => {
-    if (step === 'welcomePet' && !timer) after(1050, () => nextInteraction());
+    if (!paused() && step === 'welcomePet' && !timer) after(1050, () => nextInteraction());
   };
   window.addEventListener('storage', event => {
     if (event.key === 'taenggeu.replayWelcome' && event.newValue) replay();
@@ -361,17 +446,17 @@ export function mountWelcome(host: HTMLElement, scene: TaenggeuStage, settings: 
     },
     cardDrag,
     beginGesture() {
-      const current = run, initial = step, ready = !timer;
+      const current = run, initial = step, ready = !timer && !paused();
       return (dragged: boolean, event?: PointerEvent) => {
-        if (current !== run || initial !== step || !ready || timer) return;
+        if (current !== run || initial !== step || !ready || timer || paused()) return;
         if (dragged) moved();
         else if (initial === 'welcomeTap') knock();
         else if (!scene.hatch && event) scene.triggerDirectPet(event);
       };
     },
-    get practicing() { return step === 'welcomeOrbit'; },
+    get practicing() { return !paused() && step === 'welcomeOrbit'; },
     orbitStart(start: CameraOrbit) {
-      if (step !== 'welcomeOrbit') return;
+      if (paused() || step !== 'welcomeOrbit') return;
       originalView ??= start;
       return start;
     },
@@ -381,14 +466,23 @@ export function mountWelcome(host: HTMLElement, scene: TaenggeuStage, settings: 
       const yaw = now.yaw - start.yaw;
       if (Math.hypot(Math.atan2(Math.sin(yaw), Math.cos(yaw)), now.pitch - start.pitch) < .001) return;
       if (!reduced.matches) scene.playFocusMotion('stretch-done');
-      after(3000, () => show('welcomeExplore'));
+      after(3000, offerUsage);
     },
-    menuClosed() {
-      if (awaitingMenu) show(scene.supportsOrbit ? 'welcomeOrbit' : 'welcomeExplore');
+    visitSettings,
+    settingsVisibility(visible: boolean) {
+      if (visible === settingsOpen) return;
+      settingsOpen = visible;
+      syncPause();
+    },
+    menuClosed(success = true) {
+      if (!awaitingMenu) return;
+      if (!success) return show('welcomeMenu');
+      if (paused()) resume = afterMenu;
+      else afterMenu();
     },
     menu(onCharacter: boolean, popup: (anchor?: number) => void) {
       if (!step) return popup();
-      if (awaitingMenu) return;
+      if (awaitingMenu || paused()) return;
       if (step !== 'welcomeMenu' || timer || !onCharacter) return popup();
       if (!reduced.matches) scene.playFocusMotion('complete');
       after(1100, () => {

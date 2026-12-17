@@ -165,6 +165,7 @@ export function bindUsageSettings(translate: (key: string) => string): () => voi
     }
   };
 
+  document.getElementById('usage-preview')!.hidden = true;
   section.hidden = false;
   document.getElementById('my-achievements')!.hidden = false;
   metric.addEventListener('change', render);
@@ -190,12 +191,14 @@ export function bindUsageSettings(translate: (key: string) => string): () => voi
   }
   window.addEventListener('storage', openWall);
   openWall();
-  new MutationObserver(() => {
-    if (tab.getAttribute('aria-selected') === 'true') void refresh('get_usage');
-  }).observe(tab, { attributes: true, attributeFilter: ['aria-selected'] });
+  for (const page of [tab, document.getElementById('tab-usage')!]) {
+    new MutationObserver(() => {
+      if (page.getAttribute('aria-selected') === 'true') void refresh('get_usage');
+    }).observe(page, { attributes: true, attributeFilter: ['aria-selected'] });
+  }
   void refresh('get_usage');
   window.setInterval(() => {
-    if (document.visibilityState === 'visible' && !section.closest('[hidden]')) void refresh('get_usage');
+    if (document.visibilityState === 'visible' && (!section.closest('[hidden]') || !achievements.closest('[hidden]'))) void refresh('get_usage');
   }, 5000);
   return render;
 }

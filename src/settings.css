@@ -1267,6 +1267,7 @@
 
 @media (max-width: 640px) {
   .settings-shell {
+    grid-template-rows: auto 1fr;
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -1280,7 +1281,7 @@
 
   .settings-tabs {
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 5px;
   }
 
@@ -1296,12 +1297,6 @@
 
   .settings-main {
     padding: 18px 16px 28px;
-  }
-}
-
-@media (max-width: 480px) {
-  .settings-tabs {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 

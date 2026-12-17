@@ -556,8 +556,25 @@ async function bootstrap(): Promise<void> {
     const next = await updatePreferences(patch);
     if (revision === eventRevision) await applySettings(next);
   };
+  let windowRevision = 0;
+  async function syncSettingsWindow() {
+    const revision = windowRevision;
+    const visible = await invoke<boolean>('settings_window_open');
+    if (revision === windowRevision) welcome.settingsVisibility(visible);
+  }
   const welcome = mountWelcome(stageHost, scene, () => settings, key => translate(key),
-    patch => runAction(() => applyPreferences(patch)), target => runAction(() => openSettings(target)), currentPerms, clearFeedback);
+    patch => runAction(() => applyPreferences(patch)), async target => {
+      await openSettings(target);
+      // Window events can arrive after the command result on WKWebView.
+      if (isTauriRuntime) await syncSettingsWindow();
+    }, currentPerms, clearFeedback);
+  if (isTauriRuntime) {
+    await listen<boolean>('taeng-settings-open', ({ payload }) => {
+      windowRevision++;
+      welcome.settingsVisibility(payload);
+    });
+    await syncSettingsWindow();
+  }
   const togglePosture = () => applyPreferences({ posture: nextPosture(settings.posture) });
 
   function setPrivacy(active: boolean): void {
@@ -1093,10 +1110,10 @@ async function bootstrap(): Promise<void> {
     positionMenu();
     menuItems[0].focus({ preventScroll: true });
   };
-  const closeMenu = (restoreFocus = false) => {
+  const closeMenu = (restoreFocus = false, practiced = true) => {
     if (menu.classList.contains('hidden')) return;
     menu.classList.add('hidden');
-    welcome.menuClosed();
+    welcome.menuClosed(practiced);
     scene.setStrokingEnabled(true);
     stageHost.setAttribute('aria-expanded', 'false');
     if (restoreFocus) stageHost.focus({ preventScroll: true });
@@ -1145,7 +1162,7 @@ async function bootstrap(): Promise<void> {
         })));
       }
       const focusMenu = track(await Submenu.new({ text: copy[locale].focus, items: entries }));
-      const settingsItem = await item('openSettings', openSettings);
+      const settingsItem = await item('openSettings', welcome.visitSettings);
       const presetItems = [];
       for (const preset of BUILTIN_PRESETS) {
         if (lockedPresetPart(preset, collected, isTauriRuntime)) continue;
@@ -1187,6 +1204,7 @@ async function bootstrap(): Promise<void> {
     }
     scene.setStrokingEnabled(false);
     const request = ++nativePopupRequest;
+    let displayed = false;
     nativePopup = nativePopup.then(async () => {
       const locale = language;
       const collectionKey = [...collected].sort().join(',');
@@ -1205,6 +1223,7 @@ async function bootstrap(): Promise<void> {
         return;
       }
       await nativeMenu.menu.popup(new LogicalPosition(x, y));
+      displayed = true;
     }).catch((error) => {
       if (request === nativePopupRequest) {
         console.error(error);
@@ -1214,7 +1233,7 @@ async function bootstrap(): Promise<void> {
     }).finally(() => {
       if (request === nativePopupRequest) {
         scene.setStrokingEnabled(true);
-        welcome.menuClosed();
+        welcome.menuClosed(displayed);
       }
     });
   };
@@ -1243,7 +1262,7 @@ async function bootstrap(): Promise<void> {
   window.addEventListener('pointerdown', (e) => {
     if (!menu.contains(e.target as Node)) closeMenu();
   });
-  window.addEventListener('blur', () => closeMenu(true));
+  window.addEventListener('blur', () => closeMenu(false, false));
   window.addEventListener('keydown', (e) => {
     if (menu.classList.contains('hidden')) return;
     if (e.key === 'Escape' || e.key === 'Tab') {
@@ -1280,7 +1299,7 @@ async function bootstrap(): Promise<void> {
   }
 
   const actions: Record<string, () => Promise<void>> = {
-    'open-settings': openSettings,
+    'open-settings': welcome.visitSettings,
     'open-workshop': openWorkshop,
     'toggle-posture': togglePosture,
     'toggle-click-through': toggleClickThrough,
@@ -1293,8 +1312,8 @@ async function bootstrap(): Promise<void> {
         : actions[button.dataset.action ?? ''];
     if (!action) continue;
     button.addEventListener('click', () => {
-      closeMenu(true);
       void runAction(action);
+      closeMenu(true);
     });
   }
 

@@ -1008,15 +1008,17 @@ async function bootstrap(): Promise<void> {
 
   function navigate() {
     let target = location.hash.slice(1);
-    if (isTauriRuntime) {
-      const raw = localStorage.getItem(settingsDestination);
-      if (!raw) return;
+    const raw = isTauriRuntime && localStorage.getItem(settingsDestination);
+    if (raw) {
       localStorage.removeItem(settingsDestination);
       const request = JSON.parse(raw);
       if (Date.now() - request.at > 30000) return;
       target = request.target;
     }
-    if (target === 'appearance') {
+    if (['usage', 'usage-section', 'usage-enabled', 'usage-clear', 'system/usage'].includes(target)) {
+      document.getElementById('tab-usage')!.click();
+      document.getElementById('usage-section')!.scrollIntoView({ block: 'start' });
+    } else if (target === 'appearance') {
       document.getElementById('tab-appearance')!.click();
       document.getElementById('skin-cards-host')!.scrollIntoView({ block: 'nearest' });
     } else if (target === 'focus') {
@@ -1033,6 +1035,7 @@ async function bootstrap(): Promise<void> {
   window.addEventListener('storage', event => {
     if (event.key === settingsDestination) navigate();
   });
+  window.addEventListener('hashchange', navigate);
   navigate();
 }
 

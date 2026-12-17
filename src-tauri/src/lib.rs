@@ -672,6 +672,11 @@ pub(crate) fn open_settings_for_update(app: &AppHandle) -> Result<(), String> {
     app.emit_to("settings", "taeng-tray-update", ()).map_err(|error| error.to_string())
 }
 
+#[tauri::command]
+fn settings_window_open(app: AppHandle) -> bool {
+    app.get_webview_window("settings").is_some()
+}
+
 // Call from outside the event loop because WebView2 window creation can block it.
 pub(crate) fn open_settings_window(app: &AppHandle) -> Result<(), String> {
     let state = app.state::<AppState>();
@@ -701,6 +706,13 @@ pub(crate) fn open_settings_window(app: &AppHandle) -> Result<(), String> {
             .resizable(true)
             .build()
             .map_err(|e| format!("open settings window: {e}"))?;
+    let handle = app.clone();
+    window.on_window_event(move |event| {
+        if matches!(event, tauri::WindowEvent::Destroyed) {
+            let _ = handle.emit_to("main", "taeng-settings-open", false);
+        }
+    });
+    let _ = app.emit_to("main", "taeng-settings-open", true);
     let _ = window.set_title(DesktopLabels::for_locale(current_locale(app)).settings_title);
     Ok(())
 }
@@ -849,6 +861,8 @@ pub fn run() {
             profiles::manage_desk_profile,
             settings_recovered,
             usage::get_usage,
+            usage::welcome_usage,
+            settings_window_open,
             usage::reward_state,
             usage::complete_focus,
             usage::update_collection,
