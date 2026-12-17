@@ -8,6 +8,7 @@ from pathlib import Path
 import shutil
 import tarfile
 import tempfile
+import threading
 import unittest
 from unittest import mock
 
@@ -108,10 +109,102 @@ class VerifyHybridRunTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "build-windows"):
             publish_release.verify_hybrid_run(self.run_data, self.jobs, self.artifacts)
 
+    def test_combined_windows_job_requires_successful_test_step(self):
+        self.jobs.pop(1)
+        for result in ("skipped", "failure", "cancelled", None):
+            self.jobs[1]["steps"] = [{"name": "Run Windows Rust tests", "conclusion": result}]
+            with self.assertRaisesRegex(ValueError, "Windows Rust tests"):
+                publish_release.verify_hybrid_run(self.run_data, self.jobs, self.artifacts)
+        self.jobs[1]["steps"][0]["conclusion"] = "success"
+        publish_release.verify_hybrid_run(self.run_data, self.jobs, self.artifacts)
+
+    def test_missing_or_failed_legacy_test_blocks_release(self):
+        self.jobs[1]["conclusion"] = "failure"
+        with self.assertRaisesRegex(ValueError, "Windows Rust tests"):
+            publish_release.verify_hybrid_run(self.run_data, self.jobs, self.artifacts)
+        self.jobs.pop(1)
+        with self.assertRaisesRegex(ValueError, "Windows Rust tests"):
+            publish_release.verify_hybrid_run(self.run_data, self.jobs, self.artifacts)
+
     def test_rejects_expired_windows_artifact(self):
         self.artifacts[1]["expired"] = True
         with self.assertRaisesRegex(ValueError, "expired"):
             publish_release.verify_hybrid_run(self.run_data, self.jobs, self.artifacts)
+
+
+class ParallelPublicationTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.project = Path(tmp.name) / "source"
+        self.project.mkdir()
+        self.tag = "v0.5.0"
+        self.bundle = Path(tmp.name) / self.tag
+        self.bundle.mkdir()
+        self.assets = []
+        for name in ("a", "b"):
+            path = self.bundle / name
+            path.write_text(name)
+            self.assets.append({"name": name, "digest": "sha256:" + publish_release.digest(path)})
+        self.release = {"id": 1, "draft": True, "prerelease": False, "assets": self.assets}
+
+    @mock.patch.object(publish_release, "release_index")
+    @mock.patch.object(publish_release, "run_cmd")
+    def test_only_missing_attachments_uploaded_and_rechecked(self, run, index):
+        index.return_value = {self.tag: self.release}
+        partial = dict(self.release, assets=self.assets[:1])
+        publish_release.sync_draft(self.tag, self.bundle, partial)
+        run.assert_called_once_with(["gh", "release", "upload", self.tag, self.bundle / "b",
+                                     "-R", publish_release.PUBLIC], timeout=300)
+        publish_release.sync_draft(self.tag, self.bundle, self.release)
+        self.assertEqual(run.call_count, 1)
+        index.return_value = {self.tag: dict(self.release, id=2)}
+        with self.assertRaisesRegex(ValueError, "before publication"):
+            publish_release.sync_draft(self.tag, self.bundle, self.release)
+
+    @mock.patch.object(publish_release, "run_cmd")
+    def test_conflicting_digest_fails_before_upload(self, run):
+        self.assets[0]["digest"] = "sha256:bad"
+        with self.assertRaisesRegex(ValueError, "differ"):
+            publish_release.sync_draft(self.tag, self.bundle, self.release)
+        run.assert_not_called()
+
+    @mock.patch.object(publish_release, "public_files")
+    @mock.patch.object(publish_release, "run_cmd")
+    def test_history_download_overlaps_build(self, run, download):
+        barrier = threading.Barrier(3, timeout=5)
+
+        def stage(release, destination):
+            barrier.wait()
+            destination.mkdir(parents=True)
+            (destination / "asset").write_text(release)
+
+        download.side_effect = stage
+        run.side_effect = lambda *args, **kwargs: barrier.wait()
+        history = {"v0.1.0": "first", "v0.2.0": "second", self.tag: "skip"}
+        site = publish_release.prepare_site(self.project, history, self.tag, True)
+        self.assertEqual(download.call_count, 2)
+        self.assertEqual((site / "releases/v0.2.0/asset").read_text(), "second")
+
+    @mock.patch.object(publish_release, "public_files", side_effect=TimeoutError)
+    @mock.patch.object(publish_release, "run_cmd")
+    def test_history_failure_propagates(self, run, download):
+        with self.assertRaises(TimeoutError):
+            publish_release.prepare_site(self.project, {"v0.1.0": {}}, self.tag, True)
+
+    def test_parallel_site_checks_propagate_bad_checksum(self):
+        manifest = {"assets": [{"name": "asset", "size": 1, "sha256": "bad"}]}
+        (self.bundle / "latest.json").write_text(json.dumps(manifest))
+        barrier = threading.Barrier(3, timeout=5)
+
+        def fetch(url, path):
+            barrier.wait()
+            path.write_text({"download.html": f">{self.tag}<", "latest.json": json.dumps(manifest),
+                             "asset": "x"}[path.name])
+
+        with mock.patch.object(publish_release, "fetch", side_effect=fetch):
+            with self.assertRaisesRegex(ValueError, "download verification failed"):
+                publish_release.verify_site("https://example.org", self.bundle, self.project)
 
 
 class CollectLocalMacosTests(unittest.TestCase):

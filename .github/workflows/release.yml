@@ -40,6 +40,8 @@ permissions:
 env:
   PNPM_VERSION: '12.11.2'
   NODE_VERSION: '24'
+  # Keep debug assertions in tests without caching bulky debug symbols.
+  CARGO_PROFILE_TEST_DEBUG: '0'
 
 jobs:
   verify:
@@ -120,22 +122,6 @@ jobs:
               print(f"version={version}", file=output)
       - run: node scripts/validate-workshop-pack.mjs skins/presets/official-starter
 
-  test-windows:
-    needs: verify
-    if: ${{ !inputs.macos_only }}
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: x86_64-pc-windows-msvc
-      - uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
-        with:
-          workspaces: src-tauri
-          key: x86_64-pc-windows-msvc-test
-          cache-bin: false
-      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml --target x86_64-pc-windows-msvc
-
   build-windows:
     needs: verify
     if: ${{ !inputs.macos_only }}
@@ -155,9 +141,11 @@ jobs:
       - uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
         with:
           workspaces: src-tauri
-          key: x86_64-pc-windows-msvc-nsis
+          key: x86_64-pc-windows-msvc-test-nsis
           cache-bin: false
       - run: pnpm install --frozen-lockfile
+      - name: Run Windows Rust tests
+        run: cargo test --locked --manifest-path src-tauri/Cargo.toml --target x86_64-pc-windows-msvc
       # Tauri's beforeBuildCommand runs pnpm build, including tsc, on each packaging runner.
       - run: pnpm tauri build --target x86_64-pc-windows-msvc --bundles nsis -- --locked
       - name: Rename and hash NSIS installer
@@ -177,6 +165,7 @@ jobs:
           "$hash  $name" | Set-Content -Path "$asset.sha256" -Encoding ascii
       - uses: actions/upload-artifact@v4
         with:
+          compression-level: 0
           name: taenggeupet-windows-x64
           path: release-assets/*
           if-no-files-found: error
@@ -213,6 +202,7 @@ jobs:
               f"{checksum}  {archive.name}\n", encoding="ascii")
       - uses: actions/upload-artifact@v4
         with:
+          compression-level: 0
           name: taenggeupet-windows-x64-portable
           path: portable-assets/*
           if-no-files-found: error
@@ -281,7 +271,17 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
-          cache: 'pnpm'
+          cache: ${{ inputs.macos_runner != 'self-hosted-macos' && 'pnpm' || '' }}
+      - name: Configure persistent macOS build directories
+        shell: bash
+        run: |
+          target="$GITHUB_WORKSPACE/src-tauri/target"
+          if [[ "${{ inputs.macos_runner == 'self-hosted-macos' }}" == true ]]; then
+            target="$HOME/Library/Caches/taenggeu-pet-release-target"
+            echo "pnpm_config_store_dir=$HOME/Library/Caches/taenggeu-pet-pnpm" >> "$GITHUB_ENV"
+          fi
+          echo "CARGO_TARGET_DIR=$target" >> "$GITHUB_ENV"
+          echo "MACOS_BUNDLE=$target/universal-apple-darwin/release/bundle/macos" >> "$GITHUB_ENV"
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-apple-darwin,x86_64-apple-darwin
@@ -293,10 +293,20 @@ jobs:
           key: ${{ inputs.macos_cache == 'dependencies' && 'universal-apple-darwin-dependencies' || 'universal-apple-darwin-app' }}
           cache-targets: ${{ inputs.macos_cache != 'dependencies' }}
           cache-bin: false
-      - run: pnpm install --frozen-lockfile
-      - name: Run macOS Rust tests on self-hosted runner
+      - if: ${{ inputs.macos_runner != 'self-hosted-macos' }}
+        run: pnpm install --frozen-lockfile
+      - name: Run macOS Rust tests alongside dependency installation
         if: ${{ inputs.macos_runner == 'self-hosted-macos' }}
-        run: cargo test --locked --manifest-path src-tauri/Cargo.toml
+        shell: bash
+        run: |
+          pnpm install --frozen-lockfile &
+          install_pid=$!
+          result=0
+          cargo test --locked --manifest-path src-tauri/Cargo.toml || result=$?
+          wait "$install_pid"
+          if (( result != 0 )); then exit "$result"; fi
+          # Never sign a bundle left over from a previous checkout.
+          rm -rf "${MACOS_BUNDLE:?}/TaenggeuPet.app"
       - run: pnpm tauri build --target universal-apple-darwin --bundles app -- --locked
         env:
           APPLE_SIGNING_IDENTITY: '-'
@@ -308,7 +318,7 @@ jobs:
           MACOS_SIGNING_CERT_P12_BASE64: ${{ secrets.MACOS_SIGNING_CERT_P12_BASE64 }}
           MACOS_SIGNING_CERT_PASSWORD: ${{ secrets.MACOS_SIGNING_CERT_PASSWORD }}
         run: |
-          bundle="src-tauri/target/universal-apple-darwin/release/bundle/macos"
+          bundle="$MACOS_BUNDLE"
           app="$bundle/TaenggeuPet.app"
           executable="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")"
           archs="$(lipo -archs "$app/Contents/MacOS/$executable")"
@@ -329,9 +339,13 @@ jobs:
           prefix="TaenggeuPet-$VERSION-macos-universal"
           dmg="release-assets/$prefix.dmg"
           archive="release-assets/$prefix.app.tar.gz"
-          hdiutil create -volname TaenggeuPet -srcfolder "$staging" -format UDZO "$dmg"
+          hdiutil create -volname TaenggeuPet -srcfolder "$staging" -format UDZO "$dmg" &
+          dmg_pid=$!
           # Tauri extracts the archive directly and cannot install AppleDouble entries.
-          COPYFILE_DISABLE=1 tar -czf "$archive" -C "$bundle" TaenggeuPet.app
+          tar_result=0
+          COPYFILE_DISABLE=1 tar -czf "$archive" -C "$bundle" TaenggeuPet.app || tar_result=$?
+          wait "$dmg_pid"
+          if (( tar_result != 0 )); then exit "$tar_result"; fi
           tar -tzf "$archive" | awk '/(^|\/)\._/ { bad = 1 } END { exit bad }'
           scripts/macos-codesign.sh verify-artifact "$dmg" "$requirement"
           scripts/macos-codesign.sh verify-artifact "$archive" "$requirement"
@@ -365,7 +379,7 @@ jobs:
         env:
           TAENGGEU_UPDATER_PUBLIC_KEY: ${{ vars.TAENGGEU_UPDATER_PUBLIC_KEY }}
         run: |
-          app="src-tauri/target/universal-apple-darwin/release/bundle/macos/TaenggeuPet.app"
+          app="$MACOS_BUNDLE/TaenggeuPet.app"
           executable="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")"
           node --input-type=module -e '
             import { readFileSync } from "node:fs";
@@ -376,13 +390,20 @@ jobs:
           ' "$app/Contents/MacOS/$executable"
       - uses: actions/upload-artifact@v4
         with:
+          compression-level: 0
           name: taenggeupet-macos-universal
           path: release-assets/*
           if-no-files-found: error
 
   validate-release:
-    needs: [verify, build-macos, build-windows, test-macos, test-windows, smoke-windows-installer]
-    if: ${{ always() && !inputs.macos_only && !inputs.windows_only && (github.ref_type == 'tag' || inputs.release_candidate || inputs.release_tag != '') && needs.verify.result == 'success' && needs.build-macos.result == 'success' && needs.build-windows.result == 'success' && needs.test-windows.result == 'success' && needs.smoke-windows-installer.result == 'success' && (needs.test-macos.result == 'success' || (inputs.macos_runner == 'self-hosted-macos' && needs.test-macos.result == 'skipped')) }}
+    needs: [verify, build-macos, build-windows, test-macos, smoke-windows-installer]
+    if: >-
+      ${{ !cancelled() && !inputs.macos_only && !inputs.windows_only &&
+          (github.ref_type == 'tag' || inputs.release_candidate || inputs.release_tag != '') &&
+          needs.verify.result == 'success' && needs.build-macos.result == 'success' &&
+          needs.build-windows.result == 'success' && needs.smoke-windows-installer.result == 'success' &&
+          ((inputs.macos_runner == 'self-hosted-macos' && needs.test-macos.result == 'skipped') ||
+           (inputs.macos_runner != 'self-hosted-macos' && needs.test-macos.result == 'success')) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -412,6 +433,7 @@ jobs:
             --manifest release-assets/latest.json
       - uses: actions/upload-artifact@v4
         with:
+          compression-level: 0
           name: taenggeupet-verified-release
           path: release-assets/
           if-no-files-found: error

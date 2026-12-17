@@ -2,6 +2,7 @@
 """Promote a verified desktop build using the existing gh and Wrangler logins."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 import fcntl
 import hashlib
 import json
@@ -22,7 +23,6 @@ ROOT = Path(__file__).resolve().parent.parent
 TAG = re.compile(r"v(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)")
 HYBRID_REQUIRED_WINDOWS_JOBS = (
     "verify",
-    "test-windows",
     "build-windows",
     "smoke-windows-installer",
 )
@@ -31,6 +31,15 @@ HYBRID_WINDOWS_ARTIFACTS = (
     "taenggeupet-windows-x64-portable",
 )
 MACOS_TARGETS = ("aarch64-apple-darwin", "x86_64-apple-darwin")
+
+
+@contextmanager
+def timed(label):
+    start = time.monotonic()
+    try:
+        yield
+    finally:
+        print(f"[timing] {label}: {time.monotonic() - start:.2f}s", flush=True)
 
 
 def run_cmd(command, *, timeout=60, **options):
@@ -64,6 +73,7 @@ def macos_artifact_names(version):
     return (dmg, f"{dmg}.sha256", archive, f"{archive}.sha256", f"{archive}.sig")
 
 
+@timed("prerequisites")
 def check_prerequisites(args):
     required_bins = ["git", "gh", "node", "curl", "tar"]
     if args.build_local_macos or (not args.dry_run and args.mode in {"preview", "publish"}):
@@ -115,6 +125,7 @@ def release_index():
     return {r["tag_name"]: r for page in pages for r in page if TAG.fullmatch(r["tag_name"])}
 
 
+@timed("GitHub release downloads")
 def public_files(release, destination, expected=None):
     destination.mkdir(parents=True, exist_ok=True)
     tag = release["tag_name"]
@@ -140,15 +151,22 @@ def public_files(release, destination, expected=None):
     print(f"Verified public GitHub attachments for {tag}", flush=True)
 
 
+@timed("site verification")
 def verify_site(base, bundle, scratch):
     manifest = bundle / "latest.json"
-    file = scratch / "latest.json"
-    fetch(f"{base}/releases/latest.json?verify={time.time_ns()}", file)
-    if file.read_bytes() != manifest.read_bytes():
-        raise ValueError(f"{base}: update manifest differs from CI.")
-    fetch(f"{base}/download?verify={time.time_ns()}", scratch / "download.html")
-    if f">{bundle.name}<" not in (scratch / "download.html").read_text():
-        raise ValueError(f"{base}: download page version differs from CI.")
+
+    def verify_manifest():
+        file = scratch / "latest.json"
+        fetch(f"{base}/releases/latest.json?verify={time.time_ns()}", file)
+        if file.read_bytes() != manifest.read_bytes():
+            raise ValueError(f"{base}: update manifest differs from CI.")
+
+    def verify_page():
+        page = scratch / "download.html"
+        fetch(f"{base}/download?verify={time.time_ns()}", page)
+        if f">{bundle.name}<" not in page.read_text():
+            raise ValueError(f"{base}: download page version differs from CI.")
+
     entries = json.loads(manifest.read_bytes())["assets"]
 
     def verify(entry):
@@ -158,8 +176,11 @@ def verify_site(base, bundle, scratch):
         if path.stat().st_size != entry["size"] or digest(path) != entry["sha256"]:
             raise ValueError(f"{base}: download verification failed for {name}.")
 
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        list(pool.map(verify, entries))
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        checks = [pool.submit(verify_manifest), pool.submit(verify_page)]
+        checks.extend(pool.submit(verify, entry) for entry in entries)
+        for check in checks:
+            check.result()
     print(f"Verified download page, manifest and {len(entries)} downloads on {base}", flush=True)
 
 
@@ -175,6 +196,7 @@ def deploy(project, site, branch):
         return match.group()
 
 
+@timed("source extraction")
 def extract_source(temp, head_sha):
     project = temp / "source"
     project.mkdir()
@@ -228,6 +250,15 @@ def verify_hybrid_run(run_data, jobs, artifacts):
         if not job or job.get("conclusion") != "success":
             conclusion = job.get("conclusion") if job else "missing"
             raise ValueError(f"Hybrid release requires CI job '{name}' to succeed (got: {conclusion}).")
+
+    # Older runs reported a separate job. Never accept a skipped or absent test.
+    if "test-windows" in jobs_by_name:
+        tested = jobs_by_name["test-windows"].get("conclusion") == "success"
+    else:
+        tested = any(step.get("name") == "Run Windows Rust tests" and step.get("conclusion") == "success"
+                     for step in jobs_by_name["build-windows"].get("steps", []))
+    if not tested:
+        raise ValueError("Hybrid release requires successful Windows Rust tests.")
 
     artifacts_by_name = {item["name"]: item for item in artifacts}
     for name in HYBRID_WINDOWS_ARTIFACTS:
@@ -333,17 +364,21 @@ def assemble_hybrid_artifact(args, artifact, project, updater_public_key):
     version = args.tag[1:]
     verify_source_versions(project, version)
 
-    for name in HYBRID_WINDOWS_ARTIFACTS:
+    def download(name):
         run_cmd(
             ["gh", "run", "download", str(args.run), "-R", SOURCE, "-n", name, "-D", artifact / name],
             timeout=300,
         )
 
-    macos_dir = artifact / "taenggeupet-macos-universal"
-    if args.local_macos_dir:
-        collect_local_macos_artifacts(args.local_macos_dir, macos_dir, version)
-    else:
-        build_local_macos_artifacts(project, macos_dir, version, updater_public_key)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        downloads = [pool.submit(download, name) for name in HYBRID_WINDOWS_ARTIFACTS]
+        macos_dir = artifact / "taenggeupet-macos-universal"
+        if args.local_macos_dir:
+            collect_local_macos_artifacts(args.local_macos_dir, macos_dir, version)
+        else:
+            build_local_macos_artifacts(project, macos_dir, version, updater_public_key)
+        for future in downloads:
+            future.result()
 
     manifest = artifact / "latest.json"
     github_release = f"https://github.com/{PUBLIC}/releases/download/{args.tag}/"
@@ -365,6 +400,52 @@ def assemble_hybrid_artifact(args, artifact, project, updater_public_key):
         timeout=120,
     )
     return manifest
+
+
+def sync_draft(tag, bundle, release):
+    if not release["draft"] or release["prerelease"]:
+        raise ValueError("Another publisher changed the release. Run publication again.")
+
+    def checksum(path):
+        return path.name, f"sha256:{digest(path)}"
+
+    with timed("draft SHA-256"), ThreadPoolExecutor(max_workers=4) as pool:
+        checksums = dict(pool.map(checksum, bundle.iterdir()))
+    uploaded = {asset["name"]: asset["digest"] for asset in release["assets"]}
+    if any(name not in checksums or checksums[name] != sha for name, sha in uploaded.items()):
+        raise ValueError("Existing draft attachments differ from CI.")
+    missing = checksums.keys() - uploaded.keys()
+    if missing:
+        # Keep gh's multi-file uploader and a single timeout for the whole batch.
+        with timed(f"GitHub upload ({len(missing)} files)"):
+            run_cmd(["gh", "release", "upload", tag, *[bundle / name for name in sorted(missing)],
+                     "-R", PUBLIC], timeout=300)
+    fresh = release_index()[tag]
+    if (not fresh["draft"] or fresh["prerelease"] or fresh["id"] != release["id"]
+            or {a["name"]: a["digest"] for a in fresh["assets"]} != checksums):
+        raise ValueError("Draft attachments failed verification before publication.")
+
+
+def prepare_site(project, published, tag, pnpm_installed):
+    site = project / "dist-site"
+    # Vite clears dist-site. Download to separate directories until the build finishes.
+    history = project.parent / "history"
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        downloads = {prior: pool.submit(public_files, release, history / prior)
+                     for prior, release in published.items() if prior != tag}
+        with timed("site build"):
+            if not pnpm_installed:
+                run_cmd(["pnpm", "install", "--frozen-lockfile"], cwd=project, timeout=300)
+            run_cmd(["pnpm", "build:site"], cwd=project, timeout=300)
+        for prior, future in downloads.items():
+            future.result()
+            target = site / "releases" / prior
+            target.parent.mkdir(parents=True, exist_ok=True)
+            if target.exists():
+                shutil.copytree(history / prior, target, dirs_exist_ok=True)
+            else:
+                (history / prior).rename(target)
+    return site
 
 
 def publish(args, temp):
@@ -392,23 +473,28 @@ def publish(args, temp):
     project = None
     pnpm_installed = False
 
-    if hybrid:
-        project = extract_source(temp, run["head_sha"])
-        manifest = assemble_hybrid_artifact(args, artifact, project, updater_public_key)
-        pnpm_installed = bool(args.build_local_macos)
-    else:
-        run_cmd(["gh", "run", "download", str(args.run), "-R", SOURCE, "-n",
-                 "taenggeupet-verified-release", "-D", artifact], timeout=300)
-        manifest = artifact / "latest.json"
+    with timed("artifact download and assembly"):
+        if hybrid:
+            project = extract_source(temp, run["head_sha"])
+            manifest = assemble_hybrid_artifact(args, artifact, project, updater_public_key)
+            pnpm_installed = bool(args.build_local_macos)
+        else:
+            run_cmd(["gh", "run", "download", str(args.run), "-R", SOURCE, "-n",
+                     "taenggeupet-verified-release", "-D", artifact], timeout=300)
+            manifest = artifact / "latest.json"
 
-    run_cmd(
-        ["node", ROOT / "scripts/verify-release-artifacts.mjs", "--version", tag[1:],
-         "--dir", artifact, "--manifest", manifest],
-        env={**os.environ, "TAENGGEU_UPDATER_PUBLIC_KEY": updater_public_key},
-        timeout=120,
-    )
+    with timed("artifact verification"):
+        run_cmd(
+            ["node", ROOT / "scripts/verify-release-artifacts.mjs", "--version", tag[1:],
+             "--dir", artifact, "--manifest", manifest],
+            env={**os.environ, "TAENGGEU_UPDATER_PUBLIC_KEY": updater_public_key},
+            timeout=120,
+        )
     before = temp / "production-before.json"
-    fetch(f"{SITE}/releases/latest.json?verify={time.time_ns()}", before)
+    with timed("production and GitHub preflight"), ThreadPoolExecutor(max_workers=2) as pool:
+        index = pool.submit(release_index)
+        fetch(f"{SITE}/releases/latest.json?verify={time.time_ns()}", before)
+        releases = index.result()
     current = json.loads(before.read_bytes())["version"]
     if tag != f"v{current}" and tuple(map(int, tag[1:].split("."))) <= tuple(map(int, current.split("."))):
         raise ValueError("Production already serves a newer version.")
@@ -422,7 +508,6 @@ def publish(args, temp):
         if path.is_file():
             shutil.copy2(path, bundle)
 
-    releases = release_index()
     published = {name: r for name, r in releases.items()
                  if not r["draft"] and not r["prerelease"]}
     if tag in releases and releases[tag]["prerelease"]:
@@ -456,16 +541,12 @@ def publish(args, temp):
         )
         return
 
-    if not pnpm_installed:
-        run_cmd(["pnpm", "install", "--frozen-lockfile"], cwd=project, timeout=300)
-    run_cmd(["pnpm", "build:site"], cwd=project, timeout=300)
-    site = project / "dist-site"
-    for prior, release in published.items():
-        if prior != tag:
-            public_files(release, site / "releases" / prior)
+    with timed("site and historical downloads"):
+        site = prepare_site(project, published, tag, pnpm_installed)
     shutil.copytree(bundle, site / "releases" / tag)
     shutil.copy2(manifest, site / "releases/latest.json")
-    preview = deploy(project, site, f"release-{tag}-run-{args.run}")
+    with timed("Pages preview"):
+        preview = deploy(project, site, f"release-{tag}-run-{args.run}")
     verify_site(preview, bundle, temp)
     if args.mode == "preview":
         return
@@ -478,20 +559,8 @@ def publish(args, temp):
         if tag not in releases:
             run_cmd(["gh", "release", "create", tag, "-R", PUBLIC, "--draft",
                      "--title", f"泰蛋 {tag}", "--notes-file", notes], timeout=120)
-        release = release_index()[tag]
-        if not release["draft"]:
-            raise ValueError("Another publisher changed the release. Run publication again.")
-        checksums = {path.name: f"sha256:{digest(path)}" for path in bundle.iterdir()}
-        uploaded = {asset["name"]: asset["digest"] for asset in release["assets"]}
-        if any(checksums.get(name) != sha for name, sha in uploaded.items()):
-            raise ValueError("Existing draft attachments differ from CI.")
-        missing = checksums.keys() - uploaded.keys()
-        if missing:
-            run_cmd(["gh", "release", "upload", tag, *[bundle / name for name in sorted(missing)],
-                     "-R", PUBLIC], timeout=300)
-        release = release_index()[tag]
-        if not release["draft"] or {a["name"]: a["digest"] for a in release["assets"]} != checksums:
-            raise ValueError("Draft attachments failed verification before publication.")
+        with timed("draft checksums, upload and verification"):
+            sync_draft(tag, bundle, release_index()[tag])
         run_cmd(["gh", "release", "edit", tag, "-R", PUBLIC, "--draft=false",
                  "--latest", "--notes-file", notes], timeout=120)
         release = json.loads(capture("gh", "api", f"repos/{PUBLIC}/releases/tags/{tag}", timeout=60))
@@ -499,7 +568,8 @@ def publish(args, temp):
     fetch(f"{SITE}/releases/latest.json?verify={time.time_ns()}", fresh)
     if before.read_bytes() != fresh.read_bytes():
         raise ValueError("Production changed before deployment. Run publication again.")
-    deploy(project, site, "main")
+    with timed("Pages production"):
+        deploy(project, site, "main")
     verify_site(SITE, bundle, temp)
 
 
@@ -531,6 +601,7 @@ def parse_args(argv=None):
     return args
 
 
+@timed("total")
 def main():
     args = parse_args()
     check_prerequisites(args)

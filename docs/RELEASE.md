@@ -30,7 +30,7 @@ TaenggeuPet 从 `v0.1.0` 开始独立编号和分发。旧 `taenggeu`、`taengge
 
 ### 混合发布（本机 macOS + CI Windows）
 
-当 GitHub Hosted `macos-15` runner 容量不足导致 `build-macos` 长期排队或被取消，但同一次 `release.yml` 运行中的 Windows 任务（`verify`、`test-windows`、`build-windows`、`smoke-windows-installer`）已全部成功时，可使用混合发布路径：从该 CI run 拉取 Windows 产物，在本机完成 macOS Universal 构建与签名并合并校验。默认全 CI 模式行为不变，仍要求 `taenggeupet-verified-release`。
+当 GitHub Hosted `macos-15` runner 容量不足导致 `build-macos` 长期排队或被取消，但同一次 `release.yml` 运行中的 Windows 任务（`verify`、`build-windows`、`smoke-windows-installer`，另须通过构建内的 `Run Windows Rust tests` 步骤或旧版独立 `test-windows` 作业）已全部成功时，可使用混合发布路径：从该 CI run 拉取 Windows 产物，在本机完成 macOS Universal 构建与签名并合并校验。默认全 CI 模式行为不变，仍要求 `taenggeupet-verified-release`。
 
 #### 本机环境与签名变量
 
@@ -102,7 +102,16 @@ TaenggeuPet 从 `v0.1.0` 开始独立编号和分发。旧 `taenggeu`、`taengge
   gh workflow run release.yml --ref main -f macos_runner=macos-15-intel -f release_candidate=true -f release_tag=v0.4.1
   ```
 
-### macOS 构建计时
+### 构建与发布耗时
+
+- Mac mini 的 `CARGO_TARGET_DIR` 固定为 `$HOME/Library/Caches/taenggeu-pet-release-target`，pnpm store 固定为 `$HOME/Library/Caches/taenggeu-pet-pnpm`。同一用户的按需 Runner 可跨 checkout 复用缓存。只给可信发布任务使用，同一缓存目录同一时间只运行一个发布 Runner。首次运行、切换 Rust 工具链或修改编译参数后可能需要重新编译。
+- 自托管模式并行安装依赖和运行 Rust 测试，两者都成功后才构建 Universal。签名后并行生成 DMG 和更新归档，逐个复验。云端保留独立 Mac 测试作业。两端均由 Tauri 的 `beforeBuildCommand` 执行一次 `pnpm build`。
+- Rust 发布配置保留 `opt-level = "z"` 和 `strip = true`，采用 8 个 codegen units，关闭跨 crate ThinLTO。CI 测试保留调试断言，关闭调试符号以减小缓存。比较不同配置时应记录相同架构下的可执行文件和压缩包大小。
+- Windows 在同一作业中先测再打包，减少一次虚拟机启动和缓存恢复。debug 与 release 仍需分别编译，冷缓存下串行执行可能更慢。安装冒烟保留独立干净的 Runner。只有正式双端运行且全部必需检查通过才生成已验证产物。
+- 发布脚本输出 `[timing]` 分段和总耗时。混合模式同时拉取两份 Windows 产物并准备 Mac 包。官网构建期间并发回读历史版本（最多两个版本，每版四个附件），每次 Pages 校验同时回读清单、下载页和四个安装包。并行阶段的时间有重叠，请以 `total` 为准。
+- Pages 预览通过且生产清单未变化后，四线程计算草稿附件 SHA-256，使用一次 `gh release upload` 并发补齐缺失项（整批超时 300 秒）。重新读取草稿 ID 和全部摘要，通过后才公开发布。公开下载校验和生产清单复核通过后才部署正式 Pages，随后复验线上内容。
+
+### 云端 macOS 构建计时
 
 macOS 的 Rust 测试与 Universal 签名打包并行，正式产物校验仍要求两项都通过。用同一提交分别发起两次仅 macOS 的试包，比较 Actions 的作业总耗时、缓存恢复、编译和缓存保存步骤，至少复测一次以区分冷缓存和热缓存。正式构建继续使用完整缓存，按实测数据决定是否切换。
 
