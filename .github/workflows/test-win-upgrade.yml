@@ -1,0 +1,111 @@
+name: Windows upgrade isolation
+"on":
+  push:
+    branches: [test/win-upgrade-060]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '12.11.2'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm tauri build --target x86_64-pc-windows-msvc --bundles nsis -- --locked
+      - name: Identify unsigned candidate
+        shell: pwsh
+        run: |
+          $files = @(Get-ChildItem 'src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*-setup.exe' -File)
+          if ($files.Count -ne 1) { throw 'Expected one test installer' }
+          Copy-Item -LiteralPath $files[0].FullName -Destination candidate.exe
+          Get-FileHash candidate.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-test-only
+          path: candidate.exe
+          retention-days: 1
+          if-no-files-found: error
+
+  smoke:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        from: ['0.4.1', '0.5.0', '0.6.0']
+        account: [administrator, standard]
+        include:
+          - from: '0.1.0'
+            account: administrator
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: unsigned-test-only
+      - name: Download official fixture and run hash-pinned smoke test
+        shell: pwsh
+        env:
+          SOURCE_VERSION: ${{ matrix.from }}
+          ACCOUNT: ${{ matrix.account }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $v = $env:SOURCE_VERSION
+          $root = Join-Path $env:ProgramData ('TgpTest-' + [guid]::NewGuid().ToString('N'))
+          New-Item -ItemType Directory -Path $root | Out-Null
+          Copy-Item -LiteralPath @('candidate.exe', 'scripts/windows-installer-smoke.ps1') -Destination $root
+          $url = "https://github.com/zeromart309/taenggeu-pet-releases/releases/download/v$v/TaenggeuPet-$v-x64-setup.exe"
+          curl.exe --fail --location --retry 3 --max-time 120 --output "$root/legacy.exe" $url
+          if ($LASTEXITCODE) { throw 'Official download failed' }
+          Get-FileHash "$root/*.exe" | Format-List
+          if ($env:ACCOUNT -eq 'administrator') {
+            & "$root/windows-installer-smoke.ps1" -InstallerPath "$root/candidate.exe" -Version 0.6.0 -LegacyInstallerPath "$root/legacy.exe" -UpgradeFrom $v
+            exit 0
+          }
+
+          # No filtered administrator token. Create an independent Users-only identity.
+          $name = 'TgpSmoke'
+          $password = ConvertTo-SecureString ('aA8!' + [guid]::NewGuid().ToString('N')) -AsPlainText -Force
+          $user = New-LocalUser -Name $name -Password $password
+          $group = Get-LocalGroup -SID 'S-1-5-32-545'
+          if ($user.SID.Value -notin (Get-LocalGroupMember $group.Name).SID.Value) {
+            Add-LocalGroupMember -Group $group.Name -Member $user
+          }
+          $cred = [pscredential]::new("$env:COMPUTERNAME\$name", $password)
+          @'
+          param($Version)
+          $ErrorActionPreference = 'Stop'
+          $id = [Security.Principal.WindowsIdentity]::GetCurrent()
+          if ($env:COMPUTERNAME + '\TgpSmoke' -ne $id.Name -or 'S-1-5-32-544' -in $id.Groups.Value) {
+            throw 'Expected the new non-administrator account'
+          }
+          $env:USERPROFILE = [Environment]::GetFolderPath('UserProfile')
+          $env:LOCALAPPDATA = [Environment]::GetFolderPath('LocalApplicationData')
+          $env:APPDATA = [Environment]::GetFolderPath('ApplicationData')
+          if ($env:USERPROFILE -notlike '*\TgpSmoke' -or !$env:LOCALAPPDATA.StartsWith("$env:USERPROFILE\")) {
+            throw 'Unexpected user profile'
+          }
+          $env:TEMP = $env:TMP = "$env:LOCALAPPDATA\Temp"
+          [IO.Directory]::CreateDirectory($env:TEMP) | Out-Null
+          Write-Host 'Confirmed separate non-administrator identity and profile'
+          & "$PSScriptRoot/windows-installer-smoke.ps1" -InstallerPath "$PSScriptRoot/candidate.exe" -Version 0.6.0 -LegacyInstallerPath "$PSScriptRoot/legacy.exe" -UpgradeFrom $Version -UserOnly
+          exit 0
+          '@ | Set-Content "$root/standard.ps1"
+          icacls.exe $root /grant "*$($user.SID.Value):(OI)(CI)RX"
+          if ($LASTEXITCODE) { throw 'Unable to grant fixture read access' }
+          Start-Service seclogon
+          $child = Start-Process -FilePath "$PSHOME/pwsh.exe" -Credential $cred -LoadUserProfile -WorkingDirectory $root -ArgumentList "-NoProfile -NonInteractive -File $root/standard.ps1 $v" -RedirectStandardOutput "$root/out.log" -RedirectStandardError "$root/err.log" -PassThru -Wait
+          Get-Content "$root/out.log", "$root/err.log"
+          if ($child.ExitCode -ne 0) { throw "Standard account failed with exit $($child.ExitCode)" }
