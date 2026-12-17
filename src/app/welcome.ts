@@ -54,6 +54,11 @@ export function mountWelcome(host: HTMLElement, scene: TaenggeuStage, settings: 
     });
   }
 
+  let cardWidth = 0, cardHeight = 0;
+  new ResizeObserver(() => {
+    cardWidth = card.offsetWidth;
+    cardHeight = card.offsetHeight;
+  }).observe(card);
   let lastLeft = NaN, lastTop = NaN;
   let lastScale = 1, lastShift = 0;
   function position(body: WelcomeBounds, desk: WelcomeBounds | undefined, width: number, height: number) {
@@ -61,7 +66,7 @@ export function mountWelcome(host: HTMLElement, scene: TaenggeuStage, settings: 
     const [dx, dy] = canvas.style.translate.split(' ').map(parseFloat);
     const x = (body.left + body.right) / 2 + (dx || 0);
     const y = (body.top + body.bottom) / 2 + (dy || 0);
-    const w = card.offsetWidth, h = card.offsetHeight;
+    const w = cardWidth || card.offsetWidth, h = cardHeight || card.offsetHeight;
     const margin = 6, gap = 10;
     const top = Math.min(body.top, desk?.top ?? Infinity) + (dy || 0);
     const bottom = Math.max(body.bottom, desk?.bottom ?? -Infinity) + (dy || 0);
@@ -106,7 +111,7 @@ export function mountWelcome(host: HTMLElement, scene: TaenggeuStage, settings: 
     if (phase !== scene.hatch?.phase || (phase && gift !== scene.hatch?.gift)) {
       scene.hatch = phase ? { phase, gift, start: performance.now(), reduced: reduced.matches } : undefined;
     }
-    scene.welcomePosition = step ? position : undefined;
+    scene.welcomePosition = root.hidden ? undefined : position;
     if (!step) {
       canvas.style.transform = canvas.style.transformOrigin = '';
       return;
@@ -328,6 +333,7 @@ export function mountWelcome(host: HTMLElement, scene: TaenggeuStage, settings: 
       after(1100, () => {
         awaitingMenu = true;
         root.hidden = true;
+        scene.welcomePosition = undefined;
         canvas.style.translate = '';
         const { x, radius } = projection;
         const center = host.getBoundingClientRect().left + x;

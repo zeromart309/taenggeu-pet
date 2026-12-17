@@ -322,10 +322,14 @@ async function bootstrap(): Promise<void> {
   let powerSaveActive = false;
   let forcedPreview: PetAnimationState | null = null;
   let collected = new Set<string>();
-  const quiet = () => privacyActive || powerSaveActive || forcedPreview === 'privacy' || document.hidden;
+  let nativeHidden = isTauriRuntime;
+  let privacyRevision = 0, powerRevision = 0;
+  const hidden = () => nativeHidden || document.hidden;
+  const quiet = () => nativeHidden || privacyActive || powerSaveActive || forcedPreview === 'privacy' || document.hidden;
   const muted = async () => isTauriRuntime && invoke<boolean>('reminders_muted');
   const scene = await createStage(stageHost, { orbit: !isTauriRuntime, soundPreferences: true });
-  // The scene starts rendering before settings and native permissions finish loading.
+  scene.setPaused(hidden());
+  // Keep the first native frame gated until visibility and privacy are known.
   if (!settings.onboardingCompleted) {
     scene.hatch = { phase: 'whole', gift: false, start: performance.now(), reduced: matchMedia('(prefers-reduced-motion: reduce)').matches };
   }
@@ -337,6 +341,8 @@ async function bootstrap(): Promise<void> {
       localStorage.setItem('taenggeu.openAchievements', String(Date.now()));
       void runAction(openSettings);
     });
+  let rewardsTimer: number | undefined;
+  let syncRewards = () => {};
   if (isTauriRuntime) {
     let seen: Set<string> | undefined;
     let pending = false;
@@ -356,8 +362,12 @@ async function bootstrap(): Promise<void> {
         pending = false;
       }
     };
-    void checkAchievements();
-    window.setInterval(checkAchievements, 2000);
+    syncRewards = () => {
+      clearInterval(rewardsTimer);
+      if (hidden()) return;
+      void checkAchievements();
+      rewardsTimer = window.setInterval(checkAchievements, 2000);
+    };
   }
   const focus = mountFocusPet(stageHost, scene, () => language, quiet, muted,
     () => { if (isTauriRuntime) void invoke('complete_focus').catch(console.error); });
@@ -475,7 +485,7 @@ async function bootstrap(): Promise<void> {
       button.title = translate(labels[i]);
       button.setAttribute('aria-label', button.title);
     });
-    if (bubble.hidden) {
+    if (bubble.hidden || hidden()) {
       bubble.classList.remove('expanded');
       window.clearInterval(anchorTimer);
       anchorTimer = undefined;
@@ -572,6 +582,7 @@ async function bootstrap(): Promise<void> {
   function setPrivacy(active: boolean): void {
     privacyActive = active;
     if (active) fx.defer();
+    else void fx.show();
     if (active) {
       pressedVks.clear();
       clearFeedback();
@@ -583,7 +594,7 @@ async function bootstrap(): Promise<void> {
 
   if (isTauriRuntime) {
     void listen<AudioBeat>('taeng-audio-beat', ({ payload }) => {
-      if (settings.audioBeat && track && !privacyActive && !powerSaveActive) scene.setAudioBeat(payload);
+      if (!hidden() && settings.audioBeat && track && !privacyActive && !powerSaveActive) scene.setAudioBeat(payload);
     }).catch(console.error);
     let revision = 0;
     void listen<unknown>('taeng-music-playing', ({ payload }) => {
@@ -608,6 +619,7 @@ async function bootstrap(): Promise<void> {
       clearFeedback();
     }
     scene.setForcedPreview(forcedPreview);
+    void fx.show();
     void focus.tick();
     refreshMusic();
   }
@@ -636,6 +648,7 @@ async function bootstrap(): Promise<void> {
       updatePermissionBanner(perms);
     },
     onInput: (input) => {
+      if (hidden()) return;
       if (input.kind === 'keyDown') {
         if (privacyActive || forcedPreview === 'privacy' || !menu.classList.contains('hidden')) return;
         pressedVks.add(input.vk);
@@ -688,13 +701,16 @@ async function bootstrap(): Promise<void> {
       }
     },
     onPrivacy: (active) => {
+      privacyRevision++;
       setPrivacy(active);
       privacyStatus = active;
       syncStatus();
     },
     onPowerSave: (payload) => {
+      powerRevision++;
       powerSaveActive = payload.active;
       if (powerSaveActive) fx.defer();
+      else void fx.show();
       scene.setPowerSave(powerSaveActive);
       void focus.tick();
       refreshMusic();
@@ -1028,6 +1044,52 @@ async function bootstrap(): Promise<void> {
     finishPointerAttempt('pointer.cancel');
     scene.getDomElement().classList.remove('can-drag');
   });
+
+  function syncVisibility() {
+    scene.setPaused(hidden());
+    if (hidden()) {
+      finishPointerAttempt('pointer.cancel');
+      middlePointer = null;
+      globalMiddle = localMiddle = false;
+      pressedVks.clear();
+      clearFeedback();
+      fx.defer();
+      scene.setAudioBeat(null);
+    }
+    syncRewards();
+    void fx.show();
+    refreshMusic();
+    void focus.tick();
+  }
+  document.addEventListener('visibilitychange', syncVisibility);
+  if (isTauriRuntime) {
+    type VisualState = [hidden: boolean, privacy: boolean, saving: boolean];
+    let revision = 0;
+    const restore = ([paused, privacy, saving]: VisualState) => {
+      nativeHidden = paused;
+      if (privacyActive !== privacy) setPrivacy(privacy);
+      privacyStatus = privacy;
+      if (powerSaveActive !== saving) {
+        powerSaveActive = saving;
+        powerSaveStatus = { active: saving, reason: null };
+        scene.setPowerSave(saving);
+      }
+      syncStatus();
+      syncVisibility();
+    };
+    await listen<VisualState>('taeng-visibility', event => {
+      revision++;
+      restore(event.payload);
+    });
+    const before = revision;
+    const privacyBefore = privacyRevision, powerBefore = powerRevision;
+    const initial = await invoke<VisualState>('visual_state');
+    if (before === revision) {
+      if (privacyBefore !== privacyRevision) initial[1] = privacyActive;
+      if (powerBefore !== powerRevision) initial[2] = powerSaveActive;
+      restore(initial);
+    }
+  } else syncVisibility();
 
   const margin = 8;
   let menuAnchor = { x: 0, y: 0 };

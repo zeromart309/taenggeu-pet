@@ -1,5 +1,5 @@
 import { HatchShell } from './HatchShell';
-import { MusicCadence } from './MusicCadence';
+import { FrameClock } from './FrameClock';
 import { FocusBase } from './FocusBase';
 import { getCameraPresetSpec, type CameraOrbit } from '../cameraPresets';
 import { PET_BASE_SCALE } from '../stage';
@@ -39,7 +39,6 @@ export class TaenggeuScene implements TaenggeuStage {
   private readonly loader = new GLTFLoader();
   private readonly desk = new HatchDesk();
   private readonly keyboard: KeyboardStage;
-  private privacyRenderPending = false;
   private readonly particles = new ParticleFx();
   private readonly sound: SoundFx;
   private readonly useSoundPreferences: boolean;
@@ -78,8 +77,13 @@ export class TaenggeuScene implements TaenggeuStage {
   private extraEyewear: THREE.Object3D | null = null;
   private extraShell: THREE.Object3D | null = null;
 
-  private rafId = 0;
+  private readonly clock = new FrameClock(() => this.latestSettings?.fpsCap ?? 60,
+    (now, elapsed) => this.drawFrame(now, elapsed));
+  private readonly wakeControls = () => this.clock.wake();
+  private phase = 0;
+  private nextProjection = 0;
   private paused = false;
+  private pausedAt = 0;
   private disposed = false;
   private lastSnapshot: PetStateSnapshot | null = null;
   private lastExpression = 'idle';
@@ -124,6 +128,7 @@ export class TaenggeuScene implements TaenggeuStage {
 
     if (opts.orbit) {
       this.controls = new OrbitControls(this.camera, this.renderer.domElement);
+      this.controls.addEventListener('change', this.wakeControls);
       this.controls.enableDamping = true;
       this.controls.dampingFactor = 0.08;
       this.controls.minDistance = 1.8;
@@ -169,7 +174,7 @@ export class TaenggeuScene implements TaenggeuStage {
     this.renderer.domElement.addEventListener('pointerdown', this.onLocalMouseDown);
     this.renderer.domElement.addEventListener('wheel', this.onLocalWheel, { passive: true });
 
-    this.startLoop();
+    this.clock.start();
   }
 
   private strokingEnabled = false;
@@ -217,6 +222,7 @@ export class TaenggeuScene implements TaenggeuStage {
   };
 
   private readonly onLocalMouseDown = () => {
+    this.clock.wake();
     this.stateMachine.cancelStroke();
     this.stateMachine.onActivity();
   };
@@ -343,6 +349,7 @@ export class TaenggeuScene implements TaenggeuStage {
   }
 
   public setCameraPreset(preset: CameraPresetId, force = false): void {
+    this.clock.wake();
     const spec = getCameraPresetSpec(preset);
     if (!force && this.cameraPreset === spec.id) return;
     this.orbitGoal = undefined;
@@ -368,6 +375,7 @@ export class TaenggeuScene implements TaenggeuStage {
   }
 
   public setCameraOrbit(orbit: CameraOrbit, immediate = false): void {
+    this.clock.wake();
     this.orbitGoal = orbit;
     if (immediate) this.stepOrbit(1);
   }
@@ -405,6 +413,7 @@ export class TaenggeuScene implements TaenggeuStage {
   }
 
   public setAutoRotate(enabled: boolean): void {
+    this.clock.wake();
     if (!this.controls) return;
     this.controls.autoRotate = enabled;
     this.controls.autoRotateSpeed = 1.6;
@@ -438,6 +447,8 @@ export class TaenggeuScene implements TaenggeuStage {
   }
 
   public resize(): void {
+    if (this.paused || this.disposed) return;
+    this.clock.wake();
     const w = Math.max(this.container.clientWidth, 1);
     const h = Math.max(this.container.clientHeight, 1);
     this.camera.aspect = w / h;
@@ -446,11 +457,13 @@ export class TaenggeuScene implements TaenggeuStage {
   }
 
   public setPrivacy(active: boolean): void {
+    this.clock.wake();
     this.stateMachine.setPrivacy(active);
     if (active) this.clearPrivateInput();
   }
 
   public setPowerSave(active: boolean): void {
+    this.clock.wake();
     this.stateMachine.setPowerSave(active);
   }
 
@@ -458,17 +471,22 @@ export class TaenggeuScene implements TaenggeuStage {
     if (this.disposed || this.paused === paused) return;
     this.paused = paused;
     if (paused) {
-      if (this.rafId) {
-        cancelAnimationFrame(this.rafId);
-        this.rafId = 0;
-      }
+      this.pausedAt = performance.now();
+      this.clock.stop();
+      this.keyboard.clearInput();
+      this.particles.clear();
+      this.globalPointer = this.localPointer = undefined;
+      this.windowDragging = false;
+      this.stateMachine.suspend();
       return;
     }
+    this.stateMachine.resume((performance.now() - this.pausedAt) / 1000);
     this.resize();
-    if (!this.rafId) this.startLoop();
+    this.clock.start();
   }
 
   public setDragging(dragging: boolean, vx?: number, vy?: number): void {
+    this.clock.wake();
     this.windowDragging = dragging;
     const recentPointer = this.localPointer && performance.now() - this.localPointer.time < 100;
     this.stateMachine.setDragging(
@@ -481,6 +499,7 @@ export class TaenggeuScene implements TaenggeuStage {
   private wearHeadphones = true;
 
   public setAudioBeat(pulse: AudioBeat | null): void {
+    if (pulse) this.clock.wake();
     this.stateMachine.setAudioBeat(pulse);
   }
 
@@ -490,6 +509,7 @@ export class TaenggeuScene implements TaenggeuStage {
   }
 
   public setMusicMode(mode: MusicMode, bpm?: number): void {
+    this.clock.wake();
     if (this.isOrbitStage && mode !== 'off') this.stateMachine.onActivity();
     this.stateMachine.setMusic(mode, bpm);
     if (this.wearHeadphones && this.stateMachine.musicPlaying) void this.loadHeadphones();
@@ -520,21 +540,24 @@ export class TaenggeuScene implements TaenggeuStage {
   }
 
   public setForcedPreview(state: PetAnimationState | null): void {
+    this.clock.wake();
     this.stateMachine.setForcedPreview(state);
     if (state === 'privacy') this.clearPrivateInput();
   }
 
   private clearPrivateInput(): void {
     this.keyboard.clearInput();
-    this.particles.step(0, this.stateMachine.step(0), this.crown);
-    this.privacyRenderPending = true;
+    this.particles.clear();
+    this.clock.wake(true);
   }
 
   public setPosture(posture: PostureId): void {
+    this.clock.wake();
     this.posture = posture;
   }
 
   public setDeskScale(keyboardScale: number, mouseScale: number, mouseGap: number): void {
+    this.clock.wake();
     this.keyboard.setDeskScale(keyboardScale, mouseScale, mouseGap);
     this.fitStage();
   }
@@ -544,12 +567,14 @@ export class TaenggeuScene implements TaenggeuStage {
   }
 
   public setForcedExpression(expr: ExpressionId): void {
+    this.clock.wake();
     this.forcedExpression = expr;
     this.stateMachine.setExpressionPreview(expr !== 'auto');
   }
 
   public triggerKeyDown(vk: number, repeat = false): void {
-    if (this.stateMachine.isPrivacyActive()) return;
+    if (this.paused || this.disposed || this.stateMachine.isPrivacyActive()) return;
+    this.clock.wake();
     const res = this.keyboard.pressByVk(vk, repeat);
     this.stateMachine.onKeyDown(res.side);
     this.particles.keyDown(res.target);
@@ -557,6 +582,7 @@ export class TaenggeuScene implements TaenggeuStage {
   }
 
   public triggerKeyUp(vk: number): void {
+    this.clock.wake();
     this.keyboard.releaseByVk(vk);
   }
 
@@ -574,12 +600,14 @@ export class TaenggeuScene implements TaenggeuStage {
 
   private updatePointer(nx: number, ny: number): void {
     if (this.stateMachine.isPrivacyActive()) return;
+    if (!this.lastSnapshot?.powerSaveActive) this.clock.wake();
     this.stateMachine.onPointerMove(nx, ny);
     this.keyboard.pulseMouse(nx, ny, false);
   }
 
   public triggerMouseDown(button = 'left'): void {
     if (this.stateMachine.isPrivacyActive()) return;
+    this.clock.wake();
     this.stateMachine.onActivity();
     this.keyboard.mouseDown(button);
     if (button === 'middle') this.particles.wheel(this.keyboard.wheelAnchor);
@@ -587,11 +615,13 @@ export class TaenggeuScene implements TaenggeuStage {
   }
 
   public triggerMouseUp(button = 'left'): void {
+    this.clock.wake();
     this.keyboard.mouseUp(button);
   }
 
   public triggerMouseWheel(delta: number): void {
     if (this.stateMachine.isPrivacyActive()) return;
+    this.clock.wake();
     this.stateMachine.onActivity();
     this.keyboard.mouseWheel(delta);
     if (Number.isFinite(delta) && delta !== 0) {
@@ -672,11 +702,14 @@ export class TaenggeuScene implements TaenggeuStage {
   }
 
   public setFocused(active: boolean): void {
-    if (this.stateMachine.focused !== active) this.stateMachine.onActivity();
+    if (this.stateMachine.focused === active) return;
+    this.clock.wake();
+    this.stateMachine.onActivity();
     this.stateMachine.focused = active;
   }
 
   public playFocusMotion(motion: FocusMotion | null): void {
+    this.clock.wake();
     if (!this.stateMachine.playFocusMotion(motion)) return;
     if (motion === 'complete') this.sound.play('celebrate');
     if (motion === 'stretch-done') this.sound.play('pet');
@@ -706,7 +739,12 @@ export class TaenggeuScene implements TaenggeuStage {
   public welcomePosition?: TaenggeuStage['welcomePosition'];
   public onHeadStroke?: () => void;
 
-  public hatch?: TaenggeuStage['hatch'];
+  private hatchState?: TaenggeuStage['hatch'];
+  public get hatch() { return this.hatchState; }
+  public set hatch(value: TaenggeuStage['hatch']) {
+    this.hatchState = value;
+    this.clock.wake();
+  }
   private shell?: HatchShell;
 
   private updateHatch(now: number, lift: number) {
@@ -731,6 +769,7 @@ export class TaenggeuScene implements TaenggeuStage {
   }
 
   public revealDesk(reduced: boolean): void {
+    this.clock.wake();
     this.desk.reveal(performance.now(), reduced);
   }
 
@@ -739,6 +778,7 @@ export class TaenggeuScene implements TaenggeuStage {
   }
 
   public sampleStroke(zone: Zone, x: number, y: number, height: number | null = null): void {
+    this.clock.wake();
     if (!this.strokingEnabled || this.latestSettings?.clickThrough) return;
     if (!this.stateMachine.onStroke(zone, x, y, performance.now())) return;
     this.lastStrokeZone = this.lastHitZone = zone;
@@ -749,6 +789,7 @@ export class TaenggeuScene implements TaenggeuStage {
   }
 
   public triggerDirectPet(target?: PointerEvent | Zone): void {
+    this.clock.wake();
     const hit = typeof target === 'object' ? this.bodyHit(target) : { zone: target ?? 'head', height: null };
     if (!hit) return;
     const { zone, height } = hit;
@@ -760,6 +801,7 @@ export class TaenggeuScene implements TaenggeuStage {
   }
 
   public triggerIdleGesture(gesture: 0 | 1 | 2 | 3): boolean {
+    this.clock.wake();
     return this.stateMachine.triggerIdleGesture(gesture);
   }
 
@@ -772,6 +814,7 @@ export class TaenggeuScene implements TaenggeuStage {
 
   public getDevTelemetry() {
     return {
+      frames: this.clock.stats,
       focusMotion: this.lastSnapshot?.focusMotion,
       musicMode: this.lastSnapshot?.musicMode ?? 'off',
       musicBpm: this.lastSnapshot?.musicBpm,
@@ -792,6 +835,7 @@ export class TaenggeuScene implements TaenggeuStage {
   }
 
   public async applySettings(settings: AppSettings): Promise<void> {
+    this.clock.wake();
     if (settings.clickThrough) this.stateMachine.cancelStroke();
     this.latestSettings = settings;
     if (this.useSoundPreferences) {
@@ -992,6 +1036,7 @@ export class TaenggeuScene implements TaenggeuStage {
   }
 
   public applyTints(settings: AppSettings): void {
+    this.clock.wake();
     if (settings.clickThrough) this.stateMachine.cancelStroke();
     this.latestSettings = settings;
     const keyboard = settings.slots.keyboard ?? 'cream-65';
@@ -1169,205 +1214,175 @@ export class TaenggeuScene implements TaenggeuStage {
     this.sitFeet = [];
   }
 
-  private startLoop(): void {
-    if (this.paused || this.disposed) return;
-    let lastTick = performance.now();
-    let lastRender = lastTick;
-    let nextRender = lastTick;
-    let nextCappedRender = lastTick;
-    let targetFps = 60;
-    const cadence = new MusicCadence();
-    const tick = (now: number) => {
-      this.rafId = requestAnimationFrame(tick);
-      const cap = this.latestSettings?.fpsCap ?? 60;
-      const capInterval = 1000 / cap;
-      const due = cadence.frame(now, cap, !this.isOrbitStage && this.stateMachine.musicPlaying
-        && this.lastSnapshot?.musicBeat != null && !this.lastSnapshot.powerSaveActive);
-      if (!this.privacyRenderPending && !(due ?? (now + 1 >= nextCappedRender))) return;
-      const elapsed = Math.max(0, (now - lastTick) / 1000);
-      lastTick = now;
-      // Keep real time for inactivity and audio expiry, limit only visual phase jumps.
-      const musicDt = Math.min(elapsed, Math.max(.05, 1 / cap));
-      const snap = this.stateMachine.step(elapsed, this.stateMachine.musicPlaying, musicDt);
-      if (snap.focusMotion === 'water-done' && snap.moodOverride === 'cozy'
-          && this.lastSnapshot?.moodOverride === 'gulp') this.sound.play('bubble');
-      this.lastSnapshot = snap;
-      const isPrivacy = snap.state === 'privacy';
-      const isSleep = snap.state === 'sleep';
-      const listening = this.stateMachine.musicPlaying && !isPrivacy;
-      const petting = snap.state === 'petting';
-      const hotTyping = snap.state === 'typing' && snap.typingHeat > .6;
-      const posture = this.posture === 'auto' ? snap.recommendedPosture : this.posture;
-      const sitGoal = posture === 'sitting' ? 1 : 0;
-      const expression = isPrivacy ? 'closed'
-        : this.forcedExpression !== 'auto' ? this.forcedExpression
-        : isSleep ? 'closed'
-        : snap.moodOverride ?? snap.musicExpression ?? (snap.blinking ? 'closed' : petting || hotTyping ? 'cozy' : 'idle');
-      this.lastExpression = expression;
-      const blushGoal = { idle: 0, closed: 0, happy: .76, cozy: .64, surprised: .08, shy: .82, grumpy: .07, heart: .85, 'broken-heart': .16, sad: .13, focused: .62, thirsty: .98, gulp: .75 }[expression];
-      const interacting =
-        (this.hatch && now - this.hatch.start < 1250) || this.isOrbitStage || this.orbitGoal || (snap.musicBeat !== null && !snap.powerSaveActive) || snap.focusMotion || snap.state === 'typing' || petting || snap.dragging ||
-        snap.moodOverride === 'surprised' || snap.moodOverride === 'grumpy' || expression === 'broken-heart' || snap.idleSeconds < .45 ||
-        snap.blinkClose > .01 || Math.abs(this.eyeLookX - snap.gazeTargetX) > .015 ||
-        Math.abs(this.bodyLookX - snap.gazeTargetX) > .015 ||
-        Math.abs(this.postureBlend - sitGoal) > .01 || Math.abs(this.blush - blushGoal) > .025 ||
-        Math.abs(snap.dragTiltX) + Math.abs(snap.dragTiltZ) > .01;
-      const animatingParticles = this.particles.hasActiveParticles();
-      // Keep Workshop and active interactions at 60fps; gently sleep at 30fps (or 24fps in power-save) so Zzz/breathing never stutter
-      const fps = this.isOrbitStage || interacting
-        ? 60
-        : snap.powerSaveActive
-          ? 24
-          : isSleep
-            ? 30
-            : animatingParticles
-              ? 45
-              : 24;
-      targetFps = fps >= targetFps
-        ? fps
-        : THREE.MathUtils.damp(targetFps, fps, 6, elapsed);
-      const interval = 1000 / Math.min(this.latestSettings?.fpsCap ?? 60, Math.max(24, targetFps));
-      const reaction = snap.justTriggeredSurprised || snap.justTriggeredGrumpy || snap.musicPulse || snap.musicNote;
-      if (!due && !this.privacyRenderPending && !reaction && now + 1 < Math.min(nextRender, lastRender + interval)) return;
-      this.privacyRenderPending = false;
+  private drawFrame(now: number, elapsed: number): number {
+    const cap = this.latestSettings?.fpsCap ?? 60;
+    // Keep real time for inactivity and audio expiry, limit only visual phase jumps.
+    const musicDt = Math.min(elapsed, Math.max(.05, 1 / cap));
+    const snap = this.stateMachine.step(elapsed, this.stateMachine.musicPlaying, musicDt);
+    if (snap.focusMotion === 'water-done' && snap.moodOverride === 'cozy'
+        && this.lastSnapshot?.moodOverride === 'gulp') this.sound.play('bubble');
+    this.lastSnapshot = snap;
+    const isPrivacy = snap.state === 'privacy';
+    const isSleep = snap.state === 'sleep';
+    const listening = this.stateMachine.musicPlaying && !isPrivacy;
+    const petting = snap.state === 'petting';
+    const hotTyping = snap.state === 'typing' && snap.typingHeat > .6;
+    const posture = this.posture === 'auto' ? snap.recommendedPosture : this.posture;
+    const sitGoal = posture === 'sitting' ? 1 : 0;
+    const expression = isPrivacy ? 'closed'
+      : this.forcedExpression !== 'auto' ? this.forcedExpression
+      : isSleep ? 'closed'
+      : snap.moodOverride ?? snap.musicExpression ?? (snap.blinking ? 'closed' : petting || hotTyping ? 'cozy' : 'idle');
+    this.lastExpression = expression;
+    const blushGoal = { idle: 0, closed: 0, happy: .76, cozy: .64, surprised: .08, shy: .82, grumpy: .07, heart: .85, 'broken-heart': .16, sad: .13, focused: .62, thirsty: .98, gulp: .75 }[expression];
+    const interacting =
+      (this.hatch && now - this.hatch.start < 1250) || this.controls?.autoRotate || this.orbitGoal || (snap.musicBeat !== null && !snap.powerSaveActive) || snap.focusMotion || snap.state === 'typing' || petting || snap.dragging ||
+      snap.moodOverride === 'surprised' || snap.moodOverride === 'grumpy' || expression === 'broken-heart' || snap.idleSeconds < .45 ||
+      snap.blinkClose > .01 || snap.idleGesture !== 'none' || Math.abs(this.eyeLookX - snap.gazeTargetX) > .015 ||
+      Math.abs(this.eyeLookY - snap.gazeTargetY) > .015 || Math.abs(this.bodyLookY - snap.gazeTargetY) > .015 ||
+      Math.abs(this.bodyLookX - snap.gazeTargetX) > .015 ||
+      Math.abs(this.postureBlend - sitGoal) > .01 || Math.abs(this.blush - blushGoal) > .025 ||
+      Math.abs(snap.dragTiltX) + Math.abs(snap.dragTiltZ) > .01;
+    const dt = Math.min(elapsed, .08);
+    this.phase += dt;
+    const t = this.phase;
+    if (this.headphones) this.headphones.visible = listening && this.wearHeadphones;
+    this.keyboard.step(Math.min(dt, .05));
+    if (snap.justTriggeredSurprised) this.sound.play('surprised');
+    if (snap.justTriggeredGrumpy) this.sound.play('grumpy');
 
-      const dt = Math.min((now - lastRender) / 1000, .05);
-      const t = now / 1000;
-      nextRender = Math.max(now + 1, Math.min(nextRender, now) + interval);
-      nextCappedRender = Math.max(now + 1, Math.min(nextCappedRender, now) + capInterval);
-      lastRender = now;
-      if (this.headphones) this.headphones.visible = listening && this.wearHeadphones;
-      this.keyboard.step(dt);
-      if (snap.justTriggeredSurprised) this.sound.play('surprised');
-      if (snap.justTriggeredGrumpy) this.sound.play('grumpy');
+    const expressionIndex = ['idle', 'closed', 'happy', 'cozy', 'surprised', 'shy', 'grumpy', 'heart', 'broken-heart', 'sad', 'focused', 'thirsty', 'gulp'].indexOf(expression);
+    const visibleExpression = this.expressions[expressionIndex] ?? this.expressions[0];
+    for (const group of this.expressions) {
+      if (group) group.visible = group === visibleExpression;
+    }
+    if (expression === 'cozy') {
+      const smile = visibleExpression?.getObjectByName('CozySmile');
+      const yawn = visibleExpression?.getObjectByName('YawnMouth');
+      if (smile && yawn) {
+        smile.visible = !snap.yawning;
+        yawn.visible = snap.yawning;
+      }
+    }
+    this.blush = THREE.MathUtils.damp(this.blush, blushGoal, 9, dt);
+    for (const cheek of this.cheeks) {
+      cheek.visible = this.blush > .008;
+      cheek.material.opacity = this.blush;
+    }
 
-      const expressionIndex = ['idle', 'closed', 'happy', 'cozy', 'surprised', 'shy', 'grumpy', 'heart', 'broken-heart', 'sad', 'focused', 'thirsty', 'gulp'].indexOf(expression);
-      const visibleExpression = this.expressions[expressionIndex] ?? this.expressions[0];
-      for (const group of this.expressions) {
-        if (group) group.visible = group === visibleExpression;
+    this.postureBlend = THREE.MathUtils.damp(
+      this.postureBlend,
+      sitGoal,
+      10,
+      dt,
+    );
+    if (this.sitFeet.length) {
+      const standScale = Math.max(0.001, 1 - this.postureBlend);
+      const sitScale = Math.max(0.001, this.postureBlend);
+      for (const [i, foot] of this.standFeet.entries()) {
+        foot.position.y = this.footBaseY.get(foot)! + .073 * Math.max(0, i ? -snap.footKick : snap.footKick);
+        foot.visible = this.postureBlend < 0.96;
+        foot.scale.setScalar(standScale);
       }
-      if (expression === 'cozy') {
-        const smile = visibleExpression?.getObjectByName('CozySmile');
-        const yawn = visibleExpression?.getObjectByName('YawnMouth');
-        if (smile && yawn) {
-          smile.visible = !snap.yawning;
-          yawn.visible = snap.yawning;
-        }
+      for (const [i, foot] of this.sitFeet.entries()) {
+        foot.position.y = this.footBaseY.get(foot)! + .073 * Math.max(0, i ? -snap.footKick : snap.footKick);
+        foot.visible = this.postureBlend > 0.04;
+        foot.scale.setScalar(sitScale);
       }
-      this.blush = THREE.MathUtils.damp(this.blush, blushGoal, 9, dt);
-      for (const cheek of this.cheeks) {
-        cheek.visible = this.blush > .008;
-        cheek.material.opacity = this.blush;
+    }
+
+    if (this.bodyGroup) {
+      // Dual-layer damped gaze: eyes lead softly before the egg leans to follow
+      this.eyeLookX = THREE.MathUtils.damp(this.eyeLookX, snap.gazeTargetX, 15, dt);
+      this.eyeLookY = THREE.MathUtils.damp(this.eyeLookY, snap.gazeTargetY, 15, dt);
+      this.bodyLookX = THREE.MathUtils.damp(this.bodyLookX, snap.gazeTargetX, 6.8, dt);
+      this.bodyLookY = THREE.MathUtils.damp(this.bodyLookY, snap.gazeTargetY, 6.8, dt);
+
+      const blinkSquish = expression === 'focused' ? snap.blinkClose * .86 : expression === 'idle' ? Math.max(snap.blinkClose * .84, snap.dozeClose * .36) : 0;
+      const eyeScaleY = Math.max(0.12, 1 - blinkSquish);
+      const eyeScaleX = 1 + blinkSquish * .10;
+      for (const { pivot, baseY } of this.eyePivots) {
+        pivot.rotation.y = this.eyeLookX * .12;
+        pivot.rotation.x = -this.eyeLookY * .09;
+        pivot.position.y = baseY + this.eyeLookY * .0038;
+        pivot.scale.set(eyeScaleX, eyeScaleY, 1);
       }
 
-      this.postureBlend = THREE.MathUtils.damp(
-        this.postureBlend,
-        sitGoal,
-        10,
+      const leanX = isPrivacy ? .2 : snap.state === 'typing' ? .09 : isSleep ? .14 : 0;
+      const leanZ = snap.state === 'typing' ? snap.activeSide * -0.04 : Math.sin(t * 1.1) * 0.014;
+
+      const dizzy = !snap.focusMotion && snap.moodOverride === 'surprised';
+      const grumpy = snap.moodOverride === 'grumpy';
+      const hurt = expression === 'broken-heart';
+      const wobble = hurt ? Math.sin(t * 22) * .023 : dizzy ? Math.sin(t * 15) * .19 : grumpy ? Math.sin(t * 34) * .032 : 0;
+
+      this.bodyGroup.rotation.x = THREE.MathUtils.damp(
+        this.bodyGroup.rotation.x,
+        leanX + snap.musicNod - this.bodyLookY * .085 + snap.idleTiltX + snap.dragTiltX,
+        9,
         dt,
       );
-      if (this.sitFeet.length) {
-        const standScale = Math.max(0.001, 1 - this.postureBlend);
-        const sitScale = Math.max(0.001, this.postureBlend);
-        for (const [i, foot] of this.standFeet.entries()) {
-          foot.position.y = this.footBaseY.get(foot)! + .073 * Math.max(0, i ? -snap.footKick : snap.footKick);
-          foot.visible = this.postureBlend < 0.96;
-          foot.scale.setScalar(standScale);
-        }
-        for (const [i, foot] of this.sitFeet.entries()) {
-          foot.position.y = this.footBaseY.get(foot)! + .073 * Math.max(0, i ? -snap.footKick : snap.footKick);
-          foot.visible = this.postureBlend > 0.04;
-          foot.scale.setScalar(sitScale);
-        }
+      this.bodyGroup.rotation.y = THREE.MathUtils.damp(
+        this.bodyGroup.rotation.y,
+        this.bodyLookX * .15 + snap.idleTiltY + wobble * .4,
+        7.5,
+        dt,
+      );
+      this.bodyGroup.rotation.z = THREE.MathUtils.damp(
+        this.bodyGroup.rotation.z,
+        leanZ + snap.musicSway - this.bodyLookX * .055 + snap.dragTiltZ + snap.roll + wobble,
+        dizzy || grumpy || hurt ? 24 : 9,
+        dt,
+      );
+
+      // Keep seated shell cleanly kissing Y=0 even while leaning forward/sideways
+      const sitTiltLift =
+        (Math.abs(this.bodyGroup.rotation.x) * .11 + Math.abs(this.bodyGroup.rotation.z) * .07) *
+        this.postureBlend;
+      this.bodyGroup.position.y = -this.sitDrop * this.postureBlend + sitTiltLift + snap.lift;
+    }
+
+    this.crownAnchor?.getWorldPosition(this.crown);
+    this.particles.step(dt, snap, this.crown, !!this.hatch);
+    this.stepOrbit(dt);
+    this.controls?.update(dt);
+    if (this.focusHud && this.activeModelRoot && !isPrivacy) {
+      if (!this.focusBase) {
+        this.focusBase = new FocusBase();
+        this.scene.add(this.focusBase.mesh);
       }
-
-      if (this.bodyGroup) {
-        // Dual-layer damped gaze: eyes lead softly before the egg leans to follow
-        this.eyeLookX = THREE.MathUtils.damp(this.eyeLookX, snap.gazeTargetX, 15, dt);
-        this.eyeLookY = THREE.MathUtils.damp(this.eyeLookY, snap.gazeTargetY, 15, dt);
-        this.bodyLookX = THREE.MathUtils.damp(this.bodyLookX, snap.gazeTargetX, 6.8, dt);
-        this.bodyLookY = THREE.MathUtils.damp(this.bodyLookY, snap.gazeTargetY, 6.8, dt);
-
-        const blinkSquish = expression === 'focused' ? snap.blinkClose * .86 : expression === 'idle' ? Math.max(snap.blinkClose * .84, snap.dozeClose * .36) : 0;
-        const eyeScaleY = Math.max(0.12, 1 - blinkSquish);
-        const eyeScaleX = 1 + blinkSquish * .10;
-        for (const { pivot, baseY } of this.eyePivots) {
-          pivot.rotation.y = this.eyeLookX * .12;
-          pivot.rotation.x = -this.eyeLookY * .09;
-          pivot.position.y = baseY + this.eyeLookY * .0038;
-          pivot.scale.set(eyeScaleX, eyeScaleY, 1);
-        }
-
-        const leanX = isPrivacy ? .2 : snap.state === 'typing' ? .09 : isSleep ? .14 : 0;
-        const leanZ = snap.state === 'typing' ? snap.activeSide * -0.04 : Math.sin(t * 1.1) * 0.014;
-
-        const dizzy = !snap.focusMotion && snap.moodOverride === 'surprised';
-        const grumpy = snap.moodOverride === 'grumpy';
-        const hurt = expression === 'broken-heart';
-        const wobble = hurt ? Math.sin(t * 22) * .023 : dizzy ? Math.sin(t * 15) * .19 : grumpy ? Math.sin(t * 34) * .032 : 0;
-
-        this.bodyGroup.rotation.x = THREE.MathUtils.damp(
-          this.bodyGroup.rotation.x,
-          leanX + snap.musicNod - this.bodyLookY * .085 + snap.idleTiltX + snap.dragTiltX,
-          9,
-          dt,
-        );
-        this.bodyGroup.rotation.y = THREE.MathUtils.damp(
-          this.bodyGroup.rotation.y,
-          this.bodyLookX * .15 + snap.idleTiltY + wobble * .4,
-          7.5,
-          dt,
-        );
-        this.bodyGroup.rotation.z = THREE.MathUtils.damp(
-          this.bodyGroup.rotation.z,
-          leanZ + snap.musicSway - this.bodyLookX * .055 + snap.dragTiltZ + snap.roll + wobble,
-          dizzy || grumpy || hurt ? 24 : 9,
-          dt,
-        );
-
-        // Keep seated shell cleanly kissing Y=0 even while leaning forward/sideways
-        const sitTiltLift =
-          (Math.abs(this.bodyGroup.rotation.x) * .11 + Math.abs(this.bodyGroup.rotation.z) * .07) *
-          this.postureBlend;
-        this.bodyGroup.position.y = -this.sitDrop * this.postureBlend + sitTiltLift + snap.lift;
-      }
-
-      this.crownAnchor?.getWorldPosition(this.crown);
-      this.particles.step(dt, snap, this.crown, !!this.hatch);
-      this.stepOrbit(dt);
-      this.controls?.update();
-      if (this.focusHud && this.activeModelRoot && !isPrivacy) {
-        if (!this.focusBase) {
-          this.focusBase = new FocusBase();
-          this.scene.add(this.focusBase.mesh);
-        }
-        this.focusBase.mesh.visible = true;
-        this.focusBase.update(this.characterSlot, this.focusHud.progress(), !this.stateMachine.focused);
-      } else if (this.focusBase) {
-        this.focusBase.mesh.visible = false;
-      }
-      this.updateHatch(now, snap.lift);
-      this.desk.renderFrame(!!this.hatch, now, () => {
-        // Keep saved headwear intact while the temporary Christmas hat is on screen.
-        const crown = this.crownAnchor;
-        const hideCrown = crown?.visible && this.shell?.wearingHat;
-        if (hideCrown) crown.visible = false;
-        try {
-          this.renderer.render(this.scene, this.camera);
+      this.focusBase.mesh.visible = true;
+      this.focusBase.update(this.characterSlot, this.focusHud.progress(), !this.stateMachine.focused);
+    } else if (this.focusBase) {
+      this.focusBase.mesh.visible = false;
+    }
+    this.updateHatch(now, snap.lift);
+    this.desk.renderFrame(!!this.hatch, now, () => {
+      // Keep saved headwear intact while the temporary Christmas hat is on screen.
+      const crown = this.crownAnchor;
+      const hideCrown = crown?.visible && this.shell?.wearingHat;
+      if (hideCrown) crown.visible = false;
+      try {
+        this.renderer.render(this.scene, this.camera);
+        if (this.welcomePosition && (now >= this.nextProjection || interacting)) {
           this.projectWelcome();
-        } finally {
-          if (hideCrown) crown.visible = true;
+          this.nextProjection = now + 80;
         }
-      });
-      if (this.focusHud) this.projectFocusFrame();
-    };
-    this.rafId = requestAnimationFrame(tick);
+      } finally {
+        if (hideCrown) crown.visible = true;
+      }
+    });
+    if (this.focusHud) this.projectFocusFrame();
+    if (interacting) return 60;
+    if (snap.powerSaveActive) return 15;
+    if (isSleep || isPrivacy) return 20;
+    return this.particles.hasActiveParticles() ? 60 : 24;
   }
 
   public dispose(): void {
     this.disposed = true;
-    cancelAnimationFrame(this.rafId);
-    this.rafId = 0;
+    this.clock.stop();
+    this.controls?.removeEventListener('change', this.wakeControls);
     this.resizeObserver?.disconnect();
     this.loadSeq++;
     this.particles.dispose();

@@ -53,7 +53,6 @@ function toPreviewSettings(settings: AppSettings): AppSettings {
     mouseScale: 1,
     mouseGap: 1,
     opacity: 1,
-    fpsCap: 60,
   };
 }
 
@@ -74,7 +73,6 @@ export function createSkinPreview(options: SkinPreviewOptions): SkinPreviewHandl
   let latestSettings: AppSettings | undefined;
   let stage: TaenggeuStage | null = null;
   let stagePromise: Promise<void> | null = null;
-  let resizeObserver: ResizeObserver | null = null;
   let visible = false;
   let disposed = false;
   let busy = false;
@@ -254,9 +252,10 @@ export function createSkinPreview(options: SkinPreviewOptions): SkinPreviewHandl
   grid.append(customPill);
 
   function syncStageState(): void {
-    if (!stage || !latestSettings) return;
+    if (!visible || document.hidden || !stage || !latestSettings) return;
     const preview = toPreviewSettings(latestSettings);
     const key = JSON.stringify({
+      fpsCap: preview.fpsCap,
       activePreset: preview.activePreset,
       bodyVariant: preview.bodyVariant,
       slots: preview.slots,
@@ -279,6 +278,7 @@ export function createSkinPreview(options: SkinPreviewOptions): SkinPreviewHandl
 
   function syncPaused(): void {
     stage?.setPaused(!visible || document.hidden);
+    syncStageState();
   }
 
   function ensureStage(): void {
@@ -290,11 +290,6 @@ export function createSkinPreview(options: SkinPreviewOptions): SkinPreviewHandl
           return;
         }
         stage = instance;
-        resizeObserver = new ResizeObserver(() => {
-          if (visible && !document.hidden) stage?.resize();
-        });
-        resizeObserver.observe(stageViewport);
-        syncStageState();
         syncPaused();
       })
       .catch((error) => {
@@ -395,7 +390,6 @@ export function createSkinPreview(options: SkinPreviewOptions): SkinPreviewHandl
       visible = nextVisible;
       if (visible) ensureStage();
       syncPaused();
-      if (visible) stage?.resize();
     },
     setBusy(nextBusy: boolean) {
       busy = nextBusy;
@@ -406,8 +400,6 @@ export function createSkinPreview(options: SkinPreviewOptions): SkinPreviewHandl
     dispose() {
       disposed = true;
       document.removeEventListener('visibilitychange', onVisibilityChange);
-      resizeObserver?.disconnect();
-      resizeObserver = null;
       stage?.dispose();
       stage = null;
     },

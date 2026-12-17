@@ -61,6 +61,10 @@ pub fn set_paused(paused: bool) {
     }
 }
 
+pub fn password_privacy_active() -> bool {
+    PASSWORD_PRIVACY_ACTIVE.load(Ordering::SeqCst)
+}
+
 pub fn set_password_privacy_active(active: bool) {
     if PASSWORD_PRIVACY_ACTIVE.swap(active, Ordering::SeqCst) != active {
         INPUT_GENERATION.fetch_add(1, Ordering::Relaxed);
@@ -86,6 +90,7 @@ pub fn start(app: AppHandle, initial_enabled: bool) {
         let mut last_move = Instant::now() - Duration::from_millis(100);
         let mut last_privacy_emit = Instant::now() - Duration::from_millis(500);
         let usage = app_emit.state::<crate::usage::Usage>();
+        let state = app_emit.state::<crate::AppState>();
         let mut held_keys = std::collections::HashSet::new();
         let mut generation = INPUT_GENERATION.load(Ordering::Relaxed);
         while let Ok(msg) = rx.recv() {
@@ -105,7 +110,10 @@ pub fn start(app: AppHandle, initial_enabled: bool) {
             if !GLOBAL_ENABLED.load(Ordering::Relaxed) || PAUSED.load(Ordering::Relaxed) {
                 continue;
             }
-            if PASSWORD_PRIVACY_ACTIVE.load(Ordering::Relaxed) {
+            if password_privacy_active() {
+                if state.visuals_hidden() {
+                    continue;
+                }
                 let is_typing = matches!(msg, RawMsg::KeyDown(_));
                 #[cfg(target_os = "macos")]
                 let is_typing = is_typing || matches!(msg, RawMsg::KeyRepeat(_));
@@ -113,31 +121,39 @@ pub fn start(app: AppHandle, initial_enabled: bool) {
                 let is_typing = is_typing || matches!(msg, RawMsg::PrivacyTyping);
                 if is_typing && last_privacy_emit.elapsed() >= Duration::from_millis(120) {
                     last_privacy_emit = Instant::now();
-                    let _ = app_emit.emit("taeng-input", InputEvent::PrivacyTyping);
+                    let _ = app_emit.emit_to("main", "taeng-input", InputEvent::PrivacyTyping);
                 }
+                continue;
+            }
+            // Fullscreen suppression affects visuals, not usage accounting.
+            match &msg {
+                RawMsg::KeyDown(_) if first_press => usage.count_input(true),
+                RawMsg::MouseDown(_) => usage.count_input(false),
+                #[cfg(any(target_os = "macos", windows))]
+                RawMsg::OtherMouseDown => usage.count_input(false),
+                _ => {}
+            }
+            if state.visuals_hidden() {
                 continue;
             }
             match msg {
                 #[cfg(windows)]
                 RawMsg::PrivacyTyping => {}
                 RawMsg::KeyDown(vk) => {
-                    if first_press {
-                        usage.count_input(true);
-                    }
-                    let _ = app_emit.emit("taeng-input", InputEvent::KeyDown { vk, repeat: false });
+                    let _ = app_emit.emit_to("main", "taeng-input", InputEvent::KeyDown { vk, repeat: false });
                 }
                 #[cfg(target_os = "macos")]
                 RawMsg::KeyRepeat(vk) => {
-                    let _ = app_emit.emit("taeng-input", InputEvent::KeyDown { vk, repeat: true });
+                    let _ = app_emit.emit_to("main", "taeng-input", InputEvent::KeyDown { vk, repeat: true });
                 }
                 RawMsg::KeyUp(vk) => {
-                    let _ = app_emit.emit("taeng-input", InputEvent::KeyUp { vk });
+                    let _ = app_emit.emit_to("main", "taeng-input", InputEvent::KeyUp { vk });
                 }
                 #[cfg(any(target_os = "macos", windows))]
-                RawMsg::OtherMouseDown => usage.count_input(false),
+                RawMsg::OtherMouseDown => {}
                 RawMsg::MouseDown(btn) => {
-                    usage.count_input(false);
-                    let _ = app_emit.emit(
+                    let _ = app_emit.emit_to(
+                        "main",
                         "taeng-input",
                         InputEvent::MouseDown {
                             button: btn.to_string(),
@@ -145,7 +161,8 @@ pub fn start(app: AppHandle, initial_enabled: bool) {
                     );
                 }
                 RawMsg::MouseUp(btn) => {
-                    let _ = app_emit.emit(
+                    let _ = app_emit.emit_to(
+                        "main",
                         "taeng-input",
                         InputEvent::MouseUp {
                             button: btn.to_string(),
@@ -153,12 +170,12 @@ pub fn start(app: AppHandle, initial_enabled: bool) {
                     );
                 }
                 RawMsg::MouseWheel(delta) => {
-                    let _ = app_emit.emit("taeng-input", InputEvent::MouseWheel { delta });
+                    let _ = app_emit.emit_to("main", "taeng-input", InputEvent::MouseWheel { delta });
                 }
                 RawMsg::MouseMove(nx, ny) => {
                     if last_move.elapsed() >= Duration::from_millis(32) {
                         last_move = Instant::now();
-                        let _ = app_emit.emit("taeng-input", InputEvent::MouseMove { nx, ny });
+                        let _ = app_emit.emit_to("main", "taeng-input", InputEvent::MouseMove { nx, ny });
                     }
                 }
             }

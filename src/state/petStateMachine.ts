@@ -399,6 +399,19 @@ export class PetStateMachine {
     this.moodUntil = this.elapsed + duration;
   }
 
+  public suspend(): void {
+    const lastInput = this.lastInput;
+    this.dragging = false;
+    this.resetInteraction();
+    this.lastInput = lastInput;
+    this.setAudioBeat(null);
+  }
+
+  public resume(seconds: number): void {
+    // Age inactivity independently of the frozen animation and beat phases.
+    this.lastInput -= Math.max(0, seconds);
+  }
+
   private resetInteraction(): void {
     this.motion = null;
     this.cancelStroke();

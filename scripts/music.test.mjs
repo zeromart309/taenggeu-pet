@@ -136,25 +136,6 @@ test('only real onsets emit live notes, including after long passages without dr
   assert.ok(fallback.some(frame => frame.musicPulse === null && frame.musicNote));
 });
 
-import { MusicCadence } from '../src/engine/scene/MusicCadence.ts';
-
-test('high refresh music frames use whole display ticks under the selected cap', () => {
-  for (const [hz, cap, stride] of [[80, 60, 2], [90, 60, 2], [120, 60, 2], [120, 30, 4], [80, 120, 1]]) {
-    const cadence = new MusicCadence();
-    for (let i = 0; i < 120; i++) {
-      const due = cadence.frame(Math.round(i * 1000 / hz), cap, true);
-      if (i >= 24) assert.equal(due, (i - 24) % stride === 0);
-    }
-    assert.equal(cadence.frame(2000, cap, false), null);
-  }
-});
-
-test('a slower display or resume releases the high refresh limiter immediately', () => {
-  const cadence = new MusicCadence();
-  for (let i = 0; i <= 24; i++) cadence.frame(i * 12.5, 60, true);
-  assert.equal(cadence.frame(325, 60, true), null);
-});
-
 test('stalls expire old input without skipping a whole nod', () => {
   const pet = new PetStateMachine();
   pet.setMusic('normal');

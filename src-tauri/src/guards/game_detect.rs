@@ -63,6 +63,9 @@ pub fn start_fullscreen_power_watcher(
             crate::cursor::set_fullscreen_hidden(&app, hidden || reason.is_some());
 
             if reason != last_reason {
+                tauri::Manager::state::<crate::AppState>(&app)
+                    .power_save
+                    .store(reason.is_some(), Ordering::SeqCst);
                 let _ = app.emit(
                     "taeng-power-save",
                     PowerSavePayload {

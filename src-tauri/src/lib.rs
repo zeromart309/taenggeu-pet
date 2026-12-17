@@ -42,6 +42,7 @@ pub struct AppState {
     pub settings: Arc<Mutex<AppSettings>>,
     pub paused: Arc<AtomicBool>,
     fullscreen_hidden: AtomicBool,
+    power_save: AtomicBool,
     settings_window: Mutex<()>,
     settings_recovered: AtomicBool,
     tray_update_requested: AtomicBool,
@@ -530,6 +531,25 @@ pub fn apply_global_input_and_save(app: &AppHandle, enabled: bool) {
     );
 }
 
+impl AppState {
+    fn visuals_hidden(&self) -> bool {
+        self.paused.load(Ordering::SeqCst) || self.fullscreen_hidden.load(Ordering::SeqCst)
+    }
+}
+
+#[tauri::command]
+fn visual_state(state: State<'_, AppState>) -> (bool, bool, bool) {
+    (
+        state.visuals_hidden(),
+        input::input_hook::password_privacy_active(),
+        state.power_save.load(Ordering::SeqCst),
+    )
+}
+
+fn publish_visibility(app: &AppHandle) {
+    let _ = app.emit_to("main", "taeng-visibility", visual_state(app.state::<AppState>()));
+}
+
 fn reconcile_pet_visibility(app: &AppHandle, manual_hidden: bool, fullscreen_hidden: bool) -> bool {
     let Some(window) = app.get_webview_window("main") else {
         return false;
@@ -549,6 +569,7 @@ fn set_fullscreen_hidden(app: &AppHandle, hidden: bool) -> bool {
         return false;
     }
     state.fullscreen_hidden.store(hidden, Ordering::SeqCst);
+    publish_visibility(app);
     true
 }
 
@@ -564,6 +585,7 @@ fn toggle_pet_visibility(app: AppHandle) -> Result<(), String> {
             state.fullscreen_hidden.load(Ordering::SeqCst),
         ) {
             state.paused.store(manual_hidden, Ordering::SeqCst);
+            publish_visibility(&handle);
             input::input_hook::set_paused(manual_hidden);
             cursor::set_paused(&handle, manual_hidden);
             tray::sync_tray_checks(&handle);
@@ -751,6 +773,7 @@ pub fn run() {
                 settings: settings_arc.clone(),
                 paused: paused_arc.clone(),
                 fullscreen_hidden: AtomicBool::new(false),
+                power_save: AtomicBool::new(false),
                 settings_window: Mutex::new(()),
                 settings_recovered: AtomicBool::new(settings_recovered),
                 tray_update_requested: AtomicBool::new(false),
@@ -821,6 +844,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             reminders_muted,
+            visual_state,
             get_settings,
             profiles::manage_desk_profile,
             settings_recovered,

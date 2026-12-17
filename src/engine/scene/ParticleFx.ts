@@ -144,6 +144,12 @@ export class ParticleFx {
     this.wheelCooldown = .20;
   }
 
+  clear(): void {
+    this.pendingKey = undefined;
+    this.cooldown = this.keyCooldown = this.wheelCooldown = 0;
+    for (const p of this.pool) p.sprite.visible = false;
+  }
+
   hasActiveParticles(): boolean {
     return this.pendingKey !== undefined || this.pool.some(({ sprite }) => sprite.visible);
   }

@@ -362,7 +362,24 @@ async function bootstrapWorkshop(): Promise<void> {
     draftTimer = undefined;
     persist('draft', pendingDraft);
   };
-  window.addEventListener('pagehide', writeDraft);
+  const syncVisibility = () => {
+    if (document.hidden) {
+      for (const id of simTimerIds) window.clearTimeout(id);
+      simTimerIds = [];
+    }
+    scene.setPaused(document.hidden);
+  };
+  document.addEventListener('visibilitychange', syncVisibility);
+  window.addEventListener('pageshow', syncVisibility);
+  syncVisibility();
+  window.addEventListener('pagehide', event => {
+    writeDraft();
+    scene.setPaused(true);
+    if (!event.persisted) {
+      for (const id of simTimerIds) window.clearTimeout(id);
+      scene.dispose();
+    }
+  });
   const syncDirtyUi = () => {
     const dirty = appearanceFingerprint(draft) !== appearanceFingerprint(savedSnapshot);
     dirtyPill.classList.toggle('hidden', !dirty);

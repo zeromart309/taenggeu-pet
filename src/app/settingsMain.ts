@@ -309,15 +309,19 @@ function bindCursorControls(): void {
     previewStart = performance.now();
     renderPreview();
   });
-  new IntersectionObserver(([entry]) => {
+  let inView = false;
+  function schedulePreview() {
     clearInterval(previewTimer);
-    if (!entry.isIntersecting) return;
+    if (!inView || document.hidden) return;
     renderPreview();
-    previewTimer = window.setInterval(() => {
-      if (!reducedMotion.matches) renderPreview();
-    }, CURSOR_FRAME_MS);
+    if (!reducedMotion.matches) previewTimer = window.setInterval(renderPreview, CURSOR_FRAME_MS);
+  }
+  new IntersectionObserver(([entry]) => {
+    inView = entry.isIntersecting;
+    schedulePreview();
   }).observe(preview);
-  reducedMotion.addEventListener('change', renderPreview);
+  document.addEventListener('visibilitychange', schedulePreview);
+  reducedMotion.addEventListener('change', schedulePreview);
   const reset = document.createElement('button');
   reset.type = 'button';
   reset.dataset.i18n = 'cursorRestore';
@@ -895,6 +899,9 @@ async function bootstrap(): Promise<void> {
     selectElement: skin,
     onSelectPreset: applySkinPreset,
     onChangePosture: (posture) => change('posture', posture),
+  });
+  window.addEventListener('pagehide', event => {
+    if (!event.persisted) skinPreview.dispose();
   });
   onAppearanceVisibility = (visible) => skinPreview.setVisible(visible);
   renderControls.push((settings) => {

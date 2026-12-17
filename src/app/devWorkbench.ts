@@ -289,6 +289,10 @@ export function mountWorkbench(app: Preview) {
       sound.textContent = previous.soundEnabled ? '关闭音效' : '开启音效';
     }
     const t = scene.getDevTelemetry();
+    if (t.frames) {
+      const { callbacks, timers, frames, interval } = t.frames;
+      stats[0].title = `rAF ${callbacks} · timers ${timers} · step/draw ${frames} · Δ ${interval.toFixed(1)} ms`;
+    }
     const values = [t.focusMotion ?? (t.idleGesture !== 'none' ? t.idleGesture : t.state),
       t.moodOverride ?? t.expression, t.lastHitZone ? zones[t.lastHitZone] : '—',
       t.musicMode === 'off' || t.musicPaused ? '—' : String(Math.round(t.musicBpm ?? 0))];

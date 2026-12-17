@@ -16,12 +16,18 @@ export function mountAchievementFx(host: HTMLElement, translate: (key: string) =
   };
   host.append(toast);
   let timer = 0;
+  let retry: number | undefined;
+  function retryPending() {
+    clearTimeout(retry);
+    if (queue.length && !document.hidden && !quiet()) retry = window.setTimeout(show, 500);
+  }
   function dismiss(consume = true) {
     clearTimeout(timer);
     if (consume && !toast.hidden) queue.shift();
     toast.hidden = true;
     host.classList.remove('celebrating');
     toast.replaceChildren();
+    retryPending();
   }
   function defer() {
     if (toast.hidden) return;
@@ -33,7 +39,7 @@ export function mountAchievementFx(host: HTMLElement, translate: (key: string) =
     checking = true;
     const blocked = await muted().catch(() => true);
     checking = false;
-    if (blocked || quiet()) return;
+    if (blocked || quiet()) return retryPending();
     const id = queue[0];
     const badge = badgeView(id, true);
     const copy = document.createElement('span');
@@ -65,10 +71,10 @@ export function mountAchievementFx(host: HTMLElement, translate: (key: string) =
     }
     timer = window.setTimeout(dismiss, 5200);
   }
-  window.setInterval(show, 500);
   document.addEventListener('visibilitychange', show);
   return {
     defer,
+    show,
     enqueue(id: string) { queue.push(id); void show(); },
   };
 }
