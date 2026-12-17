@@ -88,16 +88,16 @@ class VerifyHybridRunTests(unittest.TestCase):
         }
         self.jobs = [
             {"name": "verify", "conclusion": "success"},
-            {"name": "test-windows", "conclusion": "success"},
-            {"name": "build-windows", "conclusion": "success"},
-            {"name": "smoke-windows-installer", "conclusion": "success"},
+            {"name": "build-windows", "conclusion": "success", "steps": [
+                {"name": "Run Windows Rust tests", "conclusion": "success"},
+                {"name": "Smoke Windows single EXE", "conclusion": "success"},
+            ]},
             {"name": "test-macos", "conclusion": "success"},
             {"name": "build-macos", "conclusion": "cancelled"},
             {"name": "validate-release", "conclusion": "skipped"},
         ]
         self.artifacts = [
             {"name": "taenggeupet-windows-x64", "expired": False},
-            {"name": "taenggeupet-windows-x64-portable", "expired": False},
         ]
 
     def test_accepts_cancelled_macos_run_with_windows_success(self):
@@ -114,29 +114,20 @@ class VerifyHybridRunTests(unittest.TestCase):
             publish_release.verify_hybrid_run(self.run_data, self.jobs, self.artifacts)
 
     def test_rejects_failed_windows_job(self):
-        self.jobs[2]["conclusion"] = "failure"
+        self.jobs[1]["conclusion"] = "failure"
         with self.assertRaisesRegex(ValueError, "build-windows"):
             publish_release.verify_hybrid_run(self.run_data, self.jobs, self.artifacts)
 
-    def test_combined_windows_job_requires_successful_test_step(self):
-        self.jobs.pop(1)
-        for result in ("skipped", "failure", "cancelled", None):
-            self.jobs[1]["steps"] = [{"name": "Run Windows Rust tests", "conclusion": result}]
-            with self.assertRaisesRegex(ValueError, "Windows Rust tests"):
-                publish_release.verify_hybrid_run(self.run_data, self.jobs, self.artifacts)
-        self.jobs[1]["steps"][0]["conclusion"] = "success"
-        publish_release.verify_hybrid_run(self.run_data, self.jobs, self.artifacts)
-
-    def test_missing_or_failed_legacy_test_blocks_release(self):
-        self.jobs[1]["conclusion"] = "failure"
-        with self.assertRaisesRegex(ValueError, "Windows Rust tests"):
-            publish_release.verify_hybrid_run(self.run_data, self.jobs, self.artifacts)
-        self.jobs.pop(1)
-        with self.assertRaisesRegex(ValueError, "Windows Rust tests"):
-            publish_release.verify_hybrid_run(self.run_data, self.jobs, self.artifacts)
+    def test_requires_successful_windows_steps(self):
+        for step in self.jobs[1]["steps"]:
+            for result in ("skipped", "failure", "cancelled", None):
+                step["conclusion"] = result
+                with self.assertRaisesRegex(ValueError, step["name"]):
+                    publish_release.verify_hybrid_run(self.run_data, self.jobs, self.artifacts)
+            step["conclusion"] = "success"
 
     def test_rejects_expired_windows_artifact(self):
-        self.artifacts[1]["expired"] = True
+        self.artifacts[0]["expired"] = True
         with self.assertRaisesRegex(ValueError, "expired"):
             publish_release.verify_hybrid_run(self.run_data, self.jobs, self.artifacts)
 
@@ -200,6 +191,20 @@ class ParallelPublicationTests(unittest.TestCase):
     def test_history_failure_propagates(self, run, download):
         with self.assertRaises(TimeoutError):
             publish_release.prepare_site(self.project, {"v0.1.0": {}}, self.tag, True)
+
+    def test_rejects_mismatched_windows_sidecars(self):
+        manifest = json.dumps({"assets": []})
+        (self.bundle / "latest.json").write_text(manifest)
+        for suffix in (".sig", ".sha256"):
+            sidecar = self.bundle / f"TaenggeuPet-0.7.0-windows-x64.exe{suffix}"
+            sidecar.write_text("expected")
+            def fetch(url, path):
+                path.write_text({"download.html": f">{self.tag}<", "latest.json": manifest,
+                                 sidecar.name: "tampered"}[path.name])
+            with mock.patch.object(publish_release, "fetch", side_effect=fetch):
+                with self.assertRaisesRegex(ValueError, "download verification failed"):
+                    publish_release.verify_site("https://example.org", self.bundle, self.project)
+            sidecar.unlink()
 
     def test_parallel_site_checks_propagate_bad_checksum(self):
         manifest = {"assets": [{"name": "asset", "size": 1, "sha256": "bad"}]}
@@ -312,13 +317,10 @@ class SourceVersionAndPrereqTests(unittest.TestCase):
                     dest = Path(command[command.index("-D") + 1])
                     dest.mkdir(parents=True, exist_ok=True)
                     if name == "taenggeupet-windows-x64":
-                        exe = dest / f"{prefix}-x64-setup.exe"
+                        exe = dest / f"{prefix}-windows-x64.exe"
                         exe.write_bytes(b"exe-content")
                         (dest / f"{exe.name}.sha256").write_text(f"{publish_release.digest(exe)}  {exe.name}\n")
-                    elif name == "taenggeupet-windows-x64-portable":
-                        zip_file = dest / f"{prefix}-windows-x64-portable.zip"
-                        zip_file.write_bytes(b"zip-content")
-                        (dest / f"{zip_file.name}.sha256").write_text(f"{publish_release.digest(zip_file)}  {zip_file.name}\n")
+                        (dest / f"{exe.name}.sig").write_text("c2ln")
                     return mock.MagicMock(returncode=0)
                 return publish_release.subprocess.run(command, check=True, timeout=timeout, **options)
 
@@ -331,8 +333,12 @@ class SourceVersionAndPrereqTests(unittest.TestCase):
 
             data = json.loads(manifest.read_text(encoding="utf-8"))
             self.assertEqual(data["version"], version)
-            self.assertEqual(len(data["assets"]), 4)
-            self.assertEqual(sorted(data["platforms"].keys()), ["darwin-aarch64", "darwin-x86_64"])
+            self.assertEqual(len(data["assets"]), 3)
+            self.assertEqual(sorted(data["platforms"].keys()), ["darwin-aarch64", "darwin-x86_64", "windows-x86_64"])
+            windows = next(asset for asset in data["assets"] if asset["platform"] == "windows")
+            self.assertEqual(data["platforms"]["windows-x86_64"], {
+                "url": windows["browser_download_url"], "signature": "c2ln", "sha256": windows["sha256"],
+            })
 
 
 if __name__ == "__main__":

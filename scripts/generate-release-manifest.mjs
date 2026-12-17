@@ -68,7 +68,7 @@ function downloadUrl(base, name) {
 
 function platformFor(name) {
   if (/\.(dmg|app\.tar\.gz)$/i.test(name)) return "macos";
-  if (/(?:-setup|-windows-x64)\.exe$|-windows-x64-portable\.zip$/i.test(name)) return "windows";
+  if (/-windows-x64\.exe$/i.test(name)) return "windows";
 }
 
 function* installers(directory) {
@@ -114,8 +114,7 @@ async function generate(args) {
   const proxyInstallers = new Set([
     `${proxyPrefix}macos-universal.dmg`,
     `${proxyPrefix}macos-universal.app.tar.gz`,
-    `${proxyPrefix}x64-setup.exe`,
-    `${proxyPrefix}windows-x64-portable.zip`,
+    `${proxyPrefix}windows-x64.exe`,
   ]);
   if (!options.has("--base-url")) {
     console.warn("No --base-url supplied. Relative links work on the website only. Supply an HTTPS base URL for desktop updates.");
@@ -129,6 +128,9 @@ async function generate(args) {
   const paths = new Map();
   for (const path of installers(options.get("--dir") ?? "release-assets")) {
     const name = basename(path);
+    if (platformFor(name) === "windows" && name !== `${proxyPrefix}windows-x64.exe`) {
+      throw new Error(`Unexpected Windows executable: ${name}`);
+    }
     if (usesPagesProxy && (!proxyInstallers.has(name) || name.length > 128)) {
       throw new Error(`Invalid installer for the Pages download route: ${name}. See docs/RELEASE.md for expected names.`);
     }
@@ -163,6 +165,14 @@ async function generate(args) {
     }
     const update = { url: archive.browser_download_url, signature };
     platforms = { "darwin-aarch64": update, "darwin-x86_64": update };
+  }
+  const exe = assets.find(({ name }) => name === `${proxyPrefix}windows-x64.exe`);
+  if (exe) {
+    if (!options.has("--base-url")) throw new Error("Windows updates require an absolute download base URL");
+    const signature = readFileSync(`${paths.get(exe.name.toLowerCase())}.sig`, "utf8").trim();
+    if (!signature) throw new Error("Missing Windows update signature");
+    platforms ??= {};
+    platforms["windows-x86_64"] = { url: exe.browser_download_url, signature, sha256: exe.sha256 };
   }
   const manifest = {
     version, releaseUrl, notes: notes || notesZh || notesEn || "", notesZh, notesEn, platforms,

@@ -17,7 +17,7 @@ TaenggeuPet 从 `v0.1.0` 开始独立编号和分发。旧 `taenggeu`、`taengge
    git push origin refs/tags/v0.3.4
    ```
 
-3. 等构建、Windows 和 macOS 测试、Windows 安装冒烟及发布校验通过。记录 Actions run ID。失败时在 Actions 重跑原运行，或从同一 tag 手动触发；试包仍可从分支手动运行。
+3. 等构建、Windows 和 macOS 测试、Windows 单文件冒烟及发布校验通过。记录 Actions run ID。失败时在 Actions 重跑原运行，或从同一 tag 手动触发；试包仍可从分支手动运行。
 4. 使用 Python 3.11+、Node、pnpm 和已登录的 `gh` 与 Wrangler 执行发布。命令核对远端 tag 指向，下载对应运行的 `taenggeupet-verified-release`，验签，使用该提交构建官网，保留历次安装包，部署 Pages 预览并验证下载。
 
    ```sh
@@ -40,7 +40,7 @@ python3 scripts/publish-release.py v0.6.0 <run-id> --mode preview --dry-run --ca
 
 ### 混合发布（本机 macOS + CI Windows）
 
-当 GitHub Hosted `macos-15` runner 容量不足导致 `build-macos` 长期排队或被取消，但同一次 `release.yml` 运行中的 Windows 任务（`verify`、`build-windows`、`smoke-windows-installer`，另须通过构建内的 `Run Windows Rust tests` 步骤或旧版独立 `test-windows` 作业）已全部成功时，可使用混合发布路径：从该 CI run 拉取 Windows 产物，在本机完成 macOS Universal 构建与签名并合并校验。默认全 CI 模式行为不变，仍要求 `taenggeupet-verified-release`。
+当 GitHub Hosted `macos-15` runner 容量不足导致 `build-macos` 长期排队或被取消，但同一次 `release.yml` 运行中的 Windows 任务（`verify`、`build-windows`，含 `Run Windows Rust tests` 与 `Smoke Windows single EXE` 两个步骤）已全部成功时，可使用混合发布路径：从该 CI run 拉取 Windows 产物，在本机完成 macOS Universal 构建与签名并合并校验。默认全 CI 模式行为不变，仍要求 `taenggeupet-verified-release`。
 
 #### 本机环境与签名变量
 
@@ -117,8 +117,8 @@ python3 scripts/publish-release.py v0.6.0 <run-id> --mode preview --dry-run --ca
 - Mac mini 的 `CARGO_TARGET_DIR` 固定为 `$HOME/Library/Caches/taenggeu-pet-release-target`，pnpm store 固定为 `$HOME/Library/Caches/taenggeu-pet-pnpm`。同一用户的按需 Runner 可跨 checkout 复用缓存。只给可信发布任务使用，同一缓存目录同一时间只运行一个发布 Runner。首次运行、切换 Rust 工具链或修改编译参数后可能需要重新编译。
 - 自托管模式并行安装依赖和运行 Rust 测试，两者都成功后才构建 Universal。签名后并行生成 DMG 和更新归档，逐个复验。云端保留独立 Mac 测试作业。两端均由 Tauri 的 `beforeBuildCommand` 执行一次 `pnpm build`。
 - Rust 发布配置保留 `opt-level = "z"` 和 `strip = true`，采用 8 个 codegen units，关闭跨 crate ThinLTO。CI 测试保留调试断言，关闭调试符号以减小缓存。比较不同配置时应记录相同架构下的可执行文件和压缩包大小。
-- Windows 在同一作业中先测再打包，减少一次虚拟机启动和缓存恢复。debug 与 release 仍需分别编译，冷缓存下串行执行可能更慢。安装冒烟保留独立干净的 Runner。只有正式双端运行且全部必需检查通过才生成已验证产物。
-- 发布脚本输出 `[timing]` 分段和总耗时。混合模式同时拉取两份 Windows 产物并准备 Mac 包。官网构建期间并发回读历史版本（最多两个版本，每版四个附件），每次 Pages 校验同时回读清单、下载页和四个安装包。并行阶段的时间有重叠，请以 `total` 为准。
+- Windows 在同一作业中先测再打包，减少一次虚拟机启动和缓存恢复。debug 与 release 仍需分别编译，冷缓存下串行执行可能更慢。普通账户在同一台临时 Runner 上执行测试、构建与冒烟。只有正式双端运行且全部必需检查通过才生成已验证产物。
+- 发布脚本输出 `[timing]` 分段和总耗时。混合模式同时拉取一份 Windows 产物并准备 Mac 包。官网构建期间并发回读历史版本（最多两个版本，每版四个附件），每次 Pages 校验同时回读清单、下载页、三个下载文件及 Windows 签名和摘要。并行阶段的时间有重叠，请以 `total` 为准。
 - Pages 预览通过且生产清单未变化后，四线程计算草稿附件 SHA-256，使用一次 `gh release upload` 并发补齐缺失项（整批超时 300 秒）。重新读取草稿 ID 和全部摘要，通过后才公开发布。公开下载校验和生产清单复核通过后才部署正式 Pages，随后复验线上内容。
 
 ### 云端 macOS 构建计时
@@ -144,42 +144,57 @@ APPLE_SIGNING_IDENTITY='-' pnpm tauri build --target universal-apple-darwin --bu
 
 mkdir -p release-assets
 bundle=src-tauri/target/universal-apple-darwin/release/bundle
-prefix=TaenggeuPet-0.1.0-macos-universal
+version=$(node -p "require('./package.json').version")
+prefix=TaenggeuPet-$version-macos-universal
 cp "$bundle"/dmg/*.dmg "release-assets/$prefix.dmg"
 COPYFILE_DISABLE=1 tar -czf "release-assets/$prefix.app.tar.gz" -C "$bundle/macos" TaenggeuPet.app
+pnpm tauri signer sign --app-version "$version" "release-assets/$prefix.app.tar.gz"
+(cd release-assets && shasum -a 256 "$prefix.dmg" > "$prefix.dmg.sha256" && shasum -a 256 "$prefix.app.tar.gz" > "$prefix.app.tar.gz.sha256")
 ```
 
 Tauri 将 `.app` 和 `.dmg` 分别写入 `src-tauri/target/[target/]release/bundle/macos/` 和 `bundle/dmg/`。上面的 `tar` 命令从 `.app` 生成更新页使用的归档，并保存到 `release-assets/`。归档应保留顶层 `TaenggeuPet.app`。
 
-在 Windows x64（含 Rust MSVC 工具链）运行以下命令。收集 `src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*-setup.exe`，重命名为 `TaenggeuPet-0.1.0-x64-setup.exe` 并汇总到同一暂存目录。
+### Windows x64 单文件（v0.7.0 起）
+
+将 EXE 放在普通用户可写的文件夹直接运行，需要 WebView2 Evergreen。旧 NSIS 和 ZIP 只保留历史下载，不做安装器迁移。旧用户退出托盘后从官网下载新版单文件。
+
+正式构建在 `release.yml` 的 `build-windows` 作业执行。编译时传入 `TAENGGEU_UPDATER_PUBLIC_KEY`，仅签名步骤读取 Tauri 私钥和密码。使用 x64 MSVC 工具链，收集未打包的应用本体。签名覆盖最终文件和受信版本号，供应用内更新验签，不提供 Authenticode 发布者认证。
 
 ```powershell
-pnpm tauri build --target x86_64-pc-windows-msvc --bundles nsis
+$version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+pnpm tauri build --no-bundle -- --locked
+$exe = "release-assets/TaenggeuPet-$version-windows-x64.exe"
+Copy-Item src-tauri/target/release/TaenggeuPet.exe $exe
+pnpm tauri signer sign --app-version $version $exe
+"$((Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant())  $(Split-Path $exe -Leaf)" | Set-Content "$exe.sha256" -Encoding ascii
+node scripts/verify-release-artifacts.mjs --windows-only --version $version --dir release-assets
 ```
 
-从 v0.2.0 起，CI 也将同一次编译生成的 Windows 应用打包为 `TaenggeuPet-<版本>-windows-x64-portable.zip`，附运行说明和 SHA-256。便携版需要已有 WebView2 Evergreen，使用当前用户的应用数据，升级时手动下载新版。
+上述校验使用仅含 EXE、`.exe.sig` 和 `.exe.sha256` 的目录。双端汇总后，`taenggeupet-verified-release` 含三个下载文件、三份摘要、两份签名和双语清单。
 
-GitHub Actions 的安装包工作流默认启用 `release_candidate`。正式候选构建要求固定 macOS 签名证书和 Tauri 更新密钥。Windows 冒烟任务下载同次构建的 NSIS 包及哈希固定的 v0.1.0 包，在一次性 runner 上验证静默安装、保留旧安装路径的升级和卸载。双平台构建通过后，`taenggeupet-verified-release` 包含四个经过校验的产物、校验文件、macOS 更新签名和双语 `latest.json`，供后续发布。开发试包可关闭 `release_candidate` 并留空 `release_tag`。交互式 UAC、权限保留和正常用户启动仍需实际环境验收。
+开发验证单独运行 `gh workflow run windows-validation.yml --ref <分支>`。此入口仅手动触发，使用临时密钥和只读仓库权限，不读取正式签名 Secrets，不上传产物或部署。普通账户在可写目录中运行独立 GUI 和原生更新测试，详见[验收说明](updater-install.md)。本地可运行 `node scripts/test-windows-release.mjs` 检查签名、篡改拒绝和历史代理路由。
 
 ## 2. 生成更新清单
 
 ```sh
+version=$(node -p "require('./package.json').version")
 node scripts/generate-release-manifest.mjs \
-  --version 0.1.0 --dir release-assets \
-  --out release-assets/latest.json \
-  --base-url 'https://taenggeu-pet.pages.dev/releases/v0.1.0/' \
+  --version "$version" --dir release-assets --out release-assets/latest.json \
+  --base-url "https://taenggeu-pet.pages.dev/releases/v$version/" \
+  --macos-signature-file "release-assets/TaenggeuPet-$version-macos-universal.app.tar.gz.sig" \
   --release-url 'https://taenggeu-pet.pages.dev/download' \
-  --notes 'TaenggeuPet 首个独立版本' --write-checksums
+  --notes-zh-file "docs/releases/v$version.zh-CN.md" --notes-en-file "docs/releases/v$version.en.md"
+node scripts/verify-release-artifacts.mjs --version "$version" --dir release-assets --manifest release-assets/latest.json
 ```
 
-默认输出到 `site/public/releases/latest.json`。清单记录版本、发布时间和每个安装包的 HTTPS 地址、字节大小与 SHA-256。Pages 下载代理要求安装包采用上一节的文件名，并与清单版本一致。长版更新说明可用 `--notes-file` 读取 UTF-8 文本。省略 `--base-url` 会生成网站可用的相对链接，桌面更新需要上面这种绝对 HTTPS 地址。使用自定义 R2 下载域名时，可以传版本目录前缀，例如 `https://downloads.example.com/v0.1.0/`，并将对象上传到对应路径。
+默认输出到 `site/public/releases/latest.json`。清单记录版本、发布时间和每个安装包的 HTTPS 地址、字节大小与 SHA-256。Pages 下载代理要求安装包采用上一节的文件名，并与清单版本一致。长版更新说明可用 `--notes-file` 读取 UTF-8 文本。包含 Windows EXE 时必须提供绝对 HTTPS 地址。生成器读取同目录的 `.exe.sig`，写入 `platforms.windows-x86_64` 的 `url`、`signature` 和 `sha256`。使用自定义 R2 下载域名时，可以传版本目录前缀，例如 `https://downloads.example.com/v0.1.0/`，并将对象上传到对应路径。
 
 v0.2.0 起用 `--notes-zh-file` 和 `--notes-en-file` 提供中英文更新日志。macOS 应用内更新还需在私有构建仓设置 `TAENGGEU_UPDATER_PUBLIC_KEY` 变量，以及对应的 `TAURI_SIGNING_PRIVATE_KEY` 和 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` Secrets。将最终 Universal 更新归档对应的 `.sig` 传给 `--macos-signature-file`，清单会用同一个已签名归档服务 Apple Silicon 与 Intel。
 
 ## 3. 发布 Pages
 
-1. 备齐 macOS DMG、macOS 更新归档和 Windows x64 NSIS 包。Pages 静态资源单文件上限为 25 MiB。[Pages 限额](https://developers.cloudflare.com/pages/platform/limits/)
-2. 运行 `pnpm build:site`。把三份安装包和各自的 `.sha256` 文件复制到 `dist-site/releases/v0.1.0/`，把暂存清单复制到 `dist-site/releases/latest.json`。从 `site/` 用 Wrangler Direct Upload 部署预览分支，按相同路径从预览域名下载文件，核对实际大小和 SHA-256。[部署 Pages Functions](https://developers.cloudflare.com/pages/functions/get-started/)
+1. 备齐 macOS DMG、macOS 更新归档和 Windows x64 单文件 EXE。Pages 静态资源单文件上限为 25 MiB。[Pages 限额](https://developers.cloudflare.com/pages/platform/limits/)
+2. 运行 `pnpm build:site`。把三份下载文件、各自的 `.sha256` 和两份 `.sig` 复制到 `dist-site/releases/v<版本>/`，把暂存清单复制到 `dist-site/releases/latest.json`。从 `site/` 用 Wrangler Direct Upload 部署预览分支，按相同路径从预览域名下载文件，核对实际大小和 SHA-256。[部署 Pages Functions](https://developers.cloudflare.com/pages/functions/get-started/)
 3. 从 `site/` 运行 `npx wrangler pages deploy ../dist-site --project-name taenggeu-pet --branch main` 发布。复核正式下载页、更新清单和三个下载链接。在泰蛋设置的「系统」用较低版本验证安装包选择及下载校验，用同版验证已是最新版本的提示。
 4. 保留首发文件和清单。以后每次重建官网，都把这些已发布的静态安装包重新加入 `dist-site/releases/v0.1.0/`，以保留旧版下载地址。清单切换到 GitHub Release 前，每次部署都带上当前已发布清单。
 
@@ -198,6 +213,6 @@ v0.2.0 起用 `--notes-zh-file` 和 `--notes-en-file` 提供中英文更新日�
 - 使用浏览器从生产下载页重新下载 DMG，在干净的 macOS 测试账户中拖入「应用程序」再启动。分别验证 Apple Silicon 和 Intel，检查归档解压后能启动。
 - 首发采用 ad-hoc 签名，下载后可能出现 Gatekeeper 提示。记录实际提示和 macOS 版本。在确认来源和 SHA-256 后，按 Apple 文档测试「系统设置 → 隐私与安全性 → 仍要打开」的单个应用例外。[Apple Gatekeeper 指引](https://support.apple.com/en-us/102445)
 - 先测试拒绝权限时的行为，再在「隐私与安全性」授权辅助功能与输入监控并重新启动应用。验证键鼠反馈、隐私态和设置中的更新入口。替换 ad-hoc 签名的构建后复测权限，必要时移除旧授权并重新添加。
-- 在干净的 Windows x64 环境运行 NSIS，验证首次安装、覆盖安装与卸载，并记录 Windows 安全提示。
+- 在干净的 Windows x64 普通账户下只下载 EXE，验证直接启动、更新、失败回滚和数据保留，记录 Windows 安全提示。
 
 发布失败时可在 Pages 回滚到前一部署，并保留其清单所引用的安装包。

@@ -25,11 +25,8 @@ interface Release {
 const installers = [
   { id: 'macos-dmg', suffix: '-macos-universal.dmg', label: 'dmg', pending: 'dmgPending' },
   { id: 'macos-tar', suffix: '-macos-universal.app.tar.gz', label: 'tar', pending: 'tarPending' },
-  { id: 'windows-exe', suffix: '-x64-setup.exe', label: 'exe', pending: 'exePending' },
+  { id: 'windows-exe', suffix: '-windows-x64.exe', label: 'singleExe', pending: 'exePending' },
 ];
-const portableInstaller = {
-  id: 'windows-portable', suffix: '-windows-x64-portable.zip', label: 'portable', pending: 'exePending',
-};
 const platform = desktopPlatform();
 if (platform === 'windows') element('platforms').prepend(element('windows'));
 let loadedRelease: { release: Release; unavailable: boolean } | undefined;
@@ -168,11 +165,20 @@ function renderRelease(release: Release, unavailable = false) {
     : t(unavailable ? 'releaseUnavailable' : 'loadingRelease');
   element('checksums').replaceChildren();
   for (const installer of installers) {
-    renderAsset(installer, assets.find(({ name }) => name.toLowerCase().endsWith(installer.suffix)));
+    const asset = assets.find(({ name }) => name.toLowerCase().endsWith(installer.suffix));
+    if (installer.id === 'windows-exe') {
+      element('windows-help').hidden = !asset;
+      if (!asset) {
+        const legacy = assets.find(({ name }) => /-x64-setup\.exe$/i.test(name));
+        const zip = assets.find(({ name }) => /-windows-x64-portable\.zip$/i.test(name));
+        if (legacy || zip) {
+          renderAsset({ ...installer, label: legacy ? 'exe' : 'portable' }, legacy ?? zip);
+          continue;
+        }
+      }
+    }
+    renderAsset(installer, asset);
   }
-  const portable = assets.find(({ name }) => name.toLowerCase().endsWith(portableInstaller.suffix));
-  element(portableInstaller.id).hidden = !portable;
-  if (portable) renderAsset(portableInstaller, portable);
   renderMirrors(release, assets);
 
 }
