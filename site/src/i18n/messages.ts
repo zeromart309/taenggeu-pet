@@ -159,7 +159,7 @@ const messages = {
     "テングのダウンロード",
   ],
   downloadDescription: [
-    "下载 TaenggeuPet macOS 与 Windows 安装包，查看首次启动和校验说明。",
+    "下载 TaenggeuPet macOS 与 Windows 应用，查看首次启动和校验说明。",
     "Download TaenggeuPet for macOS and Windows and find setup and verification instructions.",
     "macOS 및 Windows용 TaenggeuPet을 다운로드하고 최초 실행 및 검증 방법을 확인하세요.",
     "macOS 版と Windows 版のダウンロード、初回起動と検証の手順をご覧いただけます。",
@@ -403,6 +403,13 @@ const messages = {
     "Archive coming soon",
     "압축 파일 제공 예정",
     "アーカイブは近日公開予定",
+  ],
+  singleExe: ["单文件 EXE", "Standalone EXE", "단일 EXE", "単体 EXE"],
+  windowsHelp: [
+    "将 EXE 保存到可写文件夹，直接双击运行。需要 WebView2 Evergreen 运行时。",
+    "Save the EXE in a writable folder and double-click to run. Requires WebView2 Evergreen Runtime.",
+    "쓰기 가능한 폴더에 EXE를 저장하고 두 번 클릭하세요. WebView2 Evergreen 런타임이 필요합니다.",
+    "書き込み可能なフォルダーに EXE を保存し、ダブルクリックで起動します。WebView2 Evergreen ランタイムが必要です。",
   ],
   portable: [
     "Windows x64 免安装版 · 需要 WebView2",

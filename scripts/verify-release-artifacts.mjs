@@ -3,7 +3,7 @@ import { createReadStream, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 
-const usage = "Usage: node scripts/verify-release-artifacts.mjs --version X --dir ROOT [--public-key VALUE] [--manifest FILE]";
+const usage = "Usage: node scripts/verify-release-artifacts.mjs --version X --dir ROOT [--windows-only] [--public-key VALUE] [--manifest FILE]";
 
 function decodeBase64(value, label, size) {
   const bytes = Buffer.from(value, "base64");
@@ -36,7 +36,7 @@ function publicKeyFrom(value) {
   return { key: createPublicKey({ key: der, format: "der", type: "spki" }), id: bytes.subarray(2, 10) };
 }
 
-function verifySignature(value, publicKey, digest, version) {
+function verifySignature(value, publicKey, digest, version, windowsName) {
   const decoded = decodeBase64(value, "Tauri signature");
   const lines = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(decoded).trimEnd().split(/\r?\n/);
   const prefix = "trusted comment: ";
@@ -53,10 +53,24 @@ function verifySignature(value, publicKey, digest, version) {
   if (!verify(null, Buffer.concat([signature, Buffer.from(comment)]), publicKey.key, global)) {
     throw new Error("Invalid Minisign trusted comment signature");
   }
+  if (windowsName && comment.split("\t").slice(1).join("\t") !== `file:${windowsName}\tversion:${version}`) {
+    throw new Error("Windows signature must bind the release filename and version");
+  }
   const versions = comment.split("\t").filter((field) => field.startsWith("version:"));
   if (versions.length !== 1 || versions[0] !== `version:${version}`) {
     throw new Error(`Minisign trusted comment must specify version:${version}`);
   }
+}
+
+function verifyWindowsExecutable(path, key) {
+  const bytes = readFileSync(path);
+  const offset = bytes.length >= 64 ? bytes.readUInt32LE(60) : 0;
+  if (!bytes.subarray(0, 2).equals(Buffer.from("MZ")) || offset + 26 > bytes.length
+      || bytes.readUInt32LE(offset) !== 0x4550 || bytes.readUInt16LE(offset + 4) !== 0x8664
+      || (bytes.readUInt16LE(offset + 22) & 0x2002) !== 2 || bytes.readUInt16LE(offset + 24) !== 0x20b) {
+    throw new Error("Expected an x64 PE executable");
+  }
+  if (!bytes.includes(key.trim())) throw new Error("Windows executable does not contain the configured updater public key");
 }
 
 function* releaseFiles(directory) {
@@ -84,7 +98,7 @@ async function measure(path, needsSignature) {
   return { size, sha256: sha256.digest("hex"), digest: blake2b?.digest() };
 }
 
-function verifyManifest(path, version, assets, archive, signature) {
+function verifyManifest(path, version, assets, archive, exe) {
   const manifest = JSON.parse(readFileSync(path, "utf8"));
   if (manifest?.version !== version) throw new Error(`Manifest version must be ${version}`);
   if (!Array.isArray(manifest.assets) || manifest.assets.length !== assets.size) {
@@ -110,14 +124,20 @@ function verifyManifest(path, version, assets, archive, signature) {
     urls.set(asset.name, url);
   }
   const platforms = manifest.platforms;
-  if (!platforms || Object.keys(platforms).length !== 2) {
-    throw new Error("Manifest must contain exactly two macOS updater platforms");
+  const windowsOnly = !assets.has(archive);
+  if (!platforms || Object.keys(platforms).length !== (windowsOnly ? 1 : 3)) {
+    throw new Error("Unexpected updater platform count");
   }
-  for (const platform of ["darwin-aarch64", "darwin-x86_64"]) {
+  for (const platform of windowsOnly ? [] : ["darwin-aarch64", "darwin-x86_64"]) {
     const update = platforms[platform];
-    if (update?.url !== urls.get(archive) || update.signature !== signature) {
+    if (update?.url !== urls.get(archive) || update.signature !== assets.get(archive).signature) {
       throw new Error(`Manifest updater URL or signature mismatch for ${platform}`);
     }
+  }
+  const windows = platforms["windows-x86_64"];
+  if (windows?.url !== urls.get(exe) || windows.signature !== assets.get(exe).signature
+      || windows.sha256 !== assets.get(exe).sha256) {
+    throw new Error("Manifest Windows URL, signature or SHA-256 mismatch");
   }
 }
 
@@ -128,6 +148,7 @@ async function main() {
       dir: { type: "string" },
       "public-key": { type: "string" },
       manifest: { type: "string" },
+      "windows-only": { type: "boolean" },
       help: { type: "boolean" },
     },
   });
@@ -145,13 +166,18 @@ async function main() {
 
   const prefix = `TaenggeuPet-${version}-`;
   const archive = `${prefix}macos-universal.app.tar.gz`;
-  const assets = new Map([
-    [archive, { platform: "macos" }],
-    [`${prefix}macos-universal.dmg`, { platform: "macos" }],
-    [`${prefix}x64-setup.exe`, { platform: "windows" }],
-    [`${prefix}windows-x64-portable.zip`, { platform: "windows" }],
-  ]);
-  const required = new Set([...assets.keys(), ...Array.from(assets.keys(), (name) => `${name}.sha256`), `${archive}.sig`]);
+  const exe = `${prefix}windows-x64.exe`;
+  const assets = new Map([[exe, { platform: "windows" }]]);
+  if (!values["windows-only"]) {
+    assets.set(archive, { platform: "macos" });
+    assets.set(`${prefix}macos-universal.dmg`, { platform: "macos" });
+  }
+  const required = new Set();
+  for (const name of assets.keys()) {
+    required.add(name);
+    required.add(`${name}.sha256`);
+    if (name === archive || name === exe) required.add(`${name}.sig`);
+  }
   const files = new Map();
   for (const [name, path] of releaseFiles(values.dir)) {
     if (!required.has(name)) throw new Error(`Unexpected release file: ${name}`);
@@ -163,10 +189,9 @@ async function main() {
   }
 
   const publicKey = publicKeyFrom(key);
-  const signature = readFileSync(files.get(`${archive}.sig`), "utf8").trim();
   for (const [name, asset] of assets) {
     const path = files.get(name);
-    const { size, sha256, digest } = await measure(path, name === archive);
+    const { size, sha256, digest } = await measure(path, name === archive || name === exe);
     if (!size) throw new Error(`Empty release asset: ${name}`);
     const checksumPath = `${path}.sha256`;
     if (files.get(`${name}.sha256`) !== checksumPath) throw new Error(`SHA-256 sidecar must accompany ${name}`);
@@ -174,14 +199,16 @@ async function main() {
     if (!checksum || checksum[2] !== name || checksum[1].toLowerCase() !== sha256) {
       throw new Error(`SHA-256 sidecar mismatch for ${name}`);
     }
-    if (name === archive) {
-      if (files.get(`${archive}.sig`) !== `${path}.sig`) throw new Error(`Signature must accompany ${archive}`);
-      verifySignature(signature, publicKey, digest, version);
+    if (digest) {
+      if (files.get(`${name}.sig`) !== `${path}.sig`) throw new Error(`Signature must accompany ${name}`);
+      asset.signature = readFileSync(`${path}.sig`, "utf8").trim();
+      verifySignature(asset.signature, publicKey, digest, version, name === exe ? exe : undefined);
+      if (name === exe) verifyWindowsExecutable(path, key);
     }
     Object.assign(asset, { size, sha256 });
   }
 
-  if (values.manifest !== undefined) verifyManifest(values.manifest, version, assets, archive, signature);
+  if (values.manifest !== undefined) verifyManifest(values.manifest, version, assets, archive, exe);
   console.log(`Verified ${assets.size} release assets for ${version}${values.manifest ? " and their manifest" : ""}.`);
 }
 

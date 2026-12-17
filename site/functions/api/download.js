@@ -1,10 +1,10 @@
 const installerSuffixes = {
-  'macos-dmg': 'macos-universal.dmg',
-  'macos-tar': 'macos-universal.app.tar.gz',
-  'windows-exe': 'x64-setup.exe',
-  'windows-portable': 'windows-x64-portable.zip',
+  'macos-dmg': ['macos-universal.dmg'],
+  'macos-tar': ['macos-universal.app.tar.gz'],
+  'windows-exe': ['windows-x64.exe', 'x64-setup.exe'],
+  'windows-portable': ['windows-x64-portable.zip'],
 };
-const installerName = /^TaenggeuPet-\d+\.\d+\.\d+(?:-[\da-z-]+(?:\.[\da-z-]+)*)?-(macos-universal\.dmg|macos-universal\.app\.tar\.gz|x64-setup\.exe|windows-x64-portable\.zip)$/i;
+const installerName = /^TaenggeuPet-\d+\.\d+\.\d+(?:-[\da-z-]+(?:\.[\da-z-]+)*)?-(macos-universal\.dmg|macos-universal\.app\.tar\.gz|windows-x64\.exe|x64-setup\.exe|windows-x64-portable\.zip)$/i;
 
 function error(message, status) {
   return Response.json({ error: message }, {
@@ -19,7 +19,7 @@ export async function onRequestGet({ request, env }) {
   const platform = params.get('platform');
   const suffix = installerName.exec(file)?.[1].toLowerCase();
   if (file.length > 128 || /[^\w.-]/.test(file) || !suffix ||
-    (platform !== null && installerSuffixes[platform] !== suffix) ||
+    (platform !== null && (!Object.hasOwn(installerSuffixes, platform) || !installerSuffixes[platform].includes(suffix))) ||
     params.getAll('file').length !== 1 || params.getAll('platform').length > 1) {
     return error('Invalid installer filename or platform', 400);
   }

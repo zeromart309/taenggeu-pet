@@ -24,11 +24,9 @@ TAG = re.compile(r"v(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)")
 HYBRID_REQUIRED_WINDOWS_JOBS = (
     "verify",
     "build-windows",
-    "smoke-windows-installer",
 )
 HYBRID_WINDOWS_ARTIFACTS = (
     "taenggeupet-windows-x64",
-    "taenggeupet-windows-x64-portable",
 )
 MACOS_TARGETS = ("aarch64-apple-darwin", "x86_64-apple-darwin")
 
@@ -168,6 +166,9 @@ def verify_site(base, bundle, scratch):
             raise ValueError(f"{base}: download page version differs from CI.")
 
     entries = json.loads(manifest.read_bytes())["assets"]
+    for sidecar in bundle.glob("*-windows-x64.exe.*"):
+        if sidecar.suffix in {".sha256", ".sig"}:
+            entries.append({"name": sidecar.name, "size": sidecar.stat().st_size, "sha256": digest(sidecar)})
 
     def verify(entry):
         name = entry["name"]  # Already validated by verify-release-artifacts.mjs.
@@ -251,14 +252,10 @@ def verify_hybrid_run(run_data, jobs, artifacts):
             conclusion = job.get("conclusion") if job else "missing"
             raise ValueError(f"Hybrid release requires CI job '{name}' to succeed (got: {conclusion}).")
 
-    # Older runs reported a separate job. Never accept a skipped or absent test.
-    if "test-windows" in jobs_by_name:
-        tested = jobs_by_name["test-windows"].get("conclusion") == "success"
-    else:
-        tested = any(step.get("name") == "Run Windows Rust tests" and step.get("conclusion") == "success"
-                     for step in jobs_by_name["build-windows"].get("steps", []))
-    if not tested:
-        raise ValueError("Hybrid release requires successful Windows Rust tests.")
+    for required in ("Run Windows Rust tests", "Smoke Windows single EXE"):
+        if not any(step.get("name") == required and step.get("conclusion") == "success"
+                   for step in jobs_by_name["build-windows"].get("steps", [])):
+            raise ValueError(f"Hybrid release requires successful step: {required}.")
 
     artifacts_by_name = {item["name"]: item for item in artifacts}
     for name in HYBRID_WINDOWS_ARTIFACTS:
