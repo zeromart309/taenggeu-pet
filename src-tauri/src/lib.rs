@@ -790,6 +790,7 @@ pub fn run() {
             settings_recovered,
             usage::get_usage,
             usage::reward_state,
+            usage::complete_focus,
             usage::update_collection,
             guards::music::get_music_playing,
             guards::music::control_media,

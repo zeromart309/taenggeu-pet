@@ -1,3 +1,4 @@
+import { mountAchievementFx } from './achievementFx';
 import { actionLabel, mountFocusPet } from './focusPet';
 import { actions as focusActions, type Action } from '../state/focus';
 import { copy } from './focusCopy';
@@ -319,12 +320,18 @@ async function bootstrap(): Promise<void> {
   let powerSaveActive = false;
   let forcedPreview: PetAnimationState | null = null;
   let collected = new Set<string>();
-  const toast = document.createElement('div');
+  const quiet = () => privacyActive || powerSaveActive || forcedPreview === 'privacy' || document.hidden;
+  const muted = async () => isTauriRuntime && invoke<boolean>('reminders_muted');
+  const scene = await createStage(stageHost, { orbit: !isTauriRuntime, soundPreferences: true });
+  scene.setStrokingEnabled(true);
+  await scene.applySettings(settings);
+  if (settings.customCameraOrbit) scene.setCameraOrbit(settings.customCameraOrbit, true);
+  const fx = mountAchievementFx(stageHost, key => translate(key), quiet, muted,
+    () => scene.playFocusMotion('complete'), () => {
+      localStorage.setItem('taenggeu.openAchievements', String(Date.now()));
+      void runAction(openSettings);
+    });
   if (isTauriRuntime) {
-    toast.className = 'status-badge';
-    toast.style.cssText = 'bottom:14%;width:max-content;max-width:90%;text-align:center';
-    toast.hidden = true;
-    document.body.append(toast);
     let seen: Set<string> | undefined;
     let pending = false;
     const checkAchievements = async () => {
@@ -335,10 +342,8 @@ async function bootstrap(): Promise<void> {
         collected = new Set(collectedIds);
         const earned = ids.filter(id => seen && !seen.has(id));
         seen = new Set(ids);
-        if (!earned.length || privacyActive || forcedPreview === 'privacy') return;
-        toast.textContent = '✦ ' + translate('celebrate') + ' ' + earned.map(id => translate('achievement.' + id)).join(' · ');
-        toast.hidden = false;
-        window.setTimeout(() => { toast.hidden = true; }, 4000);
+        earned.forEach(fx.enqueue);
+        if (earned.length) localStorage.setItem('taenggeu.collectionChanged', String(Date.now()));
       } catch (error) {
         console.error(error);
       } finally {
@@ -346,15 +351,10 @@ async function bootstrap(): Promise<void> {
       }
     };
     void checkAchievements();
-    window.setInterval(checkAchievements, 5000);
+    window.setInterval(checkAchievements, 2000);
   }
-  const scene = await createStage(stageHost, { orbit: !isTauriRuntime, soundPreferences: true });
-  scene.setStrokingEnabled(true);
-  await scene.applySettings(settings);
-  if (settings.customCameraOrbit) scene.setCameraOrbit(settings.customCameraOrbit, true);
-  const focus = mountFocusPet(stageHost, scene, () => language,
-    () => privacyActive || powerSaveActive || forcedPreview === 'privacy' || document.hidden,
-    async () => isTauriRuntime && invoke<boolean>('reminders_muted'));
+  const focus = mountFocusPet(stageHost, scene, () => language, quiet, muted,
+    () => { if (isTauriRuntime) void invoke('complete_focus').catch(console.error); });
   if (isTauriRuntime) await listen<Action>('taeng-focus', e => focus.command(e.payload));
 
   let track: Track | null = null;
@@ -565,7 +565,7 @@ async function bootstrap(): Promise<void> {
 
   function setPrivacy(active: boolean): void {
     privacyActive = active;
-    if (active) toast.hidden = true;
+    if (active) fx.defer();
     if (active) {
       pressedVks.clear();
       clearFeedback();
@@ -688,6 +688,7 @@ async function bootstrap(): Promise<void> {
     },
     onPowerSave: (payload) => {
       powerSaveActive = payload.active;
+      if (powerSaveActive) fx.defer();
       scene.setPowerSave(powerSaveActive);
       void focus.tick();
       refreshMusic();
@@ -1215,7 +1216,7 @@ async function bootstrap(): Promise<void> {
   if (import.meta.env.DEV && !isTauriRuntime) {
     const { mountWorkbench } = await import('./devWorkbench');
     mountWorkbench({
-      replayWelcome: welcome.replay, stageHost, scene, focus, applyPresetById, applyPreferences, runAction, onPreviewState,
+      replayWelcome: welcome.replay, stageHost, scene, focus, unlock: fx.enqueue, applyPresetById, applyPreferences, runAction, onPreviewState,
       settings: () => settings,
       playing: () => track,
       play(next) {
