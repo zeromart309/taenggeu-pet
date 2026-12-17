@@ -7,10 +7,20 @@ const SHARE_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
 export const ACCESS_TTL_MS = 2 * 60 * 60 * 1000; // 2 hours
 export const REFRESH_TTL_MS = 180 * 24 * 60 * 60 * 1000; // 180 days
 
+const origins = new WeakMap();
+export function configureCors(request, env) {
+  const origin = request.headers.get('Origin');
+  const allowed = ['https://taenggeu-pet.pages.dev', 'tauri://localhost',
+    'http://tauri.localhost', 'https://tauri.localhost',
+    ...(env?.SYNC_ALLOWED_ORIGINS || '').split(',').map(s => s.trim())];
+  if (origin && origin !== 'null' && allowed.includes(origin)) origins.set(request, origin);
+}
+
 export function corsHeaders(request) {
-  const origin = request?.headers?.get('Origin') || '*';
+  const origin = origins.get(request);
   return {
-    'Access-Control-Allow-Origin': origin,
+    Vary: 'Origin',
+    ...(origin ? { 'Access-Control-Allow-Origin': origin } : {}),
     'Access-Control-Allow-Methods': 'GET, POST, PATCH, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, Authorization',
     'Access-Control-Max-Age': '86400',
@@ -35,16 +45,30 @@ export function optionsResponse(request) {
 }
 
 export async function readJson(request, maxBytes = 256 * 1024) {
+  if (request.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase() !== 'application/json')
+    throw Object.assign(new Error('Expected JSON'), { status: 415 });
   const contentLength = Number(request.headers.get('Content-Length') || '0');
   if (contentLength > maxBytes) {
     throw Object.assign(new Error('Payload too large'), { status: 413 });
   }
-  const text = await request.text();
-  if (text.length > maxBytes) {
-    throw Object.assign(new Error('Payload too large'), { status: 413 });
+  const reader = request.body?.getReader();
+  let size = 0;
+  let text = '';
+  const utf8 = new TextDecoder();
+  while (reader) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > maxBytes) {
+      await reader.cancel();
+      throw Object.assign(new Error('Payload too large'), { status: 413 });
+    }
+    text += utf8.decode(value, { stream: true });
   }
   try {
-    return JSON.parse(text || '{}');
+    const data = JSON.parse(text + utf8.decode());
+    if (!data || Array.isArray(data) || typeof data !== 'object') throw new Error();
+    return data;
   } catch {
     throw Object.assign(new Error('Invalid JSON body'), { status: 400 });
   }
@@ -59,7 +83,7 @@ export function requireDb(env) {
 
 function getSecret(env) {
   const secret = env?.SYNC_JWT_SECRET;
-  if (!secret || secret.length < 16) {
+  if (!secret || secret.length < 32) {
     throw Object.assign(new Error('SYNC_JWT_SECRET is not configured'), { status: 503 });
   }
   return secret;
@@ -103,24 +127,35 @@ function randomFromAlphabet(alphabet, length) {
 }
 
 export function generatePassportCode() {
-  return `TAENG-${randomFromAlphabet(PASSPORT_ALPHABET, 4)}-${randomFromAlphabet(PASSPORT_ALPHABET, 4)}`;
+  return 'TAENG-' + randomFromAlphabet(PASSPORT_ALPHABET, 12).match(/.{4}/g).join('-');
 }
 
 export function normalizePassportCode(raw) {
-  const cleaned = String(raw || '')
-    .toUpperCase()
-    .replace(/[^A-Z0-9]/g, '');
-  if (cleaned.startsWith('TAENG') && cleaned.length === 13) {
-    return `TAENG-${cleaned.slice(5, 9)}-${cleaned.slice(9, 13)}`;
-  }
-  if (cleaned.length === 8) {
-    return `TAENG-${cleaned.slice(0, 4)}-${cleaned.slice(4, 8)}`;
-  }
-  return null;
+  const code = String(raw || '').toUpperCase().replace(/[-\s]/g, '');
+  const digits = code.length === 17 && code.startsWith('TAENG') ? code.slice(5) : code;
+  if (!/^[A-HJ-NP-Z2-9]{12}$/.test(digits)) return null;
+  return 'TAENG-' + digits.match(/.{4}/g).join('-');
 }
 
 export function generateShareCode() {
-  return randomFromAlphabet(SHARE_ALPHABET, 8);
+  return randomFromAlphabet(SHARE_ALPHABET, 20);
+}
+
+// Atomic fixed window, including successful requests to bound concurrent attempts.
+export async function limit(request, env, action, maximum, subject) {
+  const now = Date.now();
+  const end = (Math.floor(now / 900000) + 1) * 900000;
+  const identity = subject ?? request.headers.get('CF-Connecting-IP') ?? 'local';
+  const bucket = await passportLookupHex(`limit:${action}:${end}:${identity}`, env);
+  const result = await env.DB.prepare(`INSERT INTO request_limits VALUES (?1, ?2, 1)
+    ON CONFLICT(bucket) DO UPDATE SET hits = hits + 1 WHERE hits < ?3`)
+    .bind(bucket, end, maximum).run();
+  if (!result.meta.changes) throw Object.assign(new Error('Try again later'), {
+    status: 429, retry: Math.ceil((end - now) / 1000),
+  });
+  if (randomBytes(1)[0] === 0) {
+    await env.DB.prepare('DELETE FROM request_limits WHERE expires_at <= ?1').bind(now).run();
+  }
 }
 
 export async function sha256Hex(value) {
@@ -129,7 +164,9 @@ export async function sha256Hex(value) {
 }
 
 export async function passportLookupHex(code, env) {
-  const key = await importHmacKey(getSecret(env));
+  const secret = env?.SYNC_LOOKUP_SECRET;
+  if (!secret || secret.length < 32) throw Object.assign(new Error('Unavailable'), { status: 503 });
+  const key = await importHmacKey(secret);
   const sig = await crypto.subtle.sign('HMAC', key, encoder.encode(`passport:${code}`));
   return bytesToHex(new Uint8Array(sig));
 }
@@ -216,8 +253,10 @@ export async function authenticateRequest(request, env) {
   if (!match) {
     throw Object.assign(new Error('Unauthorized'), { status: 401 });
   }
-  const claims = await verifyAccessToken(match[1], env);
-  if (!claims) {
+  const claims = await verifyAccessToken(match[1], env).catch(() => null);
+  if (!claims?.sid || !await env.DB.prepare(
+    'SELECT 1 FROM devices WHERE user_id = ?1 AND id = ?2 AND refresh_token_hash = ?3'
+  ).bind(claims.sub, claims.did, claims.sid).first()) {
     throw Object.assign(new Error('Invalid or expired access token'), { status: 401 });
   }
   return { userId: claims.sub, deviceId: claims.did };
@@ -253,10 +292,7 @@ export function sanitizeEmail(raw) {
 
 export function maskEmail(email) {
   if (!email) return null;
-  const [local, domain] = email.split('@');
-  if (!domain) return null;
-  const visible = local.length <= 2 ? local[0] || '*' : `${local.slice(0, 2)}***`;
-  return `${visible}@${domain}`;
+  return '已绑定';
 }
 
 export async function sendEmailCode(env, email, code, purpose) {
@@ -296,6 +332,7 @@ export async function sendEmailCode(env, email, code, purpose) {
 
 export function handleError(error, request) {
   const status = typeof error?.status === 'number' ? error.status : 500;
-  const message = status >= 500 && !error?.status ? 'Internal server error' : error.message;
-  return json({ error: message }, status, request);
+  const message = status >= 500 ? 'Internal server error' : error.message;
+  return json({ error: message }, status, request,
+    error?.retry ? { 'Retry-After': String(error.retry) } : {});
 }

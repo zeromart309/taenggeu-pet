@@ -1,4 +1,6 @@
 import {
+  configureCors,
+  limit,
   authenticateRequest,
   handleError,
   json,
@@ -11,20 +13,54 @@ import {
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const ID_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
+const settingsKeys = ['theme','language','soundProfile','keyboardLayout','cameraPreset',
+  'customCameraOrbit','posture','activePreset','slots','tints','cursorSkinMode','cursorPresetId'];
+const deskKeys = ['id','name','activePreset','slots','tints','cameraPreset','customCameraOrbit',
+  'keyboardLayout','posture','scale','petScale','keyboardScale','mouseScale','mouseGap','opacity'];
+const record = v => v && typeof v === 'object' && !Array.isArray(v);
+const exact = (v, keys) => record(v) && Object.keys(v).length === keys.length &&
+  keys.every(key => Object.hasOwn(v, key));
+const short = v => typeof v === 'string' && v.length <= 128;
+function validAppearance(v, keys) {
+  if (!exact(v, keys)) return false;
+  const orbit = v.customCameraOrbit;
+  return (!orbit ? orbit === null : exact(orbit, ['yaw','pitch']) &&
+    Number.isFinite(orbit.yaw) && Number.isFinite(orbit.pitch)) &&
+    exact(v.slots, ['bodyFinish','shell','face','headwear','eyewear','keyboard']) &&
+    Object.values(v.slots).every(value => value === null || short(value)) &&
+    record(v.tints) && Object.values(v.tints).every(map => record(map) && Object.values(map).every(short)) &&
+    keys.every(key => {
+      if (['slots','tints','customCameraOrbit'].includes(key)) return true;
+      if (key === 'id') return Number.isInteger(v.id) && v.id >= 0 && v.id <= 4294967295;
+      if (['scale','petScale','keyboardScale','mouseScale','mouseGap','opacity'].includes(key))
+        return Number.isFinite(v[key]);
+      return short(v[key]);
+    });
+}
+
+function validDate(date) {
+  if (typeof date !== 'string' || !DATE_RE.test(date)) return false;
+  const time = Date.parse(date);
+  return Number.isFinite(time) && new Date(time).toISOString().startsWith(date);
+}
+
 function clampInt(value, max) {
   const n = Math.floor(Number(value) || 0);
   if (!Number.isFinite(n) || n < 0) return 0;
   return Math.min(n, max);
 }
 
-export async function onRequestOptions({ request }) {
+export async function onRequestOptions({ request, env }) {
+  configureCors(request, env);
   return optionsResponse(request);
 }
 
 export async function onRequestPost({ request, env }) {
+  configureCors(request, env);
   try {
     const db = requireDb(env);
     const { userId, deviceId } = await authenticateRequest(request, env);
+    await limit(request, env, 'sync', 12, userId);
     const body = await readJson(request, 512 * 1024);
     const now = Date.now();
 
@@ -32,9 +68,9 @@ export async function onRequestPost({ request, env }) {
 
     // 1. Upsert daily usage for THIS device (monotonic MAX per device/day, sanity-clamped)
     const daily = body.daily && typeof body.daily === 'object' ? body.daily : {};
-    const dailyEntries = Object.entries(daily).slice(0, 730);
+    const dailyEntries = Object.entries(daily).filter(([date]) => validDate(date)).sort(([a], [b]) => a.localeCompare(b)).slice(-730);
     for (const [date, totals] of dailyEntries) {
-      if (!DATE_RE.test(date) || !totals || typeof totals !== 'object') continue;
+      if (!validDate(date) || !totals || typeof totals !== 'object') continue;
       const albumMs = Array.isArray(totals.albumMs) ? totals.albumMs : [0, 0, 0];
       statements.push(
         db
@@ -56,7 +92,12 @@ export async function onRequestPost({ request, env }) {
               workshop_saves = MAX(workshop_saves, excluded.workshop_saves),
               workshop_exports = MAX(workshop_exports, excluded.workshop_exports),
               pet_interactions = MAX(pet_interactions, excluded.pet_interactions),
-              updated_at = excluded.updated_at`,
+              updated_at = excluded.updated_at
+              WHERE excluded.seconds > seconds OR excluded.key_presses > key_presses
+                OR excluded.mouse_clicks > mouse_clicks OR excluded.focus_sessions > focus_sessions
+                OR excluded.album_0_ms > album_0_ms OR excluded.album_1_ms > album_1_ms
+                OR excluded.album_2_ms > album_2_ms OR excluded.workshop_saves > workshop_saves
+                OR excluded.workshop_exports > workshop_exports OR excluded.pet_interactions > pet_interactions`,
           )
           .bind(
             userId,
@@ -80,14 +121,14 @@ export async function onRequestPost({ request, env }) {
     // 2. Upsert achievements keeping earliest unlock date
     const unlocked = body.unlocked && typeof body.unlocked === 'object' ? body.unlocked : {};
     for (const [id, date] of Object.entries(unlocked).slice(0, 200)) {
-      if (!ID_RE.test(id) || !DATE_RE.test(String(date || ''))) continue;
+      if (!ID_RE.test(id) || !validDate(date)) continue;
       statements.push(
         db
           .prepare(
             `INSERT INTO achievements (user_id, achievement_id, unlocked_on)
              VALUES (?1, ?2, ?3)
              ON CONFLICT(user_id, achievement_id) DO UPDATE SET
-               unlocked_on = MIN(unlocked_on, excluded.unlocked_on)`,
+               unlocked_on = MIN(unlocked_on, excluded.unlocked_on) WHERE excluded.unlocked_on < unlocked_on`,
           )
           .bind(userId, id, date),
       );
@@ -106,34 +147,28 @@ export async function onRequestPost({ request, env }) {
             `INSERT INTO collection (user_id, reward_id, claimed_at, source)
              VALUES (?1, ?2, ?3, 'achievement')
              ON CONFLICT(user_id, reward_id) DO UPDATE SET
-               claimed_at = MIN(claimed_at, excluded.claimed_at)`,
+               claimed_at = MIN(claimed_at, excluded.claimed_at) WHERE excluded.claimed_at < claimed_at`,
           )
           .bind(userId, id, ts),
       );
     }
 
-    // 4. Update cloud appearance/profiles if client snapshot is newer
-    if (body.cloudProfile && typeof body.cloudProfile === 'object') {
-      const updatedAt = clampInt(body.cloudProfile.updatedAt, now + 86400000);
-      if (updatedAt > 0) {
-        const serialized = JSON.stringify({
-          settings: body.cloudProfile.settings || null,
-          deskProfiles: Array.isArray(body.cloudProfile.deskProfiles)
-            ? body.cloudProfile.deskProfiles.slice(0, 24)
-            : [],
-        });
-        if (serialized.length <= 128 * 1024) {
-          statements.push(
-            db
-              .prepare(
-                `UPDATE users
-                 SET profile_json = ?1, profile_updated_at = ?2, updated_at = ?3
-                 WHERE id = ?4 AND profile_updated_at < ?2`,
-              )
-              .bind(serialized, updatedAt, now, userId),
-          );
-        }
+    // Atomic full snapshot. updatedAt is the last observed server revision.
+    if (body.cloudProfile) {
+      const { settings, deskProfiles, updatedAt } = body.cloudProfile;
+      if (!Number.isSafeInteger(updatedAt) || updatedAt < 0 ||
+          !validAppearance(settings, settingsKeys) || !Array.isArray(deskProfiles) ||
+          deskProfiles.length > 24 || !deskProfiles.every(d => validAppearance(d, deskKeys)) ||
+          new Set(deskProfiles.map(d => d.id)).size !== deskProfiles.length) {
+        return json({ error: 'Invalid profile' }, 400, request);
       }
+      const serialized = JSON.stringify({ settings, deskProfiles });
+      if (new TextEncoder().encode(serialized).length > 128 * 1024)
+        return json({ error: 'Profile too large' }, 413, request);
+      statements.push(db.prepare(`UPDATE users SET profile_json = ?1,
+        profile_updated_at = MAX(profile_updated_at + 1, ?2), updated_at = ?2
+        WHERE id = ?3 AND profile_updated_at = ?4 AND profile_json != ?1`)
+        .bind(serialized, now, userId, updatedAt));
     }
 
     statements.push(
@@ -150,7 +185,7 @@ export async function onRequestPost({ request, env }) {
     const [peerRows, unlockedRows, collectionRows, userRow] = await Promise.all([
       db
         .prepare(
-          `SELECT date,
+          `SELECT date, device_id = ?2 AS own,
             SUM(seconds) AS seconds,
             SUM(key_presses) AS key_presses,
             SUM(mouse_clicks) AS mouse_clicks,
@@ -162,8 +197,8 @@ export async function onRequestPost({ request, env }) {
             SUM(workshop_exports) AS workshop_exports,
             SUM(pet_interactions) AS pet_interactions
            FROM daily_usage
-           WHERE user_id = ?1 AND device_id != ?2
-           GROUP BY date`,
+           WHERE user_id = ?1
+           GROUP BY date, own`,
         )
         .bind(userId, deviceId)
         .all(),
@@ -184,8 +219,9 @@ export async function onRequestPost({ request, env }) {
     ]);
 
     const peerDays = {};
+    const ownDays = {};
     for (const row of peerRows.results || []) {
-      peerDays[row.date] = {
+      (row.own ? ownDays : peerDays)[row.date] = {
         seconds: Number(row.seconds) || 0,
         keyPresses: Number(row.key_presses) || 0,
         mouseClicks: Number(row.mouse_clicks) || 0,
@@ -231,6 +267,7 @@ export async function onRequestPost({ request, env }) {
             }
           : null,
         peerDays,
+        ownDays,
         unlocked: mergedUnlocked,
         collection: mergedCollection,
         cloudProfile: {

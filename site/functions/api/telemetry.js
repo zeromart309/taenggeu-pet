@@ -1,28 +1,30 @@
-import { handleError, json, optionsResponse, readJson, requireDb } from './_lib/cloud.js';
+import { configureCors, limit, handleError, json, optionsResponse, readJson, requireDb } from './_lib/cloud.js';
 
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const flags = ['syncEnabled', 'musicEnabled', 'globalInputEnabled'];
+const fields = new Set(['date', 'appVersion', 'os', 'arch', 'locale', ...flags]);
 
-function safeToken(raw, fallback = 'unknown', maxLen = 24) {
-  const value = String(raw || '')
-    .trim()
-    .replace(/[^a-zA-Z0-9._-]/g, '');
-  return value ? value.slice(0, maxLen) : fallback;
-}
-
-export async function onRequestOptions({ request }) {
+export async function onRequestOptions({ request, env }) {
+  configureCors(request, env);
   return optionsResponse(request);
 }
 
 export async function onRequestPost({ request, env }) {
+  configureCors(request, env);
   try {
     const db = requireDb(env);
-    const body = await readJson(request, 8 * 1024);
-    const today = new Date().toISOString().slice(0, 10);
-    const date = DATE_RE.test(body.date || '') ? body.date : today;
-    const appVersion = safeToken(body.appVersion, '0.0.0', 20);
-    const os = safeToken(body.os, 'unknown', 16);
-    const arch = safeToken(body.arch, 'unknown', 16);
-    const locale = safeToken(body.locale, 'unknown', 16);
+    const body = await readJson(request, 1024);
+    const { appVersion, os, arch, locale } = body;
+    const date = new Date().toISOString().slice(0, 10);
+    if (Object.keys(body).some(key => !fields.has(key)) ||
+        typeof appVersion !== 'string' || !/^\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(appVersion) ||
+        !['macos','windows','web'].includes(os) ||
+        !['desktop','arm64','x64','x86_64'].includes(arch) ||
+        !['system','zh-CN','en','ja','ko'].includes(locale) ||
+        flags.some(key => key in body && typeof body[key] !== 'boolean') ||
+        ('date' in body && (typeof body.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(body.date)))) {
+      return json({ error: 'Invalid telemetry' }, 400, request);
+    }
+    await limit(request, env, 'telemetry', 10);
     const syncEnabled = body.syncEnabled ? 1 : 0;
     const musicEnabled = body.musicEnabled ? 1 : 0;
     const globalInput = body.globalInputEnabled ? 1 : 0;

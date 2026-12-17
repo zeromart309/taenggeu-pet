@@ -17,6 +17,7 @@ export function bindPassportSettings(): () => void {
   const section = document.getElementById('passport-section');
   if (!section) return () => {};
 
+  const buttons = section.querySelectorAll('button');
   const guestBox = document.getElementById('passport-guest')!;
   const memberBox = document.getElementById('passport-member')!;
   const statusEl = document.getElementById('passport-status')!;
@@ -67,16 +68,14 @@ export function bindPassportSettings(): () => void {
     statusEl.hidden = !statusText;
     if (!state) return;
 
+    for (const btn of buttons) btn.disabled = busy;
+    if (busy) return;
     apiBaseInput.value = state.apiBase;
     telemetryToggle.checked = state.telemetryEnabled;
 
     const passport = state.passport;
     guestBox.hidden = Boolean(passport);
     memberBox.hidden = !passport;
-
-    for (const btn of section.querySelectorAll<HTMLButtonElement>('button')) {
-      btn.disabled = busy;
-    }
 
     if (passport) {
       memberName.textContent = passport.nickname;
@@ -167,6 +166,7 @@ export function bindPassportSettings(): () => void {
     void run(async () => {
       state = await clearSyncSession();
       lastIssuedCode = '';
+      freshCodeText.textContent = '';
       statusText = '已退出当前设备的云同步（本地统计与收藏已保留）。';
     }),
   );
@@ -184,7 +184,7 @@ export function bindPassportSettings(): () => void {
     downloadPassportCard({
       nickname: state.passport.nickname,
       passportCode: lastIssuedCode,
-      shareCode: state.passport.shareCode,
+
     });
     statusText = '已导出泰蛋通行证 PNG 卡片。';
     render();

@@ -1,111 +1,65 @@
-# 泰蛋通行证、多端同步与成就生态规划
+# 泰蛋通行证与云同步（v0.7.1–v0.8.0）
 
-> 目标：在**零固定服务器成本、免国内 ICP 备案、支持国内网络直连**的前提下，基于现有 Cloudflare Pages 基础设施接入轻量账号体系、多端增量同步、匿名数据统计与线上活动成就系统。
+v0.7.0 已发布。本分支是本地原型，尚未部署。以下“发布前”条目都是验收门槛。未登录或断网时继续使用本地设置、统计、成就与 ZIP 备份。
 
-## 1. 设计原则与约束
+## M1 · 内部基建、隐私和容量
 
-- **离线优先（Local-First）**：Rust 端本地 `usage.json` 与 `settings.json` 仍为单一事实来源。未开启云同步、断网或服务不可用时，桌宠、统计、成就领取与本地 ZIP 备份行为保持 100% 不变。
-- **免费且免备案**：复用现有 `site/` 的 Cloudflare Pages Functions + D1（5 GB 存储 / 每日 500 万次读 / 10 万次写免费）+ R2（10 GB 免流量费）；通过绑定普通海外域名（无需国内 ICP 备案）规避 `*.pages.dev` 在国内的访问波动。
-- **零注册门槛**：优先采用「**泰蛋通行证卡片 + 同步口令**」免注册接入，兼容 macOS 未签名包与 Windows 便携版 ZIP（不依赖浏览器自定义协议回调）；后续按需绑定邮箱用于换机找回。
-- **隐私红线**：严格延续 `privacyPasswordGuard` 与 `usage.enabled` 的知情同意设计。绝不上传具体按键字符、窗口标题、本地路径或非公开播放记录，遥测仅采集匿名脱敏汇总指标。
+### 数据边界
 
-## 2. 总体架构
+- 同步仅由用户生成通行证、登录和手动同步触发。设置页显示境外传输提示。只向用户指定的 HTTPS 服务发送，HTTP 仅限开发机 localhost 和 127.0.0.1。登录后须先退出才能改地址。禁止上传按键字符、窗口标题、文件路径或媒体标题。日统计包含三个内置专辑的累计播放毫秒数。
+- 匿名遥测独立，默认关闭。开关文案为“允许每日发送版本、系统、架构、语言及同步、音乐、全局输入开关至境外服务，可随时关闭”。设置页启动检查，每 UTC 日成功后停止重发，关闭后停止后续发送。只收 1 KiB 内的白名单 JSON，按服务端 UTC 日与枚举聚合，无明细、持久遥测 ID 或原始 IP。共享网络和重试会影响计数，不能用作独立用户数。
+- 限流仅取 Cloudflare 注入的 CF-Connecting-IP，缺失时共享本地桶。以用途、15 分钟窗口和主体做 HMAC，单独存计数，窗口结束即失效，写请求概率清理。发布前配置每日清理任务，删除过期限流键、过期验证码及超过 90 天的遥测汇总。聚合后无法按人撤回过去的计数。
+- 账号数据保留到主动删除或连续 24 个月不活动。M2 发布前提供重新验证口令后的 JSON 导出（资料、设备、日桶、成就、收藏、方案与兑换记录，剔除密钥和验证材料）及二次确认删除。删除立即撤销设备，清除 email_codes 和用户，级联删除关联记录，备份 30 天内到期，灾备恢复后重放删除清单。当前本地 ZIP 不代替云端导出。
+- 发布前完成 PIPL 与跨境处理评估，列明运营者、境外接收方 Cloudflare 和 Resend、处理地点、用途、期限、撤回和权利请求渠道。同步、遥测、邮箱分别取得明确同意，落实适用的出境手续后才开放。禁用正文、Authorization、口令、IP 和邮箱原文日志。海外域名不构成合规或国内可达性保证。
 
-```text
-桌面端 (Tauri v2 · macOS / Windows)
-  ├── 本地事实源：usage.json / settings.json / keyring 凭证
-  ├── 增量同步模块 (src-tauri/src/sync/)
-  └── 匿名遥测上报 (按日低频汇总)
-          │
-          ▼ HTTPS (自定义海外域名 api.<domain>)
-Cloudflare Pages Functions (site/functions/api/)
-  ├── /api/telemetry          匿名版本与功能分布汇总
-  ├── /api/passport/*         通行证签发、口令登录、令牌刷新
-  ├── /api/sync/*             增量拉取与提交（日统计 / 成就 / 收藏 / 外观方案）
-  ├── /api/auth/email/*       可选邮箱绑定与 6 位数字验证码找回 (Resend)
-  └── /api/events/*           云端活动目录与兑换码核验
-          │
-          ├──► Cloudflare D1  账号、设备、分设备日统计、成就、收藏、方案
-          └──► Cloudflare R2  活动限定部件包与公开资源
-          │
-          ▼
-官网与在线工坊 (site/)
-  └── 只读公开「泰蛋成就墙」名片页 (/u/<shareCode>)
-```
+### 请求与成本
 
-## 3. 核心模块设计
+按 [Pages Functions 与 Workers 共享额度](https://developers.cloudflare.com/pages/functions/pricing/)每日 100,000 请求、[D1 免费额度](https://developers.cloudflare.com/d1/platform/pricing/)每日 100,000 行写、500 万行读规划。索引、限流和清理也耗额度，批处理仍按行计费。以 1,000 台活跃设备、每日 4 次、每次预算 8 行写估算，常规同步占 4,000 请求和 32,000 行写，另留首次导入、遥测、鉴权、其他站点流量与峰值空间。超过预算减频或审批付费，不能承诺永久免费。
 
-### 3.1 泰蛋通行证与同步口令
+当前一次同步 ≤512 KiB，最近 730 个有效日期、200 项成就、300 项收藏封顶，D1 batch 提交，未变的历史行跳过更新。原型仍上传快照，尚无后台定时器。M3 发布前实现脏数据队列，启动拉取，领取、方案变更及统计写入仅标脏，每 6 小时合并一次，每设备 UTC 日自动请求最多 4 次，退出只刷本地；手动同步独立。历史补传每批 20 日，成功才推进游标。日预算到 80% 暂停遥测和历史补传，达限停止后台同步，429 遵循 Retry-After，5xx 从 1 分钟指数退避至 6 小时，保留本机数据与待传队列。
 
-1. **一键开启**：用户在设置页「我的」点击开启云同步，客户端调用 `POST /api/passport/create` 创建匿名 `user_id`，返回短期 `access_token`、长期 `refresh_token` 与人类可读的同步口令（格式示例：`TAENG-7K9P-3M2Q`）。
-2. **通行证卡片**：前端使用 Canvas 渲染暖奶油风格的**泰蛋通行证 PNG 卡片**（含当前 3D 泰蛋头像、自定义昵称、同步口令与二维码），支持一键保存图片或复制口令。
-3. **安全存储**：
-   - 服务端数据库仅保存同步口令的高强度哈希（如 Argon2id / PBKDF2-SHA256）与刷新令牌哈希，不存明文口令。
-   - 桌面端令牌由 Rust 侧通过 `keyring` crate 存入系统钥匙串（macOS Keychain / Windows Credential Manager），不明文写入 `settings.json`。
-4. **跨设备接入**：新设备输入同步口令（或导入通行证卡片二维码）调用 `/api/passport/redeem` 换取新设备的令牌并触发首次双向合并。
+### 部署手册（仅供获授权的发布操作）
 
-### 3.2 多端数据同步与冲突合并
+1. 在 site 目录准备独立预览与生产配置，保留仓库 wrangler.toml 注释占位。分别运行 `wrangler d1 create taenggeu-sync-preview` 与 `wrangler d1 create taenggeu-sync-prod`，把各自返回的真实 ID、名称、DB 绑定和 migrations_dir=migrations 写入对应环境配置。Pages 的 Preview 和 Production 分别绑定各自数据库及独立 RELEASES_BUCKET，禁止预览写生产。
+2. 按 [D1 迁移说明](https://developers.cloudflare.com/d1/reference/migrations/)先备份并记录恢复点。对目标配置依次运行 `wrangler d1 migrations list DB --local`、`wrangler d1 migrations apply DB --local`，再对预览执行 `wrangler d1 migrations apply DB --remote`。按文件名执行 0001 和 0002。0002 使原型刷新会话过期并清除旧明文邮箱绑定与验证码，八位旧口令不能登录。仅适用于新库或可丢弃原型库，已有真实账号须先完成重签和邮箱转换。
+3. 在 Pages 各环境 Secrets 独立设置 SYNC_JWT_SECRET、SYNC_LOOKUP_SECRET（各 32 随机字节以上），M4 加 RESEND_API_KEY，变量 RESEND_FROM 指向验证域名。禁止线上开启 ALLOW_DEV_EMAIL_ECHO。SYNC_ALLOWED_ORIGINS 用逗号分隔完整 Origin，内置站点 https://taenggeu-pet.pages.dev、tauri://localhost、http://tauri.localhost 和 https://tauri.localhost。生产只增列正式站点。未匹配来源无允许头，CORS 之外仍逐请求认证。
+4. JWT 密钥每 90 天更换，旧 access 立即失效，由 refresh 换新。Resend 每 90 天先验证新密钥再吊销旧密钥。查找密钥同时保护口令、邮箱、验证码和限流键，不能直接替换。M2 发布前实现新旧双读、新写只用新密钥、成功登录或重新绑定时重建索引，30 天后撤旧并要求未迁移账号重签。泄露时立即停服、吊销会话、重签，禁止继续信任泄露密钥。
+5. 根目录运行下方检查和 `pnpm build:site`，先发预览，验证迁移记录、域名 TLS、国内网络实测、鉴权、限流和 D1 行数。核对生产 DB ID 后再对生产配置执行上述 remote 迁移，检查 `wrangler d1 migrations list DB --remote`，发布兼容 Functions 后再开客户端。publish-release.py **不会自动迁移**。故障时先关闭写入，回退 Pages 到兼容版本，保留增量表；有数据损坏则从恢复点恢复到隔离库，核对后切换绑定，禁止直接回退到存明文的原型。
 
-基于 `src-tauri/src/usage.rs`、`src-tauri/src/achievements.rs` 与 `src-tauri/src/profiles.rs` 的现有结构，按数据类型采用不同的无冲突合并规则：
+## M2 · v0.7.1 私密通行证
 
-| 数据域 | 现有本地落点 | 云端主键 / 粒度 | 多端合并策略 |
-| --- | --- | --- | --- |
-| **每日使用统计** | `usage.json -> days` | `(user_id, device_id, date)` | 同设备同日取 `MAX`（防重复上报）；跨设备汇总与成就判定时按 `date` 对各设备求和（`SUM`），避免同日双端覆盖 |
-| **成就解锁记录** | `usage.json -> unlocked` | `(user_id, achievement_id)` | 双向取并集，相同 ID 保留最早的 `unlocked_on` |
-| **已领取收藏** | `usage.json -> collection` | `(user_id, reward_id)` | 双向取并集，相同 ID 保留最早的 `claimed_at`（沿用现有 `restore_backup` 规则） |
-| **外观与常用方案** | `settings.json -> desk_profiles` 等 | `(user_id)` + `updated_at` | 仅同步云端白名单字段（`activePreset`、`slots`、`tints`、`deskProfiles`、`language`、`theme`、`soundProfile`），按版本号/时间戳合并 |
-| **本机独占配置** | `settings.json` | 不上传 | `x`、`y`、`displayId`、`scale`、`skinDirectory`、`globalInputEnabled` 等保持本机独立，避免多屏错位 |
+- 私密口令为 `TAENG-XXXX-XXXX-XXXX`，WebCrypto 随机抽取 12 个 32 字母表字符，共 60 bit。允许省略前缀、连字符和空格。PNG 仅供本人离线保存，文件名不带口令。当前只有文本，后续二维码若编码同一口令也只供本人保存。公开 shareCode 独立随机 20 位，仅用于只读名片，永远不能登录。
+- 服务端用 HMAC-SHA256 查找，独立 16 字节盐、WebCrypto PBKDF2-SHA256 60,000 次派生 256 bit 校验值。针对机器随机口令选用原生 WebCrypto，避免 Argon2id 的 WASM 内存与启动开销。未知口令执行同成本派生，统一 401。15 分钟固定窗，签发每 IP 5 次，登录每 IP 20 次且每规范口令 5 次，成功也占次数，刷新每 IP 30 次，遥测每 IP 10 次，同步每账号 12 次。满额返回 429 与 Retry-After。
+- HS256 access 有效 2 小时，绑定账号、设备和当前 refresh 摘要。256 bit refresh 仅存 SHA-256，180 天滑动过期。刷新条件更新旧摘要，成功即轮换，旧 access 与重放 refresh 均返回 401。每次鉴权检查设备行，删除该行立即吊销，保留统计桶。同步、资料、邮箱绑定和活动兑换必须认证。响应默认 no-store，失败隐藏内部异常。
+- Rust keyring 按设备与 API 地址隔离完整会话，macOS Keychain 和 Windows Credential Manager 存储。启动原子重写 sync.json 清除旧明文，旧用户重新登录。钥匙串读取失败显示未登录，写入失败报错，不退回文件。设置窗口内存使用令牌，不广播到其他窗口。浏览器预览只保留内存，清除旧 localStorage。退出当前设备删除本机钥匙串记录，现阶段不撤销服务端会话。
+- M2 发布前增加口令复核后的设备列表与单设备吊销；全部退出删除全部设备行；重签事务替换查找值、盐与校验值，撤销全部设备，只向发起端签发新会话并展示一次新口令，旧 PNG 立即失效。
 
-- **同步时机**：应用启动、退出前、手动点击「立即同步」，以及每 20 分钟检查 `dirty` 标志位触发静默增量同步。
+## M3 · v0.7.1 合并契约
 
-### 3.3 可选邮箱绑定与 6 位验证码找回
+- 日桶键为账号、安装 device_id、采集设备当地日历日 YYYY-MM-DD。跨时区直接按日期标签求和，不重排历史。每个计数在同设备同日逐字段 MAX，重试幂等；云端分别返回 ownDays 和其余设备 SUM 的 peerDays。本机逐项 MAX 合并 ownDays，替换 peerDays，仅上传本机桶。时长每设备每天最多 86,400 秒。成就和收藏取并集，分别保留最早日期和领取时间。
+- 清空本地统计保留收藏、开关及安装标识，清除统计和解锁缓存，不请求云端删除。下次同步恢复云端历史与解锁。已同步设备清空后首次同步先空载回拉本机基数，将清空后新增量加到基数上，再以累计值上传，重试仍按 MAX。尚未回拉的增量随 ZIP 恢复时只作本地展示以免重复。云端删除走 M2 独立流程。
+- sync.json 首次启动持久化 device_id，ZIP 不携带该文件或令牌。已同步历史以设备摘要标记来源。同来源恢复沿用本机桶；旧 ZIP、异机 ZIP 或设备标识丢失时，旧历史仅作离线展示，回拉后逐项保留历史下限，禁止当新设备数据再上传。重装保留配置时沿用原 ID，删除配置后生成新 ID，旧桶作为其他设备返回。禁止复制整套配置到两台活跃设备，否则同 ID 取 MAX 会少计。
+- CloudSettingsSnapshot 仅允许 theme、language、soundProfile、keyboardLayout、cameraPreset、customCameraOrbit、posture、activePreset、slots、tints、cursorSkinMode、cursorPresetId。deskProfiles 单独随快照传输，最多 24 个唯一数字 ID，包含方案保存时的比例与透明度，只有用户应用方案才改变本机比例。当前 x、y、displayId、scale、skinDirectory、globalInputEnabled、clickThrough、positionLocked 及白名单外偏好均留在本机。
+- 外观与方案作为整版条件写入，updatedAt 是最后观察到的服务端版本，初次为 0。仅基线相同且内容变化时写入，版本取服务端毫秒和旧版本加一的较大值。并发先提交者胜，旧版和未来值只取回当前版，客户端回拨无权覆盖。删除通过完整数组中移除 ID 表达，空数组删除全部，过期客户端不能复活。冲突方需在新版本上重做修改。
 
-- 在通行证卡片下方提供非强制的「绑定邮箱防丢失」入口，覆盖 QQ 邮箱、163、iCloud、Gmail 等国内常见邮箱。
-- 使用 **Resend 免费额度**（每月 3,000 封、每日 100 封）搭配自定义域名配置 SPF / DKIM 发信。
-- 桌面端内置 6 位数字验证码输入框，避免邮件外链拦截与系统浏览器回跳问题；接口限制单邮箱 60 秒频控、验证码 10 分钟有效、最多错误 5 次。
+## M4 · v0.7.2 邮箱原型
 
-### 3.4 匿名数据收集
+绑定发码和验证均需登录；找回允许未登录持有人用验证码换新设备会话。邮箱标准化后仅存 HMAC，验证码按邮箱和用途做 HMAC，6 位、10 分钟、单次条件消费、最多错 5 次，每邮箱 60 秒一次，发码与验证共用每 IP 每 15 分钟 20 次。仅本地测试允许回显。发布前补并发发码互斥、找回防枚举与投递失败处理。验证 SPF、DKIM、DMARC，分别在 QQ、163、Gmail 记录发送、延迟、退信、垃圾箱和重试结果，不保证送达。提示检查垃圾箱、60 秒后重发或改用私密口令。
 
-- 在 `site/functions/api/telemetry.js` 提供轻量匿名上报，遵循独立开关（默认透明说明、可随时关闭）。
-- 仅记录聚合维度：`app_version`、`os`、`arch`、`locale`、是否开启关键功能（全局输入/听歌/专注/云同步）、内置预设热度与更新结果状态。
-- 数据按日聚合落盘至 D1 `telemetry_daily` 表，不记录个人身份与敏感设备指纹。
+## M5 · v0.8.0 活动和只读名片原型
 
-### 3.5 成就与收集系统升级
+- 当前仅返回内置目录，禁止直接信任未签名 R2 JSON。发布前用离线 Ed25519 私钥签 events.json 原始字节，分离签名带 kid，客户端随安装包内置当前和下一把公钥。先发布含新公钥版本，再切换签名，下一版撤旧；未知 kid、过期、版本倒退或验签失败拒绝，使用最后可信目录。R2 部件按签名清单限制 10 MiB，流式核对实际长度、SHA-256 和包校验后安装。
+- 兑换每账号每 15 分钟 10 次，账号和码摘要唯一，事务发奖，重复返回已领取。单次码设 max_uses=1，触发器阻止并发超发。发布前补并发冲突的幂等响应和服务端专属奖励校验，客户端自报收藏不可作为稀缺权益凭据。
+- 官网 /u.html?code=shareCode 只读，默认关闭，可随时撤回，关闭与不存在均 404，no-store，每 IP 每 15 分钟 60 次。仅展示昵称、编号、注册日、活跃天数、陪伴秒数、键盘次数、成就 ID 与日期、收藏数。动态字符串 HTML 转义，计数强制数字，不返回邮箱、设备、方案或穿搭。已保存截图无法撤回。
 
-1. **云端活动目录热更新**：在现有 11 项编译期内置成就之外，支持从 Cloudflare 拉取带签名的 `events.json` 活动清单与 R2 限定部件，实现生日/专辑回归/季节限定活动免发版上新。
-2. **补齐成就支线**：对照 [achievements.md](achievements.md) 补齐工坊创作支线（首次保存方案、首次导出 `.taengpack`、自定义配色）与互动支线（四区抚摸、连戳鼓气、专注连胜）及套装全收集里程碑。
-3. **分层防刷校验**：本地离线照常即时弹礼花解锁；同步时服务端对日增量做合理上限校验（如单日时长 ≤ 86,400 秒）。纪念日或限时稀缺徽章支持通过**活动兑换码**由服务端直接签发至 `collection`。
-4. **官网公开成就墙**：在 `site/` 新增只读名片页 `/u/<shareCode>`，用户主动开启公开开关后可展示陪伴天数、已解锁徽章与 3D 穿搭快照。
+## 自动化验收与发布缺口
 
-## 4. 分阶段里程碑（M1–M5）
+根目录 Node 24，`node scripts/test-cloud-sync-api.mjs` 依次加载全部 SQL，以内存 SQLite 模拟 D1，逐段断言 M1–M5，不触达生产。各阶段都运行此命令，再执行下表命令。尚未实现的发布门槛须补回归用例后才能勾选。
 
-### M1：Cloudflare D1 底座与匿名统计（内部基建）
-- **目标**：完成 D1 建表、自定义海外域名国内直连验证与匿名埋点接口。
-- **文件边界**：`site/wrangler.toml`、`site/migrations/`、`site/functions/api/telemetry.js`。
-- **验收标准**：`wrangler pages dev` 本地读写通过；生产自定义域名在国内网络直连稳定；匿名上报仅含脱敏汇总字段。
-
-### M2：「泰蛋通行证」卡片与同步口令（v0.7.1）
-- **目标**：实现匿名通行证签发、通行证 PNG 卡片渲染导出、口令跨端登录与钥匙串存储。
-- **文件边界**：`site/functions/api/passport/`、`src-tauri/src/sync/`、`src-tauri/Cargo.toml`、`src/app/myTaenggeu.ts`、`settings.html`、`src/i18n/desktop.ts`。
-- **验收标准**：macOS 与 Windows 便携版均可一键生成通行证、保存卡片图并凭口令绑定同一账号；断网时不阻塞主流程；四语文案完整。
-
-### M3：Rust 端离线优先增量同步（v0.7.1）
-- **目标**：实现按设备分桶的日汇总求和、成就/收藏并集最早时间合并、外观与方案跨端同步。
-- **文件边界**：`src-tauri/src/usage.rs`、`src-tauri/src/profiles.rs`、`src-tauri/src/config.rs`、`src-tauri/src/sync/`、`site/functions/api/sync/`。
-- **验收标准**：两台设备同日分别打字与专注后同步，数据正确累加不覆盖；清空统计仍保留已领取收藏；本机窗口坐标与权限设置不被覆盖；现有本地 ZIP 备份与恢复保持兼容。
-
-### M4：可选邮箱绑定与 6 位验证码找回（v0.7.2）
-- **目标**：为通行证增加可选邮箱绑定与换机验证码登录能力。
-- **文件边界**：`site/functions/api/auth/`、`src-tauri/src/sync/`、`src/app/myTaenggeu.ts`、`settings.html`。
-- **验收标准**：QQ 邮箱、163 邮箱与 Gmail 均可正常收信；频控与错误次数限制生效；老通行证用户无需强制绑邮箱即可继续同步。
-
-### M5：云端活动成就、支线补齐与官网成就墙（v0.8.0）
-- **目标**：支持云端 `events.json` 动态活动与兑换码领奖，补齐工坊/互动成就支线，上线官网公开名片页。
-- **文件边界**：`src-tauri/src/achievements.rs`、`src/workshop/rewards.json`、`src/app/badges.ts`、`site/functions/api/events/`、`site/`、`docs/achievements.md`。
-- **验收标准**：无需发新安装包即可下发测试活动成就并完成领取；兑换码幂等签发；官网名片页默认关闭，主动开启后可正确渲染 3D 穿搭与徽章墙。
-
-## 5. 前置准备清单
-
-- [ ] 确认现有 Cloudflare 账号已启用 D1 与 Pages Functions 绑定。
-- [ ] 准备一个用于 API 加速与发信的海外自定义域名，托管至 Cloudflare DNS（无需国内 ICP 备案）。
-- [ ] M4 阶段注册 Resend 免费账号并配置域名 SPF / DKIM 记录。
+| 阶段 | 补充命令 | 已覆盖用例与待验项 |
+| --- | --- | --- |
+| M1 | `pnpm build:site` | 迁移、遥测拒绝标识与超长多字节、CORS、429；预览库和网络实测待验 |
+| M2 | `cargo test --locked --manifest-path src-tauri/Cargo.toml sync::tests` | 口令、重放、过期、吊销、内存钥匙串、拒写和旧文件清理；双平台真机、四语、重签和删除待验 |
+| M3 | `cargo test --locked --manifest-path src-tauri/Cargo.toml` | 双端求和、重试、清空和收藏、ZIP、白名单、时钟偏差、冲突删除；后台调度与大批量 D1 待验 |
+| M4 | `pnpm typecheck` | 未登录拒绝绑定、验证码单次、邮箱摘要；真实投递与并发待验 |
+| M5 | `node --test scripts/*.test.mjs`、`pnpm build` | 重复兑换、默认隐藏与撤回、14 枚徽章；目录验签、R2 损坏包与并发发奖待验 |

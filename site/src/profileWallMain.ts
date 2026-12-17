@@ -6,12 +6,10 @@ interface PublicProfileResponse {
     activeDays: number;
     seconds: number;
     keyPresses: number;
-    mouseClicks: number;
-    focusSessions: number;
   };
   achievements: Array<{ id: string; unlockedOn: string }>;
   collectionCount: number;
-  appearance: { activePreset: string } | null;
+  appearance: null;
 }
 
 const ACHIEVEMENT_NAMES: Record<string, string> = {

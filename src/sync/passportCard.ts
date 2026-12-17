@@ -1,7 +1,6 @@
 export interface PassportCardOptions {
   nickname: string;
   passportCode: string;
-  shareCode?: string | null;
   issuedDate?: string;
 }
 
@@ -137,17 +136,14 @@ export function renderPassportCardCanvas(options: PassportCardOptions): HTMLCanv
 
   ctx.fillStyle = '#603a32';
   ctx.font = '700 32px ui-monospace, SFMono-Regular, Menlo, monospace';
-  ctx.fillText(options.passportCode, 272, 305);
+  ctx.fillText(options.passportCode, 272, 305, 404);
 
   // Footer metadata
   const dateText = options.issuedDate || new Date().toISOString().slice(0, 10);
   ctx.fillStyle = '#8d6c5f';
   ctx.font = '500 15px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
   ctx.fillText(`签发日期：${dateText}`, 244, 366);
-  if (options.shareCode) {
-    ctx.fillText(`名片编号：${options.shareCode}`, 464, 366);
-  }
-  ctx.fillText('在任意设备输入上方口令即可同步陪伴统计、成就与收藏。', 244, 396);
+  ctx.fillText('私密登录凭证，仅供本人保存，请勿分享。', 244, 396);
 
   return canvas;
 }
@@ -155,7 +151,7 @@ export function renderPassportCardCanvas(options: PassportCardOptions): HTMLCanv
 export function downloadPassportCard(options: PassportCardOptions): void {
   const canvas = renderPassportCardCanvas(options);
   const link = document.createElement('a');
-  link.download = `taenggeu-passport-${options.passportCode.toLowerCase()}.png`;
+  link.download = 'taenggeu-passport-private.png';
   link.href = canvas.toDataURL('image/png');
   link.click();
 }

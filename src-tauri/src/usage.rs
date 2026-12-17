@@ -35,6 +35,19 @@ impl Totals {
             && self.pet_interactions == 0
     }
 
+    fn merge_max(&mut self, other: Self) {
+        self.seconds = self.seconds.max(other.seconds);
+        self.key_presses = self.key_presses.max(other.key_presses);
+        self.mouse_clicks = self.mouse_clicks.max(other.mouse_clicks);
+        self.focus_sessions = self.focus_sessions.max(other.focus_sessions);
+        self.workshop_saves = self.workshop_saves.max(other.workshop_saves);
+        self.workshop_exports = self.workshop_exports.max(other.workshop_exports);
+        self.pet_interactions = self.pet_interactions.max(other.pet_interactions);
+        for (a, b) in self.album_ms.iter_mut().zip(other.album_ms) {
+            *a = (*a).max(b);
+        }
+    }
+
     fn add(&mut self, other: Self) {
         self.focus_sessions = self.focus_sessions.saturating_add(other.focus_sessions);
         for (total, delta) in self.album_ms.iter_mut().zip(other.album_ms) {
@@ -52,6 +65,11 @@ impl Totals {
 #[derive(Clone, Default, Deserialize, Serialize)]
 #[serde(default)]
 struct History {
+    sync_origin: Option<String>,
+    pending_base: bool,
+    // Historical totals from a different or unknown installation cannot
+    // safely be attributed to this device. Keep a local display floor.
+    imported_days: BTreeMap<NaiveDate, Totals>,
     enabled: bool,
     days: BTreeMap<NaiveDate, Totals>,
     peer_days: BTreeMap<NaiveDate, Totals>,
@@ -62,6 +80,7 @@ struct History {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SyncUsageSnapshot {
+    pub pending_base: bool,
     pub daily: BTreeMap<NaiveDate, Totals>,
     pub unlocked: BTreeMap<String, NaiveDate>,
     pub collection: BTreeMap<String, i64>,
@@ -116,11 +135,15 @@ fn metric(measure: Measure, active_days: u64, totals: Totals) -> u64 {
 fn combined_days(history: &History) -> BTreeMap<NaiveDate, Totals> {
     let mut all_dates: BTreeSet<NaiveDate> = history.days.keys().copied().collect();
     all_dates.extend(history.peer_days.keys().copied());
+    all_dates.extend(history.imported_days.keys().copied());
     let mut merged = BTreeMap::new();
     for date in all_dates {
         let mut total = history.days.get(&date).copied().unwrap_or_default();
         if let Some(peer) = history.peer_days.get(&date) {
             total.add(*peer);
+        }
+        if let Some(imported) = history.imported_days.get(&date) {
+            total.merge_max(*imported);
         }
         if !total.is_empty() {
             merged.insert(date, total);
@@ -321,12 +344,26 @@ impl Usage {
         Ok(())
     }
 
-    pub fn export_sync_snapshot(&self) -> Result<SyncUsageSnapshot, String> {
+    pub fn export_sync_snapshot(&self, origin: String) -> Result<SyncUsageSnapshot, String> {
         let mut recorder = self.recorder.lock().map_err(|e| e.to_string())?;
         Self::sample(&mut recorder);
         record_achievements(&mut recorder);
+        if recorder.history.sync_origin.as_ref() != Some(&origin) {
+            if recorder.history.sync_origin.is_some() {
+                recorder.history.imported_days = combined_days(&recorder.history);
+                recorder.history.peer_days.clear();
+                recorder.history.days.clear();
+            }
+            recorder.history.sync_origin = Some(origin);
+            self.write(&recorder.history)?;
+        }
         Ok(SyncUsageSnapshot {
-            daily: recorder.history.days.clone(),
+            pending_base: recorder.history.pending_base,
+            daily: if recorder.history.pending_base {
+                BTreeMap::new()
+            } else {
+                recorder.history.days.clone()
+            },
             unlocked: recorder.history.unlocked.clone(),
             collection: recorder.history.collection.clone(),
         })
@@ -334,11 +371,23 @@ impl Usage {
 
     pub fn apply_sync_merge(
         &self,
+        own_days: BTreeMap<NaiveDate, Totals>,
         peer_days: BTreeMap<NaiveDate, Totals>,
         remote_unlocked: BTreeMap<String, NaiveDate>,
         remote_collection: BTreeMap<String, i64>,
     ) -> Result<(), String> {
         let mut recorder = self.recorder.lock().map_err(|e| e.to_string())?;
+        // After local clear, these counters are deltas since the clear. Fetch
+        // the existing cloud baseline before publishing a cumulative MAX.
+        let pending = std::mem::take(&mut recorder.history.pending_base);
+        for (date, totals) in own_days {
+            let local = recorder.history.days.entry(date).or_default();
+            if pending {
+                local.add(totals);
+            } else {
+                local.merge_max(totals);
+            }
+        }
         recorder.history.peer_days = peer_days;
         for (id, date) in remote_unlocked {
             recorder
@@ -391,6 +440,23 @@ impl Usage {
         });
     }
 
+    fn clear_local(&self) -> Result<(), String> {
+        let mut recorder = self.recorder.lock().map_err(|e| e.to_string())?;
+        let history = History {
+            sync_origin: recorder.history.sync_origin.clone(),
+            pending_base: recorder.history.sync_origin.is_some(),
+            collection: recorder.history.collection.clone(),
+            enabled: recorder.history.enabled,
+            ..History::default()
+        };
+        self.write(&history)?;
+        recorder.history = history;
+        recorder.last_tick = Instant::now();
+        recorder.last_wall = SystemTime::now();
+        recorder.dirty = false;
+        Ok(())
+    }
+
     pub fn backup_bytes(&self) -> Result<Vec<u8>, String> {
         let mut recorder = self.recorder.lock().map_err(|e| e.to_string())?;
         record_achievements(&mut recorder);
@@ -410,6 +476,18 @@ impl Usage {
     ) -> Result<(), String> {
         let mut history: History = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
         let mut recorder = self.recorder.lock().map_err(|e| e.to_string())?;
+        // A ZIP may be a clone of another installation. Show its historical
+        // totals offline, but never publish those counters under a new id.
+        if history.pending_base
+            || history.sync_origin.is_none()
+            || history.sync_origin != recorder.history.sync_origin
+        {
+            history.pending_base = false;
+            history.imported_days = combined_days(&history);
+            history.peer_days = history.imported_days.clone();
+            history.days.clear();
+            history.sync_origin = recorder.history.sync_origin.clone();
+        }
         complete_outfits(&mut history);
         for (id, time) in &recorder.history.collection {
             let entry = history.collection.entry(id.clone()).or_insert(*time);
@@ -500,10 +578,7 @@ pub fn record_pet_interaction(
 }
 
 #[tauri::command]
-pub fn record_workshop_event(
-    usage: State<'_, Usage>,
-    kind: String,
-) -> Result<(), String> {
+pub fn record_workshop_event(usage: State<'_, Usage>, kind: String) -> Result<(), String> {
     match kind.as_str() {
         "save" => usage.count_workshop_save(),
         "export" => usage.count_workshop_export(),
@@ -548,19 +623,7 @@ pub fn clear_usage(
     usage: State<'_, Usage>,
 ) -> Result<UsageSummary, String> {
     crate::ensure_settings_window(&window)?;
-    {
-        let mut recorder = usage.recorder.lock().unwrap_or_else(|err| err.into_inner());
-        let history = History {
-            collection: recorder.history.collection.clone(),
-            enabled: recorder.history.enabled,
-            ..History::default()
-        };
-        usage.write(&history)?;
-        recorder.history = history;
-        recorder.last_tick = Instant::now();
-        recorder.last_wall = SystemTime::now();
-        recorder.dirty = false;
-    }
+    usage.clear_local()?;
     Ok(usage.summary())
 }
 
@@ -729,7 +792,12 @@ mod tests {
         remote_collection.insert("winter-collar".into(), 300);
 
         usage
-            .apply_sync_merge(peer_days, remote_unlocked, remote_collection)
+            .apply_sync_merge(
+                BTreeMap::new(),
+                peer_days,
+                remote_unlocked,
+                remote_collection,
+            )
             .unwrap();
 
         let summary = usage.summary();
@@ -738,19 +806,92 @@ mod tests {
         assert_eq!(summary.today.mouse_clicks, 75);
         assert_eq!(summary.collection["sauna-yangmeori"], 200);
         assert_eq!(summary.collection["winter-glasses"], 300);
-        assert!(summary
-            .achievements
-            .iter()
-            .any(|a| a.id == "keyboard-1000" && a.unlocked_on.is_some()));
-        let first_day = summary
-            .achievements
-            .iter()
-            .find(|a| a.id == "first-day")
-            .unwrap();
-        assert_eq!(first_day.unlocked_on, Some(earlier));
+        let history = usage.recorder.lock().unwrap().history.clone();
+        assert!(history.unlocked.contains_key("keyboard-1000"));
+        assert_eq!(history.unlocked["first-day"], earlier);
         // Local device snapshot must not include peer_days
-        let snapshot = usage.export_sync_snapshot().unwrap();
+        let snapshot = usage.export_sync_snapshot("a".into()).unwrap();
         assert_eq!(snapshot.daily[&today].key_presses, 600);
+        fs::remove_file(file).unwrap();
+    }
+
+    #[test]
+    fn restored_zip_does_not_duplicate_another_installation() {
+        let file = std::env::temp_dir().join(format!("zip-sync-{}", std::process::id()));
+        let usage = Usage::new(file.clone());
+        let date = Local::now().date_naive();
+        let own = BTreeMap::from([(
+            date,
+            Totals {
+                key_presses: 25,
+                ..Default::default()
+            },
+        )]);
+        for _ in 0..2 {
+            usage
+                .apply_sync_merge(
+                    own.clone(),
+                    Default::default(),
+                    Default::default(),
+                    BTreeMap::from([("hat".into(), 1)]),
+                )
+                .unwrap();
+        }
+        assert_eq!(usage.summary().today.key_presses, 25);
+        usage.export_sync_snapshot("first".into()).unwrap();
+        let zip = usage.backup_bytes().unwrap();
+        usage.restore_backup(&zip, || Ok(())).unwrap();
+        assert_eq!(
+            usage.export_sync_snapshot("first".into()).unwrap().daily,
+            own
+        );
+        assert!(usage
+            .export_sync_snapshot("second".into())
+            .unwrap()
+            .daily
+            .is_empty());
+        usage.restore_backup(&zip, || Ok(())).unwrap();
+        assert!(usage
+            .export_sync_snapshot("second".into())
+            .unwrap()
+            .daily
+            .is_empty());
+        assert_eq!(usage.summary().today.key_presses, 25);
+        assert_eq!(usage.summary().collection["hat"], 1);
+        usage
+            .apply_sync_merge(
+                Default::default(),
+                own.clone(),
+                Default::default(),
+                Default::default(),
+            )
+            .unwrap();
+        assert_eq!(usage.summary().today.key_presses, 25);
+        usage.clear_local().unwrap();
+        assert_eq!(usage.summary().today.key_presses, 0);
+        assert_eq!(usage.summary().collection["hat"], 1);
+        usage.recorder.lock().unwrap().history.days.insert(
+            date,
+            Totals {
+                key_presses: 3,
+                ..Default::default()
+            },
+        );
+        let first = usage.export_sync_snapshot("second".into()).unwrap();
+        assert!(first.pending_base && first.daily.is_empty());
+        for _ in 0..2 {
+            usage
+                .apply_sync_merge(
+                    own.clone(),
+                    Default::default(),
+                    Default::default(),
+                    Default::default(),
+                )
+                .unwrap();
+            let next = usage.export_sync_snapshot("second".into()).unwrap();
+            assert!(!next.pending_base);
+            assert_eq!(next.daily[&date].key_presses, 28);
+        }
         fs::remove_file(file).unwrap();
     }
 

@@ -1,4 +1,6 @@
 import {
+  configureCors,
+  limit,
   authenticateRequest,
   handleError,
   json,
@@ -9,7 +11,7 @@ import {
   requireDb,
   sanitizeEmail,
   sendEmailCode,
-  sha256Hex,
+  passportLookupHex,
 } from '../../_lib/cloud.js';
 
 const RATE_LIMIT_MS = 60 * 1000;
@@ -22,15 +24,19 @@ function generateSixDigitCode() {
   return String(value % 1_000_000).padStart(6, '0');
 }
 
-export async function onRequestOptions({ request }) {
+export async function onRequestOptions({ request, env }) {
+  configureCors(request, env);
   return optionsResponse(request);
 }
 
 export async function onRequestPost({ request, env }) {
+  configureCors(request, env);
   try {
     const db = requireDb(env);
     const body = await readJson(request, 8 * 1024);
-    const email = sanitizeEmail(body.email);
+    const address = sanitizeEmail(body.email);
+    const email = await passportLookupHex('email:' + address, env);
+    await limit(request, env, 'email', 20);
     const purpose = body.purpose === 'bind' ? 'bind' : 'recover';
 
     let userId = null;
@@ -42,7 +48,7 @@ export async function onRequestPost({ request, env }) {
         .bind(email)
         .first();
       if (existing && existing.id !== userId) {
-        return json({ error: 'Email is already linked to another passport' }, 409, request);
+        return json({ ok: true, expiresInSeconds: 600 }, 200, request);
       }
     } else {
       const existing = await db
@@ -50,7 +56,7 @@ export async function onRequestPost({ request, env }) {
         .bind(email)
         .first();
       if (!existing) {
-        return json({ error: 'No passport found for this email' }, 404, request);
+        return json({ ok: true, expiresInSeconds: 600 }, 200, request);
       }
       userId = existing.id;
     }
@@ -67,7 +73,7 @@ export async function onRequestPost({ request, env }) {
     }
 
     const code = generateSixDigitCode();
-    const codeHash = await sha256Hex(`${email}:${purpose}:${code}`);
+    const codeHash = await passportLookupHex(`otp:${email}:${purpose}:${code}`, env);
     const id = randomId('otp_');
 
     await db
@@ -78,7 +84,11 @@ export async function onRequestPost({ request, env }) {
       .bind(id, email, userId, purpose, codeHash, now + CODE_TTL_MS, now)
       .run();
 
-    const delivery = await sendEmailCode(env, email, code, purpose);
+    const local = ['localhost', '127.0.0.1'].includes(new URL(request.url).hostname);
+    const delivery = await sendEmailCode({
+      RESEND_API_KEY: env.RESEND_API_KEY, RESEND_FROM: env.RESEND_FROM,
+      ALLOW_DEV_EMAIL_ECHO: local ? env.ALLOW_DEV_EMAIL_ECHO : undefined,
+    }, address, code, purpose);
     return json(
       {
         ok: true,

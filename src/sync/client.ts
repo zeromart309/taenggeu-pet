@@ -34,12 +34,8 @@ const PREVIEW_STORAGE_KEY = 'taenggeu.sync.preview.v1';
 const DEFAULT_API_BASE = 'https://taenggeu-pet.pages.dev';
 
 function previewDefaultState(): SyncStateFile {
-  try {
-    const raw = localStorage.getItem(PREVIEW_STORAGE_KEY);
-    if (raw) return JSON.parse(raw) as SyncStateFile;
-  } catch {
-    // ignore storage errors
-  }
+  if (preview) return preview;
+  try { localStorage.removeItem(PREVIEW_STORAGE_KEY); } catch { /* unavailable */ }
   const state: SyncStateFile = {
     deviceId: `dev_web_${Math.random().toString(16).slice(2, 14)}`,
     apiBase: DEFAULT_API_BASE,
@@ -47,20 +43,12 @@ function previewDefaultState(): SyncStateFile {
     lastTelemetryDate: null,
     passport: null,
   };
-  try {
-    localStorage.setItem(PREVIEW_STORAGE_KEY, JSON.stringify(state));
-  } catch {
-    // ignore
-  }
-  return state;
+  return savePreviewState(state);
 }
 
+let preview: SyncStateFile | undefined;
 function savePreviewState(state: SyncStateFile): SyncStateFile {
-  try {
-    localStorage.setItem(PREVIEW_STORAGE_KEY, JSON.stringify(state));
-  } catch {
-    // ignore
-  }
+  preview = state;
   return state;
 }
 
@@ -92,6 +80,7 @@ export async function setSyncPreferences(patch: {
 }): Promise<SyncStateFile> {
   if (!isTauriRuntime) {
     const current = previewDefaultState();
+    if (current.passport && patch.apiBase !== undefined) throw new Error("请先退出当前通行证");
     const next: SyncStateFile = {
       ...current,
       apiBase: patch.apiBase !== undefined ? patch.apiBase.trim().replace(/\/+$/, '') || DEFAULT_API_BASE : current.apiBase,
@@ -111,6 +100,7 @@ async function apiJson<T>(
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   if (options.token) headers.Authorization = `Bearer ${options.token}`;
   const response = await fetch(`${apiBase.replace(/\/+$/, '')}${path}`, {
+    redirect: 'error',
     method: options.method ?? 'GET',
     headers,
     body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
@@ -216,7 +206,7 @@ export async function createPassport(nickname: string): Promise<{
     accessToken: data.accessToken,
     refreshToken: data.refreshToken,
     lastSyncAt: 0,
-    profileUpdatedAt: Date.now(),
+    profileUpdatedAt: 0,
   });
   return { state: saved, passportCode: data.passportCode };
 }
@@ -263,9 +253,10 @@ export async function syncNow(): Promise<SyncStateFile> {
     });
     return saveSyncSession({ ...state.passport, lastSyncAt: data.serverTime });
   }
-  const payload = await invoke<{
+  const prepare = () => invoke<{
     deviceId: string;
     usage: {
+      pendingBase: boolean;
       daily: Record<string, unknown>;
       unlocked: Record<string, string>;
       collection: Record<string, number>;
@@ -276,6 +267,14 @@ export async function syncNow(): Promise<SyncStateFile> {
       deskProfiles: unknown[];
     };
   }>('prepare_sync_payload');
+  let payload = await prepare();
+  if (payload.usage.pendingBase) {
+    const { data } = await authedApiJson<Record<string, unknown>>('/api/sync', {
+      method: 'POST', body: {},
+    });
+    await invoke('apply_sync_response', { response: { ...data, cloudProfile: null } });
+    payload = await prepare();
+  }
   const { data } = await authedApiJson<Record<string, unknown>>('/api/sync', {
     method: 'POST',
     body: {
@@ -421,8 +420,8 @@ export async function sendDailyTelemetryIfEnabled(
   settings: AppSettings,
   appVersion: string,
 ): Promise<void> {
-  const state = await getSyncState();
-  if (!state.telemetryEnabled) return;
+  const state = await getSyncState().catch(() => null);
+  if (!state?.telemetryEnabled) return;
   const today = new Date().toISOString().slice(0, 10);
   if (state.lastTelemetryDate === today) return;
   try {

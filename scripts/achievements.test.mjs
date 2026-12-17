@@ -4,9 +4,9 @@ import { badgeIds, badgeView } from '../src/app/badges.ts';
 import { FocusClock, minute } from '../src/state/focus.ts';
 import rewards from '../src/workshop/rewards.json' with { type: 'json' };
 
-test('11 unique enamel badges, with three indistinguishable album silhouettes', () => {
-  assert.equal(badgeIds.length, 11);
-  assert.equal(new Set(badgeIds.map(id => badgeView(id, true).src)).size, 11);
+test('14 unique enamel badges, with three indistinguishable album silhouettes', () => {
+  assert.equal(badgeIds.length, 14);
+  assert.equal(new Set(badgeIds.map(id => badgeView(id, true).src)).size, 14);
   const hidden = badgeIds.filter(id => badgeView(id, false).secret);
   assert.equal(hidden.length, 3);
   assert.equal(new Set(hidden.map(id => badgeView(id, false).src)).size, 1);

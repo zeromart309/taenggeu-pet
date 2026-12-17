@@ -1,4 +1,4 @@
-import { handleError, json, optionsResponse } from '../_lib/cloud.js';
+import { configureCors, handleError, json, optionsResponse } from '../_lib/cloud.js';
 
 const DEFAULT_EVENTS = {
   schemaVersion: 1,
@@ -24,27 +24,14 @@ const DEFAULT_EVENTS = {
   ],
 };
 
-export async function onRequestOptions({ request }) {
+export async function onRequestOptions({ request, env }) {
+  configureCors(request, env);
   return optionsResponse(request);
 }
 
 export async function onRequestGet({ request, env }) {
+  configureCors(request, env);
   try {
-    if (env?.RELEASES_BUCKET) {
-      const object = await env.RELEASES_BUCKET.get('events/catalog.json');
-      if (object) {
-        const text = await object.text();
-        return new Response(text, {
-          status: 200,
-          headers: {
-            'Content-Type': 'application/json; charset=utf-8',
-            'Cache-Control': 'public, max-age=300',
-            'Access-Control-Allow-Origin': request.headers.get('Origin') || '*',
-            'X-Content-Type-Options': 'nosniff',
-          },
-        });
-      }
-    }
     return json(DEFAULT_EVENTS, 200, request, { 'Cache-Control': 'public, max-age=300' });
   } catch (error) {
     return handleError(error, request);

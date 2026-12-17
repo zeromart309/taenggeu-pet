@@ -14,9 +14,9 @@ import { onRequestPost as emailVerify } from '../site/functions/api/auth/email/v
 import { onRequestGet as eventsCatalog } from '../site/functions/api/events/catalog.js';
 import { onRequestPost as eventsRedeem } from '../site/functions/api/events/redeem.js';
 import { onRequestGet as publicProfileGet } from '../site/functions/api/u/[code].js';
-import { sha256Hex } from '../site/functions/api/_lib/cloud.js';
+import { normalizePassportCode, sha256Hex } from '../site/functions/api/_lib/cloud.js';
 
-const ORIGIN = 'https://taenggeu-pet.pages.dev';
+const ORIGIN = 'http://localhost';
 
 function createD1Adapter(sqlite) {
   function makeStatement(sql, params = []) {
@@ -71,14 +71,19 @@ function req(pathname, method, body, token) {
 }
 
 const sqlite = new DatabaseSync(':memory:');
-const migration = fs.readFileSync(
-  path.resolve('site/migrations/0001_cloud_sync.sql'),
-  'utf8',
-);
-sqlite.exec(migration);
+for (const file of fs.readdirSync('site/migrations').sort()) {
+  if (file.endsWith('.sql')) sqlite.exec(fs.readFileSync(path.join('site/migrations', file), 'utf8'));
+}
+const settings = {
+  theme: 'dark', language: 'en', soundProfile: 'cream', keyboardLayout: '65',
+  cameraPreset: 'classic-desk', customCameraOrbit: null, posture: 'sitting',
+  activePreset: 'weekend-taenggeu', tints: {}, cursorSkinMode: 'preset', cursorPresetId: '',
+  slots: { bodyFinish: null, shell: null, face: null, headwear: null, eyewear: null, keyboard: null },
+};
 
 const env = {
   DB: createD1Adapter(sqlite),
+  SYNC_LOOKUP_SECRET: 'test-lookup-key-for-local-verification-only',
   SYNC_JWT_SECRET: 'test-secret-key-for-local-verification-only-32bytes',
   ALLOW_DEV_EMAIL_ECHO: 'true',
 };
@@ -110,7 +115,7 @@ const createRes = await passportCreate({
 });
 assert.equal(createRes.status, 201);
 const dev1 = await createRes.json();
-assert.match(dev1.passportCode, /^TAENG-[A-Z0-9]{4}-[A-Z0-9]{4}$/);
+assert.match(dev1.passportCode, /^TAENG-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/);
 
 const redeemRes = await passportRedeem({
   request: req('/api/passport/redeem', 'POST', {
@@ -147,8 +152,8 @@ const sync1 = await (
         unlocked: { 'first-day': '2026-12-17' },
         collection: { 'sauna-yangmeori': 5000 },
         cloudProfile: {
-          updatedAt: 1000,
-          settings: { activePreset: 'weekend-taenggeu' },
+          updatedAt: 0,
+          settings,
           deskProfiles: [],
         },
       },
@@ -252,5 +257,95 @@ const wallRes = await (
 assert.equal(wallRes.nickname, 'TaeyeonFan');
 assert.equal(wallRes.stats.keyPresses, 1100);
 assert.equal(wallRes.stats.seconds, 350);
+
+// Security and regression checks run only against the in-memory adapter.
+const post = (handler, body, token, ip, origin) => {
+  const request = req('/', 'POST', body, token);
+  if (ip) request.headers.set('CF-Connecting-IP', ip);
+  if (origin) request.headers.set('Origin', origin);
+  return handler({ request, env });
+};
+for (const handler of [syncPost, passportProfile, eventsRedeem, emailSend, emailVerify]) {
+  const res = await post(handler, { purpose: 'bind', email: 'fan@example.com', code: '123456' });
+  assert.equal(res.status, 401);
+  assert.equal(res.headers.get('Cache-Control'), 'no-store');
+}
+assert.equal(normalizePassportCode(dev1.passportCode.toLowerCase().replaceAll('-', '')), dev1.passportCode);
+for (const code of [dev1.shareCode, 'TAENG-AAAA-BBBB', 'TAENG-OOOO-0000-1111']) {
+  assert.equal(normalizePassportCode(code), null);
+  assert.equal((await post(passportRedeem, { deviceId: 'dev_test', passportCode: code })).status, 401);
+}
+const login = passportCode => ({ deviceId: 'dev_test', passportCode });
+for (let i = 0; i < 6; i++) {
+  const res = await post(passportRedeem, login('TAENG-AAAA-BBBB-CCCC'), null, '192.0.2.' + i);
+  assert.equal(res.status, i < 5 ? 401 : 429);
+  if (i === 5) assert.ok(Number(res.headers.get('Retry-After')) > 0);
+}
+for (let i = 0; i <= 20; i++) {
+  const res = await post(passportRedeem, login('invalid-' + i), null, '192.0.2.42');
+  assert.equal(res.status, i < 20 ? 401 : 429);
+}
+assert.equal((await post(passportRefresh, {
+  deviceId: 'dev_win_0002', userId: dev2.userId, refreshToken: dev2.refreshToken,
+})).status, 401);
+assert.equal((await post(syncPost, {}, dev2.accessToken)).status, 401);
+assert.equal((await post(emailVerify, {
+  purpose: 'bind', email: 'fan@example.com', code: bindSendRes.devCode,
+}, dev1.accessToken)).status, 400);
+assert.equal(sqlite.prepare('SELECT email FROM users').get().email.includes('@'), false);
+assert.equal((await (await post(eventsRedeem, { code: 'TAENG0309' }, dev1.accessToken)).json()).alreadyRedeemed, true);
+
+const tele = { os: 'macos', arch: 'desktop', appVersion: '0.7.0', locale: 'system' };
+for (const extra of [{ deviceId: 'dev_test' }, { syncEnabled: 1 }, { locale: 'unique' }]) {
+  assert.equal((await post(telemetryPost, { ...tele, ...extra })).status, 400);
+}
+assert.equal((await post(telemetryPost, { data: '测'.repeat(400) })).status, 413);
+env.SYNC_ALLOWED_ORIGINS = 'https://preview.example.org';
+for (const origin of ['https://malicious.example.org', 'tauri://localhost', env.SYNC_ALLOWED_ORIGINS]) {
+  const res = await post(telemetryPost, tele, null, null, origin);
+  assert.equal(res.headers.get('Access-Control-Allow-Origin'), origin.includes('malicious') ? null : origin);
+}
+for (let i = 0; i <= 10; i++) {
+  const res = await post(telemetryPost, tele, null, '192.0.2.99');
+  assert.equal(res.status, i < 10 ? 200 : 429);
+}
+assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM request_limits WHERE bucket LIKE '%192.0.%'").get().n, 0);
+
+const sync = async (body, token = dev1.accessToken) => {
+  const res = await post(syncPost, body, token);
+  assert.equal(res.status, 200);
+  return res.json();
+};
+const desk = {
+  id: 1, name: 'test', activePreset: settings.activePreset, slots: settings.slots, tints: {},
+  cameraPreset: settings.cameraPreset, customCameraOrbit: null, keyboardLayout: '65', posture: 'sitting',
+  scale: 1, petScale: 1, keyboardScale: 1, mouseScale: 1, mouseGap: 0, opacity: 1,
+};
+const profile = (updatedAt, deskProfiles) => ({ cloudProfile: { updatedAt, settings, deskProfiles } });
+const added = await sync(profile(sync1.cloudProfile.updatedAt, [desk]));
+assert.deepEqual(added.cloudProfile.deskProfiles, [desk]);
+const deleted = await sync(profile(added.cloudProfile.updatedAt, []));
+assert.ok(deleted.cloudProfile.updatedAt > added.cloudProfile.updatedAt);
+for (const revision of [0, added.cloudProfile.updatedAt, Number.MAX_SAFE_INTEGER]) {
+  const stale = await sync(profile(revision, [desk]), dev2Refreshed.accessToken);
+  assert.deepEqual(stale.cloudProfile, deleted.cloudProfile);
+}
+const invalid = profile(0, []);
+invalid.cloudProfile.settings = { ...settings, x: 0, scale: 2, skinDirectory: '/private', globalInputEnabled: true };
+assert.equal((await post(syncPost, invalid, dev1.accessToken)).status, 400);
+for (const daily of [{ '2026-12-17': { keyPresses: 400 } }, {}]) {
+  const result = await sync({ daily });
+  assert.equal(result.ownDays['2026-12-17'].keyPresses, 400);
+  assert.equal(result.peerDays['2026-12-17'].keyPresses, 700);
+  assert.equal(result.collection['sauna-yangmeori'], 2000);
+}
+await passportProfile({ request: req('/', 'PATCH', { shareEnabled: false }, dev1.accessToken), env });
+assert.equal((await publicProfileGet({ request: req('/', 'GET'), params: { code: dev1.shareCode }, env })).status, 404);
+sqlite.exec("UPDATE devices SET refreshed_at = 0 WHERE id = 'dev_win_0002'");
+assert.equal((await post(passportRefresh, {
+  deviceId: 'dev_win_0002', userId: dev2.userId, refreshToken: dev2Refreshed.refreshToken,
+})).status, 401);
+sqlite.exec('DELETE FROM devices');
+assert.equal((await post(syncPost, {}, dev1.accessToken)).status, 401);
 
 console.log('ALL CLOUD SYNC API TESTS PASSED (M1-M5)');

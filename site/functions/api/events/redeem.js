@@ -1,4 +1,6 @@
 import {
+  configureCors,
+  limit,
   authenticateRequest,
   handleError,
   json,
@@ -8,14 +10,17 @@ import {
   sha256Hex,
 } from '../_lib/cloud.js';
 
-export async function onRequestOptions({ request }) {
+export async function onRequestOptions({ request, env }) {
+  configureCors(request, env);
   return optionsResponse(request);
 }
 
 export async function onRequestPost({ request, env }) {
+  configureCors(request, env);
   try {
     const db = requireDb(env);
     const { userId } = await authenticateRequest(request, env);
+    await limit(request, env, 'event', 10, userId);
     const body = await readJson(request, 8 * 1024);
     const rawCode = String(body.code || '')
       .trim()

@@ -18,11 +18,11 @@ use std::{
     sync::Mutex,
     time::{SystemTime, UNIX_EPOCH},
 };
-use tauri::{AppHandle, Emitter, Manager, State, Url, WebviewWindow};
+use tauri::{AppHandle, State, Url, WebviewWindow};
 
 pub const DEFAULT_SYNC_API_BASE: &str = "https://taenggeu-pet.pages.dev";
 
-#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[derive(Clone, Default, Deserialize, Serialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct PassportSession {
     pub user_id: String,
@@ -36,7 +36,7 @@ pub struct PassportSession {
     pub profile_updated_at: i64,
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct SyncStateFile {
     pub device_id: String,
@@ -142,6 +142,8 @@ pub struct SyncResponsePayload {
     pub server_time: i64,
     pub user: Option<SyncRemoteUser>,
     #[serde(default)]
+    pub own_days: BTreeMap<NaiveDate, Totals>,
+    #[serde(default)]
     pub peer_days: BTreeMap<NaiveDate, Totals>,
     #[serde(default)]
     pub unlocked: BTreeMap<String, NaiveDate>,
@@ -161,6 +163,8 @@ pub struct SyncPreferencesPatch {
 pub struct SyncStore {
     file: PathBuf,
     state: Mutex<SyncStateFile>,
+    vault: Box<dyn Vault>,
+    failed: bool,
 }
 
 fn default_api_base() -> String {
@@ -197,14 +201,22 @@ fn sanitize_api_base(raw: &str) -> Result<String, String> {
     let parsed = Url::parse(trimmed).map_err(|_| "Invalid API URL")?;
     let is_local = matches!(parsed.host_str(), Some("localhost" | "127.0.0.1"));
     let allowed_scheme = parsed.scheme() == "https" || (parsed.scheme() == "http" && is_local);
-    if !allowed_scheme || parsed.host_str().is_none() || !parsed.username().is_empty() {
+    if !allowed_scheme
+        || parsed.host_str().is_none()
+        || !parsed.username().is_empty()
+        || parsed.password().is_some()
+        || parsed.query().is_some()
+        || parsed.fragment().is_some()
+    {
         return Err("API URL must use HTTPS (or localhost for development)".into());
     }
     Ok(trimmed.to_owned())
 }
 
 fn write_sync_file(path: &PathBuf, state: &SyncStateFile) -> Result<(), String> {
-    let bytes = serde_json::to_vec_pretty(state).map_err(|e| e.to_string())?;
+    let mut public = state.clone();
+    public.passport = None;
+    let bytes = serde_json::to_vec_pretty(&public).map_err(|e| e.to_string())?;
     write_atomic(path, &bytes)?;
     #[cfg(unix)]
     {
@@ -214,26 +226,106 @@ fn write_sync_file(path: &PathBuf, state: &SyncStateFile) -> Result<(), String> 
     Ok(())
 }
 
+trait Vault: Send + Sync {
+    fn load(&self, id: &str) -> Result<Option<String>, String>;
+    fn store(&self, id: &str, value: Option<&str>) -> Result<(), String>;
+}
+
+struct SystemVault;
+const LOCKED: &str = "系统钥匙串不可用，请解锁后重试";
+
+#[cfg(any(target_os = "macos", windows))]
+impl SystemVault {
+    fn entry(id: &str) -> Result<keyring::Entry, String> {
+        keyring::Entry::new("TaenggeuPet.sync", id).map_err(|_| LOCKED.into())
+    }
+}
+#[cfg(any(target_os = "macos", windows))]
+impl Vault for SystemVault {
+    fn load(&self, id: &str) -> Result<Option<String>, String> {
+        match Self::entry(id)?.get_password() {
+            Ok(s) => Ok(Some(s)),
+            Err(keyring::Error::NoEntry) => Ok(None),
+            Err(_) => Err(LOCKED.into()),
+        }
+    }
+    fn store(&self, id: &str, value: Option<&str>) -> Result<(), String> {
+        let entry = Self::entry(id)?;
+        match value {
+            Some(s) => entry.set_password(s).map_err(|_| LOCKED.into()),
+            None => match entry.delete_credential() {
+                Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+                Err(_) => Err(LOCKED.into()),
+            },
+        }
+    }
+}
+#[cfg(not(any(target_os = "macos", windows)))]
+impl Vault for SystemVault {
+    fn load(&self, _: &str) -> Result<Option<String>, String> {
+        Ok(None)
+    }
+    fn store(&self, _: &str, _: Option<&str>) -> Result<(), String> {
+        Err(LOCKED.into())
+    }
+}
+
+fn digest_hex(value: &str) -> String {
+    Sha256::digest(value.as_bytes())
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+fn vault_id(state: &SyncStateFile) -> String {
+    format!("{}-{}", state.device_id, digest_hex(&state.api_base))
+}
+
 impl SyncStore {
     pub fn new(file: PathBuf) -> Self {
+        Self::open(file, Box::new(SystemVault))
+    }
+    fn open(file: PathBuf, vault: Box<dyn Vault>) -> Self {
         let mut state: SyncStateFile = fs::read(&file)
             .ok()
             .and_then(|raw| serde_json::from_slice(&raw).ok())
             .unwrap_or_default();
-        if state.device_id.trim().len() < 8 {
+        if state.device_id.len() < 8 {
             state.device_id = generate_device_id();
-            let _ = write_sync_file(&file, &state);
         }
-        if state.api_base.trim().is_empty() {
-            state.api_base = default_api_base();
+        state.api_base =
+            sanitize_api_base(&state.api_base).unwrap_or_else(|_| DEFAULT_SYNC_API_BASE.into());
+        // Discard legacy plaintext sessions before any credential access.
+        state.passport = None;
+        let failed = write_sync_file(&file, &state).is_err();
+        if !failed {
+            state.passport = vault
+                .load(&vault_id(&state))
+                .ok()
+                .flatten()
+                .and_then(|raw| serde_json::from_str(&raw).ok());
         }
         Self {
             file,
             state: Mutex::new(state),
+            vault,
+            failed,
         }
     }
-
+    fn persist(&self, state: &SyncStateFile) -> Result<(), String> {
+        write_sync_file(&self.file, state)?;
+        let value = state
+            .passport
+            .as_ref()
+            .map(serde_json::to_string)
+            .transpose()
+            .map_err(|_| LOCKED)?;
+        self.vault.store(&vault_id(state), value.as_deref())
+    }
     pub fn snapshot(&self) -> Result<SyncStateFile, String> {
+        if self.failed {
+            return Err("无法安全更新同步配置".into());
+        }
         self.state
             .lock()
             .map(|s| s.clone())
@@ -242,10 +334,10 @@ impl SyncStore {
 }
 
 fn ensure_trusted_window(window: &WebviewWindow) -> Result<(), String> {
-    if matches!(window.label(), "settings" | "main") {
+    if window.label() == "settings" {
         Ok(())
     } else {
-        Err("Sync actions are restricted to settings and main windows".into())
+        Err("Sync actions are restricted to settings window".into())
     }
 }
 
@@ -260,59 +352,48 @@ pub fn get_sync_state(
 
 #[tauri::command]
 pub fn save_sync_session(
-    app: AppHandle,
     window: WebviewWindow,
     store: State<'_, SyncStore>,
     session: PassportSession,
 ) -> Result<SyncStateFile, String> {
     ensure_trusted_window(&window)?;
-    let mut guard = store
-        .state
-        .lock()
-        .map_err(|_| "sync state lock poisoned")?;
+    let mut guard = store.state.lock().map_err(|_| "sync state lock poisoned")?;
     let mut next = guard.clone();
     next.passport = Some(session);
-    write_sync_file(&store.file, &next)?;
+    store.persist(&next)?;
     *guard = next.clone();
     drop(guard);
-    let _ = app.emit("taeng-sync-state", &next);
     Ok(next)
 }
 
 #[tauri::command]
 pub fn clear_sync_session(
-    app: AppHandle,
     window: WebviewWindow,
     store: State<'_, SyncStore>,
 ) -> Result<SyncStateFile, String> {
     ensure_trusted_window(&window)?;
-    let mut guard = store
-        .state
-        .lock()
-        .map_err(|_| "sync state lock poisoned")?;
+    let mut guard = store.state.lock().map_err(|_| "sync state lock poisoned")?;
     let mut next = guard.clone();
     next.passport = None;
-    write_sync_file(&store.file, &next)?;
+    store.persist(&next)?;
     *guard = next.clone();
     drop(guard);
-    let _ = app.emit("taeng-sync-state", &next);
     Ok(next)
 }
 
 #[tauri::command]
 pub fn set_sync_preferences(
-    app: AppHandle,
     window: WebviewWindow,
     store: State<'_, SyncStore>,
     patch: SyncPreferencesPatch,
 ) -> Result<SyncStateFile, String> {
     ensure_trusted_window(&window)?;
-    let mut guard = store
-        .state
-        .lock()
-        .map_err(|_| "sync state lock poisoned")?;
+    let mut guard = store.state.lock().map_err(|_| "sync state lock poisoned")?;
     let mut next = guard.clone();
     if let Some(base) = patch.api_base {
+        if next.passport.is_some() {
+            return Err("请先退出当前通行证".into());
+        }
         next.api_base = sanitize_api_base(&base)?;
     }
     if let Some(enabled) = patch.telemetry_enabled {
@@ -324,7 +405,6 @@ pub fn set_sync_preferences(
     write_sync_file(&store.file, &next)?;
     *guard = next.clone();
     drop(guard);
-    let _ = app.emit("taeng-sync-state", &next);
     Ok(next)
 }
 
@@ -337,21 +417,17 @@ pub fn prepare_sync_payload(
 ) -> Result<SyncRequestPayload, String> {
     ensure_trusted_window(&window)?;
     let sync = store.snapshot()?;
-    let usage_snapshot = usage.export_sync_snapshot()?;
+    let usage_snapshot = usage.export_sync_snapshot(digest_hex(&sync.device_id))?;
     let settings = app_state
         .settings
         .lock()
         .map_err(|_| "settings lock poisoned")?
         .clone();
-    let now_ms = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis() as i64;
     let updated_at = sync
         .passport
         .as_ref()
-        .map(|p| p.profile_updated_at.max(1))
-        .unwrap_or(now_ms);
+        .ok_or("Not signed in")?
+        .profile_updated_at;
     Ok(SyncRequestPayload {
         device_id: sync.device_id,
         usage: usage_snapshot,
@@ -373,12 +449,14 @@ pub fn apply_sync_response(
     response: SyncResponsePayload,
 ) -> Result<SyncStateFile, String> {
     ensure_trusted_window(&window)?;
-    usage.apply_sync_merge(response.peer_days, response.unlocked, response.collection)?;
+    usage.apply_sync_merge(
+        response.own_days,
+        response.peer_days,
+        response.unlocked,
+        response.collection,
+    )?;
 
-    let mut sync_guard = store
-        .state
-        .lock()
-        .map_err(|_| "sync state lock poisoned")?;
+    let mut sync_guard = store.state.lock().map_err(|_| "sync state lock poisoned")?;
     let mut next_sync = sync_guard.clone();
     let local_profile_ts = next_sync
         .passport
@@ -396,11 +474,12 @@ pub fn apply_sync_response(
             if let Some(cloud_settings) = cloud_profile.settings {
                 cloud_settings.apply_to(&mut merged);
             }
-            if !cloud_profile.desk_profiles.is_empty() {
-                merged.desk_profiles = cloud_profile.desk_profiles;
-            }
+            merged.desk_profiles = cloud_profile.desk_profiles;
             merged = normalize_loaded_settings(merged);
-            merged.click_through = settings_guard.click_through;
+            let mut local = settings_guard.clone();
+            CloudSettingsSnapshot::from_settings(&merged).apply_to(&mut local);
+            local.desk_profiles = merged.desk_profiles;
+            let merged = local;
             save_settings(&app, &merged)?;
             *settings_guard = merged.clone();
             drop(settings_guard);
@@ -421,16 +500,79 @@ pub fn apply_sync_response(
         }
     }
 
-    write_sync_file(&store.file, &next_sync)?;
+    store.persist(&next_sync)?;
     *sync_guard = next_sync.clone();
     drop(sync_guard);
-    let _ = app.emit("taeng-sync-state", &next_sync);
     Ok(next_sync)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[derive(Clone, Default)]
+    struct Memory(std::sync::Arc<Mutex<Option<String>>>);
+    impl Vault for Memory {
+        fn load(&self, _: &str) -> Result<Option<String>, String> {
+            Ok(self.0.lock().unwrap().clone())
+        }
+        fn store(&self, _: &str, value: Option<&str>) -> Result<(), String> {
+            *self.0.lock().unwrap() = value.map(String::from);
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn vault_only_and_legacy_cleanup() {
+        let file = std::env::temp_dir().join(generate_device_id());
+        let vault = Memory::default();
+        let old = SyncStateFile {
+            passport: Some(PassportSession {
+                access_token: "secret-access".into(),
+                refresh_token: "secret-refresh".into(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        fs::write(&file, serde_json::to_vec(&old).unwrap()).unwrap();
+        let store = SyncStore::open(file.clone(), Box::new(vault.clone()));
+        assert!(store.snapshot().unwrap().passport.is_none());
+        assert!(!fs::read_to_string(&file).unwrap().contains("secret"));
+        store.persist(&old).unwrap();
+        assert!(!fs::read_to_string(&file).unwrap().contains("secret"));
+        let reopened = SyncStore::open(file.clone(), Box::new(vault.clone()));
+        assert_eq!(
+            reopened.snapshot().unwrap().passport.unwrap().refresh_token,
+            "secret-refresh"
+        );
+        store.persist(&store.snapshot().unwrap()).unwrap();
+        assert!(vault.load("").unwrap().is_none());
+        fs::remove_file(file).unwrap();
+    }
+
+    #[test]
+    fn locked_vault_never_falls_back_to_file() {
+        struct Locked;
+        impl Vault for Locked {
+            fn load(&self, _: &str) -> Result<Option<String>, String> {
+                Err(LOCKED.into())
+            }
+            fn store(&self, _: &str, _: Option<&str>) -> Result<(), String> {
+                Err(LOCKED.into())
+            }
+        }
+        let file = std::env::temp_dir().join(generate_device_id());
+        let store = SyncStore::open(file.clone(), Box::new(Locked));
+        let mut state = store.snapshot().unwrap();
+        assert!(!state.telemetry_enabled);
+        state.passport = Some(PassportSession {
+            refresh_token: "secret-refresh".into(),
+            ..Default::default()
+        });
+        assert!(store.persist(&state).is_err());
+        assert!(!fs::read_to_string(&file).unwrap().contains("secret"));
+        fs::remove_file(file).unwrap();
+    }
 
     #[test]
     fn cloud_settings_apply_preserves_device_local_fields() {
@@ -439,6 +581,7 @@ mod tests {
             y: Some(180),
             display_id: Some("display-1".into()),
             scale: 1.35,
+            skin_directory: Some("local-only".into()),
             global_input_enabled: false,
             position_locked: true,
             theme: "light".into(),
@@ -465,6 +608,18 @@ mod tests {
         assert_eq!(local.display_id.as_deref(), Some("display-1"));
         assert_eq!(local.scale, 1.35);
         assert!(!local.global_input_enabled);
+        assert_eq!(local.skin_directory, Some("local-only".into()));
+        let snapshot = serde_json::to_value(CloudSettingsSnapshot::from_settings(&local)).unwrap();
+        for key in [
+            "x",
+            "y",
+            "displayId",
+            "scale",
+            "globalInputEnabled",
+            "skinDirectory",
+        ] {
+            assert!(snapshot.get(key).is_none());
+        }
         assert!(local.position_locked);
         assert_eq!(local.theme, "dark");
         assert_eq!(local.active_preset, "weekend-taenggeu");

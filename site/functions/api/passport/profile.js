@@ -1,4 +1,5 @@
 import {
+  configureCors,
   authenticateRequest,
   handleError,
   json,
@@ -9,11 +10,13 @@ import {
   sanitizeNickname,
 } from '../_lib/cloud.js';
 
-export async function onRequestOptions({ request }) {
+export async function onRequestOptions({ request, env }) {
+  configureCors(request, env);
   return optionsResponse(request);
 }
 
 export async function onRequestPatch({ request, env }) {
+  configureCors(request, env);
   try {
     const db = requireDb(env);
     const { userId } = await authenticateRequest(request, env);

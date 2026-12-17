@@ -1,4 +1,6 @@
 import {
+  configureCors,
+  limit,
   generateRefreshToken,
   handleError,
   hashPassportCode,
@@ -15,19 +17,21 @@ import {
   timingSafeEqual,
 } from '../_lib/cloud.js';
 
-export async function onRequestOptions({ request }) {
+export async function onRequestOptions({ request, env }) {
+  configureCors(request, env);
   return optionsResponse(request);
 }
 
 export async function onRequestPost({ request, env }) {
+  configureCors(request, env);
   try {
     const db = requireDb(env);
     const body = await readJson(request, 16 * 1024);
     const deviceId = sanitizeDeviceId(body.deviceId);
     const passportCode = normalizePassportCode(body.passportCode);
-    if (!passportCode) {
-      return json({ error: 'Invalid passport code format' }, 400, request);
-    }
+    await limit(request, env, 'login', 20);
+    if (!passportCode) return json({ error: 'Invalid passport' }, 401, request);
+    await limit(request, env, 'passport', 5, passportCode);
     const deviceName = String(body.deviceName || '').trim().slice(0, 48);
     const platform = String(body.platform || 'unknown').trim().slice(0, 24);
 
@@ -40,13 +44,9 @@ export async function onRequestPost({ request, env }) {
       .bind(lookup)
       .first();
 
-    if (!user) {
-      return json({ error: 'Passport code not found' }, 404, request);
-    }
-
-    const computedHash = await hashPassportCode(passportCode, user.passport_salt);
-    if (!timingSafeEqual(computedHash, user.passport_hash)) {
-      return json({ error: 'Passport code not found' }, 404, request);
+    const computedHash = await hashPassportCode(passportCode, user?.passport_salt ?? '0'.repeat(32));
+    if (!user || !timingSafeEqual(computedHash, user.passport_hash)) {
+      return json({ error: 'Invalid passport' }, 401, request);
     }
 
     const now = Date.now();
@@ -55,17 +55,17 @@ export async function onRequestPost({ request, env }) {
 
     await db
       .prepare(
-        `INSERT INTO devices (id, user_id, device_name, platform, refresh_token_hash, last_sync_at, created_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, 0, ?6)
+        `INSERT INTO devices (id, user_id, device_name, platform, refresh_token_hash, last_sync_at, created_at, refreshed_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, 0, ?6, ?6)
          ON CONFLICT(user_id, id) DO UPDATE SET
            device_name = excluded.device_name,
            platform = excluded.platform,
-           refresh_token_hash = excluded.refresh_token_hash`,
+           refreshed_at = excluded.refreshed_at, refresh_token_hash = excluded.refresh_token_hash`,
       )
       .bind(deviceId, user.id, deviceName, platform, refreshHash, now)
       .run();
 
-    const accessToken = await signAccessToken({ sub: user.id, did: deviceId }, env);
+    const accessToken = await signAccessToken({ sub: user.id, did: deviceId, sid: refreshHash }, env);
     return json(
       {
         userId: user.id,

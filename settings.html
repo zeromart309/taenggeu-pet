@@ -70,12 +70,13 @@
             <h2 id="section-passport">泰蛋通行证与云同步</h2>
             <div class="settings-panel">
               <div id="passport-guest">
+                <p class="settings-help">生成或登录后会将昵称、设备编号、每日统计、成就、收藏、外观与方案同步至境外服务。清空本机统计不会删除云端数据。</p>
                 <div class="settings-row">
-                  <input type="text" id="passport-nickname" maxlength="24" placeholder="输入持证昵称（默认 Taenggeu）" aria-label="持证昵称" />
+                  <input type="text" id="passport-nickname" size="26" maxlength="24" placeholder="昵称（默认 Taenggeu）" aria-label="持证昵称" />
                   <button type="button" id="passport-create">生成泰蛋通行证</button>
                 </div>
                 <form class="settings-row" id="passport-redeem-form">
-                  <input type="text" id="passport-redeem-code" placeholder="已有口令？输入 TAENG-XXXX-XXXX" aria-label="同步口令" />
+                  <input type="text" id="passport-redeem-code" size="26" placeholder="TAENG-XXXX-XXXX-XXXX" autocomplete="off" spellcheck="false" aria-label="同步口令" />
                   <button type="submit">口令登录</button>
                 </form>
                 <details class="settings-details">
@@ -102,7 +103,7 @@
                 </div>
                 <div id="passport-fresh-code-box" hidden>
                   <div class="settings-row">
-                    <span>同步口令（仅展示一次）</span>
+                    <span>同步口令（仅展示一次，PNG 仅供本人保存，请勿分享）</span>
                     <code id="passport-fresh-code"></code>
                   </div>
                   <div class="settings-row my-actions">
@@ -111,7 +112,7 @@
                   </div>
                 </div>
                 <label class="settings-row settings-toggle">
-                  <span>开启官网公开成就墙名片</span>
+                  <span>公开昵称、注册日、陪伴天数与时长、敲击数、成就日期和收藏数，可随时关闭</span>
                   <input type="checkbox" role="switch" id="passport-share-toggle" />
                 </label>
                 <small id="passport-share-url" class="settings-help" hidden></small>
@@ -141,7 +142,7 @@
                     <button type="button" id="passport-api-save">保存地址</button>
                   </div>
                   <label class="settings-row settings-toggle">
-                    <span>允许上报匿名版本与功能分布统计</span>
+                    <span>允许每日发送版本、系统、架构、语言及同步、音乐、全局输入开关至境外服务，可随时关闭</span>
                     <input type="checkbox" role="switch" id="passport-telemetry-toggle" />
                   </label>
                 </div>

@@ -1,20 +1,23 @@
-import { handleError, json, optionsResponse, requireDb } from '../_lib/cloud.js';
+import { configureCors, limit, handleError, json, optionsResponse, requireDb } from '../_lib/cloud.js';
 
-export async function onRequestOptions({ request }) {
+export async function onRequestOptions({ request, env }) {
+  configureCors(request, env);
   return optionsResponse(request);
 }
 
 export async function onRequestGet({ request, env, params }) {
+  configureCors(request, env);
   try {
     const db = requireDb(env);
+    await limit(request, env, 'wall', 60);
     const code = String(params?.code || '').trim().toLowerCase();
-    if (!/^[a-z0-9]{6,16}$/.test(code)) {
+    if (!/^[a-z0-9]{20}$/.test(code)) {
       return json({ error: 'Invalid share code' }, 400, request);
     }
 
     const user = await db
       .prepare(
-        `SELECT id, nickname, share_code, share_enabled, profile_json, created_at
+        `SELECT id, nickname, share_code, share_enabled, created_at
          FROM users WHERE share_code = ?1`,
       )
       .bind(code)
@@ -29,9 +32,7 @@ export async function onRequestGet({ request, env, params }) {
         .prepare(
           `SELECT
             COALESCE(SUM(seconds), 0) AS seconds,
-            COALESCE(SUM(key_presses), 0) AS key_presses,
-            COALESCE(SUM(mouse_clicks), 0) AS mouse_clicks,
-            COALESCE(SUM(focus_sessions), 0) AS focus_sessions
+            COALESCE(SUM(key_presses), 0) AS key_presses
            FROM daily_usage WHERE user_id = ?1`,
         )
         .bind(user.id)
@@ -52,20 +53,6 @@ export async function onRequestGet({ request, env, params }) {
         .first(),
     ]);
 
-    let appearance = null;
-    try {
-      const parsed = JSON.parse(user.profile_json || '{}');
-      if (parsed?.settings) {
-        appearance = {
-          activePreset: parsed.settings.activePreset || 'classic-fresh-taenggeu',
-          slots: parsed.settings.slots || null,
-          tints: parsed.settings.tints || {},
-        };
-      }
-    } catch {
-      appearance = null;
-    }
-
     return json(
       {
         nickname: user.nickname,
@@ -75,19 +62,16 @@ export async function onRequestGet({ request, env, params }) {
           activeDays: Number(activeDays?.days) || 0,
           seconds: Number(totals?.seconds) || 0,
           keyPresses: Number(totals?.key_presses) || 0,
-          mouseClicks: Number(totals?.mouse_clicks) || 0,
-          focusSessions: Number(totals?.focus_sessions) || 0,
         },
         achievements: (achievements.results || []).map((row) => ({
           id: row.achievement_id,
           unlockedOn: row.unlocked_on,
         })),
         collectionCount: Number(collectionCount?.count) || 0,
-        appearance,
+        appearance: null,
       },
       200,
       request,
-      { 'Cache-Control': 'public, max-age=60' },
     );
   } catch (error) {
     return handleError(error, request);

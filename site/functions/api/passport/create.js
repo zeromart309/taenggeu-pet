@@ -1,4 +1,6 @@
 import {
+  configureCors,
+  limit,
   bytesToHex,
   generatePassportCode,
   generateRefreshToken,
@@ -18,13 +20,16 @@ import {
   signAccessToken,
 } from '../_lib/cloud.js';
 
-export async function onRequestOptions({ request }) {
+export async function onRequestOptions({ request, env }) {
+  configureCors(request, env);
   return optionsResponse(request);
 }
 
 export async function onRequestPost({ request, env }) {
+  configureCors(request, env);
   try {
     const db = requireDb(env);
+    await limit(request, env, 'create', 5);
     const body = await readJson(request, 16 * 1024);
     const deviceId = sanitizeDeviceId(body.deviceId);
     const nickname = sanitizeNickname(body.nickname);
@@ -52,13 +57,13 @@ export async function onRequestPost({ request, env }) {
       db
         .prepare(
           `INSERT INTO devices
-            (id, user_id, device_name, platform, refresh_token_hash, last_sync_at, created_at)
-           VALUES (?1, ?2, ?3, ?4, ?5, 0, ?6)`,
+            (id, user_id, device_name, platform, refresh_token_hash, last_sync_at, created_at, refreshed_at)
+           VALUES (?1, ?2, ?3, ?4, ?5, 0, ?6, ?6)`,
         )
         .bind(deviceId, userId, deviceName, platform, refreshHash, now),
     ]);
 
-    const accessToken = await signAccessToken({ sub: userId, did: deviceId }, env);
+    const accessToken = await signAccessToken({ sub: userId, did: deviceId, sid: refreshHash }, env);
     return json(
       {
         userId,

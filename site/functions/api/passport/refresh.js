@@ -1,5 +1,7 @@
 import {
-  generateRefreshToken,
+  configureCors,
+  limit,
+  generateRefreshToken, REFRESH_TTL_MS,
   handleError,
   json,
   maskEmail,
@@ -12,14 +14,17 @@ import {
   timingSafeEqual,
 } from '../_lib/cloud.js';
 
-export async function onRequestOptions({ request }) {
+export async function onRequestOptions({ request, env }) {
+  configureCors(request, env);
   return optionsResponse(request);
 }
 
 export async function onRequestPost({ request, env }) {
+  configureCors(request, env);
   try {
     const db = requireDb(env);
     const body = await readJson(request, 8 * 1024);
+    await limit(request, env, 'refresh', 30);
     const deviceId = sanitizeDeviceId(body.deviceId);
     const userId = String(body.userId || '').trim();
     const refreshToken = String(body.refreshToken || '').trim();
@@ -29,7 +34,7 @@ export async function onRequestPost({ request, env }) {
 
     const row = await db
       .prepare(
-        `SELECT d.refresh_token_hash, u.nickname, u.email, u.share_code, u.share_enabled
+        `SELECT d.refreshed_at, d.refresh_token_hash, u.nickname, u.email, u.share_code, u.share_enabled
          FROM devices d
          JOIN users u ON u.id = d.user_id
          WHERE d.user_id = ?1 AND d.id = ?2`,
@@ -37,8 +42,8 @@ export async function onRequestPost({ request, env }) {
       .bind(userId, deviceId)
       .first();
 
-    if (!row) {
-      return json({ error: 'Device session not found' }, 401, request);
+    if (!row || row.refreshed_at + REFRESH_TTL_MS <= Date.now()) {
+      return json({ error: 'Invalid refresh token' }, 401, request);
     }
 
     const incomingHash = await sha256Hex(refreshToken);
@@ -48,12 +53,13 @@ export async function onRequestPost({ request, env }) {
 
     const nextRefreshToken = generateRefreshToken();
     const nextRefreshHash = await sha256Hex(nextRefreshToken);
-    await db
-      .prepare('UPDATE devices SET refresh_token_hash = ?1 WHERE user_id = ?2 AND id = ?3')
-      .bind(nextRefreshHash, userId, deviceId)
+    const rotated = await db
+      .prepare('UPDATE devices SET refresh_token_hash = ?1, refreshed_at = ?4 WHERE user_id = ?2 AND id = ?3 AND refresh_token_hash = ?5')
+      .bind(nextRefreshHash, userId, deviceId, Date.now(), incomingHash)
       .run();
 
-    const accessToken = await signAccessToken({ sub: userId, did: deviceId }, env);
+    if (!rotated.meta.changes) return json({ error: 'Invalid refresh token' }, 401, request);
+    const accessToken = await signAccessToken({ sub: userId, did: deviceId, sid: nextRefreshHash }, env);
     return json(
       {
         userId,
