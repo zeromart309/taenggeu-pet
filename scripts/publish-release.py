@@ -464,9 +464,15 @@ def publish(args, temp):
         if run["conclusion"] != "success" or run["path"].split("@")[0] != ".github/workflows/release.yml":
             raise ValueError("The specified run must be a successful desktop release workflow.")
 
-    run_cmd(["git", "fetch", "--no-tags", "origin", f"refs/tags/{tag}"], timeout=120)
+    ref = f"refs/tags/{tag}"
+    if args.candidate_branch:
+        if (not args.dry_run or args.mode != "preview" or hybrid
+                or run["event"] != "workflow_dispatch" or run["head_branch"] != args.candidate_branch):
+            raise ValueError("Candidate checks require a manual full CI run on the specified branch and preview --dry-run.")
+        ref = f"refs/heads/{args.candidate_branch}"
+    run_cmd(["git", "fetch", "--no-tags", "origin", ref], timeout=120)
     if run["head_sha"] != capture("git", "rev-parse", "FETCH_HEAD^{commit}", timeout=30):
-        raise ValueError("The CI run does not build the commit pointed to by the source tag.")
+        raise ValueError("The CI run does not build the commit pointed to by the requested source ref.")
 
     updater_public_key = get_updater_public_key()
     artifact = temp / "artifact"
@@ -583,6 +589,7 @@ def parse_args(argv=None):
         action="store_true",
         help="Assemble and verify the release bundle without deploying Pages or mutating GitHub Releases",
     )
+    parser.add_argument("--candidate-branch", help="Check a branch before tagging (full CI preview dry-run only)")
     hybrid_group = parser.add_mutually_exclusive_group()
     hybrid_group.add_argument(
         "--build-local-macos",
@@ -598,6 +605,12 @@ def parse_args(argv=None):
         parser.error("tag must be a stable vMAJOR.MINOR.PATCH version")
     if args.dry_run and args.mode == "verify":
         parser.error("--dry-run only applies to --mode preview or --mode publish")
+    if args.candidate_branch is not None and (
+        not re.fullmatch(r"candidate/v[0-9]+[.][0-9]+[.][0-9]+-[a-z0-9-]+", args.candidate_branch)
+        or not args.candidate_branch.startswith(f"candidate/{args.tag}-")
+        or not args.dry_run or args.mode != "preview" or is_hybrid(args)
+    ):
+        parser.error("Use candidate/vX.Y.Z-name with full CI --mode preview --dry-run only")
     return args
 
 

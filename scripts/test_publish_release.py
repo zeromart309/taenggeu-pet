@@ -28,6 +28,15 @@ def make_tar_gz(path: Path, entries: dict[str, bytes]):
 
 
 class ParseArgsTests(unittest.TestCase):
+    def test_candidate_is_preview_dry_run_only(self):
+        base = ["v0.6.0", "123", "--candidate-branch", "candidate/v0.6.0-test"]
+        preview = ["--mode", "preview", "--dry-run"]
+        self.assertEqual(publish_release.parse_args(base + preview).candidate_branch, base[-1])
+        for argv in [base, base + preview[:-1], base + ["--mode", "publish", "--dry-run"],
+                     base + preview + ["--build-local-macos"], base[:-1] + ["main"] + preview]:
+            with self.assertRaises(SystemExit), mock.patch("sys.stderr", io.StringIO()):
+                publish_release.parse_args(argv)
+
     def test_default_full_ci_mode(self):
         args = publish_release.parse_args(["v0.4.1", "49124651010"])
         self.assertEqual(args.tag, "v0.4.1")

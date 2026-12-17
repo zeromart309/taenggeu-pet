@@ -28,6 +28,16 @@ TaenggeuPet 从 `v0.1.0` 开始独立编号和分发。旧 `taenggeu`、`taengge
    `publish` 自带预览验证，可直接运行。它在公开发行仓逐步补齐草稿附件，验证公开下载后切换正式官网。中途失败后用同一 tag 和 run ID 重跑；已有附件必须与 CI 一致，命令不会覆盖附件。正式发布由同一台机器串行执行。仅复核现网使用 `--mode verify`。
 5. 把已核验的线上 `/releases/latest.json` 回写源码仓。交付时附上源码 tag、Actions 运行、公开 Release 和官网下载页。若已发布的安装包需要更改，递增版本后重新发布。
 
+### 正式打标前的候选校验
+
+仅推送专用分支（例如 `candidate/v0.6.0-d84a13f`），手动运行 release.yml，选择双平台、`release_candidate=true` 和对应的 `release_tag`。成功后执行：
+
+```sh
+python3 scripts/publish-release.py v0.6.0 <run-id> --mode preview --dry-run --candidate-branch candidate/v0.6.0-d84a13f
+```
+
+此模式核对手动运行的分支名、远端分支 SHA 和完整验证产物，不部署。正式预览和发布仍须核对远端标签。
+
 ### 混合发布（本机 macOS + CI Windows）
 
 当 GitHub Hosted `macos-15` runner 容量不足导致 `build-macos` 长期排队或被取消，但同一次 `release.yml` 运行中的 Windows 任务（`verify`、`build-windows`、`smoke-windows-installer`，另须通过构建内的 `Run Windows Rust tests` 步骤或旧版独立 `test-windows` 作业）已全部成功时，可使用混合发布路径：从该 CI run 拉取 Windows 产物，在本机完成 macOS Universal 构建与签名并合并校验。默认全 CI 模式行为不变，仍要求 `taenggeupet-verified-release`。
