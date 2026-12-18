@@ -24,7 +24,6 @@ export interface PetStateSnapshot {
   musicNod: number;
   musicExpression: 'cozy' | null;
   state: PetAnimationState;
-  blinking: boolean;
   blinkClose: number;
   dozeClose: number;
   gazeTargetX: number;
@@ -646,7 +645,6 @@ export class PetStateMachine {
       musicNod: dancing ? (.082 + .02 * this.energy) * Math.cos(angle) ** 4 + .045 * this.accent : 0,
       musicExpression,
       state,
-      blinking: allowBlink && blinkClose > 0.56,
       blinkClose,
       dozeClose: working ? 0 : dozeClose,
       gazeTargetX,

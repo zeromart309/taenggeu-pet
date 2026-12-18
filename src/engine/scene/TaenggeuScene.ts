@@ -23,6 +23,7 @@ import type {
   SoundProfileId,
 } from '../../state/types';
 import type { InteractiveHitResult, TaenggeuStage } from '../stage';
+import { eyePose } from './eyePose';
 import { PetStateMachine, type AudioBeat, type FocusMotion, type MusicMode, type PetStateSnapshot, type Zone } from '../../state/petStateMachine';
 import { BUILTIN_PARTS } from '../../workshop/catalog';
 import { HEADPHONE_CHANNELS, HEADPHONE_PART_ID, headphonePart } from '../../workshop/headphonePalette';
@@ -1300,13 +1301,9 @@ export class TaenggeuScene implements TaenggeuStage {
     const isSleep = snap.state === 'sleep';
     const listening = this.stateMachine.musicPlaying && !isPrivacy;
     const petting = snap.state === 'petting';
-    const hotTyping = snap.state === 'typing' && snap.typingHeat > .6;
     const posture = this.posture === 'auto' ? snap.recommendedPosture : this.posture;
     const sitGoal = posture === 'sitting' ? 1 : 0;
-    const expression = isPrivacy ? 'closed'
-      : this.forcedExpression !== 'auto' ? this.forcedExpression
-      : isSleep ? 'closed'
-      : snap.moodOverride ?? snap.musicExpression ?? (snap.blinking ? 'closed' : petting || hotTyping ? 'cozy' : 'idle');
+    const { expression, squish: blinkSquish } = eyePose(snap, this.forcedExpression, this.antialias);
     this.lastExpression = expression;
     const blushGoal = { idle: 0, closed: 0, happy: .76, cozy: .64, surprised: .08, shy: .82, grumpy: .07, heart: .85, 'broken-heart': .16, sad: .13, focused: .62, thirsty: .98, gulp: .75 }[expression];
     const interacting =
@@ -1372,8 +1369,7 @@ export class TaenggeuScene implements TaenggeuStage {
       this.bodyLookX = THREE.MathUtils.damp(this.bodyLookX, snap.gazeTargetX, 6.8, dt);
       this.bodyLookY = THREE.MathUtils.damp(this.bodyLookY, snap.gazeTargetY, 6.8, dt);
 
-      const blinkSquish = expression === 'focused' ? snap.blinkClose * .86 : expression === 'idle' ? Math.max(snap.blinkClose * .84, snap.dozeClose * .36) : 0;
-      const eyeScaleY = Math.max(0.12, 1 - blinkSquish);
+      const eyeScaleY = 1 - blinkSquish;
       const eyeScaleX = 1 + blinkSquish * .10;
       for (const { pivot, baseY } of this.eyePivots) {
         pivot.rotation.y = this.eyeLookX * .12;
