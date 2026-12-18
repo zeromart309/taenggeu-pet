@@ -1,6 +1,6 @@
 import { mountAchievementFx } from './achievementFx';
 import { actionLabel, mountFocusPet } from './focusPet';
-import { actions as focusActions, type Action } from '../state/focus';
+import { actions as focusActions } from '../state/focus';
 import { copy } from './focusCopy';
 import type { AudioBeat } from '../state/petStateMachine';
 import { keepPausedSticker, parseTrack, pauseHoldMs, trackSubtitle, type Track } from '../state/music';
@@ -24,6 +24,7 @@ import {
   applyBakedCursorPack,
   recordCursorFrontendFailure,
   getPermissionStatus,
+  getWindowsElevationStatus,
   getSettings,
   isTauriRuntime,
   openSettings,
@@ -329,6 +330,8 @@ async function bootstrap(): Promise<void> {
   let privacyActive = false;
   let powerSaveActive = false;
   let forcedPreview: PetAnimationState | null = null;
+  let refreshNativeMenu = () => {};
+  let manuallyHidden = false;
   let collected = new Set<string>();
   let nativeHidden = isTauriRuntime;
   let privacyRevision = 0, powerRevision = 0;
@@ -359,7 +362,10 @@ async function bootstrap(): Promise<void> {
       pending = true;
       try {
         const [ids, collectedIds] = await invoke<[string[], string[]]>('reward_state');
-        collected = new Set(collectedIds);
+        if (collected.size !== collectedIds.length || collectedIds.some(id => !collected.has(id))) {
+          collected = new Set(collectedIds);
+          refreshNativeMenu();
+        }
         const earned = ids.filter(id => seen && !seen.has(id));
         seen = new Set(ids);
         earned.forEach(fx.enqueue);
@@ -379,7 +385,7 @@ async function bootstrap(): Promise<void> {
   }
   const focus = mountFocusPet(stageHost, scene, () => language, quiet, muted,
     () => { if (isTauriRuntime) void invoke('complete_focus').catch(console.error); });
-  if (isTauriRuntime) await listen<Action>('taeng-focus', e => focus.command(e.payload));
+
 
   let track: Track | null = null;
   const bubble = document.createElement('div');
@@ -527,7 +533,10 @@ async function bootstrap(): Promise<void> {
   };
 
   let resize: ReturnType<typeof mountPetResize> | undefined;
-  const syncResize = () => resize?.sync(translate('freeResize'), !!stageHost.querySelector('.welcome:not([hidden])'));
+  const syncResize = () => {
+    resize?.sync(translate('freeResize'), !!stageHost.querySelector('.welcome:not([hidden])'));
+    refreshNativeMenu();
+  };
   let appliedSettings = settings;
   let privacyStatus = false;
   let powerSaveStatus: PowerSavePayload | undefined;
@@ -1084,9 +1093,11 @@ async function bootstrap(): Promise<void> {
   }
   document.addEventListener('visibilitychange', syncVisibility);
   if (isTauriRuntime) {
-    type VisualState = [hidden: boolean, privacy: boolean, saving: boolean];
+    type VisualState = [hidden: boolean, privacy: boolean, saving: boolean, manual: boolean];
     let revision = 0;
-    const restore = ([paused, privacy, saving]: VisualState) => {
+    const restore = ([paused, privacy, saving, manual]: VisualState) => {
+      manuallyHidden = manual;
+      refreshNativeMenu();
       nativeHidden = paused;
       if (privacyActive !== privacy) setPrivacy(privacy);
       privacyStatus = privacy;
@@ -1147,6 +1158,8 @@ async function bootstrap(): Promise<void> {
     collectionKey: string;
     menu: Menu;
     clickThrough: CheckMenuItem;
+    cursor: CheckMenuItem;
+    visibility: MenuItem;
     positionLock: MenuItem;
     free: MenuItem;
     sizes: Array<[number, CheckMenuItem]>;
@@ -1176,6 +1189,8 @@ async function bootstrap(): Promise<void> {
       resources.push(resource);
       return resource;
     };
+    const systemItem = async (key: string, id: string) =>
+      track(await MenuItem.new({ text: label(key), id }));
     const item = async (key: string, action: () => Promise<void>) =>
       track(await MenuItem.new({ text: label(key), action: () => void runAction(action) }));
 
@@ -1198,7 +1213,7 @@ async function bootstrap(): Promise<void> {
       for (const spec of CAMERA_PRESETS) {
         cameras.push([spec.id, track(await CheckMenuItem.new({
           text: label(spec.label),
-          action: () => void runAction(() => applyPreferences({ cameraPreset: spec.id })),
+          action: () => void runAction(() => applyPreferences({ cameraPreset: spec.id })).finally(refreshNativeMenu),
         }))]);
       }
       const cameraMenu = track(await Submenu.new({
@@ -1208,15 +1223,20 @@ async function bootstrap(): Promise<void> {
       const workshop = await item('workshop', openWorkshop);
       const clickThrough = track(await CheckMenuItem.new({
         text: label('clickThrough'),
-        action: () => void runAction(toggleClickThrough),
+        action: () => void runAction(toggleClickThrough).finally(refreshNativeMenu),
       }));
       const positionLock = await item('lockPosition', () => applyPreferences({ positionLocked: !settings.positionLocked }));
-      const hide = await item('hidePet', () => invoke<void>('toggle_pet_visibility'));
+      const visibility = await systemItem(manuallyHidden ? 'showPet' : 'hidePet', 'tray_show_hide');
+      const cursor = track(await CheckMenuItem.new({
+        text: label('cursorEnabled'),
+        enabled: currentPerms.platform === 'macos' || currentPerms.platform === 'windows',
+        action: () => void runAction(() => applyPreferences({ cursorEnabled: !settings.cursorEnabled })).finally(refreshNativeMenu),
+      }));
       const sizes: NativeMenu['sizes'] = [];
       for (const percent of sizePresets) {
         sizes.push([percent, track(await CheckMenuItem.new({
           text: percent + '%',
-          action: () => void runAction(() => resize!.preset(percent / 100)),
+          action: () => void runAction(() => resize!.preset(percent / 100)).finally(refreshNativeMenu),
         }))]);
       }
       const free = await item('freeResize', async () => resize!.arm());
@@ -1224,18 +1244,74 @@ async function bootstrap(): Promise<void> {
       const sizeMenu = track(await Submenu.new({
         text: label('resizePet'), items: [...sizes.map(([, entry]) => entry), free, reset],
       }));
-      const restart = await item('restartPet', () => invoke<void>('finish_pet', { restart: true }));
-      const quit = await item('quitPet', () => invoke<void>('finish_pet', { restart: false }));
+      const updates = await systemItem('checkUpdates', 'tray_check_updates');
+      const restart = await systemItem('restartPet', 'tray_restart');
+      const quit = await systemItem('quitPet', 'tray_quit');
+      const elevation = [];
+      if (currentPerms.platform === 'windows') {
+        const status = await getWindowsElevationStatus();
+        if (status.supported && !status.elevated && !status.inProgress) {
+          elevation.push(await systemItem('restartAsAdministrator', 'tray_restart_as_administrator'));
+        }
+      }
       const menu = track(await Menu.new({
         items: [settingsItem, focusMenu, skins, cameraMenu, sizeMenu, workshop,
-          { item: 'Separator' }, clickThrough, positionLock, hide, { item: 'Separator' }, restart, quit],
+          { item: 'Separator' }, clickThrough, cursor, positionLock, visibility,
+          { item: 'Separator' }, updates, restart, ...elevation, quit],
       }));
-      return { language: locale, collectionKey, menu, clickThrough, positionLock, cameras, free, sizes, resources };
+      return { language: locale, collectionKey, menu, clickThrough, cursor, visibility, positionLock, cameras, free, sizes, resources };
     } catch (error) {
       await releaseResources(resources);
       throw error;
     }
   };
+
+  async function syncNativeMenu() {
+    const locale = language;
+    const collectionKey = [...collected].sort().join(',');
+    const previous = nativeMenu;
+    const replace = !previous || previous.language !== locale || previous.collectionKey !== collectionKey;
+    const next = replace ? await createNativeMenu(locale, collectionKey) : previous;
+    const label = createDesktopTranslator(locale);
+    try {
+      await Promise.all([
+        next.free.setEnabled(!nativeHidden && !!resize?.available),
+        next.clickThrough.setChecked(settings.clickThrough),
+        next.cursor.setChecked(settings.cursorEnabled),
+        next.positionLock.setText(label(settings.positionLocked ? 'unlockPosition' : 'lockPosition')),
+        next.visibility.setText(label(manuallyHidden ? 'showPet' : 'hidePet')),
+        ...next.sizes.map(([percent, entry]) => entry.setChecked(percent === Math.round(settings.scale * 100))),
+        ...next.cameras.map(([id, entry]) => entry.setChecked(id === settings.cameraPreset)),
+      ]);
+      if (replace) {
+        const { TrayIcon } = await import('@tauri-apps/api/tray');
+        const tray = await TrayIcon.getById('taenggeu-tray');
+        if (!tray) throw Error('Missing tray');
+        await tray.setMenu(next.menu);
+        nativeMenu = next;
+        if (previous) await releaseResources(previous.resources);
+      }
+      return next;
+    } catch (error) {
+      if (replace) await releaseResources(next.resources);
+      throw error;
+    }
+  }
+
+  // Serialize swaps with popup lifetime so a locale/reward change cannot
+  // release a menu while the OS is tracking it.
+  if (isTauriRuntime) {
+    let queued = false;
+    refreshNativeMenu = () => {
+      if (queued) return;
+      queued = true;
+      nativePopup = nativePopup.then(async () => {
+        queued = false;
+        await syncNativeMenu();
+      }).catch(console.error);
+    };
+    refreshNativeMenu();
+  }
 
   const openContextMenu = (x: number, y: number) => {
     if (resize?.active) return;
@@ -1247,25 +1323,11 @@ async function bootstrap(): Promise<void> {
     const request = ++nativePopupRequest;
     let displayed = false;
     nativePopup = nativePopup.then(async () => {
-      const locale = language;
-      const collectionKey = [...collected].sort().join(',');
       if (request !== nativePopupRequest) return;
-      if (nativeMenu?.language !== locale || nativeMenu.collectionKey !== collectionKey) {
-        if (nativeMenu) await releaseResources(nativeMenu.resources);
-        nativeMenu = undefined;
-        nativeMenu = await createNativeMenu(locale, collectionKey);
-      }
-      await nativeMenu.free.setEnabled(!!resize?.available);
-      await Promise.all(nativeMenu.sizes.map(([percent, entry]) => entry.setChecked(percent === Math.round(settings.scale * 100))));
-      await nativeMenu.clickThrough.setChecked(settings.clickThrough);
-      await nativeMenu.positionLock.setText(translate(settings.positionLocked ? 'unlockPosition' : 'lockPosition'));
-      await Promise.all(nativeMenu.cameras.map(([id, entry]) => entry.setChecked(id === settings.cameraPreset)));
+      const shared = await syncNativeMenu();
       if (request !== nativePopupRequest) return;
-      if (locale !== language) {
-        openContextMenu(x, y);
-        return;
-      }
-      await nativeMenu.menu.popup(new LogicalPosition(x, y));
+      if (shared.language !== language) return openContextMenu(x, y);
+      await shared.menu.popup(new LogicalPosition(x, y));
       displayed = true;
     }).catch((error) => {
       if (request === nativePopupRequest) {

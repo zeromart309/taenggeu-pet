@@ -55,7 +55,10 @@ fn finish_pet(window: tauri::WebviewWindow, restart: bool) -> Result<(), String>
     if window.label() != "main" {
         return Err("Main window only".into());
     }
-    let app = window.app_handle();
+    finish_app(window.app_handle(), restart)
+}
+
+fn finish_app(app: &AppHandle, restart: bool) -> Result<(), String> {
     // Settings are committed synchronously by their writers. Flush pending usage
     // without overwriting a freshly restored backup or a concurrent settings patch.
     app.state::<usage::Usage>().flush()?;
@@ -116,7 +119,6 @@ fn sync_native_language(app: &AppHandle) {
 
 fn emit_settings(app: &AppHandle, settings: &AppSettings) {
     let _ = app.emit("taeng-settings", settings);
-    tray::sync_tray_checks(app);
 }
 
 #[tauri::command]
@@ -578,11 +580,12 @@ impl AppState {
 }
 
 #[tauri::command]
-fn visual_state(state: State<'_, AppState>) -> (bool, bool, bool) {
+fn visual_state(state: State<'_, AppState>) -> (bool, bool, bool, bool) {
     (
         state.visuals_hidden(),
         input::input_hook::password_privacy_active(),
         state.power_save.load(Ordering::SeqCst),
+        state.paused.load(Ordering::SeqCst),
     )
 }
 
@@ -628,7 +631,6 @@ fn toggle_pet_visibility(app: AppHandle) -> Result<(), String> {
             publish_visibility(&handle);
             input::input_hook::set_paused(manual_hidden);
             cursor::set_paused(&handle, manual_hidden);
-            tray::sync_tray_checks(&handle);
         }
     })
     .map_err(|error| error.to_string())

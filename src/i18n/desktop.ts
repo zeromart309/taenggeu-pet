@@ -391,6 +391,7 @@ const copy = {
   resetPetSize: ["恢复默认大小", "Reset size", "기본 크기로 복원", "標準サイズに戻す"],
   restartPet: ["重启泰蛋", "Restart Taenggeu", "탱그 재시작", "テングを再起動"],
   quitPet: ["退出泰蛋", "Quit Taenggeu", "탱그 종료", "テングを終了"],
+  showPet: ["显示", "Show", "표시", "表示"],
   hidePet: ["隐藏", "Hide", "숨기기", "非表示"],
   leftMouseClick: ["左键", "Left click", "왼쪽 클릭", "左クリック"],
   rightMouseClick: ["右键", "Right click", "오른쪽 클릭", "右クリック"],
