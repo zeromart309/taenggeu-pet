@@ -11,7 +11,8 @@ type Step = 'welcomeInput' | 'welcomePrivacy' | 'welcomeTap' | 'welcomeHi' | 'we
 
 export function mountWelcome(host: HTMLElement, scene: TaenggeuStage, settings: () => AppSettings,
   t: (key: string) => string, save: (patch: PreferencesPatch) => Promise<void>,
-  open: (target?: SettingsDestination) => Promise<void>, permissions: PermissionStatus, clearFeedback: () => void) {
+  open: (target?: SettingsDestination) => Promise<void>, permissions: PermissionStatus, clearFeedback: () => void,
+  hidden = () => document.hidden) {
   const platform = permissions.platform;
   let pending = false;
   let failed = false;
@@ -228,18 +229,32 @@ export function mountWelcome(host: HTMLElement, scene: TaenggeuStage, settings: 
 
   // Opt-in native preview, including repeat runs, without consuming the annual claim.
   const previewGift = import.meta.env.DEV && import.meta.env.VITE_PREVIEW_DECEMBER_GIFT === '1';
+  let giftPending = false;
+  function tryGift() {
+    if (!giftPending || paused() || hidden() || !scene.hatch) return;
+    giftPending = false;
+    const current = run;
+    void claimDecemberGift(new Date(), () => {
+      if (run !== current || !scene.hatch) return false;
+      giftPending = paused() || hidden();
+      return !giftPending;
+    }).then(claimed => {
+      if (!claimed || run !== current || !scene.hatch) return;
+      gift = true;
+      // Use the setter to wake an idle renderer after a slow IndexedDB open.
+      scene.hatch = { ...scene.hatch, gift };
+    });
+  }
+
   function replay() {
     clearFeedback();
     taps = 0;
     replied = false;
-    const current = ++run;
+    ++run;
     gift = previewGift;
+    giftPending = !previewGift;
     show('welcomeTap');
-    if (previewGift) return;
-    void claimDecemberGift().then(claimed => {
-      if (!claimed || run !== current || !scene.hatch) return;
-      gift = scene.hatch.gift = true;
-    });
+    tryGift();
   }
 
   function finish() {
@@ -318,6 +333,7 @@ export function mountWelcome(host: HTMLElement, scene: TaenggeuStage, settings: 
 
   function syncPause() {
     if (paused()) return render();
+    tryGift();
     const next = resume;
     resume = undefined;
     if (next) next();
@@ -432,6 +448,7 @@ export function mountWelcome(host: HTMLElement, scene: TaenggeuStage, settings: 
   else replay();
   return {
     replay,
+    tryGift,
     refreshPermissions(status: PermissionStatus) {
       permissions = status;
       if (permissionTarget()) render();

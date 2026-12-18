@@ -591,7 +591,7 @@ async function bootstrap(): Promise<void> {
       await openSettings(target);
       // Window events can arrive after the command result on WKWebView.
       if (isTauriRuntime) await syncSettingsWindow();
-    }, currentPerms, clearFeedback);
+    }, currentPerms, clearFeedback, hidden);
   if (isTauriRuntime) {
     await listen<boolean>('taeng-settings-open', ({ payload }) => {
       windowRevision++;
@@ -1076,6 +1076,7 @@ async function bootstrap(): Promise<void> {
 
   function syncVisibility() {
     scene.setPaused(hidden());
+    welcome.tryGift();
     if (hidden()) {
       resize?.cancel();
       finishPointerAttempt('pointer.cancel');
