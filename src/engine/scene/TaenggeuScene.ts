@@ -23,6 +23,7 @@ import type {
   SoundProfileId,
 } from '../../state/types';
 import type { InteractiveHitResult, TaenggeuStage } from '../stage';
+import { createEyePivots } from './eyePivots';
 import { eyePose } from './eyePose';
 import { PetStateMachine, type AudioBeat, type FocusMotion, type MusicMode, type PetStateSnapshot, type Zone } from '../../state/petStateMachine';
 import { BUILTIN_PARTS } from '../../workshop/catalog';
@@ -995,16 +996,12 @@ export class TaenggeuScene implements TaenggeuStage {
       yawn.visible = false;
       this.expressions[3].add(yawn);
     }
-    this.eyePivots = [];
     this.cheeks = [];
     this.standFeet = [];
     this.sitFeet = [];
     this.sitDrop = typeof root.userData.sitDrop === 'number' ? root.userData.sitDrop : 0.084;
-    root.updateMatrixWorld(true);
+    this.eyePivots = createEyePivots(root);
     for (const side of ['Left', 'Right']) {
-      this.wrapCenteredEyePivot(this.expressions[0]?.getObjectByName(`Eye${side}`));
-      this.wrapCenteredEyePivot(this.expressions[10]?.getObjectByName(`FocusedEye${side}`));
-      this.wrapCenteredEyePivot(this.expressions[4]?.getObjectByName(`RoundEye${side}`));
       const stand = root.getObjectByName(`Foot${side}`);
       if (stand) this.standFeet.push(stand);
       const sit = root.getObjectByName(`SitFoot${side}`);
@@ -1061,20 +1058,6 @@ export class TaenggeuScene implements TaenggeuStage {
     this.characterBounds.min.sub(position).divideScalar(scale.x);
     this.characterBounds.max.sub(position).divideScalar(scale.x);
     this.characterBounds.max.y += 0.08;
-  }
-
-  private wrapCenteredEyePivot(eye: THREE.Object3D | undefined): void {
-    const parent = eye?.parent;
-    if (!eye || !parent) return;
-    const center = new THREE.Box3().setFromObject(eye).getCenter(new THREE.Vector3());
-    parent.worldToLocal(center);
-    const pivot = new THREE.Group();
-    pivot.name = `${eye.name}_Pivot`;
-    pivot.position.copy(center);
-    parent.add(pivot);
-    eye.position.sub(center);
-    pivot.add(eye);
-    this.eyePivots.push({ pivot, baseY: center.y });
   }
 
   private mountAtAnchor(anchor: THREE.Object3D, part: THREE.Object3D): void {
