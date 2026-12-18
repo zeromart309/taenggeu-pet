@@ -3407,7 +3407,7 @@ dependencies = [
 
 [[package]]
 name = "taenggeu-pet"
-version = "0.7.1-beta.1"
+version = "0.7.1-beta.2"
 dependencies = [
  "base64 0.22.1",
  "block2",
