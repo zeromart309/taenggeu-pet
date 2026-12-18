@@ -66,6 +66,7 @@ export interface AppSettings {
   displayId: string | null;
   scale: number;
   onboardingCompleted: boolean;
+  onboardingShown: boolean;
   petScale: number;
   theme: ThemePreference;
   language: LanguagePreference;

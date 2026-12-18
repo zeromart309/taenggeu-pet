@@ -6,8 +6,16 @@ import assert from 'node:assert/strict';
 
 async function exercise(platform) {
   let enabled = false, writes = 0, completed = 0, failOpen = false, failWrite = false;
+  const requests = [];
+  let attempt = 0;
+  const settings = { globalInputEnabled: true, privacyPasswordGuard: true, onboardingShown: false, onboardingCompleted: false };
   window.__TAURI_INTERNALS__ = {
     async invoke(command, args) {
+      if (command === 'get_permission_status') return permissions;
+      if (command === 'request_input_permission') {
+        requests.push(args.target);
+        return { ...permissions, askedInput: true, askedAx: true };
+      }
       if (command !== 'welcome_usage') throw Error(command);
       if (args.enable) {
         writes++;
@@ -21,10 +29,10 @@ async function exercise(platform) {
   const canvas = document.createElement('canvas');
   const noop = () => {};
   const scene = { getDomElement: () => canvas, supportsOrbit: true, playFocusMotion: noop, playShellTap: noop };
-  const permissions = { platform, bundled: true, ready: false };
+  const permissions = { platform, bundled: true, ready: false, accessibility: false, hookActive: false };
   const tour = mountWelcome(document.body, scene,
-    () => ({ globalInputEnabled: true, privacyPasswordGuard: true }), key => key,
-    async patch => { if (patch.onboardingCompleted) completed++; },
+    () => settings, key => key,
+    async patch => { if (patch.onboardingCompleted) completed++; if (patch.onboardingShown) settings.onboardingShown = true; },
     async () => {
       if (failOpen) throw Error('open failed');
       tour.settingsVisibility(true);
@@ -45,13 +53,48 @@ async function exercise(platform) {
     scene.onHeadStroke();
     await settle();
     if (platform === 'macos') {
-      step('Input');
-      window.dispatchEvent(new Event('blur'));
-      tour.refreshPermissions({ ...permissions, ready: true });
-      step('Input');
-      skip.click();
-      step('Privacy');
-      skip.click();
+      const active = { ...permissions, ready: true, hookActive: true };
+      const granted = { ...active, accessibility: true };
+      if (++attempt === 1) {
+        step('Input');
+        check(settings.onboardingShown && !completed && !requests.length, 'first display');
+        const host = document.createElement('div');
+        const restarted = { getDomElement: () => document.createElement('canvas') };
+        mountWelcome(host, restarted, () => settings, key => key, noop, noop, permissions, noop);
+        check(host.querySelector('.welcome').hidden && !restarted.hatch, 'interrupted restart');
+        window.dispatchEvent(new Event('focus'));
+        tour.refreshPermissions(permissions);
+        step('Input');
+        await action.onclick();
+        step('Input');
+        check(action.innerText === 'openSystem' && skip.innerText === 'welcomeLater', 'denied');
+        tour.refreshPermissions({ ...permissions, ready: true });
+        step('Input');
+        check(root.innerText.includes('permissionRestart'), 'restart required');
+        tour.refreshPermissions(active);
+        step('Privacy');
+        await action.onclick();
+        step('Privacy');
+        tour.refreshPermissions(granted);
+        check(requests.join(',') === 'input_monitoring,accessibility', 'request order');
+      } else if (attempt === 2) {
+        step('Menu');
+        tour.refreshPermissions(active);
+      } else if (attempt === 3) {
+        step('Privacy');
+        skip.click();
+        tour.refreshPermissions({ platform });
+      } else {
+        step('Input');
+        check(action.innerText === 'welcomeCheck', 'unknown');
+        await action.onclick();
+        tour.refreshPermissions(permissions);
+        step('Input');
+        skip.click();
+        step('Privacy');
+        skip.click();
+        check(requests.length === 2, 'unexpected prompt');
+      }
     }
     step('Menu');
   }
@@ -97,7 +140,7 @@ async function exercise(platform) {
   skip.click();
   check(completed === 1, 'finish');
 
-  tour.replay();
+  window.dispatchEvent(new StorageEvent('storage', { key: 'taenggeu.replayWelcome', newValue: '1' }));
   await toMenu();
   scene.supportsOrbit = false;
   await action.onclick();

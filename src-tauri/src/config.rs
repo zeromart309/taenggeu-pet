@@ -52,8 +52,11 @@ pub struct AppSettings {
     pub display_id: Option<String>,
     pub scale: f64,
     // Existing settings predate the welcome flow. Fresh installs use Default below.
-    #[serde(default = "legacy_onboarding_completed")]
+    #[serde(default = "legacy_onboarding_default")]
     pub onboarding_completed: bool,
+    // Beta 3 saved false even after showing the tour. Preserve incomplete progress.
+    #[serde(default = "legacy_onboarding_default")]
+    pub onboarding_shown: bool,
     pub pet_scale: f64,
     pub theme: String,
     #[serde(deserialize_with = "deserialize_language")]
@@ -100,7 +103,7 @@ pub struct AppSettings {
     pub cursor_keep_text_beam: bool,
 }
 
-fn legacy_onboarding_completed() -> bool {
+fn legacy_onboarding_default() -> bool {
     true
 }
 
@@ -112,6 +115,7 @@ impl Default for AppSettings {
             display_id: None,
             scale: 1.0,
             onboarding_completed: false,
+            onboarding_shown: false,
             pet_scale: 1.0,
             theme: "system".to_string(),
             language: SYSTEM.to_string(),
@@ -162,6 +166,7 @@ impl Default for AppSettings {
 #[serde(rename_all = "camelCase")]
 pub struct PreferencesPatch {
     pub onboarding_completed: Option<bool>,
+    pub onboarding_shown: Option<bool>,
     pub pet_scale: Option<f64>,
     pub scale: Option<f64>,
     pub keyboard_scale: Option<f64>,
@@ -220,6 +225,9 @@ impl PreferencesPatch {
         }
         if let Some(value) = self.cursor_restore_on_quit {
             settings.cursor_restore_on_quit = value;
+        }
+        if self.onboarding_shown == Some(true) {
+            settings.onboarding_shown = true;
         }
         if let Some(value) = self.onboarding_completed {
             settings.onboarding_completed = value;
@@ -520,9 +528,16 @@ mod tests {
 
     #[test]
     fn onboarding_migrates_only_missing_flags() {
-        assert!(!AppSettings::default().onboarding_completed);
+        let mut fresh = AppSettings::default();
+        assert!(!fresh.onboarding_completed && !fresh.onboarding_shown);
+        let patch: PreferencesPatch = serde_json::from_str(r#"{"onboardingShown":true}"#).unwrap();
+        patch.apply(&mut fresh);
+        let restarted: AppSettings = serde_json::from_slice(&serde_json::to_vec(&fresh).unwrap()).unwrap();
+        assert!(restarted.onboarding_shown && !restarted.onboarding_completed);
+        let beta: AppSettings = serde_json::from_str(r#"{"onboardingCompleted":false}"#).unwrap();
+        assert!(beta.onboarding_shown && !beta.onboarding_completed);
         let old: AppSettings = serde_json::from_str(r#"{"scale":1}"#).unwrap();
-        assert!(old.onboarding_completed);
+        assert!(old.onboarding_completed && old.onboarding_shown);
         for completed in [false, true] {
             let settings = AppSettings { onboarding_completed: completed, ..old.clone() };
             let bytes = serde_json::to_vec(&settings).unwrap();

@@ -4,7 +4,7 @@ import { claimDecemberGift } from './decemberGift';
 import type { CameraOrbit } from '../engine/cameraPresets';
 import type { TaenggeuStage, WelcomeBounds } from '../engine/stage';
 import { permissionView, type MacTarget } from './macPermissions';
-import { isTauriRuntime, requestInputPermission, type PreferencesPatch, type SettingsDestination } from '../platform/bridge';
+import { getPermissionStatus, isTauriRuntime, requestInputPermission, type PreferencesPatch, type SettingsDestination } from '../platform/bridge';
 import type { AppSettings, PermissionStatus } from '../state/types';
 
 type Step = 'welcomeInput' | 'welcomePrivacy' | 'welcomeTap' | 'welcomeHi' | 'welcomeDrag' | 'welcomePet' | 'welcomeMenu' | 'welcomeOrbit' | 'welcomeUsage' | 'welcomeExplore';
@@ -15,6 +15,8 @@ export function mountWelcome(host: HTMLElement, scene: TaenggeuStage, settings: 
   hidden = () => document.hidden) {
   const platform = permissions.platform;
   let pending = false;
+  let requested: MacTarget | undefined;
+  let permissionRevision = 0;
   let failed = false;
   const root = document.createElement('div');
   root.className = 'welcome';
@@ -187,17 +189,23 @@ export function mountWelcome(host: HTMLElement, scene: TaenggeuStage, settings: 
     if (target) {
       const view = permissionView(permissions, target, settings().globalInputEnabled);
       badge.textContent = t(view.label);
-      state.textContent = t(failed ? 'permissionOpenError' : view.message);
-      skip.textContent = t(view.allowed ? 'welcomeNext' : 'welcomePass');
-      action.hidden = !permissions.bundled || view.allowed;
+      const active = effective(target);
+      const unknown = !known(target);
+      state.textContent = t(failed ? 'permissionOpenError' : unknown ? 'welcomeUnknown'
+        : view.message === 'permissionRetry' ? 'welcomeRetry' : view.message);
+      skip.textContent = t(active ? 'welcomeNext' : 'welcomeLater');
+      action.hidden = permissions.bundled === false || active;
       action.disabled = pending;
-      action.textContent = t(view.button);
+      action.textContent = t(unknown || view.allowed ? 'welcomeCheck' : view.button);
       return;
     }
     action.textContent = t(explore ? 'musicAndExperimental' : locked ? 'unlockPosition' : 'welcomeSettings');
   }
 
   function show(next?: Step) {
+    requested = undefined;
+    pending = false;
+    permissionRevision++;
     cancelDrag?.();
     details.open = focus.open = false;
     awaitingMenu = false;
@@ -289,10 +297,32 @@ export function mountWelcome(host: HTMLElement, scene: TaenggeuStage, settings: 
     if (step === 'welcomePrivacy') return 'accessibility';
   }
 
+  function known(target: MacTarget) {
+    return permissions.bundled !== undefined && typeof (target === 'input_monitoring'
+      ? permissions.ready : permissions.accessibility) === 'boolean';
+  }
+
+  function effective(target: MacTarget) {
+    // Native ready includes AX listening rights. A pending hook may still need a restart.
+    return permissions.bundled === true && (target === 'input_monitoring'
+      ? permissions.ready === true && permissions.hookActive === true
+      : permissions.accessibility === true);
+  }
+
+  function refreshPermissions(status: PermissionStatus) {
+    permissions = status;
+    const target = permissionTarget();
+    if (!target) return;
+    if (requested === target && effective(target)) {
+      if (target === 'input_monitoring') nextInteraction(true);
+      else show('welcomeMenu');
+    } else render();
+  }
+
   function nextInteraction(inputDone = false) {
     if (isTauriRuntime && platform === 'macos') {
-      if (!inputDone && settings().globalInputEnabled) return show('welcomeInput');
-      if (settings().privacyPasswordGuard) return show('welcomePrivacy');
+      if (!inputDone && settings().globalInputEnabled && !effective('input_monitoring')) return show('welcomeInput');
+      if (settings().privacyPasswordGuard && !effective('accessibility')) return show('welcomePrivacy');
     }
     show('welcomeMenu');
   }
@@ -381,14 +411,22 @@ export function mountWelcome(host: HTMLElement, scene: TaenggeuStage, settings: 
       pending = true;
       failed = false;
       render();
-      const current = run;
+      requested = target;
+      const revision = ++permissionRevision;
       try {
-        permissions = await requestInputPermission(target);
+        const checkOnly = !known(target) || permissionView(permissions, target, settings().globalInputEnabled).allowed;
+        const status = await (checkOnly ? getPermissionStatus() : requestInputPermission(target));
+        if (revision === permissionRevision) refreshPermissions(status);
       } catch {
-        failed = current === run && target === permissionTarget();
+        if (revision === permissionRevision) {
+          failed = true;
+          requested = undefined;
+        }
       } finally {
-        pending = false;
-        if (permissionTarget()) render();
+        if (revision === permissionRevision) {
+          pending = false;
+          render();
+        }
       }
       return;
     }
@@ -444,15 +482,16 @@ export function mountWelcome(host: HTMLElement, scene: TaenggeuStage, settings: 
     canvas.addEventListener('pointercancel', end);
   }, true);
 
-  if (completed && !previewGift) show();
-  else replay();
+  if (previewGift) replay();
+  else if (completed || settings().onboardingShown) show();
+  else {
+    replay();
+    void save({ onboardingShown: true });
+  }
   return {
     replay,
     tryGift,
-    refreshPermissions(status: PermissionStatus) {
-      permissions = status;
-      if (permissionTarget()) render();
-    },
+    refreshPermissions,
     sync() {
       const previous = completed;
       completed = settings().onboardingCompleted;

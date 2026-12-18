@@ -525,6 +525,7 @@ pub async fn restore_user_backup(window: WebviewWindow, app: AppHandle) -> Resul
         replacement.global_input_enabled = settings.global_input_enabled;
         replacement.privacy_password_guard = settings.privacy_password_guard;
         replacement.onboarding_completed = settings.onboarding_completed;
+        replacement.onboarding_shown = settings.onboarding_shown;
         replacement.x = settings.x;
         replacement.y = settings.y;
         replacement.display_id = settings.display_id.clone();

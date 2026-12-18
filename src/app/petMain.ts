@@ -39,6 +39,7 @@ import { BUILTIN_PARTS, BUILTIN_PRESETS, lockedPresetPart } from '../workshop/ca
 import type {
   AppSettings,
   CameraPresetId,
+  PermissionStatus,
   PetAnimationState,
   PostureId,
   PowerSavePayload,
@@ -341,7 +342,7 @@ async function bootstrap(): Promise<void> {
   const scene = await createStage(stageHost, { orbit: !isTauriRuntime, soundPreferences: true });
   scene.setPaused(hidden());
   // Keep the first native frame gated until visibility and privacy are known.
-  if (!settings.onboardingCompleted) {
+  if (!settings.onboardingShown && !settings.onboardingCompleted) {
     scene.hatch = { phase: 'whole', gift: false, start: performance.now(), reduced: matchMedia('(prefers-reduced-motion: reduce)').matches };
   }
   scene.setStrokingEnabled(true);
@@ -517,7 +518,11 @@ async function bootstrap(): Promise<void> {
     if (paused) refreshMusic();
   });
 
-  let currentPerms = await getPermissionStatus();
+  let currentPerms = await getPermissionStatus().catch((error): PermissionStatus => {
+    if (!isTauriRuntime || !navigator.userAgent.includes('Macintosh')) throw error;
+    // Missing bundle status keeps the welcome action read-only until probing succeeds.
+    return { platform: 'macos', inputMonitoring: false, accessibility: false, ready: false };
+  });
   if (currentPerms.platform === 'macos') {
     window.addEventListener('focus', () => void runAction(async () => {
       currentPerms = await getPermissionStatus();
