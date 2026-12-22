@@ -819,7 +819,21 @@ async function bootstrap(): Promise<void> {
   const passport = bindPassportSettings((key) => translate(key), () => collected);
   renderControls.push(passport.render);
   if (isTauriRuntime) {
-    renderControls.push(bindUsageSettings((key) => translate(key)), bindBackupSettings((key) => translate(key)));
+    renderControls.push(bindUsageSettings(key => translate(key), () => saved, async preset => {
+      const [, ids] = await invoke<[string[], string[]]>('reward_state');
+      if (lockedPresetPart(preset, new Set(ids), isTauriRuntime)) throw new Error('Reward is no longer available');
+      const revision = settingsRevision;
+      const next = await applyBuiltinPreset(preset);
+      if (revision === settingsRevision) saved = next;
+      render();
+    }), bindBackupSettings((key) => translate(key)));
+  } else if (import.meta.env.DEV && new URLSearchParams(location.search).has('rewardDemo')) {
+    const { demoUsage } = await import('./rewardDemo');
+    renderControls.push(bindUsageSettings(key => translate(key), () => saved, async preset => {
+      saved = { ...saved, activePreset: preset.presetId, bodyVariant: preset.bodyVariant, slots: {...preset.slots}, tints: {} };
+      render();
+    }, demoUsage));
+    requestAnimationFrame(() => document.getElementById('my-achievements')!.scrollIntoView());
   }
   addSelect('appearance-controls', 'theme', [['system', 'followSystem'], ['light', 'light'], ['dark', 'dark']]);
   addRange('scale', 40, 160, 'appearance-controls');

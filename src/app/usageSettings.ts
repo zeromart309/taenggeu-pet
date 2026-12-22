@@ -1,11 +1,14 @@
-import { badgeIcon, badgeView } from './badges';
+import { bindTickets } from './rewardTickets';
+import { bounded, claimBatch, type Achievement } from './rewardState';
+import type { BuiltinPreset } from '../workshop/catalog';
+import type { AppSettings } from '../state/types';
 import rewards from '../workshop/rewards.json';
 import { invoke } from '@tauri-apps/api/core';
 
 type Totals = { seconds: number; keyPresses: number; mouseClicks: number };
 type Daily = Totals & { date: string };
-type Achievement = { id: string; current: number; target: number; unlockedOn: string | null };
-type Summary = {
+
+export type Summary = {
   enabled: boolean;
   inputAvailable: boolean;
   today: Totals;
@@ -16,7 +19,10 @@ type Summary = {
   collection: Record<string, number>;
 };
 
-export function bindUsageSettings(translate: (key: string) => string): () => void {
+export function bindUsageSettings(translate: (key: string) => string,
+  settings: () => AppSettings, wear: (preset: BuiltinPreset) => Promise<void>,
+  request: (command: string, args?: Record<string, unknown>) => Promise<Summary> = invoke,
+): () => void {
   const section = document.getElementById('usage-section')!;
   const enabled = document.querySelector<HTMLInputElement>('#usage-enabled')!;
   const clear = document.querySelector<HTMLButtonElement>('#usage-clear')!;
@@ -25,14 +31,12 @@ export function bindUsageSettings(translate: (key: string) => string): () => voi
   const trend = document.getElementById('usage-trend')!;
   const metric = document.querySelector<HTMLSelectElement>('#usage-chart-metric')!;
   const achievements = document.getElementById('my-achievements-list')!;
-  const claim = document.createElement('button');
   const reset = document.createElement('button');
-  claim.type = reset.type = 'button';
+  reset.type = 'button';
   const actions = document.createElement('div');
   actions.className = 'settings-row my-actions';
-  actions.append(claim, reset);
+  actions.append(reset);
   achievements.after(actions);
-  claim.onclick = () => void refresh('update_collection', { clear: false });
   reset.onclick = () => {
     if (confirm(translate('clearCollection') + '?')) void refresh('update_collection', { clear: true });
   };
@@ -74,55 +78,40 @@ export function bindUsageSettings(translate: (key: string) => string): () => voi
 
   function renderAchievements(data: Summary | undefined, number: Intl.NumberFormat): void {
     const items = data?.achievements ?? [];
-    achievementsStatus.textContent = data && !data.enabled
-      ? translate('myAchievementsDisabled')
-      : items.length
+    achievementsStatus.textContent = items.length
         ? translate('myAchievementsCount').replace('{count}', String(items.filter((item) => item.unlockedOn).length)).replace('{total}', String(items.length))
         : '';
+    if (data && !data.enabled) achievementsStatus.textContent += ' · ' + translate('myAchievementsDisabled');
     if (items.some(item => item.id.startsWith('album-') && !item.unlockedOn)) {
       achievementsStatus.textContent += ' · ' + translate('albumTracking');
     }
-    claim.textContent = translate('claimAll');
     reset.textContent = translate('clearCollection');
     reset.hidden = !Object.keys(data?.collection ?? {}).length;
     reset.disabled = busy;
-    claim.disabled = busy || !Object.entries(rewards).some(([id, goal]) =>
-      !data?.collection[id] && items.some(item => item.id === goal && item.unlockedOn));
-    achievements.replaceChildren(...items.map((item) => {
-      const row = document.createElement('li');
-      row.className = 'settings-row';
-      const copy = document.createElement('span');
-      copy.className = 'my-achievement-copy';
-      const name = document.createElement('strong');
-      const badge = badgeView(item.id, !!item.unlockedOn);
-      row.append(badgeIcon(badge.src));
-      name.textContent = badge.secret ? badge.label : translate(badge.label);
-      const detail = document.createElement('small');
-      const minutes = item.id.startsWith('together-');
-      const progressText = `${number.format(minutes ? Math.floor(item.current / 60) : item.current)} / ${number.format(minutes ? item.target / 60 : item.target)}`;
-      detail.textContent = badge.secret ? translate("hint." + item.id) : item.unlockedOn
-        ? translate('myAchievementUnlocked').replace('{date}', formatDate(item.unlockedOn))
-        : minutes ? translate('myAchievementMinutes').replace('{progress}', progressText) : progressText;
-      copy.append(name, detail);
-      for (const [id, goal] of Object.entries(rewards)) {
-        if (badge.secret || goal !== item.id) continue;
-        const reward = document.createElement('small');
-        const state = data?.collection[id] ? translate('claimed') : item.unlockedOn ? translate('availableReward') : '🔒';
-        reward.textContent = state + ' · ' + translate('part.' + id);
-        copy.append(reward);
-      }
-      row.append(copy);
-      if (!item.unlockedOn && !badge.secret) {
-        const progress = document.createElement('progress');
-        progress.className = 'my-achievement-progress';
-        progress.max = item.target;
-        progress.value = item.current;
-        progress.setAttribute('aria-label', name.textContent);
-        row.append(progress);
-      }
-      return row;
-    }));
+    if (failed) achievementsStatus.textContent += ' · ' + translate('usageError');
+    if (data) tickets.render(data, number);
   }
+
+  function notifyCollection() {
+    try { localStorage.setItem('taenggeu.collectionChanged', String(Date.now())); } catch { /* storage unavailable */ }
+    window.dispatchEvent(new Event('taenggeu:collection-changed'));
+  }
+
+  const tickets = bindTickets(achievements, translate, settings, wear, async () => {
+    if (busy || !summary) throw new Error('Usage unavailable');
+    busy = true;
+    try {
+      const batch = await claimBatch(summary, rewards, () => bounded(request('get_usage')),
+        () => bounded(request('update_collection', { clear: false })));
+      summary = batch.result;
+      if (batch.added.length) notifyCollection();
+      failed = false;
+      return batch;
+    } finally {
+      busy = false;
+      render();
+    }
+  });
 
   const render = () => {
     const selected = period.value as 'today' | 'lastSevenDays' | 'allTime';
@@ -146,14 +135,14 @@ export function bindUsageSettings(translate: (key: string) => string): () => voi
   };
 
   const refresh = async (command: string, args?: Record<string, unknown>) => {
-    if (busy) return;
+    if (busy || tickets.dialog.open) return;
     busy = true;
     render();
     try {
-      summary = await invoke<Summary>(command, args);
+      const operation = request(command, args);
+      summary = await (command === 'get_usage' ? bounded(operation) : operation);
       if (command === 'update_collection') {
-        localStorage.setItem('taenggeu.collectionChanged', String(Date.now()));
-        window.dispatchEvent(new Event('taenggeu:collection-changed'));
+        notifyCollection();
       }
       failed = false;
     } catch (error) {
@@ -187,7 +176,7 @@ export function bindUsageSettings(translate: (key: string) => string): () => voi
     localStorage.removeItem(key);
     if (Date.now() - requested > 30000) return;
     tab.click();
-    requestAnimationFrame(() => achievements.scrollIntoView({ block: 'start' }));
+    requestAnimationFrame(() => document.getElementById('my-achievements')!.scrollIntoView({ block: 'start' }));
   }
   window.addEventListener('storage', openWall);
   openWall();
