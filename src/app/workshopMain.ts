@@ -1,3 +1,4 @@
+import { listen } from '@tauri-apps/api/event';
 import { windowsRendering } from '../engine/windowsRendering';
 import { badgeIcon, badgeView, badgeIds } from './badges';
 import rewards from '../workshop/rewards.json';
@@ -948,6 +949,11 @@ async function bootstrapWorkshop(): Promise<void> {
       updateLanguage();
     });
   } else {
+    void listen('preset-library-changed',async()=>{
+      await writes;
+      const list=await invoke<CustomPreset[] | null>('read_workshop_data',{kind:'presets'});
+      if (Array.isArray(list)) {customPresets=list; renderPresets();}
+    });
     void subscribeRuntimeEvents({
       onSettings(settings) {
         if (draft.mouseGap !== settings.mouseGap) {

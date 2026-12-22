@@ -31,6 +31,7 @@ export async function onRequestPost({ request, env }) {
     await limit(request, env, 'create', 5);
     const body = await readJson(request, 16 * 1024);
     const deviceId = sanitizeDeviceId(body.deviceId);
+    if (typeof body.nickname !== "string" || !body.nickname.trim() || body.nickname.length > 24) return json({error:"Nickname required"},400,request);
     const nickname = sanitizeNickname(body.nickname);
     const deviceName = String(body.deviceName || '').trim().slice(0, 48);
     const platform = String(body.platform || 'unknown').trim().slice(0, 24);

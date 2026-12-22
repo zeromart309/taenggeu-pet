@@ -283,7 +283,14 @@ pub async fn run_sync(app: AppHandle, window: WebviewWindow) -> Result<SyncState
             .usage
             .pending_base;
         let result = execute(&app, false, false)?;
-        if pending {
+        let merged = prepare_sync_payload(app.state(), app.state(), app.state())?.cloud_profile;
+        let changed = result.baseline.as_ref().is_some_and(|p| {
+            p.looks != merged.looks
+                || p.extra != merged.extra
+                || p.desk_profiles != merged.desk_profiles
+                || serde_json::json!(p.settings) != serde_json::json!(merged.settings)
+        });
+        if pending || changed {
             execute(&app, false, false)
         } else {
             Ok(result)
@@ -302,7 +309,10 @@ pub fn start(app: AppHandle) {
                 Ok(before) if before.automatic && before.passport.is_some() => {
                     if execute(&app, true, startup).is_ok() {
                         startup = false;
-                    } else if store.snapshot().is_ok_and(|after| after.queue != before.queue) {
+                    } else if store
+                        .snapshot()
+                        .is_ok_and(|after| after.queue != before.queue)
+                    {
                         // A failed request or a deferred upload can change the status
                         // shown in an already open settings window.
                         let _ = app.emit_to("settings", "cloud-changed", ());

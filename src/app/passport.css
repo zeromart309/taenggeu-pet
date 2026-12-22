@@ -480,3 +480,80 @@
     flex-basis: 100%;
   }
 }
+
+#passport-dialog {
+  width: min(470px, 92vw);
+  max-height: 88vh;
+  overflow: auto;
+  padding: 20px;
+  box-sizing: border-box;
+  border-radius: var(--radius-xl);
+  color: inherit;
+  background: var(--desktop-bg-elevated);
+  border: 1px solid var(--desktop-caramel-border);
+  box-shadow: var(--shadow-card);
+  margin: auto;
+}
+#passport-dialog::backdrop {
+  background: #211b2060;
+}
+#passport-dialog h2 {
+  font-size: 18px;
+  margin: 0 0 10px;
+}
+#passport-picker-toggle {
+  padding: 0;
+}
+#passport-member-name,
+#passport-close {
+  background: transparent;
+  color: inherit;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  text-align: start;
+  width: fit-content;
+}
+#passport-member-name {
+  font-size: 21px;
+  font-weight: 750;
+}
+#passport-member-name:enabled:hover {
+  text-decoration: underline;
+}
+#passport-section button:enabled {
+  cursor: pointer;
+}
+#passport-sync-now,
+#passport-account-toggle:has(+ #passport-existing:not([hidden])) {
+  background: var(--desktop-accent);
+  color: var(--desktop-accent-ink);
+}
+#passport-section .pass-tools button::after {
+  display: none;
+}
+#passport-danger {
+  color: var(--desktop-danger, #bf5345);
+}
+#passport-scope,
+#passport-edit {
+  display: grid;
+  gap: 10px;
+}
+#passport-dialog p,
+#passport-notice {
+  font-size: 13px;
+  line-height: 1.6;
+  margin: 6px 0;
+}
+#passport-dialog #passport-account {
+  margin-top: 10px;
+}
+#passport-section .pass-tools button {
+  white-space: normal;
+  min-height: 34px;
+}
+#passport-section .pass-photo:disabled,
+#passport-member-name:disabled {
+  opacity: 1;
+}

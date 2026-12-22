@@ -3,7 +3,7 @@ use std::{fs, path::PathBuf, sync::Mutex};
 use tauri::{AppHandle, State, WebviewWindow};
 
 #[derive(Default)]
-pub struct WorkshopData(pub(super) Mutex<()>);
+pub struct WorkshopData(pub(crate) Mutex<()>);
 
 const MAX_BYTES: usize = 2 * 1024 * 1024;
 

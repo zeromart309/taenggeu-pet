@@ -8,22 +8,20 @@ const images = import.meta.glob<string>('../sync/portraits/*.webp', {
   query: '?url',
   import: 'default',
 });
-const preference = 'taenggeu.passport.portrait';
+
 const classic = 'classic-fresh-taenggeu';
 
-export function bindPortrait(translate: (key: string) => string, collected: () => ReadonlySet<string>) {
+export function bindPortrait(
+  translate: (key: string) => string,
+  collected: () => ReadonlySet<string>,
+  select: (id: string) => void,
+) {
   const portrait = document.querySelector<HTMLImageElement>('#passport-portrait')!;
   const picker = document.getElementById('passport-portraits')!;
   const name = document.getElementById('passport-portrait-name')!;
   const failed = new Set<string>();
   let preferred = classic;
   let busy = false;
-  try {
-    preferred = localStorage.getItem(preference) || classic;
-  } catch {
-    /* memory only */
-  }
-
   const choices = BUILTIN_PRESETS.flatMap((preset) => {
     const id = preset.presetId;
     const src = images['../sync/portraits/' + id + '.webp'];
@@ -41,13 +39,7 @@ export function bindPortrait(translate: (key: string) => string, collected: () =
     button.append(thumbnail);
     button.onclick = () => {
       if (busy || failed.has(id) || lockedPresetPart(preset, collected(), isTauriRuntime)) return;
-      preferred = id;
-      try {
-        localStorage.setItem(preference, id);
-      } catch {
-        /* memory only */
-      }
-      render(false);
+      select(id);
     };
     picker.append(button);
     return [{ id, preset, button, src }];
@@ -58,13 +50,15 @@ export function bindPortrait(translate: (key: string) => string, collected: () =
     failed.add(portrait.dataset.preset);
     render(busy);
   };
-  function render(disabled: boolean) {
+  function render(disabled: boolean, idToShow = preferred) {
+    preferred = idToShow || classic;
     busy = disabled;
     const available = choices.filter(
       ({ id, preset }) => !failed.has(id) && !lockedPresetPart(preset, collected(), isTauriRuntime),
     );
     const selected =
-      available.find((item) => item.id === preferred) ?? available.find((item) => item.id === classic);
+      choices.find((item) => item.id === preferred && !failed.has(item.id)) ??
+      available.find((item) => item.id === classic);
     const id = selected?.id ?? '';
     if (portrait.dataset.preset !== id) {
       portrait.dataset.preset = id;

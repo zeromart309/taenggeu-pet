@@ -10,6 +10,7 @@ import {
   clearSyncSession,
   createPassport,
   getSyncState,
+  identity,
   managePassport,
   redeemPassport,
   saveSyncSession,
@@ -22,8 +23,16 @@ import {
 import { cloudText as t, type CloudKey } from '../sync/copy';
 import { renderPassportCardCanvas, savePrivateFile } from '../sync/passportCard';
 
-export function bindPassportSettings(translate: (key: string) => string, collected: () => ReadonlySet<string>) {
-  const portraits = bindPortrait(translate, collected);
+export function bindPassportSettings(
+  translate: (key: string) => string,
+  collected: () => ReadonlySet<string>,
+) {
+  const portraits = bindPortrait(translate, collected, (portrait) =>
+    run(async () => {
+      state = await identity({ portrait });
+      setExpanded('picker', false);
+    }),
+  );
   const el = (id: string) => document.getElementById('passport-' + id)!;
   const input = (id: string) => el(id) as HTMLInputElement;
   const section = el('section');
@@ -34,6 +43,73 @@ export function bindPassportSettings(translate: (key: string) => string, collect
   let issuedDate = '';
   let issuedName = '';
   let unsavedSession = false;
+  let offline = false,
+    editing = false,
+    refreshing = false;
+  const modal = el('dialog') as HTMLDialogElement;
+  const needsChoice = () => !!state?.passport && !state.choices[state.owner];
+  function changed() {
+    window.dispatchEvent(new Event('taenggeu:collection-changed'));
+    window.dispatchEvent(new Event('taenggeu:account-change'));
+  }
+  function finish() {
+    if (busy) return;
+    if (fresh && !window.confirm(t('remind'))) return;
+    if (fresh) {
+      el('hide').click();
+      return;
+    }
+    editing = false;
+    modal.close();
+    clearPrivateInputs();
+    render();
+  }
+  modal.oncancel = (e) => {
+    e.preventDefault();
+    finish();
+  };
+  el('close').onclick = finish;
+  el('member-name').onclick = () => {
+    editing = true;
+    input('edit-name').value = state?.passport?.nickname ?? '';
+    render();
+    modal.showModal();
+    input('edit-name').focus();
+  };
+  (el('edit') as HTMLFormElement).onsubmit = (e) => {
+    e.preventDefault();
+    const nickname = input('edit-name').value.trim();
+    if (nickname)
+      void run(async () => {
+        state = await identity({ nickname });
+        editing = false;
+        modal.close();
+      });
+  };
+  async function sync() {
+    state = await syncNow();
+    if (state.queue?.pending.length) message = 'pending';
+    changed();
+  }
+  for (const [id, choice] of [
+    ['once', 'once'],
+    ['automatic', 'auto'],
+    ['later', 'later'],
+  ] as const) {
+    el(id).onclick = () =>
+      run(async () => {
+        state = await setSyncPreferences({ owner: state!.owner, choice });
+        modal.close();
+        if (choice !== 'later') await sync();
+      });
+  }
+  for (const action of ['undo', 'wear', 'keep']) {
+    el(action).onclick = () =>
+      run(async () => {
+        state = await invoke<SyncStateFile>('resolve_cloud_change', { action });
+        changed();
+      });
+  }
   async function persistIssued(code: string, session: PassportSession) {
     // Issuance cannot be replayed. Keep the card available in memory even
     // when the OS refuses to persist the session.
@@ -42,14 +118,18 @@ export function bindPassportSettings(translate: (key: string) => string, collect
     fresh = code;
     issuedDate = new Date().toISOString().slice(0, 10);
     try {
-      state = await saveSyncSession(session);
+      state = await saveSyncSession(session, state?.passport?.refreshToken ?? null);
+      offline = false;
+      changed();
     } catch {
       unsavedSession = true;
       message = 'locked';
     }
   }
   function maskCode() {
-    if (!revealed) return;
+    const login = input('redeem-code');
+    if (!revealed && login.type === 'password') return;
+    login.type = 'password';
     revealed = false;
     render();
   }
@@ -68,29 +148,59 @@ export function bindPassportSettings(translate: (key: string) => string, collect
   const management = el('management') as HTMLDetailsElement;
   const tab = document.getElementById('tab-myTaenggeu')!;
   function setExpanded(id: 'account' | 'picker', expanded: boolean) {
-    el(id).hidden = !expanded;
+    if (id === 'picker') el(id).hidden = !expanded;
+    else if (expanded) {
+      render();
+      modal.showModal();
+    } else finish();
     el(id + '-toggle').setAttribute('aria-expanded', String(expanded));
-    if (!expanded && id === 'account') clearPrivateInputs();
   }
-  for (const id of ['account', 'picker'] as const) {
-    el(id + '-toggle').onclick = () => setExpanded(id, el(id).hidden);
-  }
+  el('account-toggle').onclick = () => {
+    selectMode(false);
+    setExpanded('account', true);
+  };
+  el('picker-toggle').onclick = () => setExpanded('picker', el('picker').hidden);
+  modal.onclose = () => {
+    el('account-toggle').setAttribute('aria-expanded', 'false');
+    clearPrivateInputs();
+  };
+  el('paste').onclick = () =>
+    run(async () => {
+      input('redeem-code').value = await navigator.clipboard.readText();
+    });
+  el('show').onclick = () => {
+    const code = input('redeem-code');
+    code.type = code.type === 'password' ? 'text' : 'password';
+    render();
+  };
 
   function navigate(target: string) {
     if (!target) return false;
     const node = document.getElementById(target);
     const anchor = section.contains(node) ? node : null;
-    const legacy = ['passport', 'section-passport', 'cloud-sync', 'sync', 'my/passport',
-      'myTaenggeu/passport', 'panel-passport', 'tab-passport', 'passport-shortcut'];
+    const legacy = [
+      'passport',
+      'section-passport',
+      'cloud-sync',
+      'sync',
+      'my/passport',
+      'myTaenggeu/passport',
+      'panel-passport',
+      'tab-passport',
+      'passport-shortcut',
+    ];
     if (!legacy.includes(target) && !anchor) return false;
     tab.click();
-    const picker = target === 'passport-portrait' || target === 'passport-picker-toggle' || el('picker').contains(anchor);
+    const picker =
+      target === 'passport-portrait' || target === 'passport-picker-toggle' || el('picker').contains(anchor);
     setExpanded(picker ? 'picker' : 'account', true);
     if (anchor) {
       const details = anchor.closest('details');
       if (details && !details.closest('[hidden]')) details.open = true;
-      if (['passport-redeem-code', 'passport-login', 'passport-existing'].includes(target) && !existing) selectMode(true);
-      if (['passport-nickname', 'passport-create', 'passport-new'].includes(target) && existing) selectMode(false);
+      if (['passport-redeem-code', 'passport-login', 'passport-existing'].includes(target) && !existing)
+        selectMode(true);
+      if (['passport-nickname', 'passport-create', 'passport-new'].includes(target) && existing)
+        selectMode(false);
     }
     if (anchor && !anchor.closest('[hidden]') && anchor !== section) {
       anchor.scrollIntoView({ block: 'center' });
@@ -104,15 +214,20 @@ export function bindPassportSettings(translate: (key: string) => string, collect
     existing = login;
     el('new-field').hidden = el('create').hidden = login;
     el('existing-field').hidden = el('login').hidden = !login;
-    el('new').setAttribute('aria-pressed', String(!login));
+    input('nickname').required = !login;
+    el('code-tools').hidden = !login;
     el('existing').setAttribute('aria-pressed', String(login));
     consent.checked = false;
     input('redeem-code').value = '';
     message = undefined;
     render();
   }
-  el('new').onclick = () => selectMode(false);
-  el('existing').onclick = () => selectMode(true);
+  input('nickname').oninput = render;
+  el('existing').onclick = () => {
+    selectMode(true);
+    setExpanded('account', true);
+    input('redeem-code').focus();
+  };
   consent.checked = false;
   el('auto-row').hidden = !isTauriRuntime;
 
@@ -126,17 +241,48 @@ export function bindPassportSettings(translate: (key: string) => string, collect
     });
     // Rotation invalidates the previous session before Keychain persistence.
     const user = unsavedSession ? undefined : state?.passport;
-    el('account-toggle').textContent = t(user ? 'account' : 'access');
+    const scope = needsChoice() && !fresh && !editing && !unsavedSession;
+    const member = !!user && !fresh && !scope && !editing;
+    el('account-toggle').textContent = t(user ? 'account' : 'create');
+    el('existing').hidden = !!user;
+    el('show').textContent = t(input('redeem-code').type === 'password' ? 'show' : 'mask');
+    el('last').hidden = el('sync-now').hidden = !user;
+    el('scope').hidden = !scope;
+    el('edit').hidden = !editing;
+    el('privacy').hidden = !!fresh || editing || scope;
+    el('danger').hidden = !member;
+    el('draft').hidden = !user || !state?.pendingOutfit;
+    el('changed').hidden = !user || !state?.undo;
+    el('heading').textContent = t(
+      editing
+        ? 'edit'
+        : fresh
+          ? 'card'
+          : scope
+            ? 'cloudSync'
+            : member
+              ? 'account'
+              : existing
+                ? 'existing'
+                : 'create',
+    );
+    el('picker-toggle').setAttribute('aria-label', t('changePortrait'));
+    if (!user) {
+      el('picker').hidden = true;
+      el('picker-toggle').setAttribute('aria-expanded', 'false');
+    }
+    el('notice').hidden = !offline && (!message || message === 'done');
+    el('notice').textContent = offline ? t('offline') : message ? t(message) : '';
     if (state && savedBase !== state.apiBase) {
       address.value = savedBase = state.apiBase;
       consent.checked = false;
     }
     el('guest').hidden = !!user || !!fresh;
-    el('member').hidden = !user;
+    el('member').hidden = !member;
     input('auto').checked = !!state?.automatic;
     input('telemetry-toggle').checked = !!state?.telemetryEnabled;
-    el('logout').hidden = !state?.passport || (unsavedSession && !!fresh);
-    el('host').textContent = savedBase;
+    el('logout').hidden = !member;
+
     el('member-name').textContent = user?.nickname || issuedName || t('welcome');
     const queue = state?.queue;
     el('summary').textContent = !user
@@ -147,7 +293,7 @@ export function bindPassportSettings(translate: (key: string) => string, collect
           ? t('pending')
           : state?.automatic
             ? t('enabled')
-            : t('manual');
+            : t(state && state.choices[state.owner] === 'later' ? 'profileOnly' : 'manual');
     if (unsavedSession && message !== 'locked') el('summary').textContent = t('locked');
     el('last').textContent = user?.lastSyncAt
       ? t('last') + ' · ' + new Date(user.lastSyncAt).toLocaleString(document.documentElement.lang)
@@ -187,15 +333,19 @@ export function bindPassportSettings(translate: (key: string) => string, collect
       .querySelectorAll<HTMLInputElement | HTMLButtonElement>('input,button')
       .forEach((node) => (node.disabled = busy || !state));
     input('picker-toggle').disabled = input('account-toggle').disabled = busy;
-    portraits.render(busy);
+    input('member-name').disabled = input('picker-toggle').disabled = busy || offline || !user;
+    portraits.render(busy || offline || !user, user?.portrait ?? '');
     input('telemetry-toggle').disabled = busy || !state || address.value !== savedBase;
-    address.disabled = input('api-save').disabled = busy || !!state?.passport || !state || !!fresh;
+    address.readOnly = true;
     input('create').disabled = input('login').disabled =
       busy || !consent.checked || address.value !== savedBase || !state;
+    input('create').disabled ||= !input('nickname').value.trim();
     input('login').disabled ||= !input('redeem-code').value.trim();
-    for (const action of ['rotate', 'logoutAll', 'devices', 'export', 'delete'])
+    for (const action of ['rotate', 'logoutAll', 'devices', 'export'])
       input(action).disabled ||= !verify.value.trim();
     for (const button of el('list').querySelectorAll('button')) button.disabled ||= !verify.value.trim();
+    input('edit-name').disabled = busy || offline;
+    el('edit').querySelector('button')!.disabled = busy || offline;
     input('destroy').disabled = busy || !verify.value.trim() || confirm.value !== 'DELETE';
   }
 
@@ -208,7 +358,19 @@ export function bindPassportSettings(translate: (key: string) => string, collect
       await work();
       message ??= 'done';
     } catch (error) {
-      message = error === 'Cancelled' ? 'cancelled' : fresh && !state?.passport ? 'locked' : 'error';
+      const status = (error as { status?: number })?.status;
+      message =
+        error === 'Cancelled'
+          ? 'cancelled'
+          : fresh && !state?.passport
+            ? 'locked'
+            : status === 429 || error === 'HTTP 429' || error === 'Daily budget'
+              ? 'rateLimit'
+              : state?.passport && (status === 401 || error === 'HTTP 401')
+                ? 'expired'
+                : error === 'HTTP 0'
+                  ? 'offline'
+                  : 'error';
     } finally {
       busy = false;
       render();
@@ -221,6 +383,7 @@ export function bindPassportSettings(translate: (key: string) => string, collect
     consent.checked = false;
     devices = [];
     el('confirm-box').hidden = true;
+    (el('security') as HTMLDetailsElement).open = false;
     management.open = false;
   }
   async function manage(action: string, target?: string) {
@@ -232,6 +395,9 @@ export function bindPassportSettings(translate: (key: string) => string, collect
     if (data.signedOut) {
       reset();
       state = await clearSyncSession();
+      modal.close();
+      offline = false;
+      changed();
     }
     if (data.passportCode && data.accessToken && data.refreshToken) {
       await persistIssued(data.passportCode, {
@@ -250,13 +416,15 @@ export function bindPassportSettings(translate: (key: string) => string, collect
   }
   management.ontoggle = () => {
     if (!management.open) {
-      clearManagement();
+      devices = [];
       render();
     }
   };
   function clearPrivateInputs() {
-    input('redeem-code').value = '';
+    input('redeem-code').value = input('nickname').value = input('edit-name').value = '';
+    input('redeem-code').type = 'password';
     clearManagement();
+    (el('security') as HTMLDetailsElement).open = false;
     management.open = false;
     revealed = false;
     consent.checked = false;
@@ -265,15 +433,6 @@ export function bindPassportSettings(translate: (key: string) => string, collect
   new MutationObserver(() => {
     if (tab.getAttribute('aria-selected') === 'false') clearPrivateInputs();
   }).observe(tab, { attributes: true, attributeFilter: ['aria-selected'] });
-  address.oninput = () => {
-    consent.checked = false;
-    render();
-  };
-  el('api-save').onclick = () =>
-    run(async () => {
-      state = await setSyncPreferences({ apiBase: address.value, telemetryEnabled: false });
-      address.value = state.apiBase;
-    });
   el('form').onsubmit = (event) => {
     event.preventDefault();
     if (input(existing ? 'login' : 'create').disabled) return;
@@ -281,6 +440,14 @@ export function bindPassportSettings(translate: (key: string) => string, collect
       if (existing) {
         state = await redeemPassport(input('redeem-code').value);
         unsavedSession = false;
+        offline = false;
+        changed();
+        try {
+          state = await identity();
+        } catch {
+          offline = true;
+        }
+        if (!needsChoice()) modal.close();
         input('redeem-code').value = '';
         return;
       }
@@ -289,15 +456,16 @@ export function bindPassportSettings(translate: (key: string) => string, collect
       await persistIssued(result.passportCode, result.session);
     });
   };
-  el('sync-now').onclick = () =>
-    run(async () => {
-      state = await syncNow();
-      if (state.queue?.pending.length) message = 'pending';
-      window.dispatchEvent(new Event('taenggeu:collection-changed'));
-    });
+  el('sync-now').onclick = () => {
+    if (needsChoice()) setExpanded('account', true);
+    else void run(sync);
+  };
   el('logout').onclick = () =>
     run(async () => {
       state = await clearSyncSession();
+      modal.close();
+      offline = false;
+      changed();
       reset();
     });
   el('reveal').onclick = () => {
@@ -323,12 +491,22 @@ export function bindPassportSettings(translate: (key: string) => string, collect
         const [ids, parts] = isTauriRuntime
           ? await invoke<[string[], string[]]>('reward_state')
           : [[], [...collected()]];
-        const count = badgeIds.filter(id => ids.includes(id)).length;
+        const count = badgeIds.filter((id) => ids.includes(id)).length;
         const sets = fullSets(rewards, new Set(parts)).length;
         const total = new Set(Object.values(rewards)).size;
         const canvas = await renderPassportCardCanvas({
-          progress: translate('myAchievements') + ' ' + count + '/' + badgeIds.length +
-            '   ·   ' + translate('albumSets') + ' ' + sets + '/' + total,
+          progress:
+            translate('myAchievements') +
+            ' ' +
+            count +
+            '/' +
+            badgeIds.length +
+            '   ·   ' +
+            translate('albumSets') +
+            ' ' +
+            sets +
+            '/' +
+            total,
           nickname: issuedName,
           passportCode: fresh,
           issuedDate,
@@ -349,7 +527,8 @@ export function bindPassportSettings(translate: (key: string) => string, collect
       input('redeem-code').focus();
     } else {
       render();
-      input('sync-now').focus();
+      if (!needsChoice()) modal.close();
+      else input('once').focus();
     }
   };
   for (const action of ['rotate', 'devices', 'logoutAll', 'export']) {
@@ -357,7 +536,8 @@ export function bindPassportSettings(translate: (key: string) => string, collect
   }
   el('delete').onclick = () => {
     el('confirm-box').hidden = false;
-    confirm.focus();
+    if (!verify.value.trim()) verify.focus();
+    else confirm.focus();
   };
   el('cancel').onclick = () => {
     confirm.value = '';
@@ -372,7 +552,11 @@ export function bindPassportSettings(translate: (key: string) => string, collect
     input(id).onchange = () => {
       const enabled = input(id).checked;
       void run(async () => {
-        state = await setSyncPreferences({ [key]: enabled });
+        state = await setSyncPreferences(
+          key === 'automatic'
+            ? { owner: state!.owner, choice: enabled ? 'auto' : 'once' }
+            : { telemetryEnabled: enabled },
+        );
       });
     };
   }
@@ -384,13 +568,52 @@ export function bindPassportSettings(translate: (key: string) => string, collect
     }
     render();
   }
+  async function refresh() {
+    if (busy || refreshing || !state?.passport || document.hidden || section.closest('[hidden]')) return;
+    if (import.meta.env.DEV && !state.apiBase.startsWith('http://127.0.0.1:')) return;
+    const previous = state;
+    const wasOffline = offline;
+    refreshing = true;
+    try {
+      const next = await identity();
+      if (!busy && state?.owner === next.owner) {
+        state = next;
+        offline = false;
+      }
+    } catch (e) {
+      if (!busy && state?.passport) {
+        if ((e as { status?: number }).status === 401) {
+          message = 'expired';
+          render();
+        } else offline = true;
+      }
+    } finally {
+      refreshing = false;
+      if (
+        !busy &&
+        (wasOffline !== offline ||
+          previous.passport?.nickname !== state?.passport?.nickname ||
+          previous.passport?.portrait !== state?.passport?.portrait)
+      )
+        render();
+    }
+  }
+  window.setInterval(refresh, 4000);
+  window.addEventListener('online', refresh);
+  window.addEventListener('focus', refresh);
+  window.addEventListener('offline', () => {
+    if (state?.passport) {
+      offline = true;
+      render();
+    }
+  });
   section.hidden = false;
   render();
-  void reload();
+  void reload().then(refresh);
   if (isTauriRuntime)
     void listen('cloud-changed', () => {
       if (!busy) void reload();
-      window.dispatchEvent(new Event('taenggeu:collection-changed'));
+      changed();
     });
   return { render, navigate };
 }

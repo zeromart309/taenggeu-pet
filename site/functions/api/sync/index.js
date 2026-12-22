@@ -38,6 +38,30 @@ function validAppearance(v, keys) {
     });
 }
 
+const numbers = ['scale','petScale','keyboardScale','mouseScale','mouseGap','opacity',
+  'keyboardVolume','interactionVolume','fpsCap','cursorSize'];
+const flags = ['soundEnabled','taeyeonStars','showMouseClickHints','showMouseWheelHints',
+  'showKeyBubbles','keyboardHorizontal','powerSaveFullscreen','hideOnFullscreen',
+  'cursorKeepTextBeam','alwaysOnTop','positionLocked'];
+function validLook(v) {
+  if (!record(v) || !short(v.presetId) || !v.presetId.startsWith('custom-') ||
+      !short(v.name) || v.bodyVariant !== 'regular') return false;
+  const numeric = ['scale','opacity','fpsCap','keyboardScale','mouseScale'];
+  if (!Object.keys(v).every(k => ['presetId','name','bodyVariant','slots','tints'].includes(k)
+    || numeric.includes(k) && Number.isFinite(v[k]))) return false;
+  return validAppearance({slots:v.slots,tints:v.tints,customCameraOrbit:null},
+    ['slots','tints','customCameraOrbit']);
+}
+
+function validExtras(extra, clocks) {
+  const keys = [...settingsKeys, ...numbers, ...flags, 'pins'];
+  return record(extra) && Object.entries(extra).every(([k,v]) =>
+    k === 'pins' ? Array.isArray(v) && v.length <= 3 && v.every(id => short(id) && ID_RE.test(id)) :
+    numbers.includes(k) ? Number.isFinite(v) : flags.includes(k) && typeof v === 'boolean') &&
+    record(clocks) && Object.entries(clocks).every(([k,v]) =>
+      keys.includes(k) && Number.isSafeInteger(v) && v >= 0);
+}
+
 function validDate(date) {
   if (typeof date !== 'string' || !DATE_RE.test(date)) return false;
   const time = Date.parse(date);
@@ -166,14 +190,15 @@ export async function onRequestPost({ request, env }) {
 
     // Atomic full snapshot. updatedAt is the last observed server revision.
     if (body.cloudProfile) {
-      const { settings, deskProfiles, updatedAt } = body.cloudProfile;
+      const { settings, deskProfiles, updatedAt, extra = {}, clocks = {}, looks = [] } = body.cloudProfile;
       if (!Number.isSafeInteger(updatedAt) || updatedAt < 0 ||
-          !validAppearance(settings, settingsKeys) || !Array.isArray(deskProfiles) ||
+          !Array.isArray(looks) || looks.length > 48 || !looks.every(validLook) ||
+          !validExtras(extra, clocks) || !validAppearance(settings, settingsKeys) || !Array.isArray(deskProfiles) ||
           deskProfiles.length > 24 || !deskProfiles.every(d => validAppearance(d, deskKeys)) ||
           new Set(deskProfiles.map(d => d.id)).size !== deskProfiles.length) {
         return json({ error: 'Invalid profile' }, 400, request);
       }
-      const serialized = JSON.stringify({ settings, deskProfiles });
+      const serialized = JSON.stringify({ settings, deskProfiles, extra, clocks, looks });
       if (new TextEncoder().encode(serialized).length > 128 * 1024)
         return json({ error: 'Profile too large' }, 413, request);
       statements.push(db.prepare(`UPDATE users SET profile_json = ?1,
@@ -281,6 +306,8 @@ export async function onRequestPost({ request, env }) {
         collection: mergedCollection,
         cloudProfile: {
           updatedAt: Number(userRow?.profile_updated_at) || 0,
+          looks: parsedProfile.looks || [],
+          extra: parsedProfile.extra || {}, clocks: parsedProfile.clocks || {},
           settings: parsedProfile.settings || null,
           deskProfiles: Array.isArray(parsedProfile.deskProfiles)
             ? parsedProfile.deskProfiles

@@ -916,6 +916,7 @@ pub fn run() {
             usage::record_workshop_event,
             usage::take_celebrations,
             sync::get_sync_state,
+            sync::account::resolve_cloud_change,
             sync::save_sync_session,
             sync::clear_sync_session,
             sync::set_sync_preferences,

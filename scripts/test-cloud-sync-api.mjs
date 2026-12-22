@@ -4,6 +4,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
 import { onRequestPost as telemetryPost } from '../site/functions/api/telemetry.js';
+import { onRequestPatch as updateIdentity, onRequestGet as getIdentity } from '../site/functions/api/passport/profile.js';
 import { onRequestPost as passportCreate } from '../site/functions/api/passport/create.js';
 import { onRequestPost as passportRedeem } from '../site/functions/api/passport/redeem.js';
 import { onRequestPost as passportRefresh } from '../site/functions/api/passport/refresh.js';
@@ -140,6 +141,19 @@ const refreshRes = await passportRefresh({
 assert.equal(refreshRes.status, 200);
 const dev2Refreshed = await refreshRes.json();
 assert.notEqual(dev2Refreshed.refreshToken, dev2.refreshToken);
+
+// Profile-only requests must never seed progress or a settings revision.
+const identity = (handler, method, body, token = dev1.accessToken) =>
+  handler({request: req('/api/passport/profile', method, body, token), env});
+assert.equal((await identity(updateIdentity, 'PATCH', { nickname:'  ' })).status, 400);
+assert.equal((await identity(updateIdentity, 'PATCH', { portrait:'private-skin' })).status, 400);
+assert.equal((await identity(updateIdentity, 'PATCH', { nickname:'Hazel', portrait:'pingu-hood' })).status, 200);
+const followed=await identity(getIdentity, 'GET', undefined, dev2Refreshed.accessToken);
+assert.deepEqual(await followed.json(),{userId:dev1.userId,nickname:'Hazel',portrait:'pingu-hood'});
+assert.equal(sqlite.prepare('SELECT profile_updated_at AS rev FROM users').get().rev,0);
+assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM daily_usage').get().n,0);
+await identity(updateIdentity,'PATCH',{nickname:'TaeyeonFan'});
+assert.equal((await passportCreate({request:req('/','POST',{deviceId:'dev_blank_123',nickname:' '}),env})).status,400);
 
 // 3. Multi-device Sync (M3): same day on Mac & Win -> peerDays summed without overwrite
 const sync1 = await (
@@ -327,7 +341,12 @@ const desk = {
   scale: 1, petScale: 1, keyboardScale: 1, mouseScale: 1, mouseGap: 0, opacity: 1,
 };
 const profile = (updatedAt, deskProfiles) => ({ cloudProfile: { updatedAt, settings, deskProfiles } });
-const added = await sync(profile(sync1.cloudProfile.updatedAt, [desk]));
+const portable=profile(sync1.cloudProfile.updatedAt,[desk]);
+portable.cloudProfile.extra={pins:['first-day'],keyboardVolume:0.25};
+portable.cloudProfile.clocks={keyboardVolume:1234};
+portable.cloudProfile.looks=[{name:'Honey',presetId:'custom-1',slots:settings.slots,tints:{},bodyVariant:'regular'}];
+const added = await sync(portable);
+for(const key of ['extra','clocks','looks'])assert.deepEqual(added.cloudProfile[key],portable.cloudProfile[key]);
 assert.deepEqual(added.cloudProfile.deskProfiles, [desk]);
 const deleted = await sync(profile(added.cloudProfile.updatedAt, []));
 assert.ok(deleted.cloudProfile.updatedAt > added.cloudProfile.updatedAt);

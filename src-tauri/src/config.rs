@@ -519,7 +519,11 @@ pub fn save_settings(app: &AppHandle, settings: &AppSettings) -> Result<(), Stri
             write_atomic(&backup, &previous)?;
         }
     }
-    write_atomic(&path, &json)
+    write_atomic(&path, &json)?;
+    if let Some(previous) = read_settings_file(&path.with_file_name("settings.previous.json")) {
+        crate::sync::account::note_changes(&path, &previous, settings);
+    }
+    Ok(())
 }
 
 #[cfg(test)]

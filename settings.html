@@ -73,14 +73,17 @@
         <div id="panel-myTaenggeu" class="settings-grid my-panel" role="tabpanel" aria-labelledby="tab-myTaenggeu" tabindex="0">
           <section id="passport-section" aria-labelledby="passport-title" hidden>
             <header class="pass-card">
-              <div class="pass-photo"><img id="passport-portrait" alt="" /></div>
+              <button class="pass-photo" id="passport-picker-toggle" aria-controls="passport-picker" aria-expanded="false"><img id="passport-portrait" alt="" /></button>
               <div class="pass-identity">
                 <small id="passport-title" data-i18n="passport"></small>
-                <strong id="passport-member-name"></strong>
+                <button id="passport-member-name"></button>
+                <small id="passport-last"></small>
                 <span id="passport-summary"></span>
                 <div class="pass-tools">
                   <button type="button" id="passport-account-toggle" aria-controls="passport-account" aria-expanded="false"></button>
-                  <button type="button" id="passport-picker-toggle" aria-controls="passport-picker" aria-expanded="false" data-cloud="changePortrait"></button>
+                  <button id="passport-existing" data-cloud="existing"></button>
+                  <button id="passport-sync-now" data-cloud="sync" hidden></button>
+
                 </div>
               </div>
               <div class="pass-stamp" aria-hidden="true">
@@ -97,17 +100,25 @@
               </div>
               <div id="passport-portraits" role="group" aria-labelledby="passport-portrait-title"></div>
             </div>
-            <div id="passport-account" hidden>
+            <p id="passport-notice" role="status" hidden></p>
+            <div class="pass-box" id="passport-draft" hidden><p data-cloud="draft"></p><button id="passport-wear" data-cloud="wear"></button> <button id="passport-keep" data-cloud="keep"></button></div>
+            <div class="pass-box" id="passport-changed" hidden><p data-cloud="changed"></p><button id="passport-undo" data-cloud="undo"></button></div>
+            <dialog id="passport-dialog" aria-labelledby="passport-heading">
+              <div class="pass-line"><h2 id="passport-heading"></h2><button id="passport-close" data-cloud="close"></button></div>
+              <div id="passport-account">
+              <form class="pass-box" id="passport-edit" hidden><input required maxlength="24" id="passport-edit-name" data-field="nicknameHint" /><button class="pass-primary" data-cloud="saveName"></button></form>
+              <div class="pass-box" id="passport-scope" hidden>
+                <p data-cloud="scope"></p>
+                <button class="pass-primary" id="passport-once" data-cloud="once"></button>
+                <button id="passport-automatic" data-cloud="automatic"></button>
+                <button id="passport-later" data-cloud="later"></button>
+              </div>
               <p id="passport-status" role="status" hidden></p>
               <div id="passport-guest" class="pass-box">
-                <div class="pass-modes">
-                  <button id="passport-new" aria-pressed="true"><svg aria-hidden="true" class="pass-icon" viewBox="0 0 24 24" width="17" height="17"><path d="M5 3h14v18H5z M9 12h6m-3-3v6"/></svg><span data-cloud="newCard"></span></button>
-                  <button id="passport-existing" aria-pressed="false"><svg aria-hidden="true" class="pass-icon" viewBox="0 0 24 24" width="17" height="17"><path d="M10 15a6 6 0 1 1 3-4L4 20H2v-4z M16 7h.1"/></svg><span data-cloud="existing"></span></button>
-                </div>
                 <form id="passport-form">
-                  <label id="passport-new-field"><b data-cloud="name"></b><input id="passport-nickname" maxlength="24" autocomplete="off" data-field="nicknameHint" /></label>
+                  <label id="passport-new-field"><b data-cloud="name"></b><input id="passport-nickname" required maxlength="24" autocomplete="off" data-field="nicknameHint" /></label>
                   <label id="passport-existing-field" hidden><b><svg aria-hidden="true" class="pass-icon" viewBox="0 0 24 24" width="17" height="17"><path d="M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></svg><span data-cloud="code"></span></b><input id="passport-redeem-code" type="password" autocomplete="off" spellcheck="false" placeholder="TAENG-XXXX-XXXX-XXXX" /></label>
-                  <div class="pass-host"><span data-cloud="server"></span> · <b id="passport-host"></b></div>
+                  <div class="pass-actions" id="passport-code-tools" hidden><button type="button" id="passport-paste" data-cloud="paste"></button><button type="button" id="passport-show"></button></div>
                   <label class="pass-consent"><input type="checkbox" id="passport-consent" autocomplete="off" /><span data-cloud="consent"></span></label>
                   <button class="pass-primary" id="passport-create" type="submit" data-cloud="create" disabled></button>
                   <button class="pass-primary" id="passport-login" type="submit" data-cloud="login" hidden disabled></button>
@@ -128,25 +139,40 @@
               </div>
               <div id="passport-member" hidden>
                 <div class="pass-box pass-sync">
-                  <div class="pass-line">
-                    <div><b data-cloud="cloudSync"></b><small id="passport-last"></small></div>
-                    <button class="pass-primary" id="passport-sync-now"><svg aria-hidden="true" class="pass-icon" viewBox="0 0 24 24" width="17" height="17"><path d="M4 10a8 8 0 0 1 14-4l2 3m0-5v5h-5M20 14a8 8 0 0 1-14 4l-2-3m0 5v-5h5"/></svg><span data-cloud="sync"></span></button>
-                  </div>
+                  <b data-cloud="cloudSync"></b><p data-cloud="scope"></p>
                   <label class="pass-line settings-toggle" id="passport-auto-row"><span data-cloud="auto"></span><input type="checkbox" role="switch" id="passport-auto" /></label>
                 </div>
-                <details class="pass-box" id="passport-management">
-                  <summary><svg aria-hidden="true" class="pass-icon" viewBox="0 0 24 24" width="17" height="17"><path d="M2 4h15v11H2z M6 20h5m-3-5v5 M15 10h7v11h-7z"/></svg><span data-cloud="manage"></span></summary>
+                <div class="pass-box pass-verification">
                   <label><b data-cloud="verify"></b><input id="passport-verify" type="password" autocomplete="off" placeholder="TAENG-XXXX-XXXX-XXXX" /></label>
+                </div>
+                <details class="pass-box" id="passport-management">
+                  <summary><svg aria-hidden="true" class="pass-icon" viewBox="0 0 24 24" width="17" height="17"><path d="M2 4h15v11H2z M6 20h5m-3-5v5 M15 10h7v11h-7z"/></svg><span data-cloud="devices"></span></summary>
                   <div class="pass-actions">
                     <button id="passport-devices" data-cloud="devices"></button>
-                    <button id="passport-export" data-cloud="export"></button>
                   </div>
                   <div id="passport-list"></div>
+                </details>
+                <details class="pass-box" id="passport-security">
+                  <summary><svg aria-hidden="true" class="pass-icon" viewBox="0 0 24 24" width="17" height="17"><path d="M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></svg><span data-cloud="security"></span></summary>
                   <div class="pass-actions pass-risk">
+                    <button id="passport-export" data-cloud="export"></button>
                     <button id="passport-rotate" data-cloud="rotate"></button>
                     <button id="passport-logoutAll" data-cloud="logoutAll"></button>
-                    <button id="passport-delete" data-cloud="delete"></button>
                   </div>
+                </details>
+              </div>
+              <details class="pass-box" id="passport-privacy">
+                <summary><svg aria-hidden="true" class="pass-icon" viewBox="0 0 24 24" width="17" height="17"><path d="M12 2 4 5v6q0 7 8 11 8-4 8-11V5z M8 11l3 3 5-5"/></svg><span data-cloud="privacy"></span></summary>
+                <div class="pass-actions">
+                  <label><b data-cloud="server"></b><input id="passport-api-base" readonly type="url" data-field="server" /></label>
+                  <p data-cloud="privacyInfo"></p>
+
+                </div>
+                <label class="pass-line settings-toggle"><span data-cloud="telemetry"></span><input id="passport-telemetry-toggle" type="checkbox" role="switch" /></label>
+              </details>
+              <button id="passport-logout" hidden><svg aria-hidden="true" class="pass-icon" viewBox="0 0 24 24" width="17" height="17"><path d="M10 4H4v16h6m-1-8h12m-5-5 5 5-5 5"/></svg><span data-cloud="logout"></span></button>
+              <div id="passport-danger" class="pass-box" hidden>
+                  <button id="passport-delete" data-cloud="delete"></button>
                   <div id="passport-confirm-box" hidden>
                     <label><span data-cloud="warning"></span><input id="passport-confirm" autocomplete="off" aria-label="DELETE" placeholder="DELETE" /></label>
                     <div class="pass-actions">
@@ -154,18 +180,9 @@
                       <button id="passport-destroy" data-cloud="delete" disabled></button>
                     </div>
                   </div>
-                </details>
               </div>
-              <details class="pass-box" id="passport-privacy">
-                <summary><svg aria-hidden="true" class="pass-icon" viewBox="0 0 24 24" width="17" height="17"><path d="M12 2 4 5v6q0 7 8 11 8-4 8-11V5z M8 11l3 3 5-5"/></svg><span data-cloud="privacy"></span></summary>
-                <div class="pass-actions">
-                  <input id="passport-api-base" type="url" data-field="server" />
-                  <button id="passport-api-save" data-cloud="address"></button>
-                </div>
-                <label class="pass-line settings-toggle"><span data-cloud="telemetry"></span><input id="passport-telemetry-toggle" type="checkbox" role="switch" /></label>
-              </details>
-              <button id="passport-logout" hidden><svg aria-hidden="true" class="pass-icon" viewBox="0 0 24 24" width="17" height="17"><path d="M10 4H4v16h6m-1-8h12m-5-5 5 5-5 5"/></svg><span data-cloud="logout"></span></button>
-            </div>
+              </div>
+            </dialog>
           </section>
           <p id="my-preview-note" class="settings-help" data-i18n="myPreviewNote" hidden></p>
           <section class="settings-section" aria-labelledby="my-setup-title" hidden>

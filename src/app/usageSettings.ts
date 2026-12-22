@@ -182,6 +182,7 @@ export function bindUsageSettings(translate: (key: string) => string,
     void refresh('get_usage');
     requestAnimationFrame(() => document.getElementById('my-achievements')!.scrollIntoView({ block: 'start' }));
   }
+  window.addEventListener('taenggeu:account-change',()=>void refresh('get_usage'));
   window.addEventListener('storage', openWall);
   window.addEventListener('storage', event => {
     if (event.key !== 'taenggeu.albumFlash' || !event.newValue || tickets.dialog.open ||

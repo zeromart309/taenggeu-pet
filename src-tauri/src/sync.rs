@@ -1,3 +1,5 @@
+pub mod account;
+mod looks;
 pub mod scheduler;
 use crate::{
     config::{
@@ -9,6 +11,7 @@ use crate::{
     usage::{SyncUsageSnapshot, Totals, Usage},
     AppState,
 };
+use account::*;
 use chrono::NaiveDate;
 pub use scheduler::start;
 use serde::{Deserialize, Serialize};
@@ -29,6 +32,8 @@ pub const DEFAULT_SYNC_API_BASE: &str = "https://taenggeu-pet.pages.dev";
 pub struct PassportSession {
     pub user_id: String,
     pub nickname: String,
+    #[serde(default)]
+    pub portrait: String,
     pub access_token: String,
     pub refresh_token: String,
     pub last_sync_at: i64,
@@ -41,6 +46,13 @@ pub struct SyncStateFile {
     pub device_id: String,
     pub api_base: String,
     pub automatic: bool,
+    pub owner: String,
+    pub choices: BTreeMap<String, String>,
+    pub pins: Vec<String>,
+    pub pins_at: i64,
+    pub baseline: Option<CloudProfilePayload>,
+    pub undo: Option<BTreeMap<String, serde_json::Value>>,
+    pub pending_outfit: Option<CloudProfilePayload>,
     #[serde(default)]
     queue: scheduler::Queue,
     pub telemetry_enabled: bool,
@@ -54,6 +66,13 @@ impl Default for SyncStateFile {
             device_id: generate_device_id(),
             api_base: default_api_base(),
             automatic: false,
+            owner: String::new(),
+            choices: Default::default(),
+            pins: vec![],
+            pins_at: 0,
+            baseline: None,
+            undo: None,
+            pending_outfit: None,
             queue: Default::default(),
             telemetry_enabled: false,
             last_telemetry_date: None,
@@ -97,6 +116,7 @@ impl CloudSettingsSnapshot {
         }
     }
 
+    #[cfg(test)]
     pub fn apply_to(&self, target: &mut AppSettings) {
         // Strictly preserve device-local fields: x, y, display_id, scale,
         // skin_directory, global_input_enabled, position_locked, click_through.
@@ -121,6 +141,12 @@ pub struct CloudProfilePayload {
     pub updated_at: i64,
     pub settings: Option<CloudSettingsSnapshot>,
     pub desk_profiles: Vec<DeskProfile>,
+    #[serde(default)]
+    pub extra: BTreeMap<String, serde_json::Value>,
+    #[serde(default)]
+    pub looks: Vec<serde_json::Value>,
+    #[serde(default)]
+    pub clocks: BTreeMap<String, i64>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -159,6 +185,9 @@ pub struct SyncResponsePayload {
 pub struct SyncPreferencesPatch {
     pub api_base: Option<String>,
     pub automatic: Option<bool>,
+    pub choice: Option<String>,
+    pub pins: Option<Vec<String>>,
+    pub owner: Option<String>,
     pub telemetry_enabled: Option<bool>,
     pub last_telemetry_date: Option<String>,
 }
@@ -301,13 +330,29 @@ impl SyncStore {
             sanitize_api_base(&state.api_base).unwrap_or_else(|_| DEFAULT_SYNC_API_BASE.into());
         // Discard legacy plaintext sessions before any credential access.
         state.passport = None;
-        let failed = write_sync_file(&file, &state).is_err();
+        let journal = file.with_file_name("switching.json");
+        let interrupted =
+            journal.exists() && fs::read_to_string(&journal).ok().as_ref() != Some(&state.owner);
+        let failed = interrupted || write_sync_file(&file, &state).is_err();
+        if !failed && journal.exists() {
+            let _ = fs::remove_file(journal);
+        }
         if !failed {
             state.passport = vault
                 .load(&vault_id(&state))
                 .ok()
                 .flatten()
                 .and_then(|raw| serde_json::from_str(&raw).ok());
+        }
+        if let Some(p) = &state.passport {
+            let id = owner_key(&state, p);
+            if state.owner.is_empty() {
+                state.owner = id;
+                state.automatic = false;
+            } else if state.owner != id {
+                state.passport = None;
+                state.automatic = false;
+            }
         }
         Self {
             file,
@@ -359,20 +404,13 @@ pub fn get_sync_state(
 pub fn save_sync_session(
     window: WebviewWindow,
     store: State<'_, SyncStore>,
+    app: AppHandle,
     session: PassportSession,
+    merge: Option<bool>,
+    expected: Option<String>,
 ) -> Result<SyncStateFile, String> {
     ensure_trusted_window(&window)?;
-    let mut guard = store.state.lock().map_err(|_| "sync state lock poisoned")?;
-    let mut next = guard.clone();
-    if next.passport.as_ref().map(|old| &old.user_id) != Some(&session.user_id) {
-        next.automatic = false;
-        next.queue.clear_account();
-    }
-    next.passport = Some(session);
-    store.persist(&next)?;
-    *guard = next.clone();
-    drop(guard);
-    Ok(next)
+    account::sign_in(&app, &store, session, merge, expected)
 }
 
 #[tauri::command]
@@ -407,6 +445,22 @@ pub fn set_sync_preferences(
         }
         next.api_base = sanitize_api_base(&base)?;
     }
+    if patch.pins.is_some() || patch.choice.is_some() || patch.automatic.is_some() {
+        if patch.owner.as_ref() != Some(&next.owner) {
+            return Err("Session changed".into());
+        }
+    }
+    if let Some(pins) = patch.pins {
+        next.pins_at = chrono::Utc::now().timestamp_millis();
+        next.pins = pins.into_iter().take(3).collect();
+    }
+    if let Some(choice) = patch.choice {
+        if next.passport.is_none() || !matches!(choice.as_str(), "once" | "auto" | "later") {
+            return Err("Invalid choice".into());
+        }
+        next.automatic = choice == "auto";
+        next.choices.insert(next.owner.clone(), choice);
+    }
     if let Some(enabled) = patch.automatic {
         next.automatic = enabled && next.passport.is_some();
     }
@@ -428,6 +482,12 @@ fn prepare_sync_payload(
     app_state: State<'_, AppState>,
 ) -> Result<SyncRequestPayload, String> {
     let sync = store.snapshot()?;
+    if sync.owner != owner_key(&sync, sync.passport.as_ref().ok_or("Not signed in")?) {
+        return Err("Session changed".into());
+    }
+    if !sync.choices.contains_key(&sync.owner) {
+        return Err("Choose sync scope".into());
+    }
     let usage_snapshot = usage.export_sync_snapshot(digest_hex(&sync.device_id))?;
     let settings = app_state
         .settings
@@ -440,13 +500,9 @@ fn prepare_sync_payload(
         .ok_or("Not signed in")?
         .profile_updated_at;
     Ok(SyncRequestPayload {
-        device_id: sync.device_id,
+        device_id: sync.device_id.clone(),
         usage: usage_snapshot,
-        cloud_profile: CloudProfilePayload {
-            updated_at,
-            settings: Some(CloudSettingsSnapshot::from_settings(&settings)),
-            desk_profiles: settings.desk_profiles,
-        },
+        cloud_profile: portable(&settings, &sync, updated_at, &store.file),
     })
 }
 
@@ -475,38 +531,9 @@ fn apply_sync_response(
     )?;
 
     let mut next_sync = sync_guard.clone();
-    let local_profile_ts = next_sync
-        .passport
-        .as_ref()
-        .map(|p| p.profile_updated_at)
-        .unwrap_or(0);
-
-    if let Some(cloud_profile) = response.cloud_profile {
-        if cloud_profile.updated_at > local_profile_ts {
-            let mut settings_guard = app_state
-                .settings
-                .lock()
-                .map_err(|_| "settings lock poisoned")?;
-            let mut merged = settings_guard.clone();
-            if let Some(cloud_settings) = cloud_profile.settings {
-                cloud_settings.apply_to(&mut merged);
-            }
-            merged.desk_profiles = cloud_profile.desk_profiles;
-            merged = normalize_loaded_settings(merged);
-            let mut local = settings_guard.clone();
-            CloudSettingsSnapshot::from_settings(&merged).apply_to(&mut local);
-            local.desk_profiles = merged.desk_profiles;
-            let merged = local;
-            save_settings(&app, &merged)?;
-            *settings_guard = merged.clone();
-            drop(settings_guard);
-            emit_settings(&app, &merged);
-            if let Some(passport) = next_sync.passport.as_mut() {
-                passport.profile_updated_at = cloud_profile.updated_at;
-            }
-        }
+    if let Some(remote) = response.cloud_profile {
+        merge_cloud(&app, &app_state, &store.file, &mut next_sync, remote)?;
     }
-
     if let Some(passport) = next_sync.passport.as_mut() {
         passport.last_sync_at = response.server_time;
         if let Some(user) = response.user {

@@ -1,3 +1,4 @@
+import {getSyncState,setSyncPreferences} from '../sync/client';
 import './rewardTickets.css';
 import { badgeIcon, badgeView, badgeIds, specialBadge, effectKeys, effectOn } from './badges';
 import { createStage } from '../engine/createStage';
@@ -76,7 +77,7 @@ export function bindTickets(
   document.body.append(dialog);
   let data: Snapshot = { achievements: [], collection: {} };
   let expanded =
-    location.hash === '#my-achievements' || new URLSearchParams(location.search).has('rewardDemo');
+    location.hash === '#my-achievements' || (new URLSearchParams(location.search).has('rewardDemo') && location.hash !== '#myTaenggeu');
   let filter = 'ticketAll';
   let signature = '';
   let busy = false;
@@ -92,6 +93,19 @@ export function bindTickets(
   } catch {
     /* ignore stale preferences */
   }
+  let owner='',signedIn=false;
+  async function loadPins(){
+    const state=await getSyncState();
+    if(!state.owner && pins.length && !state.pins.length) {
+      await setSyncPreferences({owner:'',pins});
+      localStorage.removeItem(pinKey);
+    } else pins=state.pins;
+    signedIn=!!state.passport;
+    owner=state.owner;
+    draw();
+  }
+  window.addEventListener('taenggeu:account-change',()=>void loadPins().catch(()=>{}));
+  void loadPins().catch(()=>{});
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   let stage: TaenggeuStage | undefined;
   let generation = 0;
@@ -223,7 +237,7 @@ export function bindTickets(
     }
     const close = button(t('ticketClose'), () => dialog.close());
     actions.append(close);
-    if (earned) {
+    if (earned && (signedIn || new URLSearchParams(location.search).has("rewardDemo"))) {
       const pinned = pins.includes(a.id);
       const pin = button(t(pinned ? 'albumUnpin' : 'albumPin'), () => {
         if (!pinned && pins.length >= 3) {
@@ -231,7 +245,7 @@ export function bindTickets(
           return;
         }
         pins = pinned ? pins.filter((id) => id !== a.id) : [...pins, a.id];
-        localStorage.setItem(pinKey, JSON.stringify(pins));
+        void setSyncPreferences({owner,pins}).catch(()=>void loadPins());
         draw();
         show(a);
       });
@@ -302,7 +316,7 @@ export function bindTickets(
     const ordered = badgeIds.flatMap((id) => data.achievements.filter((a) => a.id === id));
     const items = expanded
       ? ordered.filter((a) => filter === 'ticketAll' || filter === state(a))
-      : highlights(ordered, pins);
+      : highlights(ordered, signedIn ? pins : []);
     list.replaceChildren();
     if (!items.length) list.append(el('li', t('ticketEmpty'), 'my-status'));
     for (const a of items) {
@@ -320,7 +334,7 @@ export function bindTickets(
         name,
       );
       if (a.unlockedOn) {
-        const mark = el('span', pins.includes(a.id) ? '★' : '✓', 'album-mark');
+        const mark = el('span', signedIn && pins.includes(a.id) ? '★' : '✓', 'album-mark');
         mark.setAttribute('role', 'img');
         mark.setAttribute('aria-label', t('ticketEarned'));
         name.prepend(mark);

@@ -1,8 +1,10 @@
+import { cloudText } from './copy';
 import { invoke } from '@tauri-apps/api/core';
 import { isTauriRuntime } from '../platform/bridge';
 import type { AppSettings } from '../state/types';
 
 export interface PassportSession {
+  portrait?: string;
   userId: string;
   nickname: string;
   accessToken: string;
@@ -12,6 +14,11 @@ export interface PassportSession {
 }
 
 export interface SyncStateFile {
+  owner: string;
+  choices: Record<string, string>;
+  pins: string[];
+  undo?: unknown;
+  pendingOutfit?: unknown;
   deviceId: string;
   apiBase: string;
   automatic: boolean;
@@ -22,7 +29,10 @@ export interface SyncStateFile {
 }
 
 const PREVIEW_STORAGE_KEY = 'taenggeu.sync.preview.v1';
-const DEFAULT_API_BASE = 'https://taenggeu-pet.pages.dev';
+const DEFAULT_API_BASE =
+  import.meta.env.DEV && import.meta.env.VITE_PASSPORT_LOCAL === '1'
+    ? 'http://127.0.0.1:18841'
+    : 'https://taenggeu-pet.pages.dev';
 
 function previewDefaultState(): SyncStateFile {
   if (preview) return preview;
@@ -32,6 +42,9 @@ function previewDefaultState(): SyncStateFile {
     /* unavailable */
   }
   const state: SyncStateFile = {
+    owner: '',
+    choices: {},
+    pins: [],
     deviceId: `dev_web_${Math.random().toString(16).slice(2, 14)}`,
     apiBase: DEFAULT_API_BASE,
     automatic: false,
@@ -53,12 +66,49 @@ export async function getSyncState(): Promise<SyncStateFile> {
   return invoke<SyncStateFile>('get_sync_state');
 }
 
-export async function saveSyncSession(session: PassportSession): Promise<SyncStateFile> {
+const previewPins = new Map<string, string[]>();
+export async function saveSyncSession(
+  session: PassportSession,
+  expected: string | null = null,
+): Promise<SyncStateFile> {
   if (!isTauriRuntime) {
-    const next = { ...previewDefaultState(), passport: session };
-    return savePreviewState(next);
+    const current = previewDefaultState();
+    if ((current.passport?.refreshToken ?? null) !== expected) throw new Error('Session changed');
+    const owner = session.userId;
+    let pins = current.pins;
+    if (current.owner && current.owner !== owner) {
+      previewPins.set(current.owner, pins);
+      if (!confirm(cloudText('merge'))) pins = previewPins.get(owner) ?? [];
+    }
+    return savePreviewState({
+      ...current,
+      owner,
+      pins,
+      automatic: current.choices[owner] === 'auto',
+      passport: session,
+    });
   }
-  return invoke<SyncStateFile>('save_sync_session', { session });
+  try {
+    return await invoke<SyncStateFile>('save_sync_session', { session, expected });
+  } catch (error) {
+    if (error !== 'confirm_merge') throw error;
+    return invoke<SyncStateFile>('save_sync_session', {
+      session,
+      expected,
+      merge: confirm(cloudText('merge')),
+    });
+  }
+}
+
+export async function identity(patch?: { nickname?: string; portrait?: string }) {
+  const { state, data } = await authedApiJson<Pick<PassportSession, 'userId' | 'nickname' | 'portrait'>>(
+    '/api/passport/profile',
+    patch ? { method: 'PATCH', body: patch } : {},
+  );
+  const p = state.passport!;
+  if (data.userId !== p.userId) throw new Error('Session changed');
+  if (p.nickname === data.nickname && p.portrait === data.portrait) return getSyncState();
+  return saveSyncSession({ ...p, nickname: data.nickname, portrait: data.portrait }, p.refreshToken);
 }
 
 export async function clearSyncSession(): Promise<SyncStateFile> {
@@ -70,6 +120,9 @@ export async function clearSyncSession(): Promise<SyncStateFile> {
 }
 
 export async function setSyncPreferences(patch: {
+  owner?: string;
+  pins?: string[];
+  choice?: 'auto' | 'later' | 'once';
   apiBase?: string;
   automatic?: boolean;
   telemetryEnabled?: boolean;
@@ -78,13 +131,16 @@ export async function setSyncPreferences(patch: {
   if (!isTauriRuntime) {
     const current = previewDefaultState();
     if (current.passport && patch.apiBase !== undefined) throw new Error('请先退出当前通行证');
+    if (patch.owner !== undefined && patch.owner !== current.owner) throw new Error('Session changed');
     const next: SyncStateFile = {
       ...current,
       apiBase:
         patch.apiBase !== undefined
           ? patch.apiBase.trim().replace(/\/+$/, '') || DEFAULT_API_BASE
           : current.apiBase,
-      automatic: patch.automatic ?? current.automatic,
+      pins: patch.pins ?? current.pins,
+      choices: patch.choice ? { ...current.choices, [current.owner]: patch.choice } : current.choices,
+      automatic: patch.choice ? patch.choice === 'auto' : (patch.automatic ?? current.automatic),
       telemetryEnabled: patch.telemetryEnabled ?? current.telemetryEnabled,
       lastTelemetryDate: patch.lastTelemetryDate ?? current.lastTelemetryDate,
     };
@@ -148,12 +204,15 @@ async function refreshAccessToken(state: SyncStateFile): Promise<SyncStateFile> 
       refreshToken: state.passport.refreshToken,
     },
   });
-  return saveSyncSession({
-    ...state.passport,
-    nickname: data.nickname,
-    accessToken: data.accessToken,
-    refreshToken: data.refreshToken,
-  });
+  return saveSyncSession(
+    {
+      ...state.passport,
+      nickname: data.nickname,
+      accessToken: data.accessToken,
+      refreshToken: data.refreshToken,
+    },
+    state.passport.refreshToken,
+  );
 }
 
 async function authedApiJson<T>(
@@ -196,7 +255,7 @@ export async function createPassport(nickname: string): Promise<{
     method: 'POST',
     body: {
       deviceId: current.deviceId,
-      nickname: nickname.trim() || 'Taenggeu',
+      nickname: nickname.trim(),
       platform: detectPlatform(),
     },
   });
@@ -244,7 +303,10 @@ export async function syncNow(): Promise<SyncStateFile> {
       method: 'POST',
       body: { daily: {}, unlocked: {}, collection: {} },
     });
-    return saveSyncSession({ ...current.passport!, lastSyncAt: data.serverTime });
+    return saveSyncSession(
+      { ...current.passport!, lastSyncAt: data.serverTime },
+      current.passport!.refreshToken,
+    );
   }
   return invoke<SyncStateFile>('run_sync');
 }
@@ -269,10 +331,7 @@ export async function managePassport(action: string, passportCode: string, targe
   return { state, data };
 }
 
-export async function sendDailyTelemetryIfEnabled(
-  settings: AppSettings,
-  appVersion: string,
-): Promise<void> {
+export async function sendDailyTelemetryIfEnabled(settings: AppSettings, appVersion: string): Promise<void> {
   const state = await getSyncState().catch(() => null);
   if (!state?.telemetryEnabled) return;
   const today = new Date().toISOString().slice(0, 10);

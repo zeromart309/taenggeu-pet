@@ -510,6 +510,41 @@ impl Usage {
         Ok(())
     }
 
+    // A partition swap must not use restore_backup, which deliberately unions collections.
+    pub(crate) fn switch_partition(&self, bytes: &[u8], merge: bool) -> Result<(), String> {
+        let mut target: History = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
+        let mut r = self.recorder.lock().map_err(|e| e.to_string())?;
+        target.enabled = r.history.enabled;
+        if merge {
+            for (d, v) in &r.history.days {
+                target.days.entry(*d).or_default().merge_max(*v);
+            }
+            for (id, d) in &r.history.unlocked {
+                target
+                    .unlocked
+                    .entry(id.clone())
+                    .and_modify(|v| *v = (*v).min(*d))
+                    .or_insert(*d);
+            }
+            for (id, d) in &r.history.collection {
+                target
+                    .collection
+                    .entry(id.clone())
+                    .and_modify(|v| *v = (*v).min(*d))
+                    .or_insert(*d);
+            }
+        }
+        complete_outfits(&mut target);
+        reconcile(&mut target);
+        self.write(&target)?;
+        r.history = target;
+        r.celebrations.clear();
+        r.last_tick = Instant::now();
+        r.last_wall = SystemTime::now();
+        r.dirty = false;
+        Ok(())
+    }
+
     pub fn backup_bytes(&self) -> Result<Vec<u8>, String> {
         let mut recorder = self.recorder.lock().map_err(|e| e.to_string())?;
         record_achievements(&mut recorder);
@@ -724,6 +759,28 @@ pub fn take_celebrations(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn isolated_partition_does_not_reimport_previous_account() {
+        let file = std::env::temp_dir().join(format!("isolated-{}.json", std::process::id()));
+        let usage = Usage::new(file.clone());
+        usage.set_enabled(true).unwrap();
+        usage.finish_focus().unwrap();
+        let original = usage.backup_bytes().unwrap();
+        usage.switch_partition(b"{}", false).unwrap();
+        let fresh = Usage::new(file.clone());
+        assert!(fresh.summary().collection.is_empty());
+        assert!(fresh.summary().enabled);
+        assert!(fresh
+            .export_sync_snapshot("B".into())
+            .unwrap()
+            .daily
+            .is_empty());
+        fresh.switch_partition(&original, false).unwrap();
+        assert_eq!(fresh.summary().collection.len(), 2);
+        assert!(fresh.recorder.lock().unwrap().celebrations.is_empty());
+        fs::remove_file(file).unwrap();
+    }
 
     #[test]
     fn partial_upgrade_and_sync_are_silent_and_idempotent() {
