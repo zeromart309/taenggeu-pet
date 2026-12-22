@@ -313,14 +313,18 @@ export function bindTickets(
       card.className = 'album-card' + (!a.unlockedOn ? ' unlit' : '') + (specialBadge(a.id) ? ' foil' : '');
       card.style.setProperty('--h', String(badge.secret ? 268 : (tones[index] ?? 36)));
       card.dataset.ticket = String(index + 1);
+      const name = el('strong', badge.secret ? '???' : t(badge.label), 'album-name');
       card.append(
         el('small', '№ ' + String(index + 1).padStart(2, '0'), 'album-id'),
         scene(a),
-        el('strong', badge.secret ? '???' : t(badge.label)),
+        name,
       );
-      if (a.unlockedOn)
-        card.append(el('small', (pins.includes(a.id) ? '★ ' : '✓ ') + a.unlockedOn, 'album-stamp'));
-      else if (badge.secret) card.append(el('small', t('hint.' + a.id)));
+      if (a.unlockedOn) {
+        const mark = el('span', pins.includes(a.id) ? '★' : '✓', 'album-mark');
+        mark.setAttribute('role', 'img');
+        mark.setAttribute('aria-label', t('ticketEarned'));
+        name.prepend(mark);
+      } else if (badge.secret) card.append(el('small', t('hint.' + a.id)));
       else {
         const bar = el('progress');
         bar.max = a.target;

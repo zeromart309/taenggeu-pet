@@ -91,7 +91,7 @@ dialog.ticket-dialog {
   overflow: hidden;
   width: 100%;
   height: 100%;
-  min-height: 208px;
+  min-height: 180px;
   display: flex;
   align-items: center;
   flex-direction: column;
@@ -169,12 +169,26 @@ dialog.ticket-dialog {
   height: 6px;
   accent-color: hsl(var(--h) 56% 44%);
 }
-.album-stamp {
-  border: 1px dashed currentColor;
-  border-radius: 5px;
-  padding: 2px 7px;
-  transform: rotate(-3deg);
-  font-family: var(--font-mono);
+.album-card:not(.unlit) {
+  justify-content: center;
+}
+.album-card:not(.unlit) .album-reward {
+  margin-top: 0;
+}
+.album-name {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.album-mark {
+  display: grid;
+  place-items: center;
+  flex: 0 0 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: hsl(var(--h) 34% 34%);
+  color: white;
+  font-size: 11px;
 }
 .album-reward {
   justify-content: center;
