@@ -15,7 +15,7 @@ export interface SyncStateFile {
   deviceId: string;
   apiBase: string;
   automatic: boolean;
-  queue?: { pending: string[] };
+  queue?: { pending: string[]; retry?: number };
   telemetryEnabled: boolean;
   lastTelemetryDate: string | null;
   passport: PassportSession | null;

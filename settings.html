@@ -26,6 +26,12 @@
             </svg>
             <span data-i18n="myTaenggeu">我的</span>
           </button>
+          <button id="tab-passport" type="button" role="tab" aria-controls="panel-passport" aria-selected="false" tabindex="-1">
+            <svg class="tab-icon" viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+              <rect x="3" y="1.5" width="14" height="17" rx="3"/><path d="M7 15h6M7 9c0-2 1.6-5 3-5s3 3 3 5a3 3 0 0 1-6 0Z"/>
+            </svg>
+            <span data-i18n="passport"></span>
+          </button>
           <button id="tab-usage" type="button" role="tab" aria-controls="panel-usage" aria-selected="false" tabindex="-1">
             <svg class="tab-icon" viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
               <path d="M3 17h14M5 13V9M10 13V3M15 13V6" />
@@ -114,64 +120,88 @@
               </form>
             </dialog>
           </section>
-          <section id="passport-section" class="settings-section" aria-labelledby="section-passport" hidden>
-            <h2 id="section-passport" data-cloud="title"></h2>
-            <div class="settings-panel">
-              <div class="settings-row">
-                <input id="passport-api-base" type="url" data-field="address" />
+          <button type="button" id="passport-shortcut" class="settings-row">
+            <span data-i18n="passport"></span><span aria-hidden="true">→</span>
+          </button>
+        </div>
+        <div id="panel-passport" class="settings-grid" role="tabpanel" aria-labelledby="tab-passport" tabindex="0" hidden>
+          <section id="passport-section" aria-labelledby="tab-passport" hidden>
+            <header class="pass-card">
+              <div class="pass-photo"><img src="./assets/concept/renders/taenggeu-fresh-happy.png" alt="" /></div>
+              <div class="pass-identity">
+                <small>TAENG-GEU · PASSPORT</small>
+                <strong id="passport-member-name"></strong>
+                <span id="passport-summary"></span>
+              </div>
+              <div class="pass-stamp" aria-hidden="true">
+                <svg width="38" height="38" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round">
+                  <path d="M12 29a7 7 0 0 1-1-14 10 10 0 0 1 19 2 6 6 0 0 1-1 12Z"/><path d="M16 22l3 3 6-7"/>
+                </svg>
+              </div>
+            </header>
+            <p id="passport-status" role="status" hidden></p>
+            <div id="passport-guest" class="pass-box">
+              <div class="pass-modes">
+                <button id="passport-new" data-cloud="newCard" aria-pressed="true"></button>
+                <button id="passport-existing" data-cloud="existing" aria-pressed="false"></button>
+              </div>
+              <form id="passport-form">
+                <label id="passport-new-field"><b data-cloud="name"></b><input id="passport-nickname" maxlength="24" autocomplete="off" data-field="nicknameHint" /></label>
+                <label id="passport-existing-field" hidden><b data-cloud="code"></b><input id="passport-redeem-code" type="password" autocomplete="off" spellcheck="false" placeholder="TAENG-XXXX-XXXX-XXXX" /></label>
+                <div class="pass-host"><span data-cloud="server"></span> · <b id="passport-host"></b></div>
+                <label class="pass-consent"><input type="checkbox" id="passport-consent" autocomplete="off" /><span data-cloud="consent"></span></label>
+                <button class="pass-primary" id="passport-create" type="submit" data-cloud="create" disabled></button>
+                <button class="pass-primary" id="passport-login" type="submit" data-cloud="login" hidden disabled></button>
+              </form>
+            </div>
+            <div id="passport-member" hidden>
+              <div id="passport-fresh-code-box" class="pass-box" hidden>
+                <b data-cloud="private"></b>
+                <code id="passport-fresh-code"></code>
+                <div class="pass-actions">
+                  <button id="passport-copy-code" data-cloud="copy"></button>
+                  <button id="passport-save-card" data-cloud="card"></button>
+                  <button id="passport-hide" data-cloud="hide"></button>
+                </div>
+              </div>
+              <div class="pass-box">
+                <div class="pass-line">
+                  <div><b data-cloud="cloudSync"></b><small id="passport-last"></small></div>
+                  <button class="pass-primary" id="passport-sync-now" data-cloud="sync"></button>
+                </div>
+                <label class="pass-line settings-toggle" id="passport-auto-row"><span data-cloud="auto"></span><input type="checkbox" role="switch" id="passport-auto" /></label>
+              </div>
+              <details class="pass-box" id="passport-management">
+                <summary data-cloud="manage"></summary>
+                <label><b data-cloud="verify"></b><input id="passport-verify" type="password" autocomplete="off" placeholder="TAENG-XXXX-XXXX-XXXX" /></label>
+                <div class="pass-actions">
+                  <button id="passport-devices" data-cloud="devices"></button>
+                  <button id="passport-export" data-cloud="export"></button>
+                </div>
+                <div id="passport-list"></div>
+                <div class="pass-actions pass-risk">
+                  <button id="passport-rotate" data-cloud="rotate"></button>
+                  <button id="passport-logoutAll" data-cloud="logoutAll"></button>
+                  <button id="passport-delete" data-cloud="delete"></button>
+                </div>
+                <div id="passport-confirm-box" hidden>
+                  <label><span data-cloud="warning"></span><input id="passport-confirm" autocomplete="off" aria-label="DELETE" placeholder="DELETE" /></label>
+                  <div class="pass-actions">
+                    <button id="passport-cancel" data-cloud="cancel"></button>
+                    <button id="passport-destroy" data-cloud="delete" disabled></button>
+                  </div>
+                </div>
+              </details>
+            </div>
+            <details class="pass-box" id="passport-privacy">
+              <summary data-cloud="privacy"></summary>
+              <div class="pass-actions">
+                <input id="passport-api-base" type="url" data-field="server" />
                 <button id="passport-api-save" data-cloud="address"></button>
               </div>
-              <div id="passport-guest" class="settings-panel">
-                <label class="settings-help"><input type="checkbox" id="passport-consent" autocomplete="off" /> <span data-cloud="consent"></span></label>
-                <div class="settings-row">
-                  <input id="passport-nickname" maxlength="24" data-field="name" />
-                  <button id="passport-create" data-cloud="create"></button>
-                </div>
-                <div class="settings-row">
-                  <input id="passport-redeem-code" type="password" autocomplete="off" data-field="code" />
-                  <button id="passport-login" data-cloud="login"></button>
-                </div>
-              </div>
-              <div id="passport-member" class="settings-panel" hidden>
-                <div class="settings-row">
-                  <output id="passport-member-name"></output>
-                  <button id="passport-sync-now" data-cloud="sync"></button>
-                  <button id="passport-logout" data-cloud="logout"></button>
-                </div>
-                <label class="settings-row settings-toggle" id="passport-auto-row"><span data-cloud="auto"></span><input type="checkbox" role="switch" id="passport-auto" /></label>
-                <div id="passport-fresh-code-box" class="settings-panel" hidden>
-                  <p class="settings-help" data-cloud="private"></p>
-                  <div class="settings-row">
-                    <code id="passport-fresh-code"></code>
-                    <button id="passport-copy-code" data-cloud="copy"></button>
-                    <button id="passport-save-card" data-cloud="card"></button>
-                    <button id="passport-hide" data-cloud="hide"></button>
-                  </div>
-                </div>
-                <details>
-                  <summary data-cloud="manage"></summary>
-                  <div class="settings-row">
-                    <input id="passport-verify" type="password" autocomplete="off" data-field="verify" />
-                    <button id="passport-devices" data-cloud="devices"></button>
-                    <button id="passport-export" data-cloud="export"></button>
-                  </div>
-                  <div id="passport-list"></div>
-                  <div class="settings-row">
-                    <button id="passport-rotate" data-cloud="rotate"></button>
-                    <button id="passport-logoutAll" data-cloud="logoutAll"></button>
-                    <button id="passport-delete" data-cloud="delete"></button>
-                  </div>
-                  <div class="settings-row" id="passport-confirm-box" hidden>
-                    <span data-cloud="warning"></span>
-                    <input id="passport-confirm" autocomplete="off" aria-label="DELETE" placeholder="DELETE" />
-                    <button id="passport-destroy" data-cloud="delete"></button>
-                    <button id="passport-cancel" data-cloud="cancel"></button>
-                  </div>
-                </details>
-              </div>
-              <label class="settings-row settings-toggle"><span data-cloud="telemetry"></span><input id="passport-telemetry-toggle" type="checkbox" role="switch" /></label>
-              <p id="passport-status" class="my-status" role="status" hidden></p>
-            </div>
+              <label class="pass-line settings-toggle"><span data-cloud="telemetry"></span><input id="passport-telemetry-toggle" type="checkbox" role="switch" /></label>
+            </details>
+            <button id="passport-logout" data-cloud="logout" hidden></button>
           </section>
         </div>
         <div id="panel-usage" class="settings-grid" role="tabpanel" aria-labelledby="tab-usage" tabindex="0" hidden>

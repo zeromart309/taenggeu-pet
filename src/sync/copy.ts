@@ -1,10 +1,26 @@
 const copy = {
-  title: [
-    '泰蛋通行证与云同步',
-    'Taenggeu Passport & cloud sync',
-    'テングパスポートとクラウド同期',
-    '탱그 패스포트 및 클라우드 동기화',
+  newCard: ['新建通行证', 'New passport', '新規発行', '새 패스포트'],
+  existing: ['已有通行证', 'Use existing', '発行済み', '기존 패스포트'],
+  welcome: ['带泰蛋去新设备', 'Take Taenggeu with you', '新しい端末でも一緒に', '새 기기에서도 함께'],
+  hint: [
+    '用私密口令找回收藏、外观和陪伴记录。',
+    'Restore your collection, look and history with a private code.',
+    '秘密コードでコレクションや外観、記録を復元。',
+    '비밀 코드로 컬렉션, 외형, 기록을 복원하세요.',
   ],
+  nicknameHint: [
+    '留空使用 Taenggeu',
+    'Leave blank for Taenggeu',
+    '空欄なら Taenggeu',
+    '기본값 Taenggeu',
+  ],
+  server: ['同步服务', 'Sync server', '同期先', '동기화 서버'],
+  privacy: ['服务地址与隐私', 'Server and privacy', '接続先とプライバシー', '서버 및 개인정보'],
+  cloudSync: ['云同步', 'Cloud sync', 'クラウド同期', '클라우드 동기화'],
+  never: ['尚未同步', 'Not yet synced', '未同期', '아직 동기화하지 않음'],
+  manual: ['手动同步', 'Manual sync', '手動同期', '수동 동기화'],
+  enabled: ['自动同步已开启', 'Auto-sync on', '自動同期オン', '자동 동기화 켜짐'],
+  retry: ['等待自动重试', 'Waiting to retry', '再試行待ち', '재시도 대기 중'],
   address: ['保存服务地址', 'Save server URL', '接続先を保存', '서버 주소 저장'],
   consent: [
     '我同意向上方境外服务发送昵称、设备标识和系统信息，并在同步时传输已有每日统计、成就、收藏、外观和方案。可随时退出。',

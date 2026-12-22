@@ -1022,7 +1022,10 @@ async function bootstrap(): Promise<void> {
       if (Date.now() - request.at > 30000) return;
       target = request.target;
     }
-    if (['usage', 'usage-section', 'usage-enabled', 'usage-clear', 'system/usage'].includes(target)) {
+    if (['passport', 'passport-section', 'section-passport', 'cloud-sync', 'sync', 'my/passport', 'myTaenggeu/passport', 'panel-passport'].includes(target)) {
+      document.getElementById('tab-passport')!.click();
+      window.scrollTo(0, 0);
+    } else if (['usage', 'usage-section', 'usage-enabled', 'usage-clear', 'system/usage'].includes(target)) {
       document.getElementById('tab-usage')!.click();
       document.getElementById('usage-section')!.scrollIntoView({ block: 'start' });
     } else if (target === 'appearance') {

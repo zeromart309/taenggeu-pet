@@ -1,0 +1,270 @@
+#passport-section,
+#passport-member,
+#passport-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  overflow-wrap: anywhere;
+}
+#passport-section [hidden],
+#passport-section[hidden] {
+  display: none;
+}
+#passport-shortcut {
+  font: inherit;
+  color: var(--desktop-caramel-ink);
+  font-weight: 650;
+  cursor: pointer;
+}
+.pass-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 18px 22px;
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--desktop-caramel-border);
+  box-shadow: var(--shadow-card);
+  background:
+    radial-gradient(circle at 88% 0%, #ffcb5659, transparent 44%),
+    linear-gradient(110deg, var(--desktop-emphasis), var(--desktop-bg-elevated));
+}
+.pass-photo {
+  flex: none;
+  width: 88px;
+  height: 96px;
+  background: #fffaf2;
+  border-radius: 13px;
+  border: 4px solid white;
+  box-shadow: 0 2px 6px #71390829;
+  transform: rotate(-5deg);
+  overflow: hidden;
+}
+.pass-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scale(1.13);
+}
+.pass-identity {
+  min-width: 0;
+  flex: 1;
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+}
+.pass-identity small {
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.15em;
+  color: var(--desktop-caramel-ink);
+}
+.pass-identity strong {
+  font-size: 21px;
+  line-height: 1.3;
+}
+.pass-stamp {
+  color: var(--desktop-caramel);
+  border: 4px double;
+  border-radius: 50%;
+  width: 58px;
+  height: 58px;
+  display: grid;
+  place-items: center;
+  transform: rotate(12deg);
+  opacity: 0.72;
+  margin-left: 26px;
+}
+.pass-card::after {
+  position: absolute;
+  content: '';
+  inset: 10px 102px 10px auto;
+  border-left: 2px dashed var(--desktop-caramel-border);
+}
+.pass-box {
+  background: var(--desktop-panel);
+  padding: 16px 18px;
+  border: 1px solid var(--desktop-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-control);
+}
+.pass-box summary {
+  cursor: pointer;
+  font-weight: 650;
+}
+.pass-box summary::marker {
+  color: var(--desktop-caramel);
+}
+.pass-box[open] summary {
+  margin-bottom: 14px;
+}
+.pass-box label b {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 13px;
+}
+.pass-box button,
+#passport-logout {
+  border: 1px solid var(--desktop-border-strong);
+  background: var(--desktop-panel);
+  color: var(--desktop-text);
+  border-radius: var(--radius-sm);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 650;
+  padding: 8px 14px;
+  cursor: pointer;
+  box-shadow: var(--shadow-control);
+}
+.pass-box button:hover:enabled,
+#passport-logout:hover:enabled,
+#passport-shortcut:hover {
+  background: var(--desktop-hover);
+}
+.pass-box button:disabled {
+  opacity: 0.56;
+  cursor: default;
+}
+.pass-box .pass-primary {
+  background: var(--desktop-accent);
+  color: var(--desktop-accent-ink);
+  border-color: var(--desktop-accent-lip);
+  box-shadow: 0 2px var(--desktop-accent-lip);
+}
+.pass-box .pass-primary:hover:enabled {
+  background: var(--desktop-accent);
+  filter: brightness(1.06);
+}
+.pass-modes {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--radius-md);
+  background: var(--desktop-bg-elevated);
+  margin-bottom: 14px;
+}
+.pass-modes button {
+  flex: 1;
+  padding: 7px 4px;
+}
+.pass-modes button[aria-pressed='false'] {
+  background: none;
+  color: var(--desktop-muted);
+  box-shadow: none;
+  border-color: transparent;
+}
+.pass-box input:not([type='checkbox']) {
+  display: block;
+  min-width: 0;
+  width: 100%;
+  padding: 10px 12px;
+  background: var(--desktop-bg);
+  color: var(--desktop-text);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--desktop-border-strong);
+  font: inherit;
+}
+.pass-box input::placeholder {
+  color: var(--desktop-muted);
+}
+.pass-host,
+.pass-consent,
+.pass-line small {
+  font-size: 12px;
+  color: var(--desktop-muted);
+}
+.pass-consent {
+  display: flex;
+  gap: 8px;
+  cursor: pointer;
+  margin-top: -7px;
+  line-height: 1.65;
+}
+.pass-consent input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 2px 0;
+}
+.pass-actions,
+.pass-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+}
+.pass-line {
+  justify-content: space-between;
+  font-size: 13px;
+}
+.pass-line small {
+  display: block;
+  margin-top: 3px;
+}
+.pass-line:first-child {
+  margin-top: 0;
+}
+.pass-actions input,
+.pass-line span {
+  flex: 1 1 180px;
+}
+.pass-risk,
+.pass-line:not(:first-child),
+#passport-list .pass-line {
+  border-top: 1px dashed var(--desktop-border-strong);
+  padding-top: 12px;
+}
+#passport-fresh-code-box {
+  background: var(--desktop-emphasis);
+}
+#passport-fresh-code {
+  display: block;
+  font: 700 18px var(--font-mono);
+  margin-top: 10px;
+  user-select: all;
+}
+#passport-status {
+  color: var(--desktop-caramel-ink);
+  font-size: 13px;
+  margin: 0;
+}
+#passport-delete,
+#passport-destroy,
+#passport-confirm-box {
+  color: var(--desktop-error);
+}
+#passport-confirm-box {
+  margin-top: 14px;
+}
+#passport-logout {
+  justify-self: start;
+}
+@media (max-width: 760px) {
+  .pass-stamp,
+  .pass-card::after {
+    display: none;
+  }
+  .pass-card {
+    padding: 14px;
+    gap: 12px;
+  }
+  .pass-photo {
+    width: 66px;
+    height: 76px;
+  }
+  .pass-identity strong {
+    font-size: 18px;
+  }
+  .pass-box {
+    padding: 14px;
+  }
+}
+@media (max-width: 640px) {
+  .settings-tabs {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  #tab-passport {
+    grid-column: span 2;
+  }
+}

@@ -1,3 +1,4 @@
+import './passport.css';
 import { listen } from '@tauri-apps/api/event';
 import { isTauriRuntime } from '../platform/bridge';
 import {
@@ -29,6 +30,27 @@ export function bindPassportSettings(): () => void {
   const address = input('api-base');
   const confirm = input('confirm');
   const verify = input('verify');
+  let existing = false;
+  const management = el('management') as HTMLDetailsElement;
+  const tab = document.getElementById('tab-passport')!;
+  el('shortcut').onclick = () => {
+    tab.click();
+    tab.focus();
+    window.scrollTo(0, 0);
+  };
+  function selectMode(login: boolean) {
+    existing = login;
+    el('new-field').hidden = el('create').hidden = login;
+    el('existing-field').hidden = el('login').hidden = !login;
+    el('new').setAttribute('aria-pressed', String(!login));
+    el('existing').setAttribute('aria-pressed', String(login));
+    consent.checked = false;
+    input('redeem-code').value = '';
+    message = undefined;
+    render();
+  }
+  el('new').onclick = () => selectMode(false);
+  el('existing').onclick = () => selectMode(true);
   consent.checked = false;
   el('auto-row').hidden = !isTauriRuntime;
 
@@ -49,13 +71,22 @@ export function bindPassportSettings(): () => void {
     el('member').hidden = !user;
     input('auto').checked = !!state?.automatic;
     input('telemetry-toggle').checked = !!state?.telemetryEnabled;
-    el('member-name').textContent = user
-      ? user.nickname +
-        ' · ' +
-        t('last') +
-        ' ' +
-        (user.lastSyncAt ? new Date(user.lastSyncAt).toLocaleString(document.documentElement.lang) : '—')
-      : '';
+    el('logout').hidden = !user;
+    el('host').textContent = savedBase;
+    el('member-name').textContent = user?.nickname || t('welcome');
+    const queue = state?.queue;
+    el('summary').textContent = !user
+      ? t('hint')
+      : state?.automatic && (queue?.retry ?? 0) * 1000 > Date.now()
+        ? t('retry')
+        : queue?.pending.length
+          ? t('pending')
+          : state?.automatic
+            ? t('enabled')
+            : t('manual');
+    el('last').textContent = user?.lastSyncAt
+      ? t('last') + ' · ' + new Date(user.lastSyncAt).toLocaleString(document.documentElement.lang)
+      : t('never');
     el('fresh-code-box').hidden = !fresh;
     el('fresh-code').textContent = fresh;
     el('status').textContent = message ? t(message) : '';
@@ -63,7 +94,7 @@ export function bindPassportSettings(): () => void {
     el('list').replaceChildren(
       ...devices.map((device) => {
         const row = document.createElement('div');
-        row.className = 'settings-row';
+        row.className = 'pass-line';
         const revoke = document.createElement('button');
         revoke.textContent = t('revoke');
         revoke.onclick = () => run(() => manage('revoke', device.id));
@@ -72,7 +103,9 @@ export function bindPassportSettings(): () => void {
             ' · ' +
             device.id.slice(-8) +
             (device.id === state?.deviceId ? ' · ' + t('current') : '') +
-            (device.last_sync_at ? ' · ' + new Date(device.last_sync_at).toLocaleDateString() : ''),
+            (device.last_sync_at
+              ? ' · ' + new Date(device.last_sync_at).toLocaleDateString(document.documentElement.lang)
+              : ''),
           revoke,
         );
         return row;
@@ -85,7 +118,11 @@ export function bindPassportSettings(): () => void {
     address.disabled = input('api-save').disabled = busy || !!user || !state;
     input('create').disabled = input('login').disabled =
       busy || !consent.checked || address.value !== savedBase || !state;
-    input('destroy').disabled = busy || confirm.value !== 'DELETE';
+    input('login').disabled ||= !input('redeem-code').value.trim();
+    for (const action of ['rotate', 'logoutAll', 'devices', 'export', 'delete'])
+      input(action).disabled ||= !verify.value.trim();
+    for (const button of el('list').querySelectorAll('button')) button.disabled ||= !verify.value.trim();
+    input('destroy').disabled = busy || !verify.value.trim() || confirm.value !== 'DELETE';
   }
 
   async function run(work: () => Promise<void>) {
@@ -108,12 +145,12 @@ export function bindPassportSettings(): () => void {
     consent.checked = false;
     devices = [];
     el('confirm-box').hidden = true;
-    section.querySelector('details')!.open = false;
+    management.open = false;
   }
   async function manage(action: string, target?: string) {
     const result = await managePassport(action, verify.value, target);
     const data = result.data;
-    if (data.devices) devices = data.devices;
+    if (data.devices && management.open) devices = data.devices;
     if (action === 'export') await savePrivateFile('json', JSON.stringify(data, null, 2));
     if (action === 'revoke') devices = devices.filter((device) => device.id !== target);
     if (data.signedOut) {
@@ -135,25 +172,47 @@ export function bindPassportSettings(): () => void {
     }
   }
 
-  consent.onchange = confirm.oninput = render;
-  address.oninput = () => { consent.checked=false; render(); };
+  consent.onchange = confirm.oninput = verify.oninput = input('redeem-code').oninput = render;
+  management.ontoggle = () => {
+    if (!management.open) {
+      verify.value = confirm.value = '';
+      devices = [];
+      el('confirm-box').hidden = true;
+      render();
+    }
+  };
+  new MutationObserver(() => {
+    if (tab.getAttribute('aria-selected') === 'false') {
+      input('redeem-code').value = '';
+      management.open = false;
+      consent.checked = false;
+      render();
+    }
+  }).observe(tab, { attributes: true, attributeFilter: ['aria-selected'] });
+  address.oninput = () => {
+    consent.checked = false;
+    render();
+  };
   el('api-save').onclick = () =>
     run(async () => {
       state = await setSyncPreferences({ apiBase: address.value, telemetryEnabled: false });
       address.value = state.apiBase;
     });
-  el('create').onclick = () =>
-    run(async () => {
+  el('form').onsubmit = (event) => {
+    event.preventDefault();
+    if (input(existing ? 'login' : 'create').disabled) return;
+    void run(async () => {
+      if (existing) {
+        state = await redeemPassport(input('redeem-code').value);
+        input('redeem-code').value = '';
+        return;
+      }
       const result = await createPassport(input('nickname').value);
       fresh = result.passportCode;
       state = result.state;
       input('nickname').value = '';
     });
-  el('login').onclick = () =>
-    run(async () => {
-      state = await redeemPassport(input('redeem-code').value);
-      input('redeem-code').value = '';
-    });
+  };
   el('sync-now').onclick = () =>
     run(async () => {
       state = await syncNow();

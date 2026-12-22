@@ -74,6 +74,7 @@ const copy = {
   "mediaPause": ["暂停", "Pause", "일시 정지", "一時停止"],
   "mediaPlay": ["播放", "Play", "재생", "再生"],
   "mediaNext": ["下一首", "Next track", "다음 곡", "次の曲"],
+  "passport": ["泰蛋通行证", "Taenggeu Passport", "탱그 패스포트", "テングパスポート"],
   "myTaenggeu": ["我的", "My Space", "내 공간", "マイページ"],
   "mySetup": ["当前配置", "Current setup", "현재 구성", "現在の設定"],
   "myHeadphones": ["耳机配色", "Headphone colors", "헤드폰 색상", "ヘッドホンの配色"],
