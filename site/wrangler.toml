@@ -2,13 +2,31 @@ name = "taenggeu-pet"
 pages_build_output_dir = "../dist-site"
 compatibility_date = "2026-12-01"
 
-# [[r2_buckets]]
-# binding = "RELEASES_BUCKET"
-# bucket_name = "taenggeu-pet-releases"
+# Pages selects production for main and preview for other branches.
+# Keep SYNC_JWT_SECRET and SYNC_LOOKUP_SECRET in each environment's Pages secrets.
+# Unqualified D1 commands target preview. Production requires an explicit environment.
+[[d1_databases]]
+binding = "DB"
+database_name = "taenggeu-sync-preview"
+database_id = "d82b0f15-4722-4449-aad3-d7f664720f16"
+migrations_dir = "migrations"
 
-# D1 database for Taenggeu Passport, Cloud Sync & Telemetry (uncomment & set database_id after running `wrangler d1 create taenggeu-pet-db`)
-# [[d1_databases]]
-# binding = "DB"
-# database_name = "taenggeu-pet-db"
-# database_id = "REPLACE_WITH_D1_DATABASE_ID"
-# migrations_dir = "migrations"
+[env.preview.vars]
+SYNC_ALLOWED_ORIGINS = "https://taenggeu-pet.pages.dev"
+ALLOW_DEV_EMAIL_ECHO = "false"
+
+[[env.preview.d1_databases]]
+binding = "DB"
+database_name = "taenggeu-sync-preview"
+database_id = "d82b0f15-4722-4449-aad3-d7f664720f16"
+migrations_dir = "migrations"
+
+[env.production.vars]
+SYNC_ALLOWED_ORIGINS = "https://taenggeu-pet.pages.dev"
+ALLOW_DEV_EMAIL_ECHO = "false"
+
+[[env.production.d1_databases]]
+binding = "DB"
+database_name = "taenggeu-sync-prod"
+database_id = "05588a39-5cfa-4f22-966e-b61c44b1d64c"
+migrations_dir = "migrations"
