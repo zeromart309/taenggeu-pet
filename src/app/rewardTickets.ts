@@ -31,6 +31,21 @@ function button(text: string, action: () => void, primary = false) {
   return b;
 }
 
+function icon(kind: 'claim' | 'try' | 'done') {
+  const paths = {
+    claim: 'M12 3v12m-5-5 5 5 5-5M4 15v3q0 3 3 3h10q3 0 3-3v-3',
+    try: 'M9 6a3 3 0 1 1 3 3v2L3 17q-2 2 1 2h16q3 0 1-2l-9-6',
+    done: 'M4 12l5 5L20 6',
+  };
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS(svg.namespaceURI, 'path');
+  path.setAttribute('d', paths[kind]);
+  svg.append(path);
+  return svg;
+}
+
 export function bindTickets(
   list: HTMLElement,
   t: (key: string) => string,
@@ -48,7 +63,15 @@ export function bindTickets(
   const content = el('div');
   content.setAttribute('aria-live', 'polite');
   const actions = el('div', '', 'ticket-line');
-  dialog.append(title, host, content, actions);
+  const heading = el('div', '', 'ticket-heading');
+  const medal = el('span', '', 'ticket-medal');
+  const sparkle = el('span', '', 'ticket-sparkle');
+  sparkle.setAttribute('aria-hidden', 'true');
+  const artwork = el('img');
+  artwork.alt = '';
+  medal.append(artwork, sparkle);
+  heading.append(medal, title);
+  dialog.append(heading, host, content, actions);
   document.body.append(dialog);
   let data: Snapshot = { achievements: [], collection: {} };
   let filter = 'ticketAll';
@@ -69,6 +92,14 @@ export function bindTickets(
   document.addEventListener('visibilitychange', syncPause);
   reduced.addEventListener('change', syncPause);
 
+  // Remove the trigger after one pass so hiding/reopening the settings tab
+  // or toggling reduced motion cannot restart a completed animation.
+  function celebrate(target: HTMLElement, effect: 'arrived' | 'lit') {
+    if (reduced.matches || document.hidden) return;
+    target.classList.add(effect);
+    window.setTimeout(() => target.classList.remove(effect), 900);
+  }
+
   function dispose() {
     generation++;
     stage?.dispose();
@@ -79,6 +110,7 @@ export function bindTickets(
     if (busy) event.preventDefault();
   };
   dialog.onclose = () => {
+    medal.classList.remove('lit');
     dispose();
     const trigger = Array.from(list.querySelectorAll('button')).find((b) => b.dataset.ticket === selected);
     if (trigger) trigger.focus({ preventScroll: true });
@@ -123,7 +155,7 @@ export function bindTickets(
     }
   }
   function show(id: string, reveal = false) {
-    host.classList.remove('unseal');
+    medal.classList.remove('lit');
     selected = id;
     error = '';
     revealing = reveal;
@@ -150,10 +182,8 @@ export function bindTickets(
       }
     }
   }
-  function reveal() {
-    host.classList.remove('unseal');
-    void host.offsetWidth;
-    host.classList.add('unseal');
+  function countLabel(count: number) {
+    return count === 1 ? t('ticketSingle') : t('ticketCount').replace('{count}', String(count));
   }
   function drawDialog() {
     const p = outfit(selected)!;
@@ -161,25 +191,48 @@ export function bindTickets(
     const ready = missing.some((k) => catalog[k] === selected);
     const owned = parts(selected).every((k) => Object.hasOwn(data.collection, k));
     const index = replay.indexOf(selected);
-    title.textContent =
-      (revealing ? '✦ ' + t('claimed') + ' · ' + (index + 1) + '/' + replay.length + ' · ' : '') + t(p.presetId);
-    const names = (keys: string[]) => keys.map((k) => t('part.' + k)).join(' · ');
-    content.replaceChildren(
-      el('p', names(revealing ? added.filter((k) => catalog[k] === selected) : parts(selected))),
+    const earned = data.achievements.some((a) => a.id === selected && a.unlockedOn);
+    const badge = badgeView(selected, earned);
+    if (badge.secret) {
+      dialog.close();
+      return;
+    }
+    const src = badge.src;
+    if (artwork.getAttribute('src') !== src) artwork.src = src;
+    medal.classList.toggle('pending', ready);
+    title.replaceChildren(
+      el(
+        'small',
+        revealing
+          ? t('ticketCollected') + ' · ' + (index + 1) + '/' + replay.length
+          : t(earned ? 'achievement.' + selected : 'ticketLocked'),
+      ),
+      el('span', t(p.presetId)),
     );
+    const names = (keys: string[]) => keys.map((k) => t('part.' + k)).join(' · ');
+    content.replaceChildren();
+    if (!ready)
+      content.append(el('p', names(revealing ? added.filter((k) => catalog[k] === selected) : parts(selected))));
     actions.replaceChildren();
     const close = button(t(revealing && index + 1 < replay.length ? 'ticketSkip' : 'ticketClose'), () =>
       dialog.close(),
     );
     actions.append(close);
     if (ready) {
-      content.append(el('strong', t('ticketBatch') + ' · ' + missing.length));
+      content.append(el('strong', t('ticketBatch') + ' · ' + countLabel(missing.length), 'ticket-summary'));
       for (const goal of new Set(missing.map((k) => catalog[k]))) {
-        content.append(el('p', names(missing.filter((k) => catalog[k] === goal)), 'ticket-batch'));
+        const batch = el('div', '', 'ticket-batch');
+        const details = el('div');
+        const keys = missing.filter((k) => catalog[k] === goal);
+        details.append(el('strong', t(outfit(goal)!.presetId)), el('small', names(keys)));
+        batch.append(badgeIcon(badgeView(goal, true).src), details, el('small', '×' + keys.length));
+        content.append(batch);
       }
       actions.append(
         button(
-          t(error === 'ticketError' ? 'ticketRetry' : error === 'ticketChanged' ? 'ticketReconfirm' : 'claimAll'),
+          t(error === 'ticketError' ? 'ticketRetry' : error === 'ticketChanged' ? 'ticketReconfirm' : 'claimAll') +
+            ' · ' +
+            countLabel(missing.length),
           () =>
             void run(async () => {
               const result = await claim();
@@ -193,7 +246,8 @@ export function bindTickets(
               );
               revealing = true;
               if (selected !== replay[0]) show(replay[0], true);
-              reveal();
+              celebrate(medal, 'lit');
+              dialog.scrollTop = 0;
             }, 'ticketError'),
           true,
         ),
@@ -203,7 +257,6 @@ export function bindTickets(
         actions.append(
           button(t('ticketNext'), () => {
             show(replay[index + 1], true);
-            reveal();
           }),
         );
       if (
@@ -214,7 +267,6 @@ export function bindTickets(
         actions.append(
           button(t('ticketReplay'), () => {
             show(replay[0], true);
-            reveal();
           }),
         );
       content.append(el('small', t('ticketReplace')));
@@ -232,6 +284,7 @@ export function bindTickets(
     } else if (error !== 'ticketChanged') {
       content.append(el('strong', t('ticketLocked') + ' · ' + t('achievement.' + selected)));
     }
+    if (ready) actions.querySelector('[value="proceed"]')?.prepend(icon('claim'));
     if (error || busy) content.append(el('p', t(error || 'ticketLoading'), 'ticket-message'));
     for (const b of actions.querySelectorAll('button')) b.disabled = busy;
   }
@@ -246,6 +299,9 @@ export function bindTickets(
     ]);
     if (lastRender === signature) return;
     lastRender = signature;
+    // Compare consecutive snapshots, before filtering. Initial load and UI-only
+    // rerenders never synthesize an unlock, even after switching tabs.
+    const previouslyLocked = new Set(data.achievements.filter((a) => !a.unlockedOn).map((a) => a.id));
     data = snapshot;
     if (added.some((k) => !Object.hasOwn(data.collection, k))) {
       replay = [];
@@ -280,6 +336,7 @@ export function bindTickets(
             ? 'ticketProgress'
             : 'ticketLocked';
       if (filter !== 'ticketAll' && filter !== state && !(filter === 'ticketEarned' && a.unlockedOn)) continue;
+      const p = outfit(a.id);
       const row = el('li', '', 'ticket ' + state);
       const header = el('div', '', 'ticket-line');
       const copy = el('div', '', 'my-achievement-copy');
@@ -290,7 +347,6 @@ export function bindTickets(
         ' / ' +
         number.format(minutes ? a.target / 60 : a.target);
       copy.append(
-        el('strong', name),
         el(
           'small',
           badge.secret
@@ -302,7 +358,23 @@ export function bindTickets(
                 : progress,
         ),
       );
-      header.append(badgeIcon(badge.src), copy, el('span', t(state), 'ticket-stamp'));
+      const mark = el('span', '', 'ticket-medal');
+      mark.append(badgeIcon(badge.src));
+      const ready = goals.has(a.id);
+      mark.classList.toggle('pending', ready);
+      if (a.unlockedOn && previouslyLocked.has(a.id) && !dialog.open && !list.closest('[hidden]')) {
+        celebrate(mark, 'arrived');
+      }
+      const stamp = el(
+        'span',
+        t(ready ? 'ticketPending' : a.unlockedOn && p ? 'ticketCollected' : state),
+        'ticket-stamp',
+      );
+      if (a.unlockedOn && !ready) stamp.prepend(icon('done'));
+      const label = el('div', '', 'ticket-label');
+      label.append(el('strong', name), stamp);
+      copy.prepend(label);
+      header.append(mark, copy);
       row.append(header);
       if (!badge.secret && !a.unlockedOn) {
         const bar = el('progress', '', 'my-achievement-progress');
@@ -311,7 +383,6 @@ export function bindTickets(
         bar.setAttribute('aria-label', name);
         row.append(bar);
       }
-      const p = outfit(a.id);
       if (p && !badge.secret) {
         const footer = el('div', '', 'ticket-line ticket-reward');
         const info = el('div', '', 'my-achievement-copy');
@@ -328,14 +399,14 @@ export function bindTickets(
               ids.length,
           ),
         );
-        const ready = goals.has(a.id);
         const b = button(
-          t(ready ? 'ticketOpen' : 'ticketTry'),
+          t(ready ? 'ticketClaim' : 'ticketTry'),
           () => {
             show(a.id);
           },
           ready,
         );
+        b.prepend(icon(ready ? 'claim' : 'try'));
         b.dataset.ticket = a.id;
         footer.append(badgeIcon(portrait(p)), info, b);
         row.append(footer);

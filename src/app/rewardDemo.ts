@@ -40,8 +40,21 @@ if (query.has('allSets')) {
   }
   data.collection = {};
 }
+// Opt-in transition fixture. The first poll after the baseline unlocks the picnic set.
+let unlock = query.has('unlock') && !query.has('allSets');
+function unlockPicnic() {
+  const mouse = data.achievements.find((a) => a.id === 'mouse-500')!;
+  mouse.current = mouse.target;
+  mouse.unlockedOn = '2026-12-19';
+}
+let loaded = false;
 let fault = query.get('fault');
 export async function demoUsage(command: string, args?: Record<string, unknown>) {
+  if (command === 'get_usage' && loaded && unlock && data.enabled) {
+    unlock = false;
+    unlockPicnic();
+  }
+  loaded = true;
   if (command === 'set_usage_enabled') data.enabled = !!args?.enabled;
   if (command === 'clear_usage') {
     for (const a of data.achievements) {
@@ -56,11 +69,7 @@ export async function demoUsage(command: string, args?: Record<string, unknown>)
       const once = fault;
       fault = null;
       if (once === 'fail') throw new Error('Simulated failure');
-      if (once === 'changed') {
-        const mouse = data.achievements.find(a => a.id === 'mouse-500')!;
-        mouse.current = mouse.target;
-        mouse.unlockedOn = '2026-12-19';
-      }
+      if (once === 'changed') unlockPicnic();
       const pending = pendingParts(data, rewards);
       if (Array.isArray(args?.expectedParts) && args.expectedParts.join() !== pending.join()) {
         throw 'reward_list_changed';

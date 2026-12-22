@@ -1,13 +1,13 @@
 #my-achievements-list {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 275px), 1fr));
-  gap: 12px;
+  gap: 14px;
 }
 .ticket {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 14px;
+  gap: 14px;
+  padding: 15px;
   min-width: 0;
   border-radius: var(--radius-lg);
   border: 1.5px solid var(--desktop-border);
@@ -20,12 +20,12 @@
 }
 .ticket-line {
   display: flex;
-  gap: 8px;
+  gap: 11px;
   align-items: center;
   flex-wrap: wrap;
 }
 .ticket .my-achievement-copy {
-  min-width: min(105px, 100%);
+  min-width: 0;
 }
 .ticket .my-achievement-progress {
   width: 100%;
@@ -63,8 +63,7 @@
 #my-achievements .ticket-line button:hover {
   border-color: var(--desktop-accent-lip);
 }
-#my-achievements .ticket-line button:is([aria-pressed='true'], [value='proceed']),
-.availableReward .ticket-stamp {
+#my-achievements .ticket-line button[aria-pressed=true] {
   background: var(--desktop-accent);
   color: var(--desktop-accent-ink);
   border-color: var(--desktop-accent-lip);
@@ -88,13 +87,12 @@ dialog.ticket-dialog {
 }
 .ticket-batch {
   border-top: 1px dashed var(--desktop-border-strong);
-  padding-top: 8px;
 }
 .ticket-message {
   font-weight: 700;
 }
 .ticket-model {
-  height: clamp(155px, 33vh, 280px);
+  height: clamp(150px, 30vh, 260px);
   position: relative;
   overflow: hidden;
   background: radial-gradient(ellipse, var(--desktop-panel), var(--desktop-surface-inset));
@@ -110,29 +108,231 @@ dialog.ticket-dialog {
   height: 100% !important;
   display: block;
 }
+/* The portrait stays visible until all preview meshes have loaded. */
+.ticket-model img ~ canvas { visibility: hidden; }
 .ticket-model img {
   width: 120px;
   height: 120px;
 }
+.ticket-label,
+.ticket-stamp,
+.ticket-heading,
+.ticket-line button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ticket-label {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.ticket-label strong {
+  font-size: 15px;
+  line-height: 1.3;
+}
+.ticket-stamp {
+  gap: 3px;
+  line-height: 1.25;
+  color: var(--desktop-muted);
+}
+.ticket-stamp svg,
+.ticket-line button svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ticket-stamp svg {
+  width: 13px;
+  height: 13px;
+}
+.ticketEarned .ticket-stamp {
+  background: #def2e8;
+  color: #226550;
+}
+.availableReward .ticket-stamp {
+  background: #92400e;
+  color: #fff6df;
+}
+:root[data-theme='dark'] .availableReward .ticket-stamp {
+  background: #ffce77;
+  color: #512910;
+}
+:root[data-theme='dark'] .ticketEarned .ticket-stamp {
+  background: #294138;
+  color: #a2ecd0;
+}
+.availableReward .ticket-stamp::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  margin-right: 2px;
+  border-radius: 50%;
+  background: #ffcd56;
+}
+:root[data-theme='dark'] .availableReward .ticket-stamp::before {
+  background: #92400e;
+}
+.ticket-reward img {
+  width: 38px;
+  height: 38px;
+  border: 1px solid var(--desktop-border);
+}
+.ticket-reward .my-achievement-copy {
+  flex: 1 1 70px;
+}
+#my-achievements .ticket-reward button,
+.ticket-dialog .ticket-line button {
+  min-height: 37px;
+  font: 650 13px/1.3 var(--font-sans);
+  padding: 8px 13px;
+  border-radius: var(--radius-pill);
+  box-shadow: var(--shadow-control);
+  justify-content: center;
+}
+#my-achievements .ticket-reward button[value=proceed],
+.ticket-dialog .ticket-line button[value=proceed] {
+  border-color: var(--desktop-accent-lip);
+  background: linear-gradient(#ffda79, #ffb52b);
+  color: #49260b;
+  box-shadow: inset 0 1px #fff2ad, 0 2px var(--desktop-accent-lip);
+}
+.ticket-line button:not(:disabled):hover {
+  filter: brightness(1.05);
+  outline: 1px solid var(--desktop-accent-lip);
+}
+.ticket-line button:focus-visible {
+  outline: 3px solid var(--desktop-focus);
+  outline-offset: 3px;
+}
+.ticket-line button:not(:disabled):active { filter: brightness(.94); }
+.ticket-line button:disabled {
+  opacity: .65;
+  cursor: wait;
+}
+.ticket-heading {
+  justify-content: center;
+  gap: 13px;
+}
+.ticket-heading h3 {
+  margin: 0;
+  display: grid;
+  text-align: left;
+  font-size: 19px;
+}
+.ticket-heading h3 small {
+  font-size: 12px;
+  color: var(--desktop-caramel);
+}
+.ticket-summary {
+  display: block;
+  text-align: left;
+  margin: 15px 0 6px;
+  font-size: 13px;
+}
+.ticket-batch {
+  display: grid;
+  grid-template-columns: 42px 1fr auto;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 0;
+  text-align: left;
+  font-size: 13px;
+}
+.ticket-batch img {
+  width: 42px;
+  height: 42px;
+  filter: saturate(.36);
+}
+.ticket-batch small {
+  display: block;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.ticket-medal {
+  position: relative;
+  display: inline-block;
+  flex: none;
+}
+.ticket-medal img {
+  width: 72px;
+  height: 72px;
+  display: block;
+  filter: drop-shadow(0 3px 2px var(--desktop-shadow));
+}
+.ticket-medal.pending img {
+  filter: saturate(.36) drop-shadow(0 3px 2px var(--desktop-shadow));
+}
+.ticket-heading .ticket-medal img {
+  width: 82px;
+  height: 82px;
+}
+@media (max-width: 430px) {
+  .ticket { padding: 12px; }
+  .ticket-medal img { width: 64px; height: 64px; }
+  .ticket-line { gap: 8px; }
+  .ticket-reward .my-achievement-copy { flex-basis: 52px; }
+  .ticket-filters { gap: 6px; }
+  #my-achievements .ticket-filters button { padding: 8px 10px; }
+  dialog.ticket-dialog { padding: 14px; }
+}
 @media (prefers-reduced-motion: no-preference) {
-  .ticket-model.unseal::after {
-    content: '✦　✧　✦';
+  .ticket-line button {
+    transition: transform .13s ease, filter .13s ease;
+  }
+  .ticket-line button:not(:disabled):active { transform: translateY(2px) scale(.97); }
+  .ticket-medal.arrived img {
+    transform-origin: bottom;
+    animation: ticket-arrive .48s ease-out;
+  }
+  .ticket-medal.lit img { animation: ticket-light .7s ease-out; }
+  .ticket-medal.lit::after {
+    content: '';
+    pointer-events: none;
     position: absolute;
     inset: 0;
-    display: grid;
-    place-items: center;
-    background: var(--desktop-accent);
-    color: var(--desktop-accent-ink);
-    font-size: 28px;
-    pointer-events: none;
-    animation: ticket-open 0.68s ease-out both;
+    border-radius: 50%;
+    background: linear-gradient(115deg, transparent 40%, #fff9debb 50%, transparent 60%) 100% 0 / 300% 100%;
+    animation: ticket-shine .62s ease-out both;
   }
-  @keyframes ticket-open {
-    from {
-      clip-path: polygon(0 0, 100% 0, 100% 50%, 0 50%, 0 50%, 100% 50%, 100% 100%, 0 100%);
-    }
-    to {
-      clip-path: polygon(0 0, 100% 0, 100% 0, 0 0, 0 100%, 100% 100%, 100% 100%, 0 100%);
-    }
+  .ticket-medal.lit .ticket-sparkle::before,
+  .ticket-medal.lit .ticket-sparkle::after {
+    content: '✦';
+    color: var(--desktop-accent);
+    text-shadow: 0 1px 1px #a4540d, 0 0 5px #ffe184;
+    z-index: 1;
+    position: absolute;
+    font-size: 25px;
+    top: 8%;
+    left: -9%;
+    animation: ticket-stars .76s ease-out both;
+  }
+  .ticket-medal.lit .ticket-sparkle::after {
+    top: 48%;
+    left: 89%;
+    font-size: 18px;
+    animation-delay: .09s;
+  }
+  @keyframes ticket-arrive {
+    from { transform: translateY(5px) scale(.76); opacity: .35; }
+    55% { transform: translateY(-3px) scale(1.08); }
+    to { transform: none; opacity: 1; }
+  }
+  @keyframes ticket-light {
+    from { filter: saturate(.36); }
+    45% { filter: saturate(1.2) brightness(1.1); transform: scale(1.09); }
+  }
+  @keyframes ticket-shine {
+    from { background-position: 100% 0; }
+    to { background-position: 0 0; }
+  }
+  @keyframes ticket-stars {
+    from { transform: translateY(8px) scale(.3); opacity: 0; }
+    35% { opacity: 1; }
+    to { transform: translateY(-15px) scale(1.1); opacity: 0; }
   }
 }
