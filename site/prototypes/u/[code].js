@@ -1,4 +1,4 @@
-import { configureCors, limit, handleError, json, optionsResponse, requireDb } from '../_lib/cloud.js';
+import { configureCors, limit, handleError, json, optionsResponse, requireDb } from '../../functions/api/_lib/cloud.js';
 
 export async function onRequestOptions({ request, env }) {
   configureCors(request, env);

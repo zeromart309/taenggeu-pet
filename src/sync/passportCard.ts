@@ -1,3 +1,7 @@
+import { invoke } from '@tauri-apps/api/core';
+import { isTauriRuntime } from '../platform/bridge';
+import { cloudText as t } from './copy';
+
 export interface PassportCardOptions {
   nickname: string;
   passportCode: string;
@@ -108,7 +112,7 @@ export function renderPassportCardCanvas(options: PassportCardOptions): HTMLCanv
 
   ctx.fillStyle = '#603a32';
   ctx.font = '700 26px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-  ctx.fillText('TAENG-GEU PASSPORT · 泰蛋通行证', 52, 73);
+  ctx.fillText('TAENG-GEU PASSPORT', 52, 73);
 
   // Emblem
   drawTaenggeuEmblem(ctx, 134, 240);
@@ -116,7 +120,7 @@ export function renderPassportCardCanvas(options: PassportCardOptions): HTMLCanv
   // User details
   ctx.fillStyle = '#8d6c5f';
   ctx.font = '600 16px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-  ctx.fillText('持证昵称 / HOLDER', 244, 156);
+  ctx.fillText(t('name'), 244, 156);
 
   ctx.fillStyle = '#53322a';
   ctx.font = '700 30px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
@@ -124,7 +128,7 @@ export function renderPassportCardCanvas(options: PassportCardOptions): HTMLCanv
 
   ctx.fillStyle = '#8d6c5f';
   ctx.font = '600 16px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-  ctx.fillText('同步口令 / SYNC CODE（请妥善保存）', 244, 246);
+  ctx.fillText(t('code'), 244, 246);
 
   // Sync code box
   drawRoundedRect(ctx, 244, 260, 460, 68, 16);
@@ -142,16 +146,20 @@ export function renderPassportCardCanvas(options: PassportCardOptions): HTMLCanv
   const dateText = options.issuedDate || new Date().toISOString().slice(0, 10);
   ctx.fillStyle = '#8d6c5f';
   ctx.font = '500 15px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-  ctx.fillText(`签发日期：${dateText}`, 244, 366);
-  ctx.fillText('私密登录凭证，仅供本人保存，请勿分享。', 244, 396);
+  ctx.fillText(dateText, 244, 366);
+  ctx.fillText(t('private'), 244, 396, 462);
 
   return canvas;
 }
 
-export function downloadPassportCard(options: PassportCardOptions): void {
-  const canvas = renderPassportCardCanvas(options);
+export async function savePrivateFile(format: 'json' | 'png', content: string): Promise<void> {
+  if (isTauriRuntime) return invoke('save_passport_file', { format, content });
   const link = document.createElement('a');
-  link.download = 'taenggeu-passport-private.png';
-  link.href = canvas.toDataURL('image/png');
+  link.download = 'taenggeu-private.' + format;
+  link.href =
+    format === 'png'
+      ? 'data:image/png;base64,' + content
+      : URL.createObjectURL(new Blob([content], { type: 'application/json' }));
   link.click();
+  if (format === 'json') setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }

@@ -72,127 +72,6 @@
         <p id="settings-error" class="settings-error" role="alert" hidden></p>
         <div id="panel-myTaenggeu" class="settings-grid my-panel" role="tabpanel" aria-labelledby="tab-myTaenggeu" tabindex="0">
           <p id="my-preview-note" class="settings-help" data-i18n="myPreviewNote" hidden></p>
-          <section id="passport-section" class="settings-section" aria-labelledby="section-passport" hidden>
-            <h2 id="section-passport">泰蛋通行证与云同步</h2>
-            <div class="settings-panel">
-              <div id="passport-guest">
-                <p class="settings-help">生成或登录后会将昵称、设备编号、每日统计、成就、收藏、外观与方案同步至境外服务。清空本机统计不会删除云端数据。</p>
-                <div class="settings-row">
-                  <input type="text" id="passport-nickname" size="26" maxlength="24" placeholder="昵称（默认 Taenggeu）" aria-label="持证昵称" />
-                  <button type="button" id="passport-create">生成泰蛋通行证</button>
-                </div>
-                <form class="settings-row" id="passport-redeem-form">
-                  <input type="text" id="passport-redeem-code" size="26" placeholder="TAENG-XXXX-XXXX-XXXX" autocomplete="off" spellcheck="false" aria-label="同步口令" />
-                  <button type="submit">口令登录</button>
-                </form>
-                <details class="settings-details">
-                  <summary>已绑定邮箱？使用 6 位验证码找回</summary>
-                  <div class="settings-details-body">
-                    <div class="settings-row">
-                      <input type="email" id="passport-recover-email" placeholder="输入绑定的邮箱" aria-label="找回邮箱" />
-                      <button type="button" id="passport-recover-send">发送验证码</button>
-                    </div>
-                    <div class="settings-row">
-                      <input type="text" id="passport-recover-code" maxlength="6" placeholder="输入 6 位数字验证码" aria-label="找回验证码" />
-                      <button type="button" id="passport-recover-verify">验证并恢复</button>
-                    </div>
-                  </div>
-                </details>
-              </div>
-              <div id="passport-member" hidden>
-                <div class="settings-row"><span>持证昵称</span><output id="passport-member-name">—</output></div>
-                <div class="settings-row"><span>找回邮箱</span><output id="passport-member-email">—</output></div>
-                <div class="settings-row"><span>最近同步</span><output id="passport-last-sync">—</output></div>
-                <div class="settings-row my-actions">
-                  <button type="button" id="passport-sync-now">立即同步</button>
-                  <button type="button" id="passport-logout">退出此设备</button>
-                </div>
-                <div id="passport-fresh-code-box" hidden>
-                  <div class="settings-row">
-                    <span>同步口令（仅展示一次，PNG 仅供本人保存，请勿分享）</span>
-                    <code id="passport-fresh-code"></code>
-                  </div>
-                  <div class="settings-row my-actions">
-                    <button type="button" id="passport-copy-code">复制口令</button>
-                    <button type="button" id="passport-save-card">保存通行证卡片 PNG</button>
-                  </div>
-                </div>
-                <label class="settings-row settings-toggle">
-                  <span>公开昵称、注册日、陪伴天数与时长、敲击数、成就日期和收藏数，可随时关闭</span>
-                  <input type="checkbox" role="switch" id="passport-share-toggle" />
-                </label>
-                <small id="passport-share-url" class="settings-help" hidden></small>
-                <details class="settings-details">
-                  <summary>绑定邮箱防丢失 / 活动兑换码</summary>
-                  <div class="settings-details-body">
-                    <div class="settings-row">
-                      <input type="email" id="passport-bind-email" placeholder="QQ / 163 / Gmail 等邮箱" aria-label="绑定邮箱" />
-                      <button type="button" id="passport-bind-send">发送验证码</button>
-                    </div>
-                    <div class="settings-row">
-                      <input type="text" id="passport-bind-code" maxlength="6" placeholder="输入 6 位数字验证码" aria-label="绑定验证码" />
-                      <button type="button" id="passport-bind-verify">确认绑定</button>
-                    </div>
-                    <div class="settings-row">
-                      <input type="text" id="passport-event-code" maxlength="64" placeholder="输入限时活动兑换码" aria-label="活动兑换码" />
-                      <button type="button" id="passport-event-redeem">兑换奖励</button>
-                    </div>
-                  </div>
-                </details>
-              </div>
-              <details class="settings-details">
-                <summary>高级同步与匿名统计设置</summary>
-                <div class="settings-details-body">
-                  <div class="settings-row">
-                    <input type="url" id="passport-api-base" placeholder="https://taenggeu-pet.pages.dev" aria-label="同步 API 地址" />
-                    <button type="button" id="passport-api-save">保存地址</button>
-                  </div>
-                  <label class="settings-row settings-toggle">
-                    <span>允许每日发送版本、系统、架构、语言及同步、音乐、全局输入开关至境外服务，可随时关闭</span>
-                    <input type="checkbox" role="switch" id="passport-telemetry-toggle" />
-                  </label>
-                </div>
-              </details>
-              <p id="passport-status" class="my-status" role="status" hidden></p>
-            </div>
-          </section>
-          <section id="usage-section" class="settings-section" aria-labelledby="section-usage" hidden>
-            <h2 id="section-usage" data-i18n="usageTitle">使用统计</h2>
-            <div class="settings-panel">
-              <div class="settings-row">
-                <label for="usage-period" data-i18n="usagePeriod">统计范围</label>
-                <select id="usage-period">
-                  <option value="today" data-i18n="usageToday">今日</option>
-                  <option value="lastSevenDays" data-i18n="usageWeek">近 7 天</option>
-                  <option value="allTime" data-i18n="usageAll">累计</option>
-                </select>
-              </div>
-              <dl class="my-stats">
-                <div><dt data-i18n="usageTime">陪伴时长</dt><dd id="usage-time">—</dd></div>
-                <div><dt data-i18n="usageKeys">键盘按下</dt><dd id="usage-keys">—</dd></div>
-                <div><dt data-i18n="usageClicks">鼠标点击</dt><dd id="usage-clicks">—</dd></div>
-              </dl>
-              <small class="my-status" id="usage-status" role="status"></small>
-              <div class="settings-row">
-                <label for="usage-chart-metric" data-i18n="usageTrend">近 7 天趋势</label>
-                <select id="usage-chart-metric">
-                  <option value="seconds" data-i18n="usageTime">陪伴时长</option>
-                  <option value="keyPresses" data-i18n="usageKeys">键盘按下次数</option>
-                  <option value="mouseClicks" data-i18n="usageClicks">鼠标点击次数</option>
-                </select>
-              </div>
-              <ol class="my-trend" id="usage-trend" aria-labelledby="usage-chart-metric"></ol>
-            </div>
-            <dialog class="settings-update-dialog" id="usage-clear-dialog" aria-labelledby="usage-clear-question">
-              <form method="dialog">
-                <p id="usage-clear-question" data-i18n="myClearQuestion">清空使用统计和成就进度？</p>
-                <div class="settings-row settings-update-actions">
-                  <button value="cancel" autofocus data-i18n="cancel">取消</button>
-                  <button value="clear" data-i18n="usageClear">清空历史</button>
-                </div>
-              </form>
-            </dialog>
-          </section>
           <section class="settings-section" aria-labelledby="my-setup-title" hidden>
             <h2 id="my-setup-title" data-i18n="mySetup">当前配置</h2>
             <div class="settings-panel">
@@ -234,6 +113,65 @@
                 </div>
               </form>
             </dialog>
+          </section>
+          <section id="passport-section" class="settings-section" aria-labelledby="section-passport" hidden>
+            <h2 id="section-passport" data-cloud="title"></h2>
+            <div class="settings-panel">
+              <div class="settings-row">
+                <input id="passport-api-base" type="url" data-field="address" />
+                <button id="passport-api-save" data-cloud="address"></button>
+              </div>
+              <div id="passport-guest" class="settings-panel">
+                <label class="settings-help"><input type="checkbox" id="passport-consent" autocomplete="off" /> <span data-cloud="consent"></span></label>
+                <div class="settings-row">
+                  <input id="passport-nickname" maxlength="24" data-field="name" />
+                  <button id="passport-create" data-cloud="create"></button>
+                </div>
+                <div class="settings-row">
+                  <input id="passport-redeem-code" type="password" autocomplete="off" data-field="code" />
+                  <button id="passport-login" data-cloud="login"></button>
+                </div>
+              </div>
+              <div id="passport-member" class="settings-panel" hidden>
+                <div class="settings-row">
+                  <output id="passport-member-name"></output>
+                  <button id="passport-sync-now" data-cloud="sync"></button>
+                  <button id="passport-logout" data-cloud="logout"></button>
+                </div>
+                <label class="settings-row settings-toggle" id="passport-auto-row"><span data-cloud="auto"></span><input type="checkbox" role="switch" id="passport-auto" /></label>
+                <div id="passport-fresh-code-box" class="settings-panel" hidden>
+                  <p class="settings-help" data-cloud="private"></p>
+                  <div class="settings-row">
+                    <code id="passport-fresh-code"></code>
+                    <button id="passport-copy-code" data-cloud="copy"></button>
+                    <button id="passport-save-card" data-cloud="card"></button>
+                    <button id="passport-hide" data-cloud="hide"></button>
+                  </div>
+                </div>
+                <details>
+                  <summary data-cloud="manage"></summary>
+                  <div class="settings-row">
+                    <input id="passport-verify" type="password" autocomplete="off" data-field="verify" />
+                    <button id="passport-devices" data-cloud="devices"></button>
+                    <button id="passport-export" data-cloud="export"></button>
+                  </div>
+                  <div id="passport-list"></div>
+                  <div class="settings-row">
+                    <button id="passport-rotate" data-cloud="rotate"></button>
+                    <button id="passport-logoutAll" data-cloud="logoutAll"></button>
+                    <button id="passport-delete" data-cloud="delete"></button>
+                  </div>
+                  <div class="settings-row" id="passport-confirm-box" hidden>
+                    <span data-cloud="warning"></span>
+                    <input id="passport-confirm" autocomplete="off" aria-label="DELETE" placeholder="DELETE" />
+                    <button id="passport-destroy" data-cloud="delete"></button>
+                    <button id="passport-cancel" data-cloud="cancel"></button>
+                  </div>
+                </details>
+              </div>
+              <label class="settings-row settings-toggle"><span data-cloud="telemetry"></span><input id="passport-telemetry-toggle" type="checkbox" role="switch" /></label>
+              <p id="passport-status" class="my-status" role="status" hidden></p>
+            </div>
           </section>
         </div>
         <div id="panel-usage" class="settings-grid" role="tabpanel" aria-labelledby="tab-usage" tabindex="0" hidden>

@@ -1,4 +1,5 @@
 import {
+  automaticBudget,
   configureCors,
   limit,
   authenticateRequest,
@@ -64,13 +65,24 @@ export async function onRequestPost({ request, env }) {
     const body = await readJson(request, 512 * 1024);
     const now = Date.now();
 
+    const quota = Number(env.SYNC_BUDGET_PERCENT || 0);
+    if (body.automatic) {
+      if (quota >= 100) return json({error:'Paused'},429,request,{'Retry-After':'21600'});
+      await automaticBudget(env, deviceId);
+    }
     const statements = [];
 
     // 1. Upsert daily usage for THIS device (monotonic MAX per device/day, sanity-clamped)
     const daily = body.daily && typeof body.daily === 'object' ? body.daily : {};
-    const dailyEntries = Object.entries(daily).filter(([date]) => validDate(date)).sort(([a], [b]) => a.localeCompare(b)).slice(-730);
+    if (body.daily !== undefined && !record(body.daily)) return json({error:'Invalid daily'},400,request);
+    const dailyEntries = Object.entries(daily).filter(([date]) => validDate(date)).sort(([a], [b]) => a.localeCompare(b));
+    if (dailyEntries.length > 20 || dailyEntries.length !== Object.keys(daily).length)
+      return json({ error:'Invalid daily batch' },400,request);
+    const acceptedDays = [];
     for (const [date, totals] of dailyEntries) {
-      if (!validDate(date) || !totals || typeof totals !== 'object') continue;
+      if (!record(totals)) return json({error:'Invalid totals'},400,request);
+      if (quota >= 80 && date !== body.localToday) continue;
+      acceptedDays.push(date);
       const albumMs = Array.isArray(totals.albumMs) ? totals.albumMs : [0, 0, 0];
       statements.push(
         db
@@ -257,6 +269,7 @@ export async function onRequestPost({ request, env }) {
     return json(
       {
         serverTime: now,
+        acceptedDays,
         user: userRow
           ? {
               userId,

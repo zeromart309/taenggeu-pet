@@ -835,6 +835,7 @@ pub fn run() {
                 tray_update_requested: AtomicBool::new(false),
             });
 
+            sync::start(handle.clone());
             app.manage(guards::audio_beat::Monitor::start(handle.clone()));
             guards::music::start(handle.clone());
 
@@ -918,8 +919,8 @@ pub fn run() {
             sync::save_sync_session,
             sync::clear_sync_session,
             sync::set_sync_preferences,
-            sync::prepare_sync_payload,
-            sync::apply_sync_response,
+            sync::scheduler::run_sync,
+            sync::save_passport_file,
             guards::music::get_music_playing,
             guards::music::control_media,
             guards::audio_beat::audio_beat_status,

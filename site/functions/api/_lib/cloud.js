@@ -23,6 +23,7 @@ export function corsHeaders(request) {
     ...(origin ? { 'Access-Control-Allow-Origin': origin } : {}),
     'Access-Control-Allow-Methods': 'GET, POST, PATCH, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+    "Access-Control-Expose-Headers": "Retry-After",
     'Access-Control-Max-Age': '86400',
     'X-Content-Type-Options': 'nosniff',
   };
@@ -259,7 +260,7 @@ export async function authenticateRequest(request, env) {
   ).bind(claims.sub, claims.did, claims.sid).first()) {
     throw Object.assign(new Error('Invalid or expired access token'), { status: 401 });
   }
-  return { userId: claims.sub, deviceId: claims.did };
+  return { userId: claims.sub, deviceId: claims.did, sid: claims.sid };
 }
 
 export function generateRefreshToken() {
@@ -335,4 +336,16 @@ export function handleError(error, request) {
   const message = status >= 500 ? 'Internal server error' : error.message;
   return json({ error: message }, status, request,
     error?.retry ? { 'Retry-After': String(error.retry) } : {});
+}
+
+// UTC device budget survives revocation and sign-in. Manual requests still
+// pass through the ordinary abuse limiter.
+export async function automaticBudget(env, deviceId) {
+  const end = (Math.floor(Date.now() / 86400000) + 1) * 86400000;
+  const bucket = await passportLookupHex('auto:' + end + ':' + deviceId, env);
+  const result = await env.DB.prepare(`INSERT INTO request_limits VALUES (?1, ?2, 1)
+    ON CONFLICT(bucket) DO UPDATE SET hits = hits + 1 WHERE hits < 4`).bind(bucket,end).run();
+  if (!result.meta.changes) throw Object.assign(new Error('Daily limit'), {
+    status:429, retry:Math.ceil((end-Date.now())/1000),
+  });
 }

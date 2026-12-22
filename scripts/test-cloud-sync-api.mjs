@@ -7,13 +7,13 @@ import { onRequestPost as telemetryPost } from '../site/functions/api/telemetry.
 import { onRequestPost as passportCreate } from '../site/functions/api/passport/create.js';
 import { onRequestPost as passportRedeem } from '../site/functions/api/passport/redeem.js';
 import { onRequestPost as passportRefresh } from '../site/functions/api/passport/refresh.js';
-import { onRequestPatch as passportProfile } from '../site/functions/api/passport/profile.js';
+import { onRequestPatch as passportProfile } from '../site/prototypes/passport/profile.js';
 import { onRequestPost as syncPost } from '../site/functions/api/sync/index.js';
-import { onRequestPost as emailSend } from '../site/functions/api/auth/email/send-code.js';
-import { onRequestPost as emailVerify } from '../site/functions/api/auth/email/verify.js';
-import { onRequestGet as eventsCatalog } from '../site/functions/api/events/catalog.js';
-import { onRequestPost as eventsRedeem } from '../site/functions/api/events/redeem.js';
-import { onRequestGet as publicProfileGet } from '../site/functions/api/u/[code].js';
+import { onRequestPost as emailSend } from '../site/prototypes/auth/email/send-code.js';
+import { onRequestPost as emailVerify } from '../site/prototypes/auth/email/verify.js';
+import { onRequestGet as eventsCatalog } from '../site/prototypes/events/catalog.js';
+import { onRequestPost as eventsRedeem } from '../site/prototypes/events/redeem.js';
+import { onRequestGet as publicProfileGet } from '../site/prototypes/u/[code].js';
 import { normalizePassportCode, sha256Hex } from '../site/functions/api/_lib/cloud.js';
 
 const ORIGIN = 'http://localhost';
@@ -49,7 +49,7 @@ function createD1Adapter(sqlite) {
       sqlite.exec('BEGIN');
       try {
         const out = [];
-        for (const s of statements) out.push(await s.run());
+        for (const s of statements) out.push(await (s.sql.trim().startsWith("SELECT") ? s.all() : s.run()));
         sqlite.exec('COMMIT');
         return out;
       } catch (err) {
@@ -345,7 +345,49 @@ sqlite.exec("UPDATE devices SET refreshed_at = 0 WHERE id = 'dev_win_0002'");
 assert.equal((await post(passportRefresh, {
   deviceId: 'dev_win_0002', userId: dev2.userId, refreshToken: dev2Refreshed.refreshToken,
 })).status, 401);
-sqlite.exec('DELETE FROM devices');
-assert.equal((await post(syncPost, {}, dev1.accessToken)).status, 401);
-
-console.log('ALL CLOUD SYNC API TESTS PASSED (M1-M5)');
+import { onRequestPost as manage } from '../site/functions/api/passport/manage.js';
+let token = dev1.accessToken, passportCode = dev1.passportCode;
+const action = (action, extra = {}) => post(manage, {action, passportCode, ...extra}, token);
+assert.equal((await action('export',{passportCode:'bad'})).status,403);
+assert.equal((await (await action('devices')).json()).devices.length,2);
+const exported = await (await action('export')).json();
+assert.ok(exported.daily.length >= 2);
+assert.doesNotMatch(JSON.stringify(exported),/passport_hash|refresh_token|code_hash|passport_salt|passport_lookup/);
+assert.equal((await action('revoke',{target:'dev_win_0002'})).status,200);
+assert.equal((await post(syncPost,{},dev2Refreshed.accessToken)).status,401);
+const login2 = async () => (await post(passportRedeem,{deviceId:'dev_win_0002',passportCode})).json();
+const peer = await login2();
+const rotated = await (await action('rotate')).json();
+assert.ok(rotated.passportCode && rotated.accessToken);
+assert.equal((await post(passportRedeem,login(passportCode))).status,401);
+for (const old of [peer.accessToken,token]) assert.equal((await post(syncPost,{},old)).status,401);
+assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM devices').get().n,1);
+token = rotated.accessToken;
+passportCode = rotated.passportCode;
+const clock = Date.now;
+const midnight = (Math.floor(clock()/86400000)+1)*86400000;
+Date.now = () => midnight-1000;
+const fresh = await login2();
+token = fresh.accessToken;
+for(let i=0;i<5;i++) assert.equal((await post(syncPost,{automatic:true},token)).status,i<4?200:429);
+assert.equal((await post(syncPost,{},token)).status,200);
+Date.now = () => midnight;
+assert.equal((await post(syncPost,{automatic:true},token)).status,200);
+const tooMany = Object.fromEntries(Array.from({length:21},(_,i)=>['2026-01-'+String(i+1).padStart(2,'0'),{}]));
+assert.equal((await post(syncPost,{daily:tooMany},token)).status,400);
+delete tooMany['2026-01-21'];
+assert.equal((await (await post(syncPost,{daily:tooMany},token)).json()).acceptedDays.length,20);
+env.SYNC_BUDGET_PERCENT = 80;
+assert.deepEqual(await (await post(telemetryPost,tele)).json(),{paused:true});
+assert.deepEqual((await (await post(syncPost,{daily:{'2026-01-01':{},'2026-01-02':{}},localToday:'2026-01-02'},token)).json()).acceptedDays,['2026-01-02']);
+env.SYNC_BUDGET_PERCENT = 100;
+assert.equal((await post(syncPost,{automatic:true},token)).status,429);
+assert.equal((await action('logoutAll')).status,200);
+assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM devices').get().n,0);
+token = (await login2()).accessToken;
+assert.equal((await action('delete')).status,400);
+assert.equal((await action('delete',{confirmation:'DELETE'})).status,200);
+for(const table of ['users','devices','daily_usage','collection','achievements','event_redemptions','email_codes'])
+  assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM '+table).get().n,0,table);
+Date.now = clock;
+console.log('ALL CLOUD SYNC API TESTS PASSED');

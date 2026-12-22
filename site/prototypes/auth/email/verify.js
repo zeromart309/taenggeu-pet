@@ -14,7 +14,7 @@ import {
   sha256Hex, passportLookupHex,
   signAccessToken,
   timingSafeEqual,
-} from '../../_lib/cloud.js';
+} from '../../../functions/api/_lib/cloud.js';
 
 const MAX_ATTEMPTS = 5;
 

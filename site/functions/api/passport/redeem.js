@@ -53,18 +53,19 @@ export async function onRequestPost({ request, env }) {
     const refreshToken = generateRefreshToken();
     const refreshHash = await sha256Hex(refreshToken);
 
-    await db
+    const inserted = await db
       .prepare(
         `INSERT INTO devices (id, user_id, device_name, platform, refresh_token_hash, last_sync_at, created_at, refreshed_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, 0, ?6, ?6)
+         SELECT ?1, ?2, ?3, ?4, ?5, 0, ?6, ?6 FROM users WHERE id=?2 AND passport_lookup=?7
          ON CONFLICT(user_id, id) DO UPDATE SET
            device_name = excluded.device_name,
            platform = excluded.platform,
            refreshed_at = excluded.refreshed_at, refresh_token_hash = excluded.refresh_token_hash`,
       )
-      .bind(deviceId, user.id, deviceName, platform, refreshHash, now)
+      .bind(deviceId, user.id, deviceName, platform, refreshHash, now, lookup)
       .run();
 
+    if (!inserted.meta.changes) return json({ error: "Invalid passport" }, 401, request);
     const accessToken = await signAccessToken({ sub: user.id, did: deviceId, sid: refreshHash }, env);
     return json(
       {

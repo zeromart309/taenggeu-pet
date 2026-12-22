@@ -1,3 +1,4 @@
+pub mod scheduler;
 use crate::{
     config::{
         normalize_loaded_settings, save_settings, write_atomic, AppSettings, CameraOrbit,
@@ -9,6 +10,7 @@ use crate::{
     AppState,
 };
 use chrono::NaiveDate;
+pub use scheduler::start;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
@@ -41,6 +43,9 @@ pub struct PassportSession {
 pub struct SyncStateFile {
     pub device_id: String,
     pub api_base: String,
+    pub automatic: bool,
+    #[serde(default)]
+    queue: scheduler::Queue,
     pub telemetry_enabled: bool,
     pub last_telemetry_date: Option<String>,
     pub passport: Option<PassportSession>,
@@ -51,6 +56,8 @@ impl Default for SyncStateFile {
         Self {
             device_id: generate_device_id(),
             api_base: default_api_base(),
+            automatic: false,
+            queue: Default::default(),
             telemetry_enabled: false,
             last_telemetry_date: None,
             passport: None,
@@ -140,6 +147,7 @@ pub struct SyncRemoteUser {
 #[serde(rename_all = "camelCase")]
 pub struct SyncResponsePayload {
     pub server_time: i64,
+    pub accepted_days: Vec<NaiveDate>,
     pub user: Option<SyncRemoteUser>,
     #[serde(default)]
     pub own_days: BTreeMap<NaiveDate, Totals>,
@@ -156,6 +164,7 @@ pub struct SyncResponsePayload {
 #[serde(rename_all = "camelCase")]
 pub struct SyncPreferencesPatch {
     pub api_base: Option<String>,
+    pub automatic: Option<bool>,
     pub telemetry_enabled: Option<bool>,
     pub last_telemetry_date: Option<String>,
 }
@@ -164,6 +173,7 @@ pub struct SyncStore {
     file: PathBuf,
     state: Mutex<SyncStateFile>,
     vault: Box<dyn Vault>,
+    running: Mutex<()>,
     failed: bool,
 }
 
@@ -309,6 +319,7 @@ impl SyncStore {
             file,
             state: Mutex::new(state),
             vault,
+            running: Mutex::new(()),
             failed,
         }
     }
@@ -359,6 +370,10 @@ pub fn save_sync_session(
     ensure_trusted_window(&window)?;
     let mut guard = store.state.lock().map_err(|_| "sync state lock poisoned")?;
     let mut next = guard.clone();
+    if next.passport.as_ref().map(|old| &old.user_id) != Some(&session.user_id) {
+        next.automatic = false;
+        next.queue.clear_account();
+    }
     next.passport = Some(session);
     store.persist(&next)?;
     *guard = next.clone();
@@ -375,6 +390,8 @@ pub fn clear_sync_session(
     let mut guard = store.state.lock().map_err(|_| "sync state lock poisoned")?;
     let mut next = guard.clone();
     next.passport = None;
+    next.automatic = false;
+    next.queue.clear_account();
     store.persist(&next)?;
     *guard = next.clone();
     drop(guard);
@@ -396,6 +413,9 @@ pub fn set_sync_preferences(
         }
         next.api_base = sanitize_api_base(&base)?;
     }
+    if let Some(enabled) = patch.automatic {
+        next.automatic = enabled && next.passport.is_some();
+    }
     if let Some(enabled) = patch.telemetry_enabled {
         next.telemetry_enabled = enabled;
     }
@@ -408,14 +428,11 @@ pub fn set_sync_preferences(
     Ok(next)
 }
 
-#[tauri::command]
-pub fn prepare_sync_payload(
-    window: WebviewWindow,
+fn prepare_sync_payload(
     store: State<'_, SyncStore>,
     usage: State<'_, Usage>,
     app_state: State<'_, AppState>,
 ) -> Result<SyncRequestPayload, String> {
-    ensure_trusted_window(&window)?;
     let sync = store.snapshot()?;
     let usage_snapshot = usage.export_sync_snapshot(digest_hex(&sync.device_id))?;
     let settings = app_state
@@ -439,16 +456,23 @@ pub fn prepare_sync_payload(
     })
 }
 
-#[tauri::command]
-pub fn apply_sync_response(
+fn apply_sync_response(
     app: AppHandle,
-    window: WebviewWindow,
+    expected: &str,
     store: State<'_, SyncStore>,
     usage: State<'_, Usage>,
     app_state: State<'_, AppState>,
     response: SyncResponsePayload,
 ) -> Result<SyncStateFile, String> {
-    ensure_trusted_window(&window)?;
+    let mut sync_guard = store.state.lock().map_err(|_| "sync state lock poisoned")?;
+    if sync_guard
+        .passport
+        .as_ref()
+        .map(|p| p.refresh_token.as_str())
+        != Some(expected)
+    {
+        return Err("Session changed".into());
+    }
     usage.apply_sync_merge(
         response.own_days,
         response.peer_days,
@@ -456,7 +480,6 @@ pub fn apply_sync_response(
         response.collection,
     )?;
 
-    let mut sync_guard = store.state.lock().map_err(|_| "sync state lock poisoned")?;
     let mut next_sync = sync_guard.clone();
     let local_profile_ts = next_sync
         .passport
@@ -564,7 +587,7 @@ mod tests {
         let file = std::env::temp_dir().join(generate_device_id());
         let store = SyncStore::open(file.clone(), Box::new(Locked));
         let mut state = store.snapshot().unwrap();
-        assert!(!state.telemetry_enabled);
+        assert!(!state.telemetry_enabled && !state.automatic);
         state.passport = Some(PassportSession {
             refresh_token: "secret-refresh".into(),
             ..Default::default()
@@ -634,4 +657,39 @@ mod tests {
         );
         assert!(sanitize_api_base("ftp://invalid").is_err());
     }
+}
+
+#[tauri::command]
+pub async fn save_passport_file(
+    window: WebviewWindow,
+    format: String,
+    content: String,
+) -> Result<(), String> {
+    use base64::Engine;
+    use tauri_plugin_dialog::DialogExt;
+    ensure_trusted_window(&window)?;
+    let bytes = match format.as_str() {
+        "png" => base64::engine::general_purpose::STANDARD
+            .decode(content)
+            .map_err(|_| "Invalid card")?,
+        "json" => content.into_bytes(),
+        _ => return Err("Invalid format".into()),
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        let file = window
+            .dialog()
+            .file()
+            .set_parent(&window)
+            .add_filter("Taenggeu", &[&format])
+            .set_file_name(format!("taenggeu-private.{format}"))
+            .blocking_save_file()
+            .ok_or("Cancelled")?;
+        let path = file.into_path().map_err(|e| e.to_string())?;
+        if path.extension().and_then(|ext| ext.to_str()) != Some(format.as_str()) {
+            return Err("Invalid extension".into());
+        }
+        write_atomic(&path, &bytes)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }

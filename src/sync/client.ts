@@ -17,17 +17,11 @@ export interface PassportSession {
 export interface SyncStateFile {
   deviceId: string;
   apiBase: string;
+  automatic: boolean;
+  queue?: { pending: string[] };
   telemetryEnabled: boolean;
   lastTelemetryDate: string | null;
   passport: PassportSession | null;
-}
-
-export interface CloudEventItem {
-  id: string;
-  title: Record<string, string>;
-  description: Record<string, string>;
-  kind: string;
-  active: boolean;
 }
 
 const PREVIEW_STORAGE_KEY = 'taenggeu.sync.preview.v1';
@@ -35,10 +29,15 @@ const DEFAULT_API_BASE = 'https://taenggeu-pet.pages.dev';
 
 function previewDefaultState(): SyncStateFile {
   if (preview) return preview;
-  try { localStorage.removeItem(PREVIEW_STORAGE_KEY); } catch { /* unavailable */ }
+  try {
+    localStorage.removeItem(PREVIEW_STORAGE_KEY);
+  } catch {
+    /* unavailable */
+  }
   const state: SyncStateFile = {
     deviceId: `dev_web_${Math.random().toString(16).slice(2, 14)}`,
     apiBase: DEFAULT_API_BASE,
+    automatic: false,
     telemetryEnabled: false,
     lastTelemetryDate: null,
     passport: null,
@@ -67,7 +66,7 @@ export async function saveSyncSession(session: PassportSession): Promise<SyncSta
 
 export async function clearSyncSession(): Promise<SyncStateFile> {
   if (!isTauriRuntime) {
-    const next = { ...previewDefaultState(), passport: null };
+    const next = { ...previewDefaultState(), automatic: false, passport: null };
     return savePreviewState(next);
   }
   return invoke<SyncStateFile>('clear_sync_session');
@@ -75,15 +74,20 @@ export async function clearSyncSession(): Promise<SyncStateFile> {
 
 export async function setSyncPreferences(patch: {
   apiBase?: string;
+  automatic?: boolean;
   telemetryEnabled?: boolean;
   lastTelemetryDate?: string;
 }): Promise<SyncStateFile> {
   if (!isTauriRuntime) {
     const current = previewDefaultState();
-    if (current.passport && patch.apiBase !== undefined) throw new Error("请先退出当前通行证");
+    if (current.passport && patch.apiBase !== undefined) throw new Error('请先退出当前通行证');
     const next: SyncStateFile = {
       ...current,
-      apiBase: patch.apiBase !== undefined ? patch.apiBase.trim().replace(/\/+$/, '') || DEFAULT_API_BASE : current.apiBase,
+      apiBase:
+        patch.apiBase !== undefined
+          ? patch.apiBase.trim().replace(/\/+$/, '') || DEFAULT_API_BASE
+          : current.apiBase,
+      automatic: patch.automatic ?? current.automatic,
       telemetryEnabled: patch.telemetryEnabled ?? current.telemetryEnabled,
       lastTelemetryDate: patch.lastTelemetryDate ?? current.lastTelemetryDate,
     };
@@ -97,10 +101,21 @@ async function apiJson<T>(
   path: string,
   options: { method?: string; body?: unknown; token?: string } = {},
 ): Promise<{ status: number; data: T }> {
+  const url = new URL(apiBase);
+  if (
+    (url.protocol !== 'https:' &&
+      !(url.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(url.hostname))) ||
+    url.username ||
+    url.password ||
+    url.search ||
+    url.hash
+  )
+    throw new Error('Invalid URL');
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   if (options.token) headers.Authorization = `Bearer ${options.token}`;
   const response = await fetch(`${apiBase.replace(/\/+$/, '')}${path}`, {
     redirect: 'error',
+    signal: AbortSignal.timeout(25000),
     method: options.method ?? 'GET',
     headers,
     body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
@@ -229,7 +244,7 @@ export async function redeemPassport(passportCode: string): Promise<SyncStateFil
       platform: detectPlatform(),
     },
   });
-  await saveSyncSession({
+  return saveSyncSession({
     userId: data.userId,
     nickname: data.nickname,
     email: data.email,
@@ -240,180 +255,39 @@ export async function redeemPassport(passportCode: string): Promise<SyncStateFil
     lastSyncAt: 0,
     profileUpdatedAt: 0,
   });
-  return syncNow();
 }
 
 export async function syncNow(): Promise<SyncStateFile> {
   const state = await getSyncState();
   if (!state.passport) throw new Error('Not signed in');
   if (!isTauriRuntime) {
-    const { data } = await authedApiJson<{ serverTime: number }>('/api/sync', {
+    const { data, state: current } = await authedApiJson<{ serverTime: number }>('/api/sync', {
       method: 'POST',
       body: { daily: {}, unlocked: {}, collection: {} },
     });
-    return saveSyncSession({ ...state.passport, lastSyncAt: data.serverTime });
+    return saveSyncSession({ ...current.passport!, lastSyncAt: data.serverTime });
   }
-  const prepare = () => invoke<{
-    deviceId: string;
-    usage: {
-      pendingBase: boolean;
-      daily: Record<string, unknown>;
-      unlocked: Record<string, string>;
-      collection: Record<string, number>;
-    };
-    cloudProfile: {
-      updatedAt: number;
-      settings: unknown;
-      deskProfiles: unknown[];
-    };
-  }>('prepare_sync_payload');
-  let payload = await prepare();
-  if (payload.usage.pendingBase) {
-    const { data } = await authedApiJson<Record<string, unknown>>('/api/sync', {
-      method: 'POST', body: {},
-    });
-    await invoke('apply_sync_response', { response: { ...data, cloudProfile: null } });
-    payload = await prepare();
-  }
-  const { data } = await authedApiJson<Record<string, unknown>>('/api/sync', {
-    method: 'POST',
-    body: {
-      daily: payload.usage.daily,
-      unlocked: payload.usage.unlocked,
-      collection: payload.usage.collection,
-      cloudProfile: payload.cloudProfile,
-    },
-  });
-  const next = await invoke<SyncStateFile>('apply_sync_response', { response: data });
-  window.dispatchEvent(new Event('taenggeu:collection-changed'));
-  return next;
+  return invoke<SyncStateFile>('run_sync');
 }
 
-export async function updatePassportProfile(patch: {
-  nickname?: string;
-  shareEnabled?: boolean;
-}): Promise<SyncStateFile> {
+export interface ManagedDevice {
+  id: string;
+  platform: string;
+  last_sync_at: number;
+}
+
+export async function managePassport(action: string, passportCode: string, target?: string) {
   const { state, data } = await authedApiJson<{
-    nickname: string;
-    shareCode: string | null;
-    shareEnabled: boolean;
-    email: string | null;
-  }>('/api/passport/profile', {
-    method: 'PATCH',
-    body: patch,
-  });
-  return saveSyncSession({
-    ...state.passport!,
-    nickname: data.nickname,
-    shareCode: data.shareCode,
-    shareEnabled: data.shareEnabled,
-    email: data.email,
-  });
-}
-
-export async function sendEmailVerificationCode(
-  email: string,
-  purpose: 'bind' | 'recover',
-): Promise<{ ok: boolean; expiresInSeconds: number; devCode?: string }> {
-  if (purpose === 'bind') {
-    const { data } = await authedApiJson<{
-      ok: boolean;
-      expiresInSeconds: number;
-      devCode?: string;
-    }>('/api/auth/email/send-code', {
-      method: 'POST',
-      body: { email: email.trim(), purpose },
-    });
-    return data;
-  }
-  const current = await getSyncState();
-  const { data } = await apiJson<{
-    ok: boolean;
-    expiresInSeconds: number;
-    devCode?: string;
-  }>(current.apiBase, '/api/auth/email/send-code', {
+    devices?: ManagedDevice[];
+    signedOut?: boolean;
+    passportCode?: string;
+    accessToken?: string;
+    refreshToken?: string;
+  }>('/api/passport/manage', {
     method: 'POST',
-    body: { email: email.trim(), purpose },
+    body: { action, passportCode, target, confirmation: action === 'delete' ? target : undefined },
   });
-  return data;
-}
-
-export async function verifyEmailCode(params: {
-  email: string;
-  code: string;
-  purpose: 'bind' | 'recover';
-}): Promise<SyncStateFile> {
-  if (params.purpose === 'bind') {
-    const { state, data } = await authedApiJson<{ ok: boolean; email: string | null }>(
-      '/api/auth/email/verify',
-      {
-        method: 'POST',
-        body: { email: params.email.trim(), code: params.code.trim(), purpose: 'bind' },
-      },
-    );
-    return saveSyncSession({ ...state.passport!, email: data.email });
-  }
-  const current = await getSyncState();
-  const { data } = await apiJson<{
-    userId: string;
-    nickname: string;
-    email: string | null;
-    shareCode: string | null;
-    shareEnabled: boolean;
-    accessToken: string;
-    refreshToken: string;
-  }>(current.apiBase, '/api/auth/email/verify', {
-    method: 'POST',
-    body: {
-      email: params.email.trim(),
-      code: params.code.trim(),
-      purpose: 'recover',
-      deviceId: current.deviceId,
-      platform: detectPlatform(),
-    },
-  });
-  await saveSyncSession({
-    userId: data.userId,
-    nickname: data.nickname,
-    email: data.email,
-    shareCode: data.shareCode,
-    shareEnabled: data.shareEnabled,
-    accessToken: data.accessToken,
-    refreshToken: data.refreshToken,
-    lastSyncAt: 0,
-    profileUpdatedAt: 0,
-  });
-  return syncNow();
-}
-
-export async function redeemEventCode(code: string): Promise<{
-  ok: boolean;
-  alreadyRedeemed: boolean;
-  eventId: string;
-  rewardId: string | null;
-  achievementId: string | null;
-}> {
-  const { data } = await authedApiJson<{
-    ok: boolean;
-    alreadyRedeemed: boolean;
-    eventId: string;
-    rewardId: string | null;
-    achievementId: string | null;
-  }>('/api/events/redeem', {
-    method: 'POST',
-    body: { code: code.trim() },
-  });
-  await syncNow();
-  return data;
-}
-
-export async function fetchEventsCatalog(): Promise<CloudEventItem[]> {
-  const state = await getSyncState();
-  const { data } = await apiJson<{ events?: CloudEventItem[] }>(
-    state.apiBase,
-    '/api/events/catalog',
-  );
-  return Array.isArray(data.events) ? data.events : [];
+  return { state, data };
 }
 
 export async function sendDailyTelemetryIfEnabled(

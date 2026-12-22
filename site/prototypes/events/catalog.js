@@ -1,4 +1,4 @@
-import { configureCors, handleError, json, optionsResponse } from '../_lib/cloud.js';
+import { configureCors, handleError, json, optionsResponse } from '../../functions/api/_lib/cloud.js';
 
 const DEFAULT_EVENTS = {
   schemaVersion: 1,

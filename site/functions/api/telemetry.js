@@ -11,6 +11,7 @@ export async function onRequestOptions({ request, env }) {
 export async function onRequestPost({ request, env }) {
   configureCors(request, env);
   try {
+    if (Number(env.SYNC_BUDGET_PERCENT) >= 80) return json({paused:true},200,request);
     const db = requireDb(env);
     const body = await readJson(request, 1024);
     const { appVersion, os, arch, locale } = body;

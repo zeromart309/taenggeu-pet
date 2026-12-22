@@ -1359,3 +1359,24 @@
   display: block;
   font-variant-numeric: tabular-nums;
 }
+
+#passport-section .settings-row {
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+#passport-section input:not([type=checkbox]) {
+  flex: 1 1 170px;
+  min-width: 0;
+  border: 1px solid var(--desktop-border);
+  border-radius: var(--radius-sm);
+  padding: 7px;
+  font: inherit;
+  color: var(--desktop-text);
+  background: var(--desktop-bg-elevated);
+}
+#passport-section summary {
+  cursor: pointer;
+  padding: 8px;
+}
+#passport-section [hidden] { display: none; }
+#passport-section .settings-toggle span { flex: 1 1 180px; }

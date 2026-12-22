@@ -489,6 +489,7 @@ impl Usage {
     ) -> Result<(), String> {
         let mut history: History = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
         let mut recorder = self.recorder.lock().map_err(|e| e.to_string())?;
+        history.enabled = recorder.history.enabled;
         // A ZIP may be a clone of another installation. Show its historical
         // totals offline, but never publish those counters under a new id.
         if history.pending_base
@@ -733,6 +734,22 @@ mod tests {
     }
 
     #[test]
+    fn importing_usage_preserves_local_consent_and_rolls_back_on_failure() {
+        let file = std::env::temp_dir().join(format!("tg-consent-{}.json", std::process::id()));
+        let usage = Usage::new(file.clone());
+        let incoming = br#"{"enabled":true,"days":{},"collection":{"example":42}}"#;
+        assert!(usage
+            .restore_backup(incoming, || Err("failed".into()))
+            .is_err());
+        assert!(usage.summary().collection.is_empty());
+        usage.restore_backup(incoming, || Ok(())).unwrap();
+        let restored = usage.summary();
+        assert!(!restored.enabled);
+        assert_eq!(restored.collection["example"], 42);
+        fs::remove_file(file).unwrap();
+    }
+
+    #[test]
     fn opt_in_focus_and_album_thresholds_survive_backup() {
         let file = std::env::temp_dir().join(format!("album-focus-{}.json", std::process::id()));
         let _ = fs::remove_file(&file);
@@ -833,6 +850,60 @@ mod tests {
         let snapshot = usage.export_sync_snapshot("a".into()).unwrap();
         assert_eq!(snapshot.daily[&today].key_presses, 600);
         fs::remove_file(file).unwrap();
+    }
+
+    #[test]
+    fn clear_offline_restart_restores_each_device_once() {
+        let date = Local::now().date_naive();
+        let counts = |key_presses| {
+            BTreeMap::from([(
+                date,
+                Totals {
+                    key_presses,
+                    ..Default::default()
+                },
+            )])
+        };
+        for (id, own, peer) in [("mac", 600, 500), ("win", 500, 600)] {
+            let file = std::env::temp_dir().join(format!("clear-{id}-{}", std::process::id()));
+            let usage = Usage::new(file.clone());
+            usage.export_sync_snapshot(id.into()).unwrap();
+            usage
+                .apply_sync_merge(
+                    counts(own),
+                    counts(peer),
+                    Default::default(),
+                    Default::default(),
+                )
+                .unwrap();
+            usage.clear_local().unwrap();
+            let mut history = usage.recorder.lock().unwrap().history.clone();
+            history.days = counts(3);
+            usage.write(&history).unwrap();
+            let reopened = Usage::new(file.clone());
+            assert!(reopened
+                .export_sync_snapshot(id.into())
+                .unwrap()
+                .daily
+                .is_empty());
+            for _ in 0..2 {
+                reopened
+                    .apply_sync_merge(
+                        counts(own),
+                        counts(peer),
+                        Default::default(),
+                        Default::default(),
+                    )
+                    .unwrap();
+                assert_eq!(reopened.summary().today.key_presses, 1103);
+                assert_eq!(
+                    reopened.export_sync_snapshot(id.into()).unwrap().daily,
+                    counts(own + 3)
+                );
+                assert!(!reopened.summary().enabled);
+            }
+            fs::remove_file(file).unwrap();
+        }
     }
 
     #[test]

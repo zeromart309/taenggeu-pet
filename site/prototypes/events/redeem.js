@@ -8,7 +8,7 @@ import {
   readJson,
   requireDb,
   sha256Hex,
-} from '../_lib/cloud.js';
+} from '../../functions/api/_lib/cloud.js';
 
 export async function onRequestOptions({ request, env }) {
   configureCors(request, env);

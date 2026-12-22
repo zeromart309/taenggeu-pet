@@ -12,7 +12,7 @@ import {
   sanitizeEmail,
   sendEmailCode,
   passportLookupHex,
-} from '../../_lib/cloud.js';
+} from '../../../functions/api/_lib/cloud.js';
 
 const RATE_LIMIT_MS = 60 * 1000;
 const CODE_TTL_MS = 10 * 60 * 1000;
