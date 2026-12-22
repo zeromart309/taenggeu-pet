@@ -1,10 +1,11 @@
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { badgeIds, badgeView } from '../src/app/badges.ts';
 import { FocusClock, minute } from '../src/state/focus.ts';
 import rewards from '../src/workshop/rewards.json' with { type: 'json' };
 
-test('14 unique enamel badges, with three indistinguishable album silhouettes', () => {
+test('14 unique collectible badges, with three indistinguishable hidden albums', () => {
   assert.equal(badgeIds.length, 14);
   assert.equal(new Set(badgeIds.map(id => badgeView(id, true).src)).size, 14);
   const hidden = badgeIds.filter(id => badgeView(id, false).secret);
@@ -14,6 +15,19 @@ test('14 unique enamel badges, with three indistinguishable album silhouettes', 
     assert.equal(badgeView(id, false).label, '???');
     assert.equal(badgeView(id, true).label, 'achievement.' + id);
     assert.equal(badgeView(id, true).secret, false);
+  }
+});
+
+test('each badge and both locked states resolve to a transparent 256px WebP', () => {
+  const images = badgeIds.map(id => badgeView(id, true).src);
+  images.push(badgeView('first-day', false).src, badgeView('album-weekend', false).src);
+  assert.equal(new Set(images).size, 16);
+  for (const src of images) {
+    const bytes = readFileSync(new URL(src));
+    assert.equal(bytes.toString('ascii', 8, 16), 'WEBPVP8X', src);
+    assert.ok(bytes[20] & 0x10, src);
+    assert.equal(bytes.readUIntLE(24, 3) + 1, 256, src);
+    assert.equal(bytes.readUIntLE(27, 3) + 1, 256, src);
   }
 });
 
