@@ -342,12 +342,18 @@ const desk = {
 };
 const profile = (updatedAt, deskProfiles) => ({ cloudProfile: { updatedAt, settings, deskProfiles } });
 const portable=profile(sync1.cloudProfile.updatedAt,[desk]);
-portable.cloudProfile.extra={pins:['first-day'],keyboardVolume:0.25};
-portable.cloudProfile.clocks={keyboardVolume:1234};
+portable.cloudProfile.extra={pins:['first-day'],keyboardVolume:0.25,autostart:true,windowAnchor:[1250,8000],
+  scale:1.25,cursorEnabled:true,clickThrough:false,albumSound:false,waterMinutes:35,renderMode:'balanced'};
+
+portable.cloudProfile.clocks={keyboardVolume:1234,autostart:5678};
 portable.cloudProfile.looks=[{name:'Honey',presetId:'custom-1',slots:settings.slots,tints:{},bodyVariant:'regular'}];
 const added = await sync(portable);
 for(const key of ['extra','clocks','looks'])assert.deepEqual(added.cloudProfile[key],portable.cloudProfile[key]);
 assert.deepEqual(added.cloudProfile.deskProfiles, [desk]);
+// Device 2 reads a stale revision and receives all preferences, without system state.
+const peerPreferences=await sync(profile(0,[]),dev2Refreshed.accessToken);
+assert.deepEqual(peerPreferences.cloudProfile.extra,portable.cloudProfile.extra);
+assert.equal(peerPreferences.cloudProfile.clocks.autostart,5678);
 const deleted = await sync(profile(added.cloudProfile.updatedAt, []));
 assert.ok(deleted.cloudProfile.updatedAt > added.cloudProfile.updatedAt);
 for (const revision of [0, added.cloudProfile.updatedAt, Number.MAX_SAFE_INTEGER]) {

@@ -1,3 +1,4 @@
+import { bindPortablePreferences } from './portablePreferences';
 import { windowsRendering } from '../engine/windowsRendering';
 import { bindRenderSettings } from './renderSettings';
 import { mountFocusSettings } from "./focusSettings";
@@ -500,6 +501,7 @@ async function loadAutostart(): Promise<void> {
     const input = document.createElement('input');
     input.type = 'checkbox';
     input.setAttribute('role', 'switch');
+    input.id = 'autostart';
     input.checked = await getWindowsAutostart();
     input.addEventListener('change', async () => {
       const enabled = input.checked;
@@ -818,6 +820,7 @@ async function bootstrap(): Promise<void> {
   let collected = new Set<string>();
   const passport = bindPassportSettings((key) => translate(key), () => collected);
   renderControls.push(passport.render);
+  bindPortablePreferences(key=>translate(key));
   if (isTauriRuntime) {
     renderControls.push(bindUsageSettings(key => translate(key), () => saved, async preset => {
       const [, ids] = await invoke<[string[], string[]]>('reward_state');

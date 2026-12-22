@@ -557,3 +557,21 @@
 #passport-member-name:disabled {
   opacity: 1;
 }
+
+.pass-device .pass-actions {
+  margin: 0;
+  gap: 8px;
+}
+.pass-device .pass-actions + .pass-actions {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--desktop-border-strong);
+}
+.pass-device strong {
+  flex-basis: 100%;
+  font-size: 13px;
+}
+.pass-device button:first-of-type {
+  background: var(--desktop-accent);
+  color: var(--desktop-accent-ink);
+}

@@ -176,7 +176,7 @@ fn execute(app: &AppHandle, automatic: bool, startup: bool) -> Result<SyncStateF
         return Err("Paused".into());
     }
     let now = Utc::now().timestamp();
-    let payload = prepare_sync_payload(app.state(), app.state(), app.state())?;
+    let payload = prepare_sync_payload(&app, app.state(), app.state(), app.state())?;
     let mut metadata = String::new();
     update(&store, &session.refresh_token, |q| {
         metadata = q.scan(&payload)
@@ -279,11 +279,12 @@ fn execute(app: &AppHandle, automatic: bool, startup: bool) -> Result<SyncStateF
 pub async fn run_sync(app: AppHandle, window: WebviewWindow) -> Result<SyncStateFile, String> {
     ensure_trusted_window(&window)?;
     tauri::async_runtime::spawn_blocking(move || {
-        let pending = prepare_sync_payload(app.state(), app.state(), app.state())?
+        let pending = prepare_sync_payload(&app, app.state(), app.state(), app.state())?
             .usage
             .pending_base;
         let result = execute(&app, false, false)?;
-        let merged = prepare_sync_payload(app.state(), app.state(), app.state())?.cloud_profile;
+        let merged =
+            prepare_sync_payload(&app, app.state(), app.state(), app.state())?.cloud_profile;
         let changed = result.baseline.as_ref().is_some_and(|p| {
             p.looks != merged.looks
                 || p.extra != merged.extra

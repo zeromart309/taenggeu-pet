@@ -77,6 +77,10 @@ function nextPosture(cur: PostureId | undefined): PostureId {
 async function bootstrap(): Promise<void> {
   initDragDebug();
   if (isTauriRuntime) {
+    void listen<Record<string, unknown>>('portable-options', async ({payload}) => {
+      const {restoreLocal} = await import('./portablePreferences');
+      restoreLocal(payload, true);
+    });
     void getVersion().then((version) => {
       observeInstalledVersion(version);
       if (pendingInstalledNotes(version, null)) return openSettings();

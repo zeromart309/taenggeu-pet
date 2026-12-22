@@ -16,11 +16,19 @@ export function mountFocusSettings() {
     const [toggle, input] = row.querySelectorAll('input');
     toggle.hidden = field === 'custom';
     toggle.checked = pref.enabled;
-    toggle.onchange = () => localStorage.setItem(pref.key + '.enabled', String(toggle.checked));
+    toggle.onchange = () => {
+      localStorage.setItem(pref.key + '.enabled', String(toggle.checked));
+      window.dispatchEvent(new Event('taenggeu:option-edit'));
+    };
+    window.addEventListener('taenggeu:preferences-restored',()=>{
+      toggle.checked=preference(field).enabled;
+      if(document.activeElement!==input) input.value=String(preference(field).minutes);
+    });
     input.value = String(pref.minutes);
     input.onchange = () => {
       if (input.validity.valid) localStorage.setItem(pref.key, input.value);
       input.value = String(preference(field).minutes);
+      window.dispatchEvent(new Event('taenggeu:option-edit'));
     };
     panel.lastElementChild!.append(row);
     return (t: typeof copy[Language]) => {

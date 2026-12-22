@@ -139,7 +139,16 @@ fn settings_recovered(window: tauri::WebviewWindow, state: State<'_, AppState>) 
 
 #[tauri::command]
 fn update_preferences(app: AppHandle, patch: PreferencesPatch) -> Result<AppSettings, String> {
-    apply_preferences(&app, patch)
+    let edits = [
+        ("clickThrough", patch.click_through),
+        ("cursorEnabled", patch.cursor_enabled),
+        ("cursorRestoreOnQuit", patch.cursor_restore_on_quit),
+        ("musicHeadphones", patch.music_headphones),
+        ("audioBeat", patch.audio_beat),
+    ];
+    let saved = apply_preferences(&app, patch)?;
+    sync::record_intents(&app, &edits)?;
+    Ok(saved)
 }
 
 fn apply_preferences(app: &AppHandle, patch: PreferencesPatch) -> Result<AppSettings, String> {
@@ -532,17 +541,22 @@ fn get_windows_autostart() -> Result<bool, String> {
 fn set_windows_autostart(window: tauri::WebviewWindow, enabled: bool) -> Result<bool, String> {
     ensure_settings_window(&window)?;
     win_autostart::set_windows_autostart(enabled)?;
-    win_autostart::is_autostart_enabled()
+    let actual = win_autostart::is_autostart_enabled()?;
+    #[cfg(windows)]
+    sync::record_intents(window.app_handle(), &[("autostart", Some(actual))])?;
+    Ok(actual)
 }
 
 pub fn apply_click_through_and_save(app: &AppHandle, enabled: bool) {
-    let _ = apply_preferences(
+    if apply_preferences(
         app,
         PreferencesPatch {
             click_through: Some(enabled),
             ..PreferencesPatch::default()
         },
-    );
+    ).is_ok() {
+        let _ = sync::record_intents(app, &[("clickThrough", Some(enabled))]);
+    }
 }
 
 pub(crate) fn sync_click_through(app: &AppHandle) {

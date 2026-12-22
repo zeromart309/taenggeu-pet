@@ -14,6 +14,8 @@ export interface PassportSession {
 }
 
 export interface SyncStateFile {
+  preferences?: { initialized: boolean; values: Record<string,unknown> };
+  baseline?: { extra?: Record<string,unknown>; clocks?: Record<string,number> };
   owner: string;
   choices: Record<string, string>;
   pins: string[];
@@ -121,6 +123,8 @@ export async function clearSyncSession(): Promise<SyncStateFile> {
 
 export async function setSyncPreferences(patch: {
   owner?: string;
+  preferences?: Record<string,unknown>;
+  seed?: boolean;
   pins?: string[];
   choice?: 'auto' | 'later' | 'once';
   apiBase?: string;

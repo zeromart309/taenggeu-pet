@@ -16,7 +16,15 @@ export function bindRenderSettings(t: Translate) {
   const rules = document.getElementById('render-rules')!;
   const controls = document.getElementById('render-controls')!;
   const prefs = parsePreferences(localStorage.getItem(preferenceKey));
-  const save = () => localStorage.setItem(preferenceKey, JSON.stringify(prefs));
+  const save = () => {
+    localStorage.setItem(preferenceKey, JSON.stringify(prefs));
+    window.dispatchEvent(new Event('taenggeu:option-edit'));
+  };
+  window.addEventListener('taenggeu:preferences-restored',()=>{
+    Object.assign(prefs,parsePreferences(localStorage.getItem(preferenceKey)));
+    for(const key of Object.keys(options) as (keyof typeof options)[])
+      (document.getElementById('render-'+key) as HTMLSelectElement).value=prefs[key];
+  });
   for (const key of Object.keys(options) as (keyof typeof options)[]) {
     const row = document.createElement('label');
     row.className = 'settings-row';

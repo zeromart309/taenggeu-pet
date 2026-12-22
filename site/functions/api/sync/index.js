@@ -42,7 +42,12 @@ const numbers = ['scale','petScale','keyboardScale','mouseScale','mouseGap','opa
   'keyboardVolume','interactionVolume','fpsCap','cursorSize'];
 const flags = ['soundEnabled','taeyeonStars','showMouseClickHints','showMouseWheelHints',
   'showKeyBubbles','keyboardHorizontal','powerSaveFullscreen','hideOnFullscreen',
-  'cursorKeepTextBeam','alwaysOnTop','positionLocked'];
+  'cursorKeepTextBeam','alwaysOnTop','positionLocked','autostart','clickThrough',
+  'cursorEnabled','cursorRestoreOnQuit','musicHeadphones','audioBeat','albumMotion','albumNotice',
+  'albumSound','waterEnabled','stretchEnabled','eyesEnabled'];
+const minutes = ['customMinutes','waterMinutes','stretchMinutes','eyesMinutes'];
+const renderKeys = ['renderMode','renderActive','renderIdle','renderSleep','renderDpr','renderAa',
+  'renderShadows','renderParticles','renderMouse','renderBattery','renderRemote'];
 function validLook(v) {
   if (!record(v) || !short(v.presetId) || !v.presetId.startsWith('custom-') ||
       !short(v.name) || v.bodyVariant !== 'regular') return false;
@@ -54,8 +59,12 @@ function validLook(v) {
 }
 
 function validExtras(extra, clocks) {
-  const keys = [...settingsKeys, ...numbers, ...flags, 'pins'];
+  const keys = [...settingsKeys, ...numbers, ...flags, ...minutes, ...renderKeys, 'windowAnchor', 'pins'];
   return record(extra) && Object.entries(extra).every(([k,v]) =>
+    k === 'windowAnchor' ? Array.isArray(v) && v.length === 2 &&
+      v.every(n => Number.isInteger(n) && n >= 0 && n <= 10000) :
+    minutes.includes(k) ? Number.isInteger(v) && v >= 1 && v <= 240 :
+    renderKeys.includes(k) ? typeof v === 'string' && /^[a-z0-9.]{1,12}$/.test(v) :
     k === 'pins' ? Array.isArray(v) && v.length <= 3 && v.every(id => short(id) && ID_RE.test(id)) :
     numbers.includes(k) ? Number.isFinite(v) : flags.includes(k) && typeof v === 'boolean') &&
     record(clocks) && Object.entries(clocks).every(([k,v]) =>

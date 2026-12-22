@@ -1,5 +1,6 @@
 pub mod account;
 mod looks;
+mod preferences;
 pub mod scheduler;
 use crate::{
     config::{
@@ -23,7 +24,7 @@ use std::{
     sync::Mutex,
     time::{SystemTime, UNIX_EPOCH},
 };
-use tauri::{AppHandle, State, Url, WebviewWindow};
+use tauri::{AppHandle, Emitter, Manager, State, Url, WebviewWindow};
 
 pub const DEFAULT_SYNC_API_BASE: &str = "https://taenggeu-pet.pages.dev";
 
@@ -48,6 +49,7 @@ pub struct SyncStateFile {
     pub automatic: bool,
     pub owner: String,
     pub choices: BTreeMap<String, String>,
+    pub preferences: preferences::Preferences,
     pub pins: Vec<String>,
     pub pins_at: i64,
     pub baseline: Option<CloudProfilePayload>,
@@ -68,6 +70,7 @@ impl Default for SyncStateFile {
             automatic: false,
             owner: String::new(),
             choices: Default::default(),
+            preferences: Default::default(),
             pins: vec![],
             pins_at: 0,
             baseline: None,
@@ -186,6 +189,8 @@ pub struct SyncPreferencesPatch {
     pub api_base: Option<String>,
     pub automatic: Option<bool>,
     pub choice: Option<String>,
+    pub preferences: Option<BTreeMap<String, serde_json::Value>>,
+    pub seed: Option<bool>,
     pub pins: Option<Vec<String>>,
     pub owner: Option<String>,
     pub telemetry_enabled: Option<bool>,
@@ -445,10 +450,18 @@ pub fn set_sync_preferences(
         }
         next.api_base = sanitize_api_base(&base)?;
     }
-    if patch.pins.is_some() || patch.choice.is_some() || patch.automatic.is_some() {
+    if patch.preferences.is_some()
+        || patch.pins.is_some()
+        || patch.choice.is_some()
+        || patch.automatic.is_some()
+    {
         if patch.owner.as_ref() != Some(&next.owner) {
             return Err("Session changed".into());
         }
+    }
+    if let Some(values) = patch.preferences {
+        next.preferences
+            .update(values, patch.seed.unwrap_or(false))?;
     }
     if let Some(pins) = patch.pins {
         next.pins_at = chrono::Utc::now().timestamp_millis();
@@ -476,7 +489,33 @@ pub fn set_sync_preferences(
     Ok(next)
 }
 
+// Record only an explicit, successful local action. System reads, fallback
+// paths, startup and account changes must never overwrite a declined intent.
+pub(crate) fn record_intents(
+    app: &AppHandle,
+    edits: &[(&str, Option<bool>)],
+) -> Result<(), String> {
+    if edits.iter().all(|(_, v)| v.is_none()) {
+        return Ok(());
+    }
+    let store = app.state::<SyncStore>();
+    let mut guard = store.state.lock().map_err(|e| e.to_string())?;
+    let mut next = guard.clone();
+    let values = edits
+        .iter()
+        .filter_map(|(k, v)| v.map(|value| (k.to_string(), serde_json::json!(value))))
+        .collect();
+    next.preferences.update(values, false)?;
+    if guard.preferences.values != next.preferences.values {
+        write_sync_file(&store.file, &next)?;
+        *guard = next;
+        let _ = app.emit_to("settings", "device-preference-changed", ());
+    }
+    Ok(())
+}
+
 fn prepare_sync_payload(
+    app: &AppHandle,
     store: State<'_, SyncStore>,
     usage: State<'_, Usage>,
     app_state: State<'_, AppState>,
@@ -502,7 +541,13 @@ fn prepare_sync_payload(
     Ok(SyncRequestPayload {
         device_id: sync.device_id.clone(),
         usage: usage_snapshot,
-        cloud_profile: portable(&settings, &sync, updated_at, &store.file),
+        cloud_profile: portable(
+            &settings,
+            &sync,
+            updated_at,
+            &store.file,
+            preferences::screen(app),
+        ),
     })
 }
 
@@ -514,6 +559,9 @@ fn apply_sync_response(
     app_state: State<'_, AppState>,
     response: SyncResponsePayload,
 ) -> Result<SyncStateFile, String> {
+    // Monitor lookup can dispatch to the main thread. Keep it outside the
+    // sync lock so the settings window can still service a snapshot request.
+    let screen = preferences::screen(&app);
     let mut sync_guard = store.state.lock().map_err(|_| "sync state lock poisoned")?;
     if sync_guard
         .passport
@@ -532,7 +580,14 @@ fn apply_sync_response(
 
     let mut next_sync = sync_guard.clone();
     if let Some(remote) = response.cloud_profile {
-        merge_cloud(&app, &app_state, &store.file, &mut next_sync, remote)?;
+        merge_cloud(
+            &app,
+            &app_state,
+            &store.file,
+            &mut next_sync,
+            remote,
+            screen,
+        )?;
     }
     if let Some(passport) = next_sync.passport.as_mut() {
         passport.last_sync_at = response.server_time;
@@ -542,6 +597,21 @@ fn apply_sync_response(
     }
 
     store.persist(&next_sync)?;
+    if sync_guard.preferences.values != next_sync.preferences.values {
+        let options: BTreeMap<_, _> = next_sync
+            .preferences
+            .values
+            .iter()
+            .filter(|(k, v)| {
+                preferences::allowed(k, v)
+                    && !preferences::system(k)
+                    && k.as_str() != "windowAnchor"
+            })
+            .collect();
+        if !options.is_empty() {
+            let _ = app.emit_to("main", "portable-options", options);
+        }
+    }
     *sync_guard = next_sync.clone();
     drop(sync_guard);
     Ok(next_sync)

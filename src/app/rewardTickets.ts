@@ -56,7 +56,11 @@ export function bindTickets(
       name = el('span');
     input.type = 'checkbox';
     input.checked = effectOn(key);
-    input.onchange = () => localStorage.setItem('taenggeu.' + key, input.checked ? 'on' : 'off');
+    input.onchange = () => {
+      localStorage.setItem('taenggeu.' + key, input.checked ? 'on' : 'off');
+      window.dispatchEvent(new Event('taenggeu:option-edit'));
+    };
+    window.addEventListener('taenggeu:preferences-restored',()=>{input.checked=effectOn(key);});
     field.append(input, name);
     prefs.append(field);
     return { name, key };

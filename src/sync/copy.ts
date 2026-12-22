@@ -1,4 +1,14 @@
 const copy = {
+  requestOn: ['云端建议开启', 'Cloud preference is on', 'クラウド設定はオン', '클라우드 설정 켜짐'],
+  requestOff: ['云端建议关闭', 'Cloud preference is off', 'クラウド設定はオフ', '클라우드 설정 꺼짐'],
+  applyHere: ['在本机应用', 'Apply here', 'この端末で適用', '이 기기에 적용'],
+  keepHere: ['保留本机设置', 'Keep local setting', '端末の設定を維持', '기기 설정 유지'],
+  systemFailed: [
+    '未能应用，请重试',
+    'Could not apply. Retry.',
+    '適用できません。再試行してください',
+    '적용하지 못했어요. 다시 시도하세요.',
+  ],
   rateLimit: [
     '同步请求过于频繁，请稍后重试。',
     'Too many requests. Try again later.',
@@ -12,10 +22,10 @@ const copy = {
     '세션이 만료되었습니다. 로그아웃 후 코드로 다시 로그인하세요.',
   ],
   privacyInfo: [
-    '开机启动、系统权限和匿名统计需在本机单独确认。',
-    'Startup, system permissions and anonymous metrics require separate local consent.',
-    '自動起動、システム権限と匿名統計は各端末で個別に確認します。',
-    '자동 실행, 시스템 권한과 익명 통계는 기기에서 별도로 확인합니다.',
+    '开机启动、穿透、光标和音乐联动只同步偏好，在本机确认后才应用。权限和隐私授权不随账号同步。',
+    'Startup, click-through, cursor and music preferences need local confirmation. Permissions and privacy consent never sync.',
+    '自動起動、クリック透過、カーソルと音楽連携は端末で確認後に適用します。権限と同意は同期しません。',
+    '자동 실행, 클릭 통과, 커서, 음악 연동은 기기에서 확인 후 적용됩니다. 권한과 동의는 동기화하지 않습니다.',
   ],
   profileOnly: ['只更新账号资料', 'Account details only', 'アカウント情報のみ', '계정 정보만 갱신'],
 
@@ -75,10 +85,10 @@ const copy = {
   ],
   once: ['立即同步一次', 'Sync once now', '今すぐ一度だけ同期', '지금 한 번 동기화'],
   scope: [
-    '同步每日统计、成就与收藏、精选、偏好、官方搭配及已保存方案。草稿、自定义皮肤、权限和隐私授权仅留本机。昵称与头像始终随账号更新。',
-    'Sync daily totals, achievements, collection, highlights, preferences, official looks and saved presets. Drafts, custom skins, permissions and consent stay local. Name and portrait follow the account.',
-    '日別統計、実績、収集、お気に入り、設定、公式コーデと保存済みセットを同期。下書き、独自スキン、権限や同意は端末のみ。名前と写真は常に更新。',
-    '일별 기록, 업적, 컬렉션, 즐겨찾기, 설정, 공식 코디와 저장한 세트를 동기화합니다. 초안, 사용자 스킨, 권한과 동의는 기기에 남습니다. 이름과 사진은 계정과 함께 갱신됩니다.',
+    '同步每日统计、成就与收藏、精选、偏好、官方搭配及已保存方案。系统行为需本机确认。草稿、自定义皮肤、权限和隐私授权仅留本机。昵称与头像始终随账号更新。',
+    'Sync daily totals, achievements, collection, highlights, preferences, official looks and saved presets. System actions need confirmation on this device. Drafts, custom skins, permissions and consent stay local. Name and portrait follow the account.',
+    '日別統計、実績、収集、お気に入り、設定、公式コーデと保存済みセットを同期。システム動作は端末で確認します。下書き、独自スキン、権限や同意は端末のみ。名前と写真は常に更新。',
+    '일별 기록, 업적, 컬렉션, 즐겨찾기, 설정, 공식 코디와 저장한 세트를 동기화합니다. 시스템 동작은 기기에서 확인합니다. 초안, 사용자 스킨, 권한과 동의는 기기에 남습니다. 이름과 사진은 계정과 함께 갱신됩니다.',
   ],
   merge: [
     '合并本机旧档到此通行证？确定将合并进度、收藏、设置和方案。取消会独立保留旧档并切换账号。',

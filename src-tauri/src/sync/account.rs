@@ -72,7 +72,7 @@ fn unpack(p: &CloudProfilePayload) -> BTreeMap<String, Value> {
         .map(|s| serde_json::from_value(json!(s)).unwrap())
         .unwrap_or_default();
     for (k, value) in &p.extra {
-        if EXTRA.contains(&k.as_str()) || k == "pins" {
+        if EXTRA.contains(&k.as_str()) || k == "pins" || preferences::allowed(k, value) {
             v.insert(k.clone(), value.clone());
         }
     }
@@ -94,6 +94,11 @@ fn write_local(app: &AppHandle, old: &mut AppSettings, new: AppSettings) -> Resu
             });
         }
         if let Some(win) = app.get_webview_window("main") {
+            if (old.x, old.y) != (new.x, new.y) {
+                if let (Some(x), Some(y)) = (new.x, new.y) {
+                    let _ = win.set_position(tauri::PhysicalPosition::new(x, y));
+                }
+            }
             #[cfg(target_os = "macos")]
             crate::platform::macos_window::clamp_to_screens(&win);
             #[cfg(target_os = "windows")]
@@ -113,6 +118,10 @@ fn write_local(app: &AppHandle, old: &mut AppSettings, new: AppSettings) -> Resu
 
 #[derive(Serialize, Deserialize)]
 struct Archive {
+    #[serde(default)]
+    preferences: preferences::Preferences,
+    #[serde(default)]
+    position: (Option<i32>, Option<i32>),
     history: Vec<u8>,
     values: BTreeMap<String, Value>,
     desks: Vec<DeskProfile>,
@@ -164,6 +173,8 @@ pub(super) fn sign_in(
     let _library = library.0.lock().map_err(|e| e.to_string())?;
     let timestamps = store.file.with_file_name("preference-times.json");
     let old = Archive {
+        preferences: guard.preferences.clone(),
+        position: (settings.x, settings.y),
         edits: fs::read(&timestamps)
             .ok()
             .and_then(|raw| serde_json::from_slice(&raw).ok())
@@ -197,6 +208,11 @@ pub(super) fn sign_in(
                 .map_err(|e| e.to_string())?
         } else {
             Archive {
+                preferences: preferences::Preferences {
+                    initialized: true,
+                    ..Default::default()
+                },
+                position: (None, None),
                 history: b"{}".to_vec(),
                 values: fields(&AppSettings::default(), &[]),
                 desks: vec![],
@@ -211,6 +227,8 @@ pub(super) fn sign_in(
             apply(&mut updated, &mut next.pins, &target.values)?;
             updated.desk_profiles = target.desks;
             next.pins_at = target.pins_at;
+            next.preferences = target.preferences;
+            (updated.x, updated.y) = target.position;
             saved = target.looks;
             edits = target.edits;
         } else {
@@ -256,6 +274,7 @@ pub(super) fn sign_in(
         let mut rollback = settings.clone();
         apply(&mut rollback, &mut vec![], &old.values)?;
         rollback.desk_profiles = old.desks;
+        (rollback.x, rollback.y) = old.position;
         write_local(app, &mut settings, rollback)?;
         write_atomic(&timestamps, &serde_json::to_vec(&old.edits).unwrap())?;
         store.persist(&guard)?;
@@ -306,6 +325,7 @@ pub(super) fn portable(
     state: &SyncStateFile,
     revision: i64,
     file: &Path,
+    screen: Option<preferences::Screen>,
 ) -> CloudProfilePayload {
     let mut settings = s.clone();
     if !looks::builtin(&json!(s)) {
@@ -333,7 +353,22 @@ pub(super) fn portable(
         .ok()
         .and_then(|v| serde_json::from_slice(&v).ok())
         .unwrap_or_default();
-    let values = fields(&settings, &state.pins);
+    let mut values = fields(&settings, &state.pins);
+    values.extend(
+        state
+            .preferences
+            .values
+            .iter()
+            .filter(|(k, v)| preferences::allowed(k, v))
+            .map(|(k, v)| (k.clone(), v.clone())),
+    );
+    if let Some(screen) = screen {
+        screen.capture(s, &state.preferences, &mut values);
+    }
+    if s.x.is_none() && stamps.contains_key("windowAnchor") {
+        // A deliberate reset after dragging is distinct from a new installation.
+        values.insert("windowAnchor".into(), json!([10000, 10000]));
+    }
     for (k, v) in &values {
         if base.get(k) != Some(v) {
             if k == "pins" && state.pins_at > 0 {
@@ -342,8 +377,11 @@ pub(super) fn portable(
             }
             clocks.insert(
                 k.clone(),
-                stamps
+                state
+                    .preferences
+                    .modified
                     .get(k)
+                    .or_else(|| stamps.get(k))
                     .copied()
                     .unwrap_or_else(|| chrono::Utc::now().timestamp_millis()),
             );
@@ -360,7 +398,9 @@ pub(super) fn portable(
             .collect(),
         extra: values
             .into_iter()
-            .filter(|(k, _)| EXTRA.contains(&k.as_str()) || k == "pins")
+            .filter(|(k, v)| {
+                EXTRA.contains(&k.as_str()) || k == "pins" || preferences::allowed(k, v)
+            })
             .collect(),
         looks: looks::library(file)
             .unwrap_or_default()
@@ -377,8 +417,11 @@ pub(crate) fn note_changes(path: &Path, before: &AppSettings, after: &AppSetting
         .ok()
         .and_then(|v| serde_json::from_slice(&v).ok())
         .unwrap_or_default();
+    if (before.x, before.y) != (after.x, after.y) {
+        stamps.insert("windowAnchor".into(), chrono::Utc::now().timestamp_millis());
+    }
     let old = fields(before, &[]);
-    let mut changed = false;
+    let mut changed = (before.x, before.y) != (after.x, after.y);
     for (k, v) in fields(after, &[]) {
         if old.get(&k) != Some(&v) {
             stamps.insert(k, chrono::Utc::now().timestamp_millis());
@@ -396,6 +439,7 @@ pub(super) fn merge_cloud(
     file: &Path,
     next: &mut SyncStateFile,
     remote: CloudProfilePayload,
+    screen: Option<preferences::Screen>,
 ) -> Result<(), String> {
     if remote.settings.is_none() {
         return Ok(());
@@ -403,10 +447,12 @@ pub(super) fn merge_cloud(
     let mut settings = state.settings.lock().map_err(|e| e.to_string())?;
     let library = looks::lock(app);
     let _library = library.0.lock().map_err(|e| e.to_string())?;
-    let local = portable(&settings, next, 0, file);
+    let local = portable(&settings, next, 0, file, screen);
     let baseline = next.baseline.as_ref().map(unpack).unwrap_or_default();
     let defaults = fields(&AppSettings::default(), &[]);
-    let current = fields(&settings, &next.pins);
+    let mut current = fields(&settings, &next.pins);
+    current.extend(local.extra.clone());
+
     let first = next.baseline.is_none();
     let existing =
         LOOK.iter().any(|k| current[*k] != defaults[*k]) || !settings.desk_profiles.is_empty();
@@ -428,13 +474,18 @@ pub(super) fn merge_cloud(
         if look && (!remote_builtin || !looks::builtin(&json!(*settings)) || (first && existing)) {
             continue;
         }
-        if first && (current.get(&k) != defaults.get(&k) || edited.contains_key(&k)) {
+        let pref = preferences::allowed(&k, &v);
+        if (first || !baseline.contains_key(&k))
+            && (edited.contains_key(&k)
+                || next.preferences.modified.contains_key(&k)
+                || ((!pref || k == "windowAnchor") && current.get(&k) != defaults.get(&k)))
+        {
             continue;
         }
         if !first && baseline.get(&k) == Some(&v) {
             continue;
         }
-        if !first && current.get(&k) != baseline.get(&k) {
+        if !first && baseline.contains_key(&k) && current.get(&k) != baseline.get(&k) {
             if local.clocks.get(&k).copied().unwrap_or(0)
                 > remote.clocks.get(&k).copied().unwrap_or(remote.updated_at)
             {
@@ -446,11 +497,14 @@ pub(super) fn merge_cloud(
             next.pending_outfit = Some(remote.clone());
             continue;
         }
-        undo.insert(k.clone(), current[&k].clone());
+        if !preferences::system(&k) {
+            undo.insert(k.clone(), current.get(&k).cloned().unwrap_or_default());
+        }
         accepted.insert(k, v);
     }
     let mut merged = settings.clone();
     apply(&mut merged, &mut next.pins, &accepted)?;
+    restore_preferences(screen, &mut merged, &mut next.preferences, &accepted);
     merged.desk_profiles = combine(
         &settings.desk_profiles,
         &remote
@@ -476,6 +530,32 @@ pub(super) fn merge_cloud(
     Ok(())
 }
 
+fn restore_preferences(
+    screen: Option<preferences::Screen>,
+    s: &mut AppSettings,
+    prefs: &mut preferences::Preferences,
+    changes: &BTreeMap<String, Value>,
+) {
+    prefs.apply(changes);
+    if changes.contains_key("windowAnchor")
+        || changes.contains_key("scale")
+        || changes.contains_key("keyboardLayout")
+    {
+        if let Some(screen) = screen {
+            if !changes.contains_key("scale")
+                && prefs.fitted.is_some_and(|(_, _, actual)| actual == s.scale)
+            {
+                s.scale = prefs.requested_scale.unwrap_or(s.scale);
+            }
+            let reset = json!([10000, 10000]);
+            let anchor = changes
+                .get("windowAnchor")
+                .map(|v| if v.is_null() { &reset } else { v });
+            screen.fit(s, prefs, anchor);
+        }
+    }
+}
+
 #[tauri::command]
 pub fn resolve_cloud_change(
     app: AppHandle,
@@ -484,6 +564,7 @@ pub fn resolve_cloud_change(
     action: String,
 ) -> Result<SyncStateFile, String> {
     ensure_trusted_window(&window)?;
+    let screen = preferences::screen(&app);
     let mut guard = store.state.lock().map_err(|e| e.to_string())?;
     if guard.passport.is_none() {
         return Err("Signed out".into());
@@ -495,6 +576,7 @@ pub fn resolve_cloud_change(
     if action == "undo" {
         let old = next.undo.take().ok_or("No change")?;
         apply(&mut updated, &mut next.pins, &old)?;
+        restore_preferences(screen, &mut updated, &mut next.preferences, &old);
     } else if let Some(p) = next.pending_outfit.take() {
         if action == "wear" {
             let mut v = unpack(&p);
@@ -506,4 +588,83 @@ pub fn resolve_cloud_change(
     store.persist(&next)?;
     *guard = next.clone();
     Ok(next)
+}
+
+#[cfg(test)]
+mod preference_tests {
+    use super::*;
+
+    #[test]
+    fn cloud_system_intents_never_mutate_the_local_adapter_or_permissions() {
+        let source = AppSettings {
+            x: Some(450),
+            y: Some(-360),
+            display_id: Some("private".into()),
+            global_input_enabled: true,
+            privacy_password_guard: false,
+            keyboard_volume: 0.35,
+            ..Default::default()
+        };
+        let mut state = SyncStateFile::default();
+        let mut extras = BTreeMap::new();
+        for key in [
+            "autostart",
+            "clickThrough",
+            "cursorEnabled",
+            "musicHeadphones",
+            "audioBeat",
+        ] {
+            extras.insert(key.to_string(), json!(true));
+        }
+        extras.insert("cursorRestoreOnQuit".into(), json!(false));
+        extras.insert("albumNotice".into(), json!(false));
+        state.preferences.update(extras, false).unwrap();
+        let file = std::env::temp_dir()
+            .join(generate_device_id())
+            .join("sync.json");
+        let outgoing = portable(&source, &state, 0, &file, None);
+        let mut target = AppSettings {
+            global_input_enabled: false,
+            privacy_password_guard: true,
+            ..Default::default()
+        };
+        let incoming = unpack(&outgoing);
+        for key in [
+            "x",
+            "y",
+            "displayId",
+            "globalInputEnabled",
+            "privacyPasswordGuard",
+            "telemetryEnabled",
+            "accessToken",
+            "skinDirectory",
+        ] {
+            assert!(!incoming.contains_key(key));
+        }
+        let mut prefs = preferences::Preferences::default();
+        apply(&mut target, &mut vec![], &incoming).unwrap();
+        restore_preferences(None, &mut target, &mut prefs, &incoming);
+        assert_eq!(target.keyboard_volume, 0.35);
+        assert!(!target.global_input_enabled && target.privacy_password_guard);
+        assert!(
+            !target.click_through
+                && !target.music_headphones
+                && !target.audio_beat
+                && !target.cursor_enabled
+        );
+        assert!(target.cursor_restore_on_quit);
+        assert_eq!(prefs.values["autostart"], true);
+        assert_eq!(prefs.values["albumNotice"], false);
+        // A rejected request must survive a restart and the next upload unchanged.
+        let stored = SyncStateFile {
+            preferences: prefs,
+            baseline: Some(outgoing),
+            ..Default::default()
+        };
+        let reopened = serde_json::from_value(serde_json::to_value(stored).unwrap()).unwrap();
+        let again = portable(&target, &reopened, 0, &file, None);
+        assert_eq!(again.extra["cursorEnabled"], true);
+        assert_eq!(again.extra["cursorRestoreOnQuit"], false);
+        assert_eq!(again.extra["autostart"], true);
+    }
 }
