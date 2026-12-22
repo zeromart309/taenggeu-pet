@@ -1,3 +1,5 @@
+import { monitorPet, windowsRendering } from '../windowsRendering';
+import type { Policy } from '../renderPolicy';
 import { HatchShell } from './HatchShell';
 import { FrameClock } from './FrameClock';
 import { FocusBase } from './FocusBase';
@@ -21,6 +23,8 @@ import type {
   SoundProfileId,
 } from '../../state/types';
 import type { InteractiveHitResult, TaenggeuStage } from '../stage';
+import { createEyePivots } from './eyePivots';
+import { eyePose } from './eyePose';
 import { PetStateMachine, type AudioBeat, type FocusMotion, type MusicMode, type PetStateSnapshot, type Zone } from '../../state/petStateMachine';
 import { BUILTIN_PARTS } from '../../workshop/catalog';
 import { HEADPHONE_CHANNELS, HEADPHONE_PART_ID, headphonePart } from '../../workshop/headphonePalette';
@@ -32,7 +36,12 @@ export class TaenggeuScene implements TaenggeuStage {
   private readonly container: HTMLElement;
   private readonly scene = new THREE.Scene();
   private readonly camera: THREE.PerspectiveCamera;
-  private readonly renderer: THREE.WebGLRenderer;
+  private policy?: Policy;
+  private monitor?: ReturnType<typeof monitorPet>;
+  private antialias = true;
+  private shadowDue = 0;
+  private readonly shadowFloor: THREE.Mesh;
+  private renderer: THREE.WebGLRenderer;
   private readonly controls: OrbitControls | null = null;
   private readonly resizeObserver: ResizeObserver | null = null;
   private readonly isOrbitStage: boolean;
@@ -77,7 +86,7 @@ export class TaenggeuScene implements TaenggeuStage {
   private extraEyewear: THREE.Object3D | null = null;
   private extraShell: THREE.Object3D | null = null;
 
-  private readonly clock = new FrameClock(() => this.latestSettings?.fpsCap ?? 60,
+  private readonly clock = new FrameClock(() => this.frameCap(),
     (now, elapsed) => this.drawFrame(now, elapsed));
   private readonly wakeControls = () => this.clock.wake();
   private phase = 0;
@@ -108,20 +117,7 @@ export class TaenggeuScene implements TaenggeuStage {
     const h = Math.max(container.clientHeight, 1);
     this.camera = new THREE.PerspectiveCamera(32, w / h, 0.1, 40);
 
-    this.renderer = new THREE.WebGLRenderer({
-      canvas: opts.canvas,
-      antialias: true,
-      alpha: true,
-      powerPreference: 'low-power',
-    });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    this.renderer.setSize(w, h, false);
-    this.particles.preload(this.renderer);
-    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.toneMapping = THREE.NeutralToneMapping;
-    this.renderer.toneMappingExposure = 1.15;
-    this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer = this.makeRenderer(true, w, h, opts.canvas);
     if (!opts.canvas) {
       container.appendChild(this.renderer.domElement);
     }
@@ -162,6 +158,7 @@ export class TaenggeuScene implements TaenggeuStage {
       new THREE.ShadowMaterial({ opacity: 0.18 }),
     );
     floor.rotation.x = -Math.PI / 2;
+    this.shadowFloor = floor;
     floor.receiveShadow = true;
     this.scene.add(floor);
 
@@ -169,12 +166,90 @@ export class TaenggeuScene implements TaenggeuStage {
     this.scene.add(this.characterSlot);
     this.desk.add(this.keyboard.group);
     this.scene.add(this.desk, this.particles.group);
+    this.bindCanvas();
+    if (windowsRendering && container.id === 'pet-stage-host') {
+      this.monitor = monitorPet(() => this.renderer.getContext(), policy => this.configure(policy),
+        () => ({ cap: this.frameCap(), saving: !!this.lastSnapshot?.powerSaveActive }));
+    }
+    this.clock.start();
+  }
+
+  private frameCap() {
+    return Math.min(this.latestSettings?.fpsCap ?? 60, this.policy?.active ?? 60);
+  }
+
+  private makeRenderer(antialias: boolean, w: number, h: number, canvas?: HTMLCanvasElement) {
+    const renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias,
+      alpha: true,
+      powerPreference: 'low-power',
+    });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(w, h, false);
+    this.particles.preload(renderer);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.NeutralToneMapping;
+    renderer.toneMappingExposure = 1.15;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    return renderer;
+  }
+
+  private bindCanvas() {
     this.renderer.domElement.addEventListener('pointermove', this.onLocalPointer);
     this.renderer.domElement.addEventListener('pointerleave', this.resetPointer);
     this.renderer.domElement.addEventListener('pointerdown', this.onLocalMouseDown);
     this.renderer.domElement.addEventListener('wheel', this.onLocalWheel, { passive: true });
 
-    this.clock.start();
+    this.renderer.domElement.addEventListener('webglcontextrestored', this.restored);
+  }
+
+  private readonly restored = () => this.monitor?.refresh();
+
+  private configure(policy: Policy) {
+    // MSAA is immutable once WebGL owns the canvas. Preserve the scene, camera,
+    // animations and DOM styling across a replacement of the drawing surface.
+    if (this.antialias !== policy.aa) {
+      const old = this.renderer;
+      const size = old.getSize(this.viewport);
+      try {
+        this.renderer = this.makeRenderer(policy.aa, size.x, size.y);
+        this.antialias = policy.aa;
+      } catch {
+        // Keep the live context if the driver refuses a second one.
+        this.renderer = old;
+      }
+      if (old !== this.renderer) {
+        const canvas = this.renderer.domElement;
+        canvas.className = old.domElement.className;
+        canvas.classList.remove('dragging');
+        canvas.style.cssText = old.domElement.style.cssText;
+        this.controls?.disconnect();
+        old.domElement.replaceWith(canvas);
+        this.controls?.connect(canvas);
+        this.bindCanvas();
+        this.scene.traverse(node => {
+          if (node instanceof THREE.DirectionalLight) {
+            node.shadow.map?.dispose();
+            node.shadow.map = null;
+          }
+        });
+        old.dispose();
+        old.forceContextLoss();
+      }
+    }
+    this.policy = policy;
+    const ratio = Math.min(window.devicePixelRatio || 1, policy.dpr);
+    if (this.renderer.getPixelRatio() !== ratio) this.renderer.setPixelRatio(ratio);
+    const shadows = this.renderer.shadowMap;
+    this.shadowFloor.visible = shadows.enabled = policy.shadows !== 'off';
+    shadows.autoUpdate = policy.shadows === 'live';
+    shadows.needsUpdate = true;
+    this.shadowDue = 0;
+    if (this.particles.limit !== policy.particles) this.particles.clear();
+    this.particles.limit = policy.particles;
+    this.clock.wake(true);
   }
 
   private strokingEnabled = false;
@@ -587,6 +662,7 @@ export class TaenggeuScene implements TaenggeuStage {
   }
 
   public triggerMouseMove(nx: number, ny: number): void {
+    if (this.policy?.mouse === false && !this.windowDragging) return;
     const now = performance.now();
     const previous = this.globalPointer;
     if (!previous) this.stateMachine.resetPointerTracking();
@@ -920,16 +996,12 @@ export class TaenggeuScene implements TaenggeuStage {
       yawn.visible = false;
       this.expressions[3].add(yawn);
     }
-    this.eyePivots = [];
     this.cheeks = [];
     this.standFeet = [];
     this.sitFeet = [];
     this.sitDrop = typeof root.userData.sitDrop === 'number' ? root.userData.sitDrop : 0.084;
-    root.updateMatrixWorld(true);
+    this.eyePivots = createEyePivots(root);
     for (const side of ['Left', 'Right']) {
-      this.wrapCenteredEyePivot(this.expressions[0]?.getObjectByName(`Eye${side}`));
-      this.wrapCenteredEyePivot(this.expressions[10]?.getObjectByName(`FocusedEye${side}`));
-      this.wrapCenteredEyePivot(this.expressions[4]?.getObjectByName(`RoundEye${side}`));
       const stand = root.getObjectByName(`Foot${side}`);
       if (stand) this.standFeet.push(stand);
       const sit = root.getObjectByName(`SitFoot${side}`);
@@ -986,20 +1058,6 @@ export class TaenggeuScene implements TaenggeuStage {
     this.characterBounds.min.sub(position).divideScalar(scale.x);
     this.characterBounds.max.sub(position).divideScalar(scale.x);
     this.characterBounds.max.y += 0.08;
-  }
-
-  private wrapCenteredEyePivot(eye: THREE.Object3D | undefined): void {
-    const parent = eye?.parent;
-    if (!eye || !parent) return;
-    const center = new THREE.Box3().setFromObject(eye).getCenter(new THREE.Vector3());
-    parent.worldToLocal(center);
-    const pivot = new THREE.Group();
-    pivot.name = `${eye.name}_Pivot`;
-    pivot.position.copy(center);
-    parent.add(pivot);
-    eye.position.sub(center);
-    pivot.add(eye);
-    this.eyePivots.push({ pivot, baseY: center.y });
   }
 
   private mountAtAnchor(anchor: THREE.Object3D, part: THREE.Object3D): void {
@@ -1215,7 +1273,7 @@ export class TaenggeuScene implements TaenggeuStage {
   }
 
   private drawFrame(now: number, elapsed: number): number {
-    const cap = this.latestSettings?.fpsCap ?? 60;
+    const cap = this.frameCap();
     // Keep real time for inactivity and audio expiry, limit only visual phase jumps.
     const musicDt = Math.min(elapsed, Math.max(.05, 1 / cap));
     const snap = this.stateMachine.step(elapsed, this.stateMachine.musicPlaying, musicDt);
@@ -1226,13 +1284,9 @@ export class TaenggeuScene implements TaenggeuStage {
     const isSleep = snap.state === 'sleep';
     const listening = this.stateMachine.musicPlaying && !isPrivacy;
     const petting = snap.state === 'petting';
-    const hotTyping = snap.state === 'typing' && snap.typingHeat > .6;
     const posture = this.posture === 'auto' ? snap.recommendedPosture : this.posture;
     const sitGoal = posture === 'sitting' ? 1 : 0;
-    const expression = isPrivacy ? 'closed'
-      : this.forcedExpression !== 'auto' ? this.forcedExpression
-      : isSleep ? 'closed'
-      : snap.moodOverride ?? snap.musicExpression ?? (snap.blinking ? 'closed' : petting || hotTyping ? 'cozy' : 'idle');
+    const { expression, squish: blinkSquish } = eyePose(snap, this.forcedExpression, this.antialias);
     this.lastExpression = expression;
     const blushGoal = { idle: 0, closed: 0, happy: .76, cozy: .64, surprised: .08, shy: .82, grumpy: .07, heart: .85, 'broken-heart': .16, sad: .13, focused: .62, thirsty: .98, gulp: .75 }[expression];
     const interacting =
@@ -1298,8 +1352,7 @@ export class TaenggeuScene implements TaenggeuStage {
       this.bodyLookX = THREE.MathUtils.damp(this.bodyLookX, snap.gazeTargetX, 6.8, dt);
       this.bodyLookY = THREE.MathUtils.damp(this.bodyLookY, snap.gazeTargetY, 6.8, dt);
 
-      const blinkSquish = expression === 'focused' ? snap.blinkClose * .86 : expression === 'idle' ? Math.max(snap.blinkClose * .84, snap.dozeClose * .36) : 0;
-      const eyeScaleY = Math.max(0.12, 1 - blinkSquish);
+      const eyeScaleY = 1 - blinkSquish;
       const eyeScaleX = 1 + blinkSquish * .10;
       for (const { pivot, baseY } of this.eyePivots) {
         pivot.rotation.y = this.eyeLookX * .12;
@@ -1343,7 +1396,7 @@ export class TaenggeuScene implements TaenggeuStage {
     }
 
     this.crownAnchor?.getWorldPosition(this.crown);
-    this.particles.step(dt, snap, this.crown, !!this.hatch);
+    if (this.particles.limit) this.particles.step(dt, snap, this.crown, !!this.hatch);
     this.stepOrbit(dt);
     this.controls?.update(dt);
     if (this.focusHud && this.activeModelRoot && !isPrivacy) {
@@ -1363,7 +1416,12 @@ export class TaenggeuScene implements TaenggeuStage {
       const hideCrown = crown?.visible && this.shell?.wearingHat;
       if (hideCrown) crown.visible = false;
       try {
+        if (this.policy?.shadows === 'cached' && now >= this.shadowDue) {
+          this.renderer.shadowMap.needsUpdate = true;
+          this.shadowDue = now + (interacting ? (this.policy.mode === 'balanced' ? 80 : 250) : 1000);
+        }
         this.renderer.render(this.scene, this.camera);
+        this.monitor?.rendered();
         if (this.welcomePosition && (now >= this.nextProjection || interacting)) {
           this.projectWelcome();
           this.nextProjection = now + 80;
@@ -1373,6 +1431,13 @@ export class TaenggeuScene implements TaenggeuStage {
       }
     });
     if (this.focusHud) this.projectFocusFrame();
+    if (this.policy) {
+      if (snap.powerSaveActive && this.policy.mode !== 'original' && !this.hatch && this.activeModelRoot) return 0;
+      if (interacting) return cap;
+      if (snap.powerSaveActive) return 15;
+      if (isSleep || isPrivacy) return this.policy.sleep;
+      return this.particles.hasActiveParticles() ? cap : this.policy.idle;
+    }
     if (interacting) return 60;
     if (snap.powerSaveActive) return 15;
     if (isSleep || isPrivacy) return 20;
@@ -1381,6 +1446,7 @@ export class TaenggeuScene implements TaenggeuStage {
 
   public dispose(): void {
     this.disposed = true;
+    this.monitor?.dispose();
     this.clock.stop();
     this.controls?.removeEventListener('change', this.wakeControls);
     this.resizeObserver?.disconnect();
@@ -1389,6 +1455,7 @@ export class TaenggeuScene implements TaenggeuStage {
     this.keyboard.dispose();
     this.sound.dispose();
     this.controls?.dispose();
+    this.renderer.domElement.removeEventListener('webglcontextrestored', this.restored);
     this.renderer.domElement.removeEventListener('pointermove', this.onLocalPointer);
     this.renderer.domElement.removeEventListener('pointerleave', this.resetPointer);
     this.renderer.domElement.removeEventListener('pointerdown', this.onLocalMouseDown);

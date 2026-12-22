@@ -45,7 +45,7 @@ pub use self::option_held as alt_held;
 static HOOK_TX: OnceLock<mpsc::Sender<RawMsg>> = OnceLock::new();
 static GLOBAL_ENABLED: AtomicBool = AtomicBool::new(true);
 static PAUSED: AtomicBool = AtomicBool::new(false);
-static HOOK_READY: AtomicBool = AtomicBool::new(false);
+pub(super) static HOOK_READY: AtomicBool = AtomicBool::new(false);
 static INPUT_GENERATION: AtomicU64 = AtomicU64::new(0);
 static PASSWORD_PRIVACY_ACTIVE: AtomicBool = AtomicBool::new(false);
 
@@ -278,6 +278,7 @@ mod macos_impl {
             callback: CGEventTapCallBack,
             user_info: *mut c_void,
         ) -> CFMachPortRef;
+        fn CGEventTapIsEnabled(tap: CFMachPortRef) -> bool;
         fn CGEventTapEnable(tap: CFMachPortRef, enable: bool);
         fn CGEventGetLocation(event: CGEventRef) -> CGPoint;
         fn CGEventGetIntegerValueField(event: CGEventRef, field: u32) -> i64;
@@ -440,11 +441,20 @@ mod macos_impl {
             | (1 << K_CG_EVENT_OTHER_MOUSE_DOWN)
             | (1 << K_CG_EVENT_OTHER_MOUSE_UP);
 
-        loop {
+        let mut last = None;
+        let mut refresh = || {
             let status = probe_permission_status();
-            let _ = app.emit("taeng-permission-status", &status);
+            let ready = status.ready;
+            if last.as_ref() != Some(&status) {
+                let _ = app.emit("taeng-permission-status", &status);
+                last = Some(status);
+            }
+            ready
+        };
+        loop {
+            let ready = refresh();
 
-            if !GLOBAL_ENABLED.load(Ordering::Relaxed) || !status.ready {
+            if !GLOBAL_ENABLED.load(Ordering::Relaxed) || !ready {
                 std::thread::sleep(Duration::from_millis(1200));
                 continue;
             }
@@ -470,8 +480,11 @@ mod macos_impl {
                 let rl = CFRunLoopGetCurrent();
                 CFRunLoopAddSource(rl, source, kCFRunLoopCommonModes);
                 CGEventTapEnable(tap, true);
-                super::HOOK_READY.store(true, Ordering::Relaxed);
-                while GLOBAL_ENABLED.load(Ordering::Relaxed) {
+                super::HOOK_READY.store(CGEventTapIsEnabled(tap), Ordering::Relaxed);
+                while GLOBAL_ENABLED.load(Ordering::Relaxed)
+                    && refresh()
+                    && CGEventTapIsEnabled(tap)
+                {
                     CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.5, false);
                 }
                 super::HOOK_READY.store(false, Ordering::Relaxed);
@@ -606,7 +619,7 @@ mod windows_impl {
                     WM_MBUTTONUP => Some(RawMsg::MouseUp("middle")),
                     WM_XBUTTONDOWN => Some(RawMsg::OtherMouseDown),
                     WM_MOUSEWHEEL => Some(RawMsg::MouseWheel((mouse.mouseData >> 16) as i16)),
-                    WM_MOUSEMOVE => normalized_motion(mouse),
+                    WM_MOUSEMOVE if crate::render_status::needs_motion() => normalized_motion(mouse),
                     _ => None,
                 };
                 if let Some(event) = event {

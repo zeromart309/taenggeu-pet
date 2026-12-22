@@ -1,6 +1,6 @@
 import { mountAchievementFx } from './achievementFx';
 import { actionLabel, mountFocusPet } from './focusPet';
-import { actions as focusActions, type Action } from '../state/focus';
+import { actions as focusActions } from '../state/focus';
 import { copy } from './focusCopy';
 import type { AudioBeat } from '../state/petStateMachine';
 import { keepPausedSticker, parseTrack, pauseHoldMs, trackSubtitle, type Track } from '../state/music';
@@ -15,6 +15,7 @@ import { LogicalPosition } from '@tauri-apps/api/dpi';
 import type { CheckMenuItem, Menu, MenuItem } from '@tauri-apps/api/menu';
 import { bakeCursorPack, buildCursorPackSignature } from '../cursor/baker';
 import { createStage } from '../engine/createStage';
+import { mountPetResize, sizePresets } from './petResize';
 import { mountWelcome } from './welcome';
 import { CAMERA_PRESETS, MiddleOrbitGesture, normalizeCameraPreset, type CameraOrbit } from '../engine/cameraPresets';
 import { initDragDebug, logDragDebug } from './dragDebug';
@@ -23,11 +24,11 @@ import {
   applyBakedCursorPack,
   recordCursorFrontendFailure,
   getPermissionStatus,
+  getWindowsElevationStatus,
   getSettings,
   isTauriRuntime,
   openSettings,
   openWorkshop,
-  requestInputPermission,
   saveWindowPosition,
   startWindowDrag,
   subscribeRuntimeEvents,
@@ -82,15 +83,24 @@ async function bootstrap(): Promise<void> {
     }).catch(console.error);
   }
   const stageHost = document.getElementById('pet-stage-host') as HTMLDivElement;
-  const permissionPill = document.getElementById('permission-pill') as HTMLDivElement;
-  const btnGrant = document.getElementById('btn-grant-permission') as HTMLButtonElement;
-  const btnDismiss = document.getElementById('btn-dismiss-permission') as HTMLButtonElement;
+
   const statusBadge = document.getElementById('status-badge') as HTMLDivElement;
   const menu = document.getElementById('context-menu') as HTMLDivElement;
   const actionError = document.getElementById('action-error')!;
   const soundButtons = document.querySelectorAll<HTMLButtonElement>('[data-pet-sound]');
   const clickThroughButton = menu.querySelector<HTMLButtonElement>('[data-action="toggle-click-through"]')!;
   if (!isTauriRuntime) clickThroughButton.hidden = true;
+  // Browsers can promote a pointer-focused, full-window host to :focus-visible
+  // on ordinary typing. Keep the real focus target for keyboard navigation.
+  window.addEventListener('pointerdown', () => stageHost.classList.add('suppress-stage-ring'), true);
+  window.addEventListener('keydown', e => {
+    if (e.key === 'Tab' || e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
+      stageHost.classList.remove('suppress-stage-ring');
+    } else if (e.target === stageHost && (e.isComposing || e.key.length === 1)) {
+      stageHost.classList.add('suppress-stage-ring');
+    }
+  }, true);
+
   const presetGroup = document.getElementById('context-presets')!;
   for (const { presetId } of BUILTIN_PRESETS) {
     const button = document.createElement('button');
@@ -321,6 +331,8 @@ async function bootstrap(): Promise<void> {
   let privacyActive = false;
   let powerSaveActive = false;
   let forcedPreview: PetAnimationState | null = null;
+  let refreshNativeMenu = () => {};
+  let manuallyHidden = false;
   let collected = new Set<string>();
   let nativeHidden = isTauriRuntime;
   let privacyRevision = 0, powerRevision = 0;
@@ -330,7 +342,7 @@ async function bootstrap(): Promise<void> {
   const scene = await createStage(stageHost, { orbit: !isTauriRuntime, soundPreferences: true });
   scene.setPaused(hidden());
   // Keep the first native frame gated until visibility and privacy are known.
-  if (!settings.onboardingCompleted) {
+  if (!settings.onboardingShown && !settings.onboardingCompleted) {
     scene.hatch = { phase: 'whole', gift: false, start: performance.now(), reduced: matchMedia('(prefers-reduced-motion: reduce)').matches };
   }
   scene.setStrokingEnabled(true);
@@ -351,7 +363,10 @@ async function bootstrap(): Promise<void> {
       pending = true;
       try {
         const [ids, collectedIds] = await invoke<[string[], string[]]>('reward_state');
-        collected = new Set(collectedIds);
+        if (collected.size !== collectedIds.length || collectedIds.some(id => !collected.has(id))) {
+          collected = new Set(collectedIds);
+          refreshNativeMenu();
+        }
         const earned = ids.filter(id => seen && !seen.has(id));
         seen = new Set(ids);
         earned.forEach(fx.enqueue);
@@ -371,7 +386,7 @@ async function bootstrap(): Promise<void> {
   }
   const focus = mountFocusPet(stageHost, scene, () => language, quiet, muted,
     () => { if (isTauriRuntime) void invoke('complete_focus').catch(console.error); });
-  if (isTauriRuntime) await listen<Action>('taeng-focus', e => focus.command(e.payload));
+
 
   let track: Track | null = null;
   const bubble = document.createElement('div');
@@ -503,27 +518,17 @@ async function bootstrap(): Promise<void> {
     if (paused) refreshMusic();
   });
 
-  let dismissedPermission = false;
-  const updatePermissionBanner = (status: PermissionStatus) => {
-    if (isTauriRuntime && settings.globalInputEnabled && !status.ready && !dismissedPermission) {
-      permissionPill.classList.remove('hidden');
-    } else {
-      permissionPill.classList.add('hidden');
-    }
-  };
-
-  let currentPerms = await getPermissionStatus();
-  updatePermissionBanner(currentPerms);
-
-  btnGrant.addEventListener('click', () => void runAction(async () => {
-    currentPerms = await requestInputPermission('input_monitoring');
-    updatePermissionBanner(currentPerms);
-  }));
-
-  btnDismiss.addEventListener('click', () => {
-    dismissedPermission = true;
-    permissionPill.classList.add('hidden');
+  let currentPerms = await getPermissionStatus().catch((error): PermissionStatus => {
+    if (!isTauriRuntime || !navigator.userAgent.includes('Macintosh')) throw error;
+    // Missing bundle status keeps the welcome action read-only until probing succeeds.
+    return { platform: 'macos', inputMonitoring: false, accessibility: false, ready: false };
   });
+  if (currentPerms.platform === 'macos') {
+    window.addEventListener('focus', () => void runAction(async () => {
+      currentPerms = await getPermissionStatus();
+      welcome.refreshPermissions(currentPerms);
+    }));
+  }
 
   const applyPresetById = async (presetId: string) => {
     const preset = BUILTIN_PRESETS.find((p) => p.presetId === presetId) ?? BUILTIN_PRESETS[0];
@@ -532,6 +537,11 @@ async function bootstrap(): Promise<void> {
     if (revision === eventRevision) await applySettings(next);
   };
 
+  let resize: ReturnType<typeof mountPetResize> | undefined;
+  const syncResize = () => {
+    resize?.sync(translate('freeResize'), !!stageHost.querySelector('.welcome:not([hidden])'));
+    refreshNativeMenu();
+  };
   let appliedSettings = settings;
   let privacyStatus = false;
   let powerSaveStatus: PowerSavePayload | undefined;
@@ -554,9 +564,9 @@ async function bootstrap(): Promise<void> {
     void runAction(() => syncCursor(next));
     syncPresentation();
     welcome.sync();
+    syncResize();
     refreshMusic();
     if (!menu.classList.contains('hidden')) positionMenu();
-    updatePermissionBanner(currentPerms);
     if (settings !== next || appliedSettings === next) return;
     const previous = appliedSettings.customCameraOrbit;
     const presetChanged = appliedSettings.cameraPreset !== next.cameraPreset;
@@ -575,8 +585,25 @@ async function bootstrap(): Promise<void> {
     const next = await updatePreferences(patch);
     if (revision === eventRevision) await applySettings(next);
   };
+  let windowRevision = 0;
+  async function syncSettingsWindow() {
+    const revision = windowRevision;
+    const visible = await invoke<boolean>('settings_window_open');
+    if (revision === windowRevision) welcome.settingsVisibility(visible);
+  }
   const welcome = mountWelcome(stageHost, scene, () => settings, key => translate(key),
-    patch => runAction(() => applyPreferences(patch)), target => runAction(() => openSettings(target)), currentPerms.platform, clearFeedback);
+    patch => runAction(() => applyPreferences(patch)), async target => {
+      await openSettings(target);
+      // Window events can arrive after the command result on WKWebView.
+      if (isTauriRuntime) await syncSettingsWindow();
+    }, currentPerms, clearFeedback, hidden);
+  if (isTauriRuntime) {
+    await listen<boolean>('taeng-settings-open', ({ payload }) => {
+      windowRevision++;
+      welcome.settingsVisibility(payload);
+    });
+    await syncSettingsWindow();
+  }
   const togglePosture = () => applyPreferences({ posture: nextPosture(settings.posture) });
 
   function setPrivacy(active: boolean): void {
@@ -645,7 +672,7 @@ async function bootstrap(): Promise<void> {
     },
     onPermissionStatus: (perms) => {
       currentPerms = perms;
-      updatePermissionBanner(perms);
+      welcome.refreshPermissions(perms);
     },
     onInput: (input) => {
       if (hidden()) return;
@@ -745,6 +772,12 @@ async function bootstrap(): Promise<void> {
   let dragInProgress = false;
   let lastDragSample: { x: number; y: number; t: number } | null = null;
   let dragVelocity = { vx: 0, vy: 0 };
+  if (isTauriRuntime) {
+    resize = mountPetResize(() => settings, () => dragInProgress || dragPointerId !== null || middlePointer !== null, runAction);
+    syncResize();
+    const tour = stageHost.querySelector('.welcome');
+    if (tour) new MutationObserver(syncResize).observe(tour, { attributes: true, attributeFilter: ['hidden'] });
+  }
   let lastHitSignature = '';
 
   const describeDomTarget = (target: EventTarget | null): string => {
@@ -809,7 +842,7 @@ async function bootstrap(): Promise<void> {
   };
   // Capture before OrbitControls can start its default middle-button zoom.
   stageHost.addEventListener('pointerdown', (e) => {
-    if (e.button !== 1 || (e.target !== scene.getDomElement() && e.target !== stageHost)
+    if (resize?.active || e.button !== 1 || (e.target !== scene.getDomElement() && e.target !== stageHost)
       || dragInProgress || dragPointerId !== null || !menu.classList.contains('hidden')) return;
     e.preventDefault();
     e.stopPropagation();
@@ -850,9 +883,10 @@ async function bootstrap(): Promise<void> {
   window.addEventListener('blur', cancelOrbit);
 
   stageHost.addEventListener('pointerdown', (e) => {
+    if (resize?.active) return;
     const targetNode = e.target as Node | null;
     const isOverlay = Boolean(
-      targetNode && (permissionPill.contains(targetNode) || menu.contains(targetNode)),
+      targetNode && menu.contains(targetNode),
     );
     const cardDrag = welcome.cardDrag(e.target);
     const hit = cardDrag ? { hit: true, target: null, meshName: null }
@@ -1047,7 +1081,9 @@ async function bootstrap(): Promise<void> {
 
   function syncVisibility() {
     scene.setPaused(hidden());
+    welcome.tryGift();
     if (hidden()) {
+      resize?.cancel();
       finishPointerAttempt('pointer.cancel');
       middlePointer = null;
       globalMiddle = localMiddle = false;
@@ -1063,9 +1099,11 @@ async function bootstrap(): Promise<void> {
   }
   document.addEventListener('visibilitychange', syncVisibility);
   if (isTauriRuntime) {
-    type VisualState = [hidden: boolean, privacy: boolean, saving: boolean];
+    type VisualState = [hidden: boolean, privacy: boolean, saving: boolean, manual: boolean];
     let revision = 0;
-    const restore = ([paused, privacy, saving]: VisualState) => {
+    const restore = ([paused, privacy, saving, manual]: VisualState) => {
+      manuallyHidden = manual;
+      refreshNativeMenu();
       nativeHidden = paused;
       if (privacyActive !== privacy) setPrivacy(privacy);
       privacyStatus = privacy;
@@ -1112,10 +1150,10 @@ async function bootstrap(): Promise<void> {
     positionMenu();
     menuItems[0].focus({ preventScroll: true });
   };
-  const closeMenu = (restoreFocus = false) => {
+  const closeMenu = (restoreFocus = false, practiced = true) => {
     if (menu.classList.contains('hidden')) return;
     menu.classList.add('hidden');
-    welcome.menuClosed();
+    welcome.menuClosed(practiced);
     scene.setStrokingEnabled(true);
     stageHost.setAttribute('aria-expanded', 'false');
     if (restoreFocus) stageHost.focus({ preventScroll: true });
@@ -1126,7 +1164,11 @@ async function bootstrap(): Promise<void> {
     collectionKey: string;
     menu: Menu;
     clickThrough: CheckMenuItem;
+    cursor: CheckMenuItem;
+    visibility: MenuItem;
     positionLock: MenuItem;
+    free: MenuItem;
+    sizes: Array<[number, CheckMenuItem]>;
     cameras: Array<[CameraPresetId, CheckMenuItem]>;
     resources: Resource[];
   };
@@ -1153,6 +1195,8 @@ async function bootstrap(): Promise<void> {
       resources.push(resource);
       return resource;
     };
+    const systemItem = async (key: string, id: string) =>
+      track(await MenuItem.new({ text: label(key), id }));
     const item = async (key: string, action: () => Promise<void>) =>
       track(await MenuItem.new({ text: label(key), action: () => void runAction(action) }));
 
@@ -1164,7 +1208,7 @@ async function bootstrap(): Promise<void> {
         })));
       }
       const focusMenu = track(await Submenu.new({ text: copy[locale].focus, items: entries }));
-      const settingsItem = await item('openSettings', openSettings);
+      const settingsItem = await item('openSettings', welcome.visitSettings);
       const presetItems = [];
       for (const preset of BUILTIN_PRESETS) {
         if (lockedPresetPart(preset, collected, isTauriRuntime)) continue;
@@ -1175,7 +1219,7 @@ async function bootstrap(): Promise<void> {
       for (const spec of CAMERA_PRESETS) {
         cameras.push([spec.id, track(await CheckMenuItem.new({
           text: label(spec.label),
-          action: () => void runAction(() => applyPreferences({ cameraPreset: spec.id })),
+          action: () => void runAction(() => applyPreferences({ cameraPreset: spec.id })).finally(refreshNativeMenu),
         }))]);
       }
       const cameraMenu = track(await Submenu.new({
@@ -1185,45 +1229,112 @@ async function bootstrap(): Promise<void> {
       const workshop = await item('workshop', openWorkshop);
       const clickThrough = track(await CheckMenuItem.new({
         text: label('clickThrough'),
-        action: () => void runAction(toggleClickThrough),
+        action: () => void runAction(toggleClickThrough).finally(refreshNativeMenu),
       }));
       const positionLock = await item('lockPosition', () => applyPreferences({ positionLocked: !settings.positionLocked }));
-      const hide = await item('hidePet', () => invoke<void>('toggle_pet_visibility'));
-      const menu = track(await Menu.new({
-        items: [settingsItem, focusMenu, skins, cameraMenu, workshop, { item: 'Separator' }, clickThrough, positionLock, hide],
+      const visibility = await systemItem(manuallyHidden ? 'showPet' : 'hidePet', 'tray_show_hide');
+      const cursor = track(await CheckMenuItem.new({
+        text: label('cursorEnabled'),
+        enabled: currentPerms.platform === 'macos' || currentPerms.platform === 'windows',
+        action: () => void runAction(() => applyPreferences({ cursorEnabled: !settings.cursorEnabled })).finally(refreshNativeMenu),
       }));
-      return { language: locale, collectionKey, menu, clickThrough, positionLock, cameras, resources };
+      const sizes: NativeMenu['sizes'] = [];
+      for (const percent of sizePresets) {
+        sizes.push([percent, track(await CheckMenuItem.new({
+          text: percent + '%',
+          action: () => void runAction(() => resize!.preset(percent / 100)).finally(refreshNativeMenu),
+        }))]);
+      }
+      const free = await item('freeResize', async () => resize!.arm());
+      const reset = await item('resetPetSize', () => resize!.preset(1));
+      const sizeMenu = track(await Submenu.new({
+        text: label('resizePet'), items: [...sizes.map(([, entry]) => entry), free, reset],
+      }));
+      const updates = await systemItem('checkUpdates', 'tray_check_updates');
+      const restart = await systemItem('restartPet', 'tray_restart');
+      const quit = await systemItem('quitPet', 'tray_quit');
+      const elevation = [];
+      if (currentPerms.platform === 'windows') {
+        const status = await getWindowsElevationStatus();
+        if (status.supported && !status.elevated && !status.inProgress) {
+          elevation.push(await systemItem('restartAsAdministrator', 'tray_restart_as_administrator'));
+        }
+      }
+      const menu = track(await Menu.new({
+        items: [settingsItem, focusMenu, skins, cameraMenu, sizeMenu, workshop,
+          { item: 'Separator' }, clickThrough, cursor, positionLock, visibility,
+          { item: 'Separator' }, updates, restart, ...elevation, quit],
+      }));
+      return { language: locale, collectionKey, menu, clickThrough, cursor, visibility, positionLock, cameras, free, sizes, resources };
     } catch (error) {
       await releaseResources(resources);
       throw error;
     }
   };
 
+  async function syncNativeMenu() {
+    const locale = language;
+    const collectionKey = [...collected].sort().join(',');
+    const previous = nativeMenu;
+    const replace = !previous || previous.language !== locale || previous.collectionKey !== collectionKey;
+    const next = replace ? await createNativeMenu(locale, collectionKey) : previous;
+    const label = createDesktopTranslator(locale);
+    try {
+      await Promise.all([
+        next.free.setEnabled(!nativeHidden && !!resize?.available),
+        next.clickThrough.setChecked(settings.clickThrough),
+        next.cursor.setChecked(settings.cursorEnabled),
+        next.positionLock.setText(label(settings.positionLocked ? 'unlockPosition' : 'lockPosition')),
+        next.visibility.setText(label(manuallyHidden ? 'showPet' : 'hidePet')),
+        ...next.sizes.map(([percent, entry]) => entry.setChecked(percent === Math.round(settings.scale * 100))),
+        ...next.cameras.map(([id, entry]) => entry.setChecked(id === settings.cameraPreset)),
+      ]);
+      if (replace) {
+        const { TrayIcon } = await import('@tauri-apps/api/tray');
+        const tray = await TrayIcon.getById('taenggeu-tray');
+        if (!tray) throw Error('Missing tray');
+        await tray.setMenu(next.menu);
+        nativeMenu = next;
+        if (previous) await releaseResources(previous.resources);
+      }
+      return next;
+    } catch (error) {
+      if (replace) await releaseResources(next.resources);
+      throw error;
+    }
+  }
+
+  // Serialize swaps with popup lifetime so a locale/reward change cannot
+  // release a menu while the OS is tracking it.
+  if (isTauriRuntime) {
+    let queued = false;
+    refreshNativeMenu = () => {
+      if (queued) return;
+      queued = true;
+      nativePopup = nativePopup.then(async () => {
+        queued = false;
+        await syncNativeMenu();
+      }).catch(console.error);
+    };
+    refreshNativeMenu();
+  }
+
   const openContextMenu = (x: number, y: number) => {
+    if (resize?.active) return;
     if (!isTauriRuntime) {
       showMenu(x, y);
       return;
     }
     scene.setStrokingEnabled(false);
     const request = ++nativePopupRequest;
+    let displayed = false;
     nativePopup = nativePopup.then(async () => {
-      const locale = language;
-      const collectionKey = [...collected].sort().join(',');
       if (request !== nativePopupRequest) return;
-      if (nativeMenu?.language !== locale || nativeMenu.collectionKey !== collectionKey) {
-        if (nativeMenu) await releaseResources(nativeMenu.resources);
-        nativeMenu = undefined;
-        nativeMenu = await createNativeMenu(locale, collectionKey);
-      }
-      await nativeMenu.clickThrough.setChecked(settings.clickThrough);
-      await nativeMenu.positionLock.setText(translate(settings.positionLocked ? 'unlockPosition' : 'lockPosition'));
-      await Promise.all(nativeMenu.cameras.map(([id, entry]) => entry.setChecked(id === settings.cameraPreset)));
+      const shared = await syncNativeMenu();
       if (request !== nativePopupRequest) return;
-      if (locale !== language) {
-        openContextMenu(x, y);
-        return;
-      }
-      await nativeMenu.menu.popup(new LogicalPosition(x, y));
+      if (shared.language !== language) return openContextMenu(x, y);
+      await shared.menu.popup(new LogicalPosition(x, y));
+      displayed = true;
     }).catch((error) => {
       if (request === nativePopupRequest) {
         console.error(error);
@@ -1233,7 +1344,7 @@ async function bootstrap(): Promise<void> {
     }).finally(() => {
       if (request === nativePopupRequest) {
         scene.setStrokingEnabled(true);
-        welcome.menuClosed();
+        welcome.menuClosed(displayed);
       }
     });
   };
@@ -1241,13 +1352,14 @@ async function bootstrap(): Promise<void> {
   window.addEventListener('languagechange', () => {
     syncPresentation();
     welcome.sync();
+    syncResize();
     refreshMusic();
     if (!menu.classList.contains('hidden')) positionMenu();
   });
 
   window.addEventListener('contextmenu', (e) => {
     // OrbitControls suppresses the browser's default menu on the preview canvas.
-    if ((e.defaultPrevented && e.target !== scene.getDomElement()) || permissionPill.contains(e.target as Node)) return;
+    if (e.defaultPrevented && e.target !== scene.getDomElement()) return;
     e.preventDefault();
     welcome.menu(scene.hitTestInteractive(e.clientX, e.clientY).target === 'character',
       anchor => openContextMenu(anchor ?? e.clientX, e.clientY));
@@ -1262,7 +1374,7 @@ async function bootstrap(): Promise<void> {
   window.addEventListener('pointerdown', (e) => {
     if (!menu.contains(e.target as Node)) closeMenu();
   });
-  window.addEventListener('blur', () => closeMenu(true));
+  window.addEventListener('blur', () => closeMenu(false, false));
   window.addEventListener('keydown', (e) => {
     if (menu.classList.contains('hidden')) return;
     if (e.key === 'Escape' || e.key === 'Tab') {
@@ -1299,7 +1411,7 @@ async function bootstrap(): Promise<void> {
   }
 
   const actions: Record<string, () => Promise<void>> = {
-    'open-settings': openSettings,
+    'open-settings': welcome.visitSettings,
     'open-workshop': openWorkshop,
     'toggle-posture': togglePosture,
     'toggle-click-through': toggleClickThrough,
@@ -1312,8 +1424,8 @@ async function bootstrap(): Promise<void> {
         : actions[button.dataset.action ?? ''];
     if (!action) continue;
     button.addEventListener('click', () => {
-      closeMenu(true);
       void runAction(action);
+      closeMenu(true);
     });
   }
 

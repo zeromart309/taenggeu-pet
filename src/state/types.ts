@@ -66,6 +66,7 @@ export interface AppSettings {
   displayId: string | null;
   scale: number;
   onboardingCompleted: boolean;
+  onboardingShown: boolean;
   petScale: number;
   theme: ThemePreference;
   language: LanguagePreference;
@@ -131,6 +132,10 @@ export interface BakedCursorPack {
 }
 
 export interface PermissionStatus {
+  bundled?: boolean;
+  askedInput?: boolean;
+  askedAx?: boolean;
+  hookActive?: boolean;
   inputMonitoring: boolean;
   accessibility: boolean;
   ready: boolean;

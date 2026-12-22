@@ -27,6 +27,7 @@ export function defaultSettings(): AppSettings {
     displayId: null,
     scale: 1.0,
     onboardingCompleted: false,
+    onboardingShown: false,
     petScale: 1.0,
     theme: 'system',
     language: 'system',
@@ -151,6 +152,7 @@ function loadBrowserSettings(): AppSettings {
     delete stored.renderMode; // Legacy renderer selection.
     const parsed = { ...defaultSettings(), ...stored };
     const legacySound = localStorage.getItem(SOUND_KEY);
+    parsed.onboardingShown = stored.onboardingShown ?? (raw !== null || legacySound !== null);
     parsed.onboardingCompleted = stored.onboardingCompleted ?? (raw !== null || legacySound !== null);
     if (legacySound !== null) parsed.soundEnabled = legacySound === 'true';
     parsed.bodyVariant = 'regular';
@@ -238,7 +240,7 @@ export async function updateAppearance(params: {
 }
 
 export type PreferencesPatch = Partial<Pick<AppSettings,
-  | 'onboardingCompleted' | 'petScale' | 'scale' | 'keyboardScale' | 'mouseScale' | 'mouseGap' | 'opacity'
+  | 'onboardingShown' | 'onboardingCompleted' | 'petScale' | 'scale' | 'keyboardScale' | 'mouseScale' | 'mouseGap' | 'opacity'
   | 'showMouseClickHints' | 'showMouseWheelHints' | 'showKeyBubbles' | 'keyboardHorizontal' | 'positionLocked'
   | 'customCameraOrbit' | 'cameraPreset' | 'keyboardLayout' | 'posture' | 'fpsCap'
   | 'keyboardVolume' | 'interactionVolume' | 'soundProfile'
@@ -262,7 +264,7 @@ export async function updatePreferences(patch: PreferencesPatch): Promise<AppSet
 
 export const settingsDestination = 'taenggeu.settingsDestination';
 
-export type SettingsDestination = 'music' | 'appearance' | 'focus';
+export type SettingsDestination = 'music' | 'appearance' | 'focus' | 'usage';
 
 export async function openSettings(target?: SettingsDestination): Promise<void> {
   if (isTauriRuntime) {
@@ -271,7 +273,17 @@ export async function openSettings(target?: SettingsDestination): Promise<void> 
     await invoke('open_settings');
     return;
   }
-  window.open('/settings.html' + (target ? '#' + target : ''), '_blank', 'noopener');
+  const preview = window.open('about:blank', '_blank');
+  if (!preview) throw new Error('Settings popup blocked');
+  preview.opener = null;
+  preview.location.replace('/settings.html' + (target ? '#' + target : ''));
+  await new Promise<void>(resolve => {
+    const poll = window.setInterval(() => {
+      if (!preview.closed) return;
+      clearInterval(poll);
+      resolve();
+    }, 250);
+  });
 }
 
 export function applyBuiltinPreset(preset: BuiltinPreset): Promise<AppSettings> {

@@ -219,3 +219,7 @@ v0.2.0 起用 `--notes-zh-file` 和 `--notes-en-file` 提供中英文更新日�
 - 在干净的 Windows x64 普通账户下只下载 EXE，验证直接启动、更新、失败回滚和数据保留，记录 Windows 安全提示。
 
 发布失败时可在 Pages 回滚到前一部署，并保留其清单所引用的安装包。
+
+## 受限内测
+
+使用 `X.Y.Z-beta.N` 版本和双语说明。仅将收件人的 RSA 公钥证书 PEM 存入 Actions 变量 `TAENGGEU_BETA_CERT`，私钥留在收件人本机。手动运行 release.yml，使用分支、release_candidate=true 和对应 release_tag，不推 tag。两平台签名后分别加密上传，跳过公开的合并清单作业。下载各平台 .tar.enc 后用 `openssl smime -decrypt -binary -inform DER -in FILE -inkey KEY -out FILE.tar` 解密，解包至同一空目录，设置 TAENGGEU_UPDATER_PUBLIC_KEY 后执行 `node scripts/verify-release-artifacts.mjs --version X.Y.Z-beta.N --dir DIR` 并核对 SHA-256。只向授权收件人提供解密后附件，禁止进入正式发布脚本。

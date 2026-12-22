@@ -232,3 +232,14 @@ pub fn register_display_change_observer(app: &AppHandle) {
     }
     std::mem::forget(observer);
 }
+
+// Use one AppKit coordinate space even when adjacent screens have different backing scales.
+pub fn resize_bounds(window: &WebviewWindow) -> Option<[f64; 4]> {
+    with_native_window(window, |_, native| {
+        let area = native.screen()?.visibleFrame();
+        let frame = native.frame();
+        let left = area.origin.x - frame.origin.x;
+        let bottom = frame.origin.y + frame.size.height - area.origin.y;
+        Some([left, bottom - area.size.height, left + area.size.width, bottom])
+    })?
+}

@@ -2,12 +2,14 @@ mod achievements;
 mod config;
 mod cursor;
 mod drag_debug;
+mod render_status;
 mod guards;
 mod input;
 mod locale;
 #[cfg(target_os = "macos")]
 mod macos_menu;
 mod pet_drag;
+mod pet_size;
 mod platform;
 mod profiles;
 mod sync;
@@ -50,6 +52,47 @@ pub struct AppState {
 }
 
 #[tauri::command]
+fn finish_pet(window: tauri::WebviewWindow, restart: bool) -> Result<(), String> {
+    if window.label() != "main" {
+        return Err("Main window only".into());
+    }
+    finish_app(window.app_handle(), restart)
+}
+
+fn finish_app(app: &AppHandle, restart: bool) -> Result<(), String> {
+    // Settings are committed synchronously by their writers. Flush pending usage
+    // without overwriting a freshly restored backup or a concurrent settings patch.
+    app.state::<usage::Usage>().flush()?;
+    static CLOSING: AtomicBool = AtomicBool::new(false);
+    if CLOSING.swap(true, Ordering::AcqRel) {
+        return Ok(());
+    }
+    if restart {
+        #[cfg(windows)]
+        {
+            // Tauri replays argv, including one-shot elevation handoff tokens.
+            // Start this exact portable executable with a clean command line.
+            let result = std::env::current_exe().and_then(|exe| {
+                std::process::Command::new(exe)
+                    .arg(windows_instance::RESTART_FLAG)
+                    .spawn()
+            });
+            if let Err(error) = result {
+                CLOSING.store(false, Ordering::Release);
+                return Err(error.to_string());
+            }
+        }
+        #[cfg(not(windows))]
+        {
+            app.request_restart();
+            return Ok(());
+        }
+    }
+    app.exit(0);
+    Ok(())
+}
+
+#[tauri::command]
 fn reminders_muted(state: State<'_, AppState>) -> bool {
     state.paused.load(Ordering::SeqCst)
         || state.fullscreen_hidden.load(Ordering::SeqCst)
@@ -77,7 +120,6 @@ fn sync_native_language(app: &AppHandle) {
 
 fn emit_settings(app: &AppHandle, settings: &AppSettings) {
     let _ = app.emit("taeng-settings", settings);
-    tray::sync_tray_checks(app);
 }
 
 #[tauri::command]
@@ -347,7 +389,7 @@ fn get_permission_status() -> PermissionStatus {
 }
 
 #[tauri::command]
-fn request_input_permission(target: String) -> PermissionStatus {
+fn request_input_permission(target: String) -> Result<PermissionStatus, String> {
     input::permission::request_or_open_settings(&target)
 }
 
@@ -539,11 +581,12 @@ impl AppState {
 }
 
 #[tauri::command]
-fn visual_state(state: State<'_, AppState>) -> (bool, bool, bool) {
+fn visual_state(state: State<'_, AppState>) -> (bool, bool, bool, bool) {
     (
         state.visuals_hidden(),
         input::input_hook::password_privacy_active(),
         state.power_save.load(Ordering::SeqCst),
+        state.paused.load(Ordering::SeqCst),
     )
 }
 
@@ -589,7 +632,6 @@ fn toggle_pet_visibility(app: AppHandle) -> Result<(), String> {
             publish_visibility(&handle);
             input::input_hook::set_paused(manual_hidden);
             cursor::set_paused(&handle, manual_hidden);
-            tray::sync_tray_checks(&handle);
         }
     })
     .map_err(|error| error.to_string())
@@ -673,6 +715,11 @@ pub(crate) fn open_settings_for_update(app: &AppHandle) -> Result<(), String> {
     app.emit_to("settings", "taeng-tray-update", ()).map_err(|error| error.to_string())
 }
 
+#[tauri::command]
+fn settings_window_open(app: AppHandle) -> bool {
+    app.get_webview_window("settings").is_some()
+}
+
 // Call from outside the event loop because WebView2 window creation can block it.
 pub(crate) fn open_settings_window(app: &AppHandle) -> Result<(), String> {
     let state = app.state::<AppState>();
@@ -702,6 +749,13 @@ pub(crate) fn open_settings_window(app: &AppHandle) -> Result<(), String> {
             .resizable(true)
             .build()
             .map_err(|e| format!("open settings window: {e}"))?;
+    let handle = app.clone();
+    window.on_window_event(move |event| {
+        if matches!(event, tauri::WindowEvent::Destroyed) {
+            let _ = handle.emit_to("main", "taeng-settings-open", false);
+        }
+    });
+    let _ = app.emit_to("main", "taeng-settings-open", true);
     let _ = window.set_title(DesktopLabels::for_locale(current_locale(app)).settings_title);
     Ok(())
 }
@@ -846,11 +900,15 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             reminders_muted,
+            pet_size::size_pet,
+            finish_pet,
             visual_state,
             get_settings,
             profiles::manage_desk_profile,
             settings_recovered,
             usage::get_usage,
+            usage::welcome_usage,
+            settings_window_open,
             usage::reward_state,
             usage::complete_focus,
             usage::record_pet_interaction,
@@ -894,6 +952,8 @@ pub fn run() {
             set_click_through,
             set_global_input_enabled,
             get_permission_status,
+            render_status::render_environment,
+            render_status::set_mouse_wake,
             request_input_permission,
             open_workshop,
             open_settings,

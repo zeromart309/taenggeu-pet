@@ -26,6 +26,12 @@
             </svg>
             <span data-i18n="myTaenggeu">我的</span>
           </button>
+          <button id="tab-usage" type="button" role="tab" aria-controls="panel-usage" aria-selected="false" tabindex="-1">
+            <svg class="tab-icon" viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+              <path d="M3 17h14M5 13V9M10 13V3M15 13V6" />
+            </svg>
+            <span data-i18n="usageTitle">使用统计</span>
+          </button>
           <button id="tab-appearance" type="button" role="tab" aria-controls="panel-appearance" aria-selected="false" tabindex="-1">
             <svg class="tab-icon" viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M10 2.5A7.5 7.5 0 1 0 10 17.5C11.1 17.5 11.8 16.7 11.8 15.8C11.8 15.3 11.6 14.9 11.3 14.6C11 14.3 10.9 13.9 11.2 13.5C11.5 13 12 12.8 12.7 12.8H14.2A3.3 3.3 0 0 0 17.5 9.5C17.5 5.4 14.2 2.5 10 2.5Z" />
@@ -230,6 +236,57 @@
             </dialog>
           </section>
         </div>
+        <div id="panel-usage" class="settings-grid" role="tabpanel" aria-labelledby="tab-usage" tabindex="0" hidden>
+          <section id="usage-section" class="settings-section" aria-labelledby="section-usage" hidden>
+            <h2 id="section-usage" data-i18n="usageTitle">使用统计</h2>
+            <div class="settings-panel">
+              <label class="settings-row settings-toggle">
+                <span>
+                  <span id="usage-enabled-label" data-i18n="usageEnable">记录使用统计</span>
+                  <small id="usage-help" data-i18n="welcomeUsage">仅在本机保存每日时长和次数。</small>
+                </span>
+                <input type="checkbox" role="switch" id="usage-enabled" aria-labelledby="usage-enabled-label" aria-describedby="usage-help" />
+              </label>
+              <div class="settings-row">
+                <span data-i18n="usageTitle">使用统计</span>
+                <button type="button" id="usage-clear" data-i18n="usageClear">清空历史</button>
+              </div>
+              <div class="settings-row">
+                <label for="usage-period" data-i18n="usagePeriod">统计范围</label>
+                <select id="usage-period">
+                  <option value="today" data-i18n="usageToday">今日</option>
+                  <option value="lastSevenDays" data-i18n="usageWeek">近 7 天</option>
+                  <option value="allTime" data-i18n="usageAll">累计</option>
+                </select>
+              </div>
+              <dl class="my-stats">
+                <div><dt data-i18n="usageTime">陪伴时长</dt><dd id="usage-time">—</dd></div>
+                <div><dt data-i18n="usageKeys">键盘按下</dt><dd id="usage-keys">—</dd></div>
+                <div><dt data-i18n="usageClicks">鼠标点击</dt><dd id="usage-clicks">—</dd></div>
+              </dl>
+              <small class="my-status" id="usage-status" role="status"></small>
+              <div class="settings-row">
+                <label for="usage-chart-metric" data-i18n="usageTrend">近 7 天趋势</label>
+                <select id="usage-chart-metric">
+                  <option value="seconds" data-i18n="usageTime">陪伴时长</option>
+                  <option value="keyPresses" data-i18n="usageKeys">键盘按下次数</option>
+                  <option value="mouseClicks" data-i18n="usageClicks">鼠标点击次数</option>
+                </select>
+              </div>
+              <ol class="my-trend" id="usage-trend" aria-labelledby="usage-chart-metric"></ol>
+            </div>
+            <dialog class="settings-update-dialog" id="usage-clear-dialog" aria-labelledby="usage-clear-question">
+              <form method="dialog">
+                <p id="usage-clear-question" data-i18n="myClearQuestion">清空使用统计和成就进度？</p>
+                <div class="settings-row settings-update-actions">
+                  <button value="cancel" autofocus data-i18n="cancel">取消</button>
+                  <button value="clear" data-i18n="usageClear">清空历史</button>
+                </div>
+              </form>
+            </dialog>
+          </section>
+          <p id="usage-preview" class="settings-help" data-i18n="myPreviewNote"></p>
+        </div>
         <div id="panel-appearance" class="settings-grid appearance-panel" role="tabpanel" aria-labelledby="tab-appearance" tabindex="0" hidden>
           <section class="settings-section appearance-showcase" aria-labelledby="section-skin">
             <div class="settings-panel" id="skin-controls">
@@ -366,17 +423,6 @@
                       <button type="button" data-action="clear" data-i18n="clearCache">清理缓存</button>
                     </div>
                     <small id="storage-status" role="status" hidden></small>
-                  </div>
-                  <label class="settings-row settings-toggle">
-                    <span>
-                      <span id="usage-enabled-label" data-i18n="usageEnable">记录使用统计</span>
-                      <small id="usage-help" data-i18n="usageHelp" hidden>仅在本机保存每日时长和次数。</small>
-                    </span>
-                    <input type="checkbox" role="switch" id="usage-enabled" aria-labelledby="usage-enabled-label" aria-describedby="usage-help" />
-                  </label>
-                  <div class="settings-row">
-                    <span data-i18n="usageTitle">使用统计</span>
-                    <button type="button" id="usage-clear" data-i18n="usageClear">清空历史</button>
                   </div>
                   <div class="settings-row">
                     <label for="backup-include-usage" data-i18n="backupIncludeUsage">备份中包含使用统计</label>

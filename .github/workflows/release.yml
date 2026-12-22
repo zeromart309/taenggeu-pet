@@ -164,10 +164,16 @@ jobs:
           node scripts/verify-release-artifacts.mjs --windows-only --version $env:VERSION --dir release-assets
           if ($LASTEXITCODE -ne 0) { throw 'Windows verification failed' }
           ./scripts/windows-standard-user.ps1 Smoke
+      - name: Encrypt private beta before upload
+        if: contains(needs.verify.outputs.version, '-beta.')
+        shell: bash
+        env:
+          BETA_CERT: ${{ vars.TAENGGEU_BETA_CERT }}
+        run: bash scripts/encrypt-beta.sh
       - uses: actions/upload-artifact@v4
         with:
           name: taenggeupet-windows-x64
-          path: release-assets/
+          path: ${{ contains(needs.verify.outputs.version, '-beta.') && 'encrypted-beta/*.enc' || 'release-assets/' }}
           if-no-files-found: error
           compression-level: 0
 
@@ -318,17 +324,23 @@ jobs:
               throw new Error("The macOS executable does not contain the configured updater public key.");
             }
           ' "$app/Contents/MacOS/$executable"
+      - name: Encrypt private beta before upload
+        if: contains(needs.verify.outputs.version, '-beta.')
+        shell: bash
+        env:
+          BETA_CERT: ${{ vars.TAENGGEU_BETA_CERT }}
+        run: bash scripts/encrypt-beta.sh
       - uses: actions/upload-artifact@v4
         with:
           compression-level: 0
           name: taenggeupet-macos-universal
-          path: release-assets/*
+          path: ${{ contains(needs.verify.outputs.version, '-beta.') && 'encrypted-beta/*.enc' || 'release-assets/*' }}
           if-no-files-found: error
 
   validate-release:
     needs: [verify, build-macos, build-windows, test-macos]
     if: >-
-      ${{ !cancelled() && !inputs.macos_only && !inputs.windows_only &&
+      ${{ !cancelled() && !contains(needs.verify.outputs.version, '-beta.') && !inputs.macos_only && !inputs.windows_only &&
           (github.ref_type == 'tag' || inputs.release_candidate || inputs.release_tag != '') &&
           needs.verify.result == 'success' && needs.build-macos.result == 'success' &&
           needs.build-windows.result == 'success' &&
