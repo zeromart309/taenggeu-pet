@@ -182,7 +182,7 @@ async function authedApiJson<T>(
 }
 
 export async function createPassport(nickname: string): Promise<{
-  state: SyncStateFile;
+  session: PassportSession;
   passportCode: string;
 }> {
   const current = await getSyncState();
@@ -200,15 +200,15 @@ export async function createPassport(nickname: string): Promise<{
       platform: detectPlatform(),
     },
   });
-  const saved = await saveSyncSession({
+  const session = {
     userId: data.userId,
     nickname: data.nickname,
     accessToken: data.accessToken,
     refreshToken: data.refreshToken,
     lastSyncAt: 0,
     profileUpdatedAt: 0,
-  });
-  return { state: saved, passportCode: data.passportCode };
+  };
+  return { session, passportCode: data.passportCode };
 }
 
 export async function redeemPassport(passportCode: string): Promise<SyncStateFile> {

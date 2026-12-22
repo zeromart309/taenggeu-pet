@@ -297,16 +297,18 @@ pub fn start(app: AppHandle) {
     std::thread::spawn(move || {
         let mut startup = true;
         loop {
-            if app
-                .state::<SyncStore>()
-                .snapshot()
-                .is_ok_and(|s| s.automatic && s.passport.is_some())
-            {
-                if execute(&app, true, startup).is_ok() {
-                    startup = false;
+            let store = app.state::<SyncStore>();
+            match store.snapshot() {
+                Ok(before) if before.automatic && before.passport.is_some() => {
+                    if execute(&app, true, startup).is_ok() {
+                        startup = false;
+                    } else if store.snapshot().is_ok_and(|after| after.queue != before.queue) {
+                        // A failed request or a deferred upload can change the status
+                        // shown in an already open settings window.
+                        let _ = app.emit_to("settings", "cloud-changed", ());
+                    }
                 }
-            } else {
-                startup = false;
+                _ => startup = false,
             }
             std::thread::sleep(Duration::from_secs(60));
         }

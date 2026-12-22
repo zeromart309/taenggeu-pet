@@ -12,6 +12,7 @@ import {
   setSyncPreferences,
   syncNow,
   type ManagedDevice,
+  type PassportSession,
   type SyncStateFile,
 } from '../sync/client';
 import { cloudText as t, type CloudKey } from '../sync/copy';
@@ -27,10 +28,21 @@ export function bindPassportSettings(translate: (key: string) => string, collect
   let fresh = '';
   let revealed = false;
   let issuedDate = '';
-  function issued(code: string) {
+  let issuedName = '';
+  let unsavedSession = false;
+  async function persistIssued(code: string, session: PassportSession) {
+    // Issuance cannot be replayed. Keep the card available in memory even
+    // when the OS refuses to persist the session.
+    reset();
+    issuedName = session.nickname;
     fresh = code;
     issuedDate = new Date().toISOString().slice(0, 10);
-    revealed = false;
+    try {
+      state = await saveSyncSession(session);
+    } catch {
+      unsavedSession = true;
+      message = 'locked';
+    }
   }
   function maskCode() {
     if (!revealed) return;
@@ -108,19 +120,20 @@ export function bindPassportSettings(translate: (key: string) => string, collect
       node.placeholder = t(node.dataset.field as CloudKey);
       node.setAttribute('aria-label', node.placeholder);
     });
-    const user = state?.passport;
+    // Rotation invalidates the previous session before Keychain persistence.
+    const user = unsavedSession ? undefined : state?.passport;
     el('account-toggle').textContent = t(user ? 'account' : 'access');
     if (state && savedBase !== state.apiBase) {
       address.value = savedBase = state.apiBase;
       consent.checked = false;
     }
-    el('guest').hidden = !!user;
+    el('guest').hidden = !!user || !!fresh;
     el('member').hidden = !user;
     input('auto').checked = !!state?.automatic;
     input('telemetry-toggle').checked = !!state?.telemetryEnabled;
-    el('logout').hidden = !user;
+    el('logout').hidden = !state?.passport || (unsavedSession && !!fresh);
     el('host').textContent = savedBase;
-    el('member-name').textContent = user?.nickname || t('welcome');
+    el('member-name').textContent = user?.nickname || issuedName || t('welcome');
     const queue = state?.queue;
     el('summary').textContent = !user
       ? t('hint')
@@ -131,6 +144,7 @@ export function bindPassportSettings(translate: (key: string) => string, collect
           : state?.automatic
             ? t('enabled')
             : t('manual');
+    if (unsavedSession && message !== 'locked') el('summary').textContent = t('locked');
     el('last').textContent = user?.lastSyncAt
       ? t('last') + ' · ' + new Date(user.lastSyncAt).toLocaleString(document.documentElement.lang)
       : t('never');
@@ -171,7 +185,7 @@ export function bindPassportSettings(translate: (key: string) => string, collect
     input('picker-toggle').disabled = input('account-toggle').disabled = busy;
     portraits.render(busy);
     input('telemetry-toggle').disabled = busy || !state || address.value !== savedBase;
-    address.disabled = input('api-save').disabled = busy || !!user || !state;
+    address.disabled = input('api-save').disabled = busy || !!state?.passport || !state || !!fresh;
     input('create').disabled = input('login').disabled =
       busy || !consent.checked || address.value !== savedBase || !state;
     input('login').disabled ||= !input('redeem-code').value.trim();
@@ -198,7 +212,8 @@ export function bindPassportSettings(translate: (key: string) => string, collect
   }
   function reset() {
     revealed = false;
-    fresh = verify.value = confirm.value = '';
+    unsavedSession = false;
+    fresh = issuedName = verify.value = confirm.value = '';
     consent.checked = false;
     devices = [];
     el('confirm-box').hidden = true;
@@ -215,17 +230,11 @@ export function bindPassportSettings(translate: (key: string) => string, collect
       state = await clearSyncSession();
     }
     if (data.passportCode && data.accessToken && data.refreshToken) {
-      reset();
-      issued(data.passportCode);
-      try {
-        state = await saveSyncSession({
-          ...result.state.passport!,
-          accessToken: data.accessToken,
-          refreshToken: data.refreshToken,
-        });
-      } catch {
-        message = 'locked';
-      }
+      await persistIssued(data.passportCode, {
+        ...result.state.passport!,
+        accessToken: data.accessToken,
+        refreshToken: data.refreshToken,
+      });
     }
   }
 
@@ -267,13 +276,13 @@ export function bindPassportSettings(translate: (key: string) => string, collect
     void run(async () => {
       if (existing) {
         state = await redeemPassport(input('redeem-code').value);
+        unsavedSession = false;
         input('redeem-code').value = '';
         return;
       }
       const result = await createPassport(input('nickname').value);
-      issued(result.passportCode);
-      state = result.state;
       input('nickname').value = '';
+      await persistIssued(result.passportCode, result.session);
     });
   };
   el('sync-now').onclick = () =>
@@ -308,7 +317,7 @@ export function bindPassportSettings(translate: (key: string) => string, collect
       render();
       try {
         const canvas = await renderPassportCardCanvas({
-          nickname: state!.passport!.nickname,
+          nickname: issuedName,
           passportCode: fresh,
           issuedDate,
           portrait: portraits.portrait,
@@ -320,11 +329,16 @@ export function bindPassportSettings(translate: (key: string) => string, collect
       }
     });
   el('hide').onclick = () => {
-    fresh = '';
+    fresh = issuedName = '';
     revealed = false;
     message = undefined;
-    render();
-    input('sync-now').focus();
+    if (unsavedSession) {
+      selectMode(true);
+      input('redeem-code').focus();
+    } else {
+      render();
+      input('sync-now').focus();
+    }
   };
   for (const action of ['rotate', 'devices', 'logoutAll', 'export']) {
     el(action).onclick = () => run(() => manage(action));

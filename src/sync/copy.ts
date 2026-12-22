@@ -143,10 +143,10 @@ const copy = {
   ],
   last: ['上次同步', 'Last sync', '最終同期', '마지막 동기화'],
   locked: [
-    '请立即保存新口令。钥匙串写入失败，请退出后重新登录。',
-    'Save the new code now. Keychain write failed. Sign out and sign in again.',
-    '新コードを保存してください。キーチェーンへの保存に失敗しました。再ログインしてください。',
-    '새 코드를 저장하세요. 키체인 저장에 실패했습니다. 다시 로그인하세요.',
+    '钥匙串写入失败。请先保存新口令，解锁钥匙串后用新口令登录。',
+    'Keychain write failed. Save the new code, unlock your keychain and sign in with the new code.',
+    'キーチェーンに保存できません。新コードを保管し、キーチェーンを解除して新コードでログインしてください。',
+    '키체인에 저장하지 못했어요. 새 코드를 보관하고 키체인 잠금을 해제한 뒤 새 코드로 로그인하세요.',
   ],
 };
 export type CloudKey = keyof typeof copy;
