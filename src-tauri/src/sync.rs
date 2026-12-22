@@ -29,9 +29,6 @@ pub const DEFAULT_SYNC_API_BASE: &str = "https://taenggeu-pet.pages.dev";
 pub struct PassportSession {
     pub user_id: String,
     pub nickname: String,
-    pub email: Option<String>,
-    pub share_code: Option<String>,
-    pub share_enabled: bool,
     pub access_token: String,
     pub refresh_token: String,
     pub last_sync_at: i64,
@@ -138,9 +135,6 @@ pub struct SyncRequestPayload {
 #[serde(rename_all = "camelCase")]
 pub struct SyncRemoteUser {
     pub nickname: String,
-    pub email: Option<String>,
-    pub share_code: Option<String>,
-    pub share_enabled: bool,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -517,9 +511,6 @@ fn apply_sync_response(
         passport.last_sync_at = response.server_time;
         if let Some(user) = response.user {
             passport.nickname = user.nickname;
-            passport.email = user.email;
-            passport.share_code = user.share_code;
-            passport.share_enabled = user.share_enabled;
         }
     }
 

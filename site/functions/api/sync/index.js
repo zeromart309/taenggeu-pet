@@ -5,7 +5,6 @@ import {
   authenticateRequest,
   handleError,
   json,
-  maskEmail,
   optionsResponse,
   readJson,
   requireDb,
@@ -224,7 +223,7 @@ export async function onRequestPost({ request, env }) {
         .all(),
       db
         .prepare(
-          'SELECT nickname, email, share_code, share_enabled, profile_json, profile_updated_at FROM users WHERE id = ?1',
+          'SELECT nickname, profile_json, profile_updated_at FROM users WHERE id = ?1',
         )
         .bind(userId)
         .first(),
@@ -274,9 +273,6 @@ export async function onRequestPost({ request, env }) {
           ? {
               userId,
               nickname: userRow.nickname,
-              email: maskEmail(userRow.email),
-              shareCode: userRow.share_code,
-              shareEnabled: Boolean(userRow.share_enabled),
             }
           : null,
         peerDays,

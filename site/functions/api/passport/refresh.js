@@ -4,7 +4,6 @@ import {
   generateRefreshToken, REFRESH_TTL_MS,
   handleError,
   json,
-  maskEmail,
   optionsResponse,
   readJson,
   requireDb,
@@ -34,7 +33,7 @@ export async function onRequestPost({ request, env }) {
 
     const row = await db
       .prepare(
-        `SELECT d.refreshed_at, d.refresh_token_hash, u.nickname, u.email, u.share_code, u.share_enabled
+        `SELECT d.refreshed_at, d.refresh_token_hash, u.nickname
          FROM devices d
          JOIN users u ON u.id = d.user_id
          WHERE d.user_id = ?1 AND d.id = ?2`,
@@ -64,9 +63,6 @@ export async function onRequestPost({ request, env }) {
       {
         userId,
         nickname: row.nickname,
-        shareCode: row.share_code,
-        shareEnabled: Boolean(row.share_enabled),
-        email: maskEmail(row.email),
         accessToken,
         refreshToken: nextRefreshToken,
       },

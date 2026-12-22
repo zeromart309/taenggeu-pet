@@ -235,10 +235,15 @@ assert.equal(promoRes.ok, true);
 assert.equal(promoRes.rewardId, 'winter-collar');
 
 // Private by default -> 404
+for (const result of [dev1, dev2, dev2Refreshed, sync1.user]) {
+  for (const key of ['shareCode','shareEnabled','email']) assert.ok(!(key in result));
+}
+const prototypeShareCode = 'abcdefghjkmnpqrstuvw';
+sqlite.prepare('UPDATE users SET share_code=? WHERE id=?').run(prototypeShareCode,dev1.userId);
 const wallHidden = await publicProfileGet({
-  request: req(`/api/u/${dev1.shareCode}`, 'GET'),
+  request: req(`/api/u/${prototypeShareCode}`, 'GET'),
   env,
-  params: { code: dev1.shareCode },
+  params: { code: prototypeShareCode },
 });
 assert.equal(wallHidden.status, 404);
 
@@ -249,9 +254,9 @@ await passportProfile({
 });
 const wallRes = await (
   await publicProfileGet({
-    request: req(`/api/u/${dev1.shareCode}`, 'GET'),
+    request: req(`/api/u/${prototypeShareCode}`, 'GET'),
     env,
-    params: { code: dev1.shareCode },
+    params: { code: prototypeShareCode },
   })
 ).json();
 assert.equal(wallRes.nickname, 'TaeyeonFan');
@@ -271,7 +276,7 @@ for (const handler of [syncPost, passportProfile, eventsRedeem, emailSend, email
   assert.equal(res.headers.get('Cache-Control'), 'no-store');
 }
 assert.equal(normalizePassportCode(dev1.passportCode.toLowerCase().replaceAll('-', '')), dev1.passportCode);
-for (const code of [dev1.shareCode, 'TAENG-AAAA-BBBB', 'TAENG-OOOO-0000-1111']) {
+for (const code of [prototypeShareCode, 'TAENG-AAAA-BBBB', 'TAENG-OOOO-0000-1111']) {
   assert.equal(normalizePassportCode(code), null);
   assert.equal((await post(passportRedeem, { deviceId: 'dev_test', passportCode: code })).status, 401);
 }
@@ -340,7 +345,7 @@ for (const daily of [{ '2026-12-17': { keyPresses: 400 } }, {}]) {
   assert.equal(result.collection['sauna-yangmeori'], 2000);
 }
 await passportProfile({ request: req('/', 'PATCH', { shareEnabled: false }, dev1.accessToken), env });
-assert.equal((await publicProfileGet({ request: req('/', 'GET'), params: { code: dev1.shareCode }, env })).status, 404);
+assert.equal((await publicProfileGet({ request: req('/', 'GET'), params: { code: prototypeShareCode }, env })).status, 404);
 sqlite.exec("UPDATE devices SET refreshed_at = 0 WHERE id = 'dev_win_0002'");
 assert.equal((await post(passportRefresh, {
   deviceId: 'dev_win_0002', userId: dev2.userId, refreshToken: dev2Refreshed.refreshToken,

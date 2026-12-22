@@ -5,9 +5,6 @@ import type { AppSettings } from '../state/types';
 export interface PassportSession {
   userId: string;
   nickname: string;
-  email: string | null;
-  shareCode: string | null;
-  shareEnabled: boolean;
   accessToken: string;
   refreshToken: string;
   lastSyncAt: number;
@@ -141,9 +138,6 @@ async function refreshAccessToken(state: SyncStateFile): Promise<SyncStateFile> 
   const { data } = await apiJson<{
     userId: string;
     nickname: string;
-    email: string | null;
-    shareCode: string | null;
-    shareEnabled: boolean;
     accessToken: string;
     refreshToken: string;
   }>(state.apiBase, '/api/passport/refresh', {
@@ -157,9 +151,6 @@ async function refreshAccessToken(state: SyncStateFile): Promise<SyncStateFile> 
   return saveSyncSession({
     ...state.passport,
     nickname: data.nickname,
-    email: data.email,
-    shareCode: data.shareCode,
-    shareEnabled: data.shareEnabled,
     accessToken: data.accessToken,
     refreshToken: data.refreshToken,
   });
@@ -199,9 +190,6 @@ export async function createPassport(nickname: string): Promise<{
     userId: string;
     nickname: string;
     passportCode: string;
-    shareCode: string;
-    shareEnabled: boolean;
-    email: string | null;
     accessToken: string;
     refreshToken: string;
   }>(current.apiBase, '/api/passport/create', {
@@ -215,9 +203,6 @@ export async function createPassport(nickname: string): Promise<{
   const saved = await saveSyncSession({
     userId: data.userId,
     nickname: data.nickname,
-    email: data.email,
-    shareCode: data.shareCode,
-    shareEnabled: data.shareEnabled,
     accessToken: data.accessToken,
     refreshToken: data.refreshToken,
     lastSyncAt: 0,
@@ -231,9 +216,6 @@ export async function redeemPassport(passportCode: string): Promise<SyncStateFil
   const { data } = await apiJson<{
     userId: string;
     nickname: string;
-    shareCode: string;
-    shareEnabled: boolean;
-    email: string | null;
     accessToken: string;
     refreshToken: string;
   }>(current.apiBase, '/api/passport/redeem', {
@@ -247,9 +229,6 @@ export async function redeemPassport(passportCode: string): Promise<SyncStateFil
   return saveSyncSession({
     userId: data.userId,
     nickname: data.nickname,
-    email: data.email,
-    shareCode: data.shareCode,
-    shareEnabled: data.shareEnabled,
     accessToken: data.accessToken,
     refreshToken: data.refreshToken,
     lastSyncAt: 0,

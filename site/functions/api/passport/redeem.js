@@ -5,7 +5,6 @@ import {
   handleError,
   hashPassportCode,
   json,
-  maskEmail,
   normalizePassportCode,
   optionsResponse,
   passportLookupHex,
@@ -38,7 +37,7 @@ export async function onRequestPost({ request, env }) {
     const lookup = await passportLookupHex(passportCode, env);
     const user = await db
       .prepare(
-        `SELECT id, nickname, email, passport_hash, passport_salt, share_code, share_enabled
+        `SELECT id, nickname, passport_hash, passport_salt
          FROM users WHERE passport_lookup = ?1`,
       )
       .bind(lookup)
@@ -71,9 +70,6 @@ export async function onRequestPost({ request, env }) {
       {
         userId: user.id,
         nickname: user.nickname,
-        shareCode: user.share_code,
-        shareEnabled: Boolean(user.share_enabled),
-        email: maskEmail(user.email),
         accessToken,
         refreshToken,
       },

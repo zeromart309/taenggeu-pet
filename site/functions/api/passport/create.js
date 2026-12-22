@@ -4,7 +4,6 @@ import {
   bytesToHex,
   generatePassportCode,
   generateRefreshToken,
-  generateShareCode,
   handleError,
   hashPassportCode,
   json,
@@ -42,7 +41,6 @@ export async function onRequestPost({ request, env }) {
     const passportSalt = bytesToHex(randomBytes(16));
     const passportLookup = await passportLookupHex(passportCode, env);
     const passportHash = await hashPassportCode(passportCode, passportSalt);
-    const shareCode = generateShareCode();
     const refreshToken = generateRefreshToken();
     const refreshHash = await sha256Hex(refreshToken);
 
@@ -50,10 +48,10 @@ export async function onRequestPost({ request, env }) {
       db
         .prepare(
           `INSERT INTO users
-            (id, nickname, passport_lookup, passport_hash, passport_salt, share_code, share_enabled, profile_json, profile_updated_at, created_at, updated_at)
-           VALUES (?1, ?2, ?3, ?4, ?5, ?6, 0, '{}', 0, ?7, ?7)`,
+            (id, nickname, passport_lookup, passport_hash, passport_salt, profile_json, profile_updated_at, created_at, updated_at)
+           VALUES (?1, ?2, ?3, ?4, ?5, '{}', 0, ?6, ?6)`,
         )
-        .bind(userId, nickname, passportLookup, passportHash, passportSalt, shareCode, now),
+        .bind(userId, nickname, passportLookup, passportHash, passportSalt, now),
       db
         .prepare(
           `INSERT INTO devices
@@ -69,9 +67,6 @@ export async function onRequestPost({ request, env }) {
         userId,
         nickname,
         passportCode,
-        shareCode,
-        shareEnabled: false,
-        email: null,
         accessToken,
         refreshToken,
       },

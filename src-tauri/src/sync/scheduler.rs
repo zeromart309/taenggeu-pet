@@ -55,6 +55,14 @@ impl Queue {
         self.requests += 1;
         true
     }
+    fn completed(&mut self, now: i64, startup: bool) {
+        // Frequent restarts must not keep postponing an existing upload.
+        if !startup || self.next == 0 {
+            self.next = now + INTERVAL;
+        }
+        self.failures = 0;
+        self.retry = 0;
+    }
     fn fail(&mut self, now: i64, after: Option<i64>) {
         let delay = after.unwrap_or_else(|| (60_i64 << self.failures.min(9)).min(INTERVAL));
         self.retry = now.saturating_add(delay.max(1));
@@ -182,7 +190,8 @@ fn execute(app: &AppHandle, automatic: bool, startup: bool) -> Result<SyncStateF
         .timeout(Duration::from_secs(25))
         .build()
         .map_err(|_| "Network")?;
-    if expiry(&session.access_token).unwrap_or_default() <= now + 60 {
+    let needs_refresh = expiry(&session.access_token).unwrap_or_default() <= now + 60;
+    if needs_refresh {
         let data = post(
             &client,
             &store,
@@ -226,7 +235,21 @@ fn execute(app: &AppHandle, automatic: bool, startup: bool) -> Result<SyncStateF
             "cloudProfile":payload.cloud_profile
         })
     };
-    let data = post(&client, &store, &session, automatic, "/api/sync", body)?;
+    let result = post(&client, &store, &session, automatic, "/api/sync", body);
+    // Early expiry (e.g. JWT signing key rotation or clock skew). Invalidate
+    // this token locally so the next attempt goes through refresh first.
+    if !needs_refresh && matches!(&result,Err(e) if e=="HTTP 401") {
+        let mut guard = store.state.lock().map_err(|_| "sync lock")?;
+        if guard.passport.as_ref().map(|p| &p.refresh_token) == Some(&session.refresh_token) {
+            let mut next = guard.clone();
+            if let Some(p) = &mut next.passport {
+                p.access_token.clear();
+            }
+            store.persist(&next)?;
+            *guard = next;
+        }
+    }
+    let data = result?;
     let response: SyncResponsePayload =
         serde_json::from_value(data).map_err(|_| "Invalid response")?;
     let accepted = response.accepted_days.clone();
@@ -245,9 +268,7 @@ fn execute(app: &AppHandle, automatic: bool, startup: bool) -> Result<SyncStateF
             q.dirty = !q.pending.is_empty();
         }
         if automatic {
-            q.next = now + INTERVAL;
-            q.failures = 0;
-            q.retry = 0;
+            q.completed(now, startup);
         }
     })?;
     let _ = app.emit_to("settings", "cloud-changed", ());
@@ -306,7 +327,9 @@ mod tests {
         assert!(!q.reserve(DAY * 2 - 1));
         assert!(!q.reserve(DAY - 1));
         assert!(q.reserve(DAY * 2));
-        q.next = DAY * 2 + INTERVAL;
+        q.completed(DAY * 2, false);
+        q.completed(DAY * 2 + 60, true);
+        assert_eq!(q.next, DAY * 2 + INTERVAL);
         assert!(!q.ready(q.next - 1, false));
         assert!(q.ready(q.next, false));
     }
