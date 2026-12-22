@@ -102,9 +102,9 @@ export function bindUsageSettings(translate: (key: string) => string,
     busy = true;
     try {
       const batch = await claimBatch(summary, rewards, () => bounded(request('get_usage')),
-        () => bounded(request('update_collection', { clear: false })));
+        expectedParts => bounded(request('update_collection', { clear: false, expectedParts })));
       summary = batch.result;
-      if (batch.added.length) notifyCollection();
+      if (batch.added.length || batch.changed) notifyCollection();
       failed = false;
       return batch;
     } finally {

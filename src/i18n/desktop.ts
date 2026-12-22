@@ -136,6 +136,7 @@ const copy = {
   ticketWear: ["确认穿戴", "Wear set", "세트 착용", "着用する"],
   ticketReplace: ["将替换当前搭配、配色和键鼠。工坊草稿保留。", "Replaces your outfit, colors and desk set. Workshop drafts stay saved.", "현재 의상, 색상, 키보드와 마우스를 교체합니다. 작업 초안은 유지됩니다.", "現在の衣装、配色、キーボードとマウスを変更します。下書きは残ります。"],
   ticketRetry: ["重试", "Retry", "재시도", "再試行"],
+  ticketReconfirm: ["重新确认领取", "Confirm updated list", "변경 목록 확인 후 받기", "変更内容を確認して受け取る"],
   ticketChanged: ["收藏已变化，请重新核对清单。", "Collection changed. Check the list again.", "컬렉션이 변경되었습니다. 목록을 확인하세요.", "所蔵内容が変わりました。一覧をご確認ください。"],
   ticketError: ["未确认领取结果，重试时会先核对收藏。", "Claim unconfirmed. Retry checks your collection first.", "수령 미확인. 재시도 시 먼저 컬렉션을 확인합니다.", "受取未確認。再試行時に所蔵内容を確認します。"],
   ticketClose: ["关闭", "Close", "닫기", "閉じる"],

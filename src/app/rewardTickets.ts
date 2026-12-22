@@ -179,7 +179,7 @@ export function bindTickets(
       }
       actions.append(
         button(
-          t(error === 'ticketError' ? 'ticketRetry' : 'claimAll'),
+          t(error === 'ticketError' ? 'ticketRetry' : error === 'ticketChanged' ? 'ticketReconfirm' : 'claimAll'),
           () =>
             void run(async () => {
               const result = await claim();
@@ -198,7 +198,7 @@ export function bindTickets(
           true,
         ),
       );
-    } else if (owned) {
+    } else if (owned && error !== 'ticketChanged') {
       if (revealing && index + 1 < replay.length)
         actions.append(
           button(t('ticketNext'), () => {
@@ -229,7 +229,9 @@ export function bindTickets(
           true,
         ),
       );
-    } else content.append(el('strong', t('ticketLocked') + ' · ' + t('achievement.' + selected)));
+    } else if (error !== 'ticketChanged') {
+      content.append(el('strong', t('ticketLocked') + ' · ' + t('achievement.' + selected)));
+    }
     if (error || busy) content.append(el('p', t(error || 'ticketLoading'), 'ticket-message'));
     for (const b of actions.querySelectorAll('button')) b.disabled = busy;
   }

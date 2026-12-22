@@ -26,18 +26,25 @@ export async function claimBatch<T extends Snapshot>(
   before: T,
   catalog: Record<string, string>,
   read: () => Promise<T>,
-  write: () => Promise<T>,
+  write: (expectedParts: string[]) => Promise<T>,
 ) {
   const expected = pendingParts(before, catalog);
   let result = await read();
   const pending = pendingParts(result, catalog);
+  let rejected = false;
   if (pending.length && pending.join() === expected.join()) {
     try {
-      result = await write();
-    } catch {
+      result = await write(expected);
+    } catch (error) {
+      rejected = error === 'reward_list_changed';
       result = await read();
     }
   }
   const added = expected.filter((id) => Object.hasOwn(result.collection, id));
-  return { result, added, changed: pending.join() !== expected.join() };
+  // A partial external claim or newly eligible set requires a new confirmation.
+  // A fully delivered batch is also the normal lost-response recovery path.
+  const remaining = pendingParts(result, catalog);
+  const delivered = added.length === expected.length && remaining.length === 0;
+  const changed = rejected || (!delivered && remaining.join() !== expected.join());
+  return { result, added: changed ? [] : added, changed };
 }

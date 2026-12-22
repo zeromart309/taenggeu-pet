@@ -59,3 +59,32 @@ test('failure with unchanged snapshot can be retried', async () => {
   assert.deepEqual(result.added, []);
   assert.equal((await claimBatch(before, catalog, read, async () => after)).added.length, 2);
 });
+
+test('native conflict after the preflight read refreshes the batch without auto-retrying', async () => {
+  let current = before;
+  const calls = [];
+  const run = () => claimBatch(current, catalog, async () => current, async (ids) => {
+    calls.push(ids);
+    if (calls.length === 1) {
+      current = { ...before, achievements: [...before.achievements, { id: 'mouse-500', unlockedOn: '2026-12-20' }] };
+      throw 'reward_list_changed';
+    }
+    return { ...current, collection: { ...current.collection, ...Object.fromEntries(ids.map(id => [id, 999])) } };
+  });
+  const conflict = await run();
+  assert.equal(conflict.changed, true);
+  assert.deepEqual(conflict.added, []);
+  assert.deepEqual(calls, [['pingu-hood', 'pingu-desk']]);
+  assert.equal(pendingParts(conflict.result, catalog).length, 5);
+  const confirmed = await run();
+  assert.deepEqual(confirmed.added, calls[1]);
+  assert.equal(confirmed.added.length, 5);
+  assert.equal(confirmed.result.collection['pingu-shell'], 0);
+});
+
+test('partial concurrent claim is not presented as a successful reveal', async () => {
+  const partial = { ...before, collection: { ...before.collection, 'pingu-hood': 999 } };
+  const result = await claimBatch(before, catalog, async () => partial, async () => assert.fail('unexpected claim'));
+  assert.equal(result.changed, true);
+  assert.deepEqual(result.added, []);
+});

@@ -56,7 +56,16 @@ export async function demoUsage(command: string, args?: Record<string, unknown>)
       const once = fault;
       fault = null;
       if (once === 'fail') throw new Error('Simulated failure');
-      for (const key of pendingParts(data, rewards)) data.collection[key] = Date.now();
+      if (once === 'changed') {
+        const mouse = data.achievements.find(a => a.id === 'mouse-500')!;
+        mouse.current = mouse.target;
+        mouse.unlockedOn = '2026-12-19';
+      }
+      const pending = pendingParts(data, rewards);
+      if (Array.isArray(args?.expectedParts) && args.expectedParts.join() !== pending.join()) {
+        throw 'reward_list_changed';
+      }
+      for (const key of pending) data.collection[key] = Date.now();
       if (once === 'timeout') await new Promise((resolve) => setTimeout(resolve, 9000));
     }
   }

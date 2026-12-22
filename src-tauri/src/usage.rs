@@ -648,14 +648,25 @@ pub fn clear_usage(
     Ok(usage.summary())
 }
 
-fn claim(history: &mut History, now: i64) -> Result<(), String> {
+fn claim(history: &mut History, now: i64, expected: Option<&[String]>) -> Result<(), String> {
     let catalog: BTreeMap<String, String> =
         serde_json::from_str(include_str!("../../src/workshop/rewards.json"))
             .map_err(|e| e.to_string())?;
-    for (id, goal) in catalog {
-        if history.unlocked.contains_key(&goal) {
-            history.collection.entry(id).or_insert(now);
+    let pending: BTreeSet<String> = catalog
+        .into_iter()
+        .filter(|(id, goal)| {
+            history.unlocked.contains_key(goal) && !history.collection.contains_key(id)
+        })
+        .map(|(id, _)| id)
+        .collect();
+    // Older callers omit the list. An explicit empty list never means "claim all".
+    if let Some(ids) = expected {
+        if ids.len() != pending.len() || ids.iter().cloned().collect::<BTreeSet<_>>() != pending {
+            return Err("reward_list_changed".into());
         }
+    }
+    for id in pending {
+        history.collection.insert(id, now);
     }
     Ok(())
 }
@@ -675,22 +686,28 @@ pub fn update_collection(
     window: tauri::WebviewWindow,
     usage: State<'_, Usage>,
     clear: bool,
+    expected_parts: Option<Vec<String>>,
 ) -> Result<UsageSummary, String> {
     crate::ensure_settings_window(&window)?;
-    {
-        let mut recorder = usage.recorder.lock().map_err(|e| e.to_string())?;
+    usage.change_collection(clear, expected_parts.as_deref())?;
+    Ok(usage.summary())
+}
+
+impl Usage {
+    fn change_collection(&self, clear: bool, expected: Option<&[String]>) -> Result<(), String> {
+        let mut recorder = self.recorder.lock().map_err(|e| e.to_string())?;
         record_achievements(&mut recorder);
         let mut history = recorder.history.clone();
         if clear {
             history.collection.clear();
         } else {
-            claim(&mut history, Local::now().timestamp_millis())?;
+            claim(&mut history, Local::now().timestamp_millis(), expected)?;
         }
-        usage.write(&history)?;
+        self.write(&history)?;
         recorder.history = history;
         recorder.dirty = false;
+        Ok(())
     }
-    Ok(usage.summary())
 }
 
 #[cfg(test)]
@@ -698,12 +715,83 @@ mod tests {
     use super::*;
 
     #[test]
+    fn stale_batch_cannot_include_new_eligibility_or_replace_old_items() {
+        let file = std::env::temp_dir().join(format!("tg-batch-{}.json", std::process::id()));
+        let usage = Usage::new(file.clone());
+        let mut before = History::default();
+        before.collection.insert("pingu-shell".into(), 7);
+        before
+            .unlocked
+            .insert("keyboard-1000".into(), Local::now().date_naive());
+        // The new day is processed inside the lock, after the UI confirmed the two missing parts.
+        before.days.insert(
+            Local::now().date_naive(),
+            Totals {
+                seconds: 1,
+                ..Totals::default()
+            },
+        );
+        usage.write(&before).unwrap();
+        usage.recorder.lock().unwrap().history = before.clone();
+        let stale = vec!["pingu-hood".into(), "pingu-desk".into()];
+        for ids in [stale, vec![], vec!["pingu-hood".into(); 4]] {
+            assert_eq!(
+                usage.change_collection(false, Some(&ids)).unwrap_err(),
+                "reward_list_changed"
+            );
+            assert_eq!(usage.summary().collection, before.collection);
+            assert_eq!(
+                Usage::new(file.clone()).summary().collection,
+                before.collection
+            );
+        }
+        usage.change_collection(false, None).unwrap();
+        let saved = usage.summary().collection;
+        assert_eq!(saved.len(), 5);
+        assert_eq!(saved["pingu-shell"], 7);
+        usage.change_collection(true, None).unwrap();
+        assert!(usage.summary().collection.is_empty());
+        fs::remove_file(file).unwrap();
+    }
+
+    #[test]
+    fn concurrent_confirmations_only_commit_once() {
+        let file = std::env::temp_dir().join(format!("tg-concurrent-{}.json", std::process::id()));
+        let usage = Usage::new(file.clone());
+        let mut history = History::default();
+        history
+            .unlocked
+            .insert("first-day".into(), Local::now().date_naive());
+        usage.recorder.lock().unwrap().history = history;
+        let barrier = std::sync::Barrier::new(2);
+        let ids = vec!["sauna-yangmeori".into(), "sauna-desk".into()];
+        let run = || {
+            barrier.wait();
+            usage.change_collection(false, Some(&ids))
+        };
+        let results = std::thread::scope(|scope| {
+            let other = scope.spawn(run);
+            [run(), other.join().unwrap()]
+        });
+        assert_eq!(results.iter().filter(|r| r.is_ok()).count(), 1);
+        assert_eq!(
+            results.into_iter().find_map(Result::err).unwrap(),
+            "reward_list_changed"
+        );
+        let saved = usage.summary().collection;
+        assert_eq!(saved.len(), 2);
+        assert!(usage.change_collection(false, Some(&ids)).is_err());
+        assert_eq!(Usage::new(file.clone()).summary().collection, saved);
+        fs::remove_file(file).unwrap();
+    }
+
+    #[test]
     fn winter_outfit_is_one_reward() {
         let mut history = History::default();
         history
             .unlocked
             .insert("album-letter-to-myself".into(), Local::now().date_naive());
-        claim(&mut history, 42).unwrap();
+        claim(&mut history, 42, None).unwrap();
         assert_eq!(history.collection["winter-collar"], 42);
         assert_eq!(history.collection.remove("winter-desk"), Some(42));
         assert_eq!(history.collection.remove("winter-glasses"), Some(42));
@@ -715,13 +803,13 @@ mod tests {
     #[test]
     fn claims_survive_legacy_restore() {
         let mut history: History = serde_json::from_str("{}").unwrap();
-        claim(&mut history, 1).unwrap();
+        claim(&mut history, 1, None).unwrap();
         assert!(history.collection.is_empty());
         history
             .unlocked
             .insert("first-day".into(), Local::now().date_naive());
-        claim(&mut history, 2).unwrap();
-        claim(&mut history, 3).unwrap();
+        claim(&mut history, 2, None).unwrap();
+        claim(&mut history, 3, None).unwrap();
         assert_eq!(history.collection["sauna-yangmeori"], 2);
         let file = std::env::temp_dir().join(format!("reward-test-{}.json", std::process::id()));
         let usage = Usage::new(file.clone());
@@ -1003,7 +1091,7 @@ mod tests {
                 .unlocked
                 .insert(id.into(), Local::now().date_naive());
         }
-        claim(&mut history, 4).unwrap();
+        claim(&mut history, 4, None).unwrap();
         assert!(history.collection.is_empty());
     }
 
