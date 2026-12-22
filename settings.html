@@ -127,7 +127,7 @@
         <div id="panel-passport" class="settings-grid" role="tabpanel" aria-labelledby="tab-passport" tabindex="0" hidden>
           <section id="passport-section" aria-labelledby="tab-passport" hidden>
             <header class="pass-card">
-              <div class="pass-photo"><img src="./src/sync/passportPortrait.svg" alt="" /></div>
+              <div class="pass-photo"><img id="passport-portrait" alt="" /></div>
               <div class="pass-identity">
                 <small>TAENG-GEU · PASSPORT</small>
                 <strong id="passport-member-name"></strong>
@@ -139,6 +139,14 @@
                 </svg>
               </div>
             </header>
+            <div class="pass-picker">
+              <div class="pass-picker-heading">
+                <strong id="passport-portrait-title" data-cloud="portrait"></strong>
+                <output id="passport-portrait-name"></output>
+                <small data-cloud="portraitLocal"></small>
+              </div>
+              <div id="passport-portraits" role="group" aria-labelledby="passport-portrait-title"></div>
+            </div>
             <p id="passport-status" role="status" hidden></p>
             <div id="passport-guest" class="pass-box">
               <div class="pass-modes">

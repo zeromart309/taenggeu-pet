@@ -3,6 +3,7 @@ import { isTauriRuntime } from '../platform/bridge';
 import { cloudText as t } from './copy';
 
 export interface PassportCardOptions {
+  portrait: HTMLImageElement;
   nickname: string;
   passportCode: string;
   issuedDate?: string;
@@ -28,8 +29,7 @@ function drawRoundedRect(
 export async function renderPassportCardCanvas(
   options: PassportCardOptions,
 ): Promise<HTMLCanvasElement> {
-  const portrait = new Image();
-  portrait.src = new URL('./passportPortrait.svg', import.meta.url).href;
+  const { portrait } = options;
   await portrait.decode();
   const canvas = document.createElement('canvas');
   canvas.width = 1520;
@@ -49,6 +49,13 @@ export async function renderPassportCardCanvas(
   ctx.fillRect(0, 0, 760, 440);
   box(14, 14, 732, 412, 28, '#fffdfa', '#edce96');
   box(30, 30, 700, 164, 19, '#ffedbd', '#f6d795');
+  ctx.beginPath();
+  ctx.arc(116,112,66,0,Math.PI*2);
+  ctx.fillStyle='#ffd987';
+  ctx.fill();
+  ctx.strokeStyle='#fffaf2';
+  ctx.lineWidth=5;
+  ctx.stroke();
   ctx.drawImage(portrait, 50, 46, 132, 132);
   ctx.fillStyle = '#945022';
   ctx.font = '700 15px ' + sans;

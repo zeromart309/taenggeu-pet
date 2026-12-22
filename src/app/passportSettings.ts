@@ -1,4 +1,5 @@
 import './passport.css';
+import { bindPortrait } from './passportPortrait';
 import { listen } from '@tauri-apps/api/event';
 import { isTauriRuntime } from '../platform/bridge';
 import {
@@ -16,7 +17,8 @@ import {
 import { cloudText as t, type CloudKey } from '../sync/copy';
 import { renderPassportCardCanvas, savePrivateFile } from '../sync/passportCard';
 
-export function bindPassportSettings(): () => void {
+export function bindPassportSettings(translate: (key:string)=>string, collected:()=>ReadonlySet<string>): () => void {
+  const portraits = bindPortrait(translate,collected);
   const el = (id: string) => document.getElementById('passport-' + id)!;
   const input = (id: string) => el(id) as HTMLInputElement;
   const section = el('section');
@@ -137,6 +139,7 @@ export function bindPassportSettings(): () => void {
     section
       .querySelectorAll<HTMLInputElement | HTMLButtonElement>('input,button')
       .forEach((node) => (node.disabled = busy || !state));
+    portraits.render(busy);
     input('telemetry-toggle').disabled = busy || !state || address.value !== savedBase;
     address.disabled = input('api-save').disabled = busy || !!user || !state;
     input('create').disabled = input('login').disabled =
@@ -273,6 +276,7 @@ export function bindPassportSettings(): () => void {
           nickname: state!.passport!.nickname,
           passportCode: fresh,
           issuedDate,
+          portrait: portraits.portrait,
         });
         await savePrivateFile('png', canvas.toDataURL().split(',')[1]);
         message = isTauriRuntime ? 'saved' : 'download';
@@ -325,6 +329,7 @@ export function bindPassportSettings(): () => void {
   if (isTauriRuntime)
     void listen('cloud-changed', () => {
       if (!busy) void reload();
+      window.dispatchEvent(new Event('taenggeu:collection-changed'));
     });
   return render;
 }

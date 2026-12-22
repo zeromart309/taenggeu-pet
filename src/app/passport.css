@@ -33,7 +33,7 @@
   flex: none;
   width: 96px;
   height: 96px;
-  background: #fffaf2;
+  background: #ffd987;
   border-radius: 50%;
   border: 4px solid white;
   box-shadow: 0 2px 6px #71390829;
@@ -377,5 +377,82 @@
   }
   #tab-passport {
     grid-column: span 2;
+  }
+}
+
+.pass-picker {
+  display: grid;
+  gap: 9px;
+  min-width: 0;
+  padding: 0 4px;
+}
+.pass-picker-heading {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  font-size: 13px;
+}
+.pass-picker-heading output {
+  color: var(--desktop-caramel-ink);
+  font-weight: 650;
+}
+.pass-picker-heading small {
+  margin-inline-start: auto;
+  color: var(--desktop-muted);
+  font-size: 12px;
+}
+#passport-portraits {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 8px;
+}
+#passport-portraits button {
+  appearance: none;
+  position: relative;
+  padding: 2px;
+  background: var(--desktop-bg-elevated);
+  border: 1px solid var(--desktop-border-strong);
+  box-shadow: var(--shadow-control);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+#passport-portraits img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: contain;
+  pointer-events: none;
+}
+#passport-portraits button:hover:enabled {
+  border-color: var(--desktop-accent);
+}
+#passport-portraits button[aria-pressed='true'] {
+  background: var(--desktop-emphasis);
+  border-color: var(--desktop-accent);
+  box-shadow: 0 0 0 1px var(--desktop-accent);
+}
+#passport-portraits button[aria-pressed='true']::after {
+  position: absolute;
+  content: '✓';
+  right: -4px;
+  bottom: -4px;
+  width: 17px;
+  line-height: 17px;
+  border-radius: 50%;
+  border: 2px solid var(--desktop-bg);
+  background: var(--desktop-accent);
+  color: var(--desktop-accent-ink);
+  font-weight: bold;
+}
+@media (max-width: 500px), (min-width: 641px) and (max-width: 725px) {
+  #passport-portraits {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  #passport-portraits img {
+    height: 54px;
+  }
+  .pass-picker-heading small {
+    flex-basis: 100%;
   }
 }

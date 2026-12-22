@@ -1,4 +1,12 @@
 const copy = {
+  portrait: ['通行证头像', 'Portrait', 'パスポートの写真', '패스포트 사진'],
+  portraitLocal: [
+    '仅保存在本机，不改变桌宠装扮',
+    'This device only · Pet outfit unchanged',
+    'この端末のみ・ペットの着せ替えは変更しません',
+    '이 기기에만 저장 · 펫 의상은 유지됩니다',
+  ],
+  portraitFallback: ['默认图标', 'Default icon', '既定のアイコン', '기본 아이콘'],
   newCard: ['新建通行证', 'New passport', '新規発行', '새 패스포트'],
   existing: ['已有通行证', 'Use existing', '発行済み', '기존 패스포트'],
   welcome: ['带泰蛋去新设备', 'Take Taenggeu with you', '新しい端末でも一緒に', '새 기기에서도 함께'],

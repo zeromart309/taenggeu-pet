@@ -815,7 +815,8 @@ async function bootstrap(): Promise<void> {
     if (revision === settingsRevision) saved = next;
     render();
   }));
-  renderControls.push(bindPassportSettings());
+  let collected = new Set<string>();
+  renderControls.push(bindPassportSettings((key) => translate(key), () => collected));
   if (isTauriRuntime) {
     renderControls.push(bindUsageSettings((key) => translate(key)), bindBackupSettings((key) => translate(key)));
   }
@@ -850,7 +851,6 @@ async function bootstrap(): Promise<void> {
   addSelect('appearance-advanced-controls', 'posture', [['standing', 'standing'], ['sitting', 'sitting'], ['auto', 'auto']]);
   addSelect('size-controls', 'keyboardLayout', [['65', 'layout65'], ['75', 'layout75'], ['108', 'layout108']]);
 
-  let collected = new Set<string>();
   const syncCollection = async () => {
     if (!isTauriRuntime || import.meta.env.DEV) return;
     try {
