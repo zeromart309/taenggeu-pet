@@ -1,4 +1,7 @@
 const copy = {
+  changePortrait: ['换头像', 'Change portrait', '写真を変更', '사진 변경'],
+  access: ['建卡或登录', 'Create or sign in', '発行・ログイン', '발급 또는 로그인'],
+  account: ['同步与账号管理', 'Sync and account', '同期とアカウント', '동기화 및 계정'],
   portrait: ['通行证头像', 'Portrait', 'パスポートの写真', '패스포트 사진'],
   portraitLocal: [
     '仅保存在本机，不改变桌宠装扮',

@@ -816,7 +816,8 @@ async function bootstrap(): Promise<void> {
     render();
   }));
   let collected = new Set<string>();
-  renderControls.push(bindPassportSettings((key) => translate(key), () => collected));
+  const passport = bindPassportSettings((key) => translate(key), () => collected);
+  renderControls.push(passport.render);
   if (isTauriRuntime) {
     renderControls.push(bindUsageSettings((key) => translate(key)), bindBackupSettings((key) => translate(key)));
   }
@@ -1022,9 +1023,12 @@ async function bootstrap(): Promise<void> {
       if (Date.now() - request.at > 30000) return;
       target = request.target;
     }
-    if (['passport', 'passport-section', 'section-passport', 'cloud-sync', 'sync', 'my/passport', 'myTaenggeu/passport', 'panel-passport'].includes(target)) {
-      document.getElementById('tab-passport')!.click();
-      window.scrollTo(0, 0);
+    if (passport.navigate(target)) return;
+    if (['my', 'myTaenggeu', 'panel-myTaenggeu', 'tab-myTaenggeu', 'my-profiles', 'my-achievements'].includes(target)) {
+      document.getElementById('tab-myTaenggeu')!.click();
+      const section = document.getElementById(target);
+      if (section?.matches('.settings-section:not([hidden])')) section.scrollIntoView({ block: 'start' });
+      else window.scrollTo(0, 0);
     } else if (['usage', 'usage-section', 'usage-enabled', 'usage-clear', 'system/usage'].includes(target)) {
       document.getElementById('tab-usage')!.click();
       document.getElementById('usage-section')!.scrollIntoView({ block: 'start' });

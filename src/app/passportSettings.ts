@@ -17,8 +17,8 @@ import {
 import { cloudText as t, type CloudKey } from '../sync/copy';
 import { renderPassportCardCanvas, savePrivateFile } from '../sync/passportCard';
 
-export function bindPassportSettings(translate: (key:string)=>string, collected:()=>ReadonlySet<string>): () => void {
-  const portraits = bindPortrait(translate,collected);
+export function bindPassportSettings(translate: (key: string) => string, collected: () => ReadonlySet<string>) {
+  const portraits = bindPortrait(translate, collected);
   const el = (id: string) => document.getElementById('passport-' + id)!;
   const input = (id: string) => el(id) as HTMLInputElement;
   const section = el('section');
@@ -50,12 +50,40 @@ export function bindPassportSettings(translate: (key:string)=>string, collected:
   const verify = input('verify');
   let existing = false;
   const management = el('management') as HTMLDetailsElement;
-  const tab = document.getElementById('tab-passport')!;
-  el('shortcut').onclick = () => {
+  const tab = document.getElementById('tab-myTaenggeu')!;
+  function setExpanded(id: 'account' | 'picker', expanded: boolean) {
+    el(id).hidden = !expanded;
+    el(id + '-toggle').setAttribute('aria-expanded', String(expanded));
+    if (!expanded && id === 'account') clearPrivateInputs();
+  }
+  for (const id of ['account', 'picker'] as const) {
+    el(id + '-toggle').onclick = () => setExpanded(id, el(id).hidden);
+  }
+
+  function navigate(target: string) {
+    if (!target) return false;
+    const node = document.getElementById(target);
+    const anchor = section.contains(node) ? node : null;
+    const legacy = ['passport', 'section-passport', 'cloud-sync', 'sync', 'my/passport',
+      'myTaenggeu/passport', 'panel-passport', 'tab-passport', 'passport-shortcut'];
+    if (!legacy.includes(target) && !anchor) return false;
     tab.click();
-    tab.focus();
-    window.scrollTo(0, 0);
-  };
+    const picker = target === 'passport-portrait' || target === 'passport-picker-toggle' || el('picker').contains(anchor);
+    setExpanded(picker ? 'picker' : 'account', true);
+    if (anchor) {
+      const details = anchor.closest('details');
+      if (details && !details.closest('[hidden]')) details.open = true;
+      if (['passport-redeem-code', 'passport-login', 'passport-existing'].includes(target) && !existing) selectMode(true);
+      if (['passport-nickname', 'passport-create', 'passport-new'].includes(target) && existing) selectMode(false);
+    }
+    if (anchor && !anchor.closest('[hidden]') && anchor !== section) {
+      anchor.scrollIntoView({ block: 'center' });
+    } else {
+      window.scrollTo(0, 0);
+    }
+    return true;
+  }
+
   function selectMode(login: boolean) {
     existing = login;
     el('new-field').hidden = el('create').hidden = login;
@@ -81,6 +109,7 @@ export function bindPassportSettings(translate: (key:string)=>string, collected:
       node.setAttribute('aria-label', node.placeholder);
     });
     const user = state?.passport;
+    el('account-toggle').textContent = t(user ? 'account' : 'access');
     if (state && savedBase !== state.apiBase) {
       address.value = savedBase = state.apiBase;
       consent.checked = false;
@@ -139,6 +168,7 @@ export function bindPassportSettings(translate: (key:string)=>string, collected:
     section
       .querySelectorAll<HTMLInputElement | HTMLButtonElement>('input,button')
       .forEach((node) => (node.disabled = busy || !state));
+    input('picker-toggle').disabled = input('account-toggle').disabled = busy;
     portraits.render(busy);
     input('telemetry-toggle').disabled = busy || !state || address.value !== savedBase;
     address.disabled = input('api-save').disabled = busy || !!user || !state;
@@ -200,22 +230,27 @@ export function bindPassportSettings(translate: (key:string)=>string, collected:
   }
 
   consent.onchange = confirm.oninput = verify.oninput = input('redeem-code').oninput = render;
+  function clearManagement() {
+    verify.value = confirm.value = '';
+    devices = [];
+    el('confirm-box').hidden = true;
+  }
   management.ontoggle = () => {
     if (!management.open) {
-      verify.value = confirm.value = '';
-      devices = [];
-      el('confirm-box').hidden = true;
+      clearManagement();
       render();
     }
   };
+  function clearPrivateInputs() {
+    input('redeem-code').value = '';
+    clearManagement();
+    management.open = false;
+    revealed = false;
+    consent.checked = false;
+    render();
+  }
   new MutationObserver(() => {
-    if (tab.getAttribute('aria-selected') === 'false') {
-      input('redeem-code').value = '';
-      management.open = false;
-      revealed = false;
-      consent.checked = false;
-      render();
-    }
+    if (tab.getAttribute('aria-selected') === 'false') clearPrivateInputs();
   }).observe(tab, { attributes: true, attributeFilter: ['aria-selected'] });
   address.oninput = () => {
     consent.checked = false;
@@ -331,5 +366,5 @@ export function bindPassportSettings(translate: (key:string)=>string, collected:
       if (!busy) void reload();
       window.dispatchEvent(new Event('taenggeu:collection-changed'));
     });
-  return render;
+  return { render, navigate };
 }

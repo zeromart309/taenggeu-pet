@@ -1,4 +1,5 @@
 #passport-section,
+#passport-account,
 #passport-member,
 #passport-form {
   display: grid;
@@ -10,11 +11,43 @@
 #passport-section[hidden] {
   display: none;
 }
-#passport-shortcut {
-  font: inherit;
+.pass-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.pass-tools button {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  border: 1px solid var(--desktop-caramel-border);
+  border-radius: 18px;
+  padding: 6px 12px;
+  background: var(--desktop-panel);
   color: var(--desktop-caramel-ink);
+  font: inherit;
   font-weight: 650;
   cursor: pointer;
+}
+.pass-tools button::after {
+  content: '';
+  width: 5px;
+  height: 5px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-1px) rotate(45deg);
+}
+.pass-tools button[aria-expanded='true'] {
+  background: var(--desktop-accent);
+  color: var(--desktop-accent-ink);
+}
+.pass-tools button[aria-expanded='true']::after {
+  transform: translateY(1px) rotate(225deg);
+}
+.pass-tools button:hover:enabled {
+  box-shadow: var(--shadow-control);
+  border-color: var(--desktop-caramel);
 }
 .pass-card {
   position: relative;
@@ -53,9 +86,9 @@
   font-size: 13px;
 }
 .pass-identity small {
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 750;
-  letter-spacing: 0.15em;
+  letter-spacing: 0.05em;
   color: var(--desktop-caramel-ink);
 }
 .pass-identity strong {
@@ -116,8 +149,7 @@
   box-shadow: var(--shadow-control);
 }
 .pass-box button:hover:enabled,
-#passport-logout:hover:enabled,
-#passport-shortcut:hover {
+#passport-logout:hover:enabled {
   background: var(--desktop-hover);
 }
 .pass-box button:disabled {
@@ -369,14 +401,6 @@
   }
   .pass-box {
     padding: 14px;
-  }
-}
-@media (max-width: 640px) {
-  .settings-tabs {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-  #tab-passport {
-    grid-column: span 2;
   }
 }
 
