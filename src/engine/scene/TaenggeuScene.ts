@@ -784,6 +784,14 @@ export class TaenggeuScene implements TaenggeuStage {
     this.stateMachine.focused = active;
   }
 
+  public celebrateAchievement(animate: boolean, chime: boolean, special: boolean): void {
+    if (animate) {
+      this.clock.wake();
+      this.stateMachine.playFocusMotion('complete');
+    }
+    if (chime) this.sound.play(special ? 'celebrate' : 'sparkle');
+  }
+
   public playFocusMotion(motion: FocusMotion | null): void {
     this.clock.wake();
     if (!this.stateMachine.playFocusMotion(motion)) return;

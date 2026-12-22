@@ -1890,8 +1890,6 @@ body {
   animation: unlock-slide .44s cubic-bezier(.22,1.5,.45,1);
 }
 .unlock-pill strong { display: block; font-size: 13px; color: #5c3014; }
-.unlock-pill b { background: #ffca50; border-radius: 22px; padding: 5px 8px; color: #653410; }
-.unlock-pill:hover b { background: #ffdb79; }
 .unlock-pill i {
   pointer-events: none;
   position: absolute;
@@ -1945,3 +1943,8 @@ body {
   color: var(--desktop-text);
   pointer-events: none;
 }
+.unlock-pill:not([hidden]) {border-radius:20px;padding:8px;cursor:default;pointer-events:auto;max-width:min(97%,360px);box-sizing:border-box}
+.unlock-pill > div {display:grid;gap:4px;flex-shrink:0}
+.unlock-pill button {cursor:pointer;font:700 12px/1.3 system-ui;border-radius:15px;border:1px solid #e5ad5e;padding:5px 9px;color:#653410;background:#fff8e3}
+.unlock-pill button:last-child {background:#ffca50}
+.unlock-pill button:hover {background:#ffdb79}

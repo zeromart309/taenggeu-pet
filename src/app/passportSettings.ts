@@ -1,3 +1,7 @@
+import { invoke } from '@tauri-apps/api/core';
+import { badgeIds } from './badges';
+import { fullSets } from './rewardState';
+import rewards from '../workshop/rewards.json';
 import './passport.css';
 import { bindPortrait } from './passportPortrait';
 import { listen } from '@tauri-apps/api/event';
@@ -316,7 +320,15 @@ export function bindPassportSettings(translate: (key: string) => string, collect
       revealed = false;
       render();
       try {
+        const [ids, parts] = isTauriRuntime
+          ? await invoke<[string[], string[]]>('reward_state')
+          : [[], [...collected()]];
+        const count = badgeIds.filter(id => ids.includes(id)).length;
+        const sets = fullSets(rewards, new Set(parts)).length;
+        const total = new Set(Object.values(rewards)).size;
         const canvas = await renderPassportCardCanvas({
+          progress: translate('myAchievements') + ' ' + count + '/' + badgeIds.length +
+            '   ·   ' + translate('albumSets') + ' ' + sets + '/' + total,
           nickname: issuedName,
           passportCode: fresh,
           issuedDate,

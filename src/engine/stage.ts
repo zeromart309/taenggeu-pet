@@ -79,6 +79,7 @@ export interface TaenggeuStage {
   triggerMouseWheel(delta: number): void;
   triggerMouseClick(): void;
   setFocused(active: boolean): void;
+  celebrateAchievement(animate: boolean, chime: boolean, special: boolean): void;
   playFocusMotion(motion: FocusMotion | null): void;
   setStrokingEnabled(enabled: boolean): void;
   triggerDirectPet(event?: PointerEvent): void;

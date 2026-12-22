@@ -7,6 +7,7 @@ export interface PassportCardOptions {
   nickname: string;
   passportCode: string;
   issuedDate?: string;
+  progress?: string;
 }
 
 function drawRoundedRect(
@@ -102,7 +103,8 @@ export async function renderPassportCardCanvas(
   ctx.fillText(options.passportCode, 380, 310, 598);
   ctx.font = '600 18px ' + sans;
   ctx.fillStyle = '#884719';
-  ctx.fillText(t('confidential'), 380, 387, 636);
+  if (options.progress) ctx.fillText(options.progress, 380, 366, 636);
+  ctx.fillText(t('confidential'), 380, 399, 636);
   return canvas;
 }
 

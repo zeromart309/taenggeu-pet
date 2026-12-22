@@ -1,8 +1,7 @@
 import { bindTickets } from './rewardTickets';
-import { bounded, claimReward, type Achievement } from './rewardState';
-import type { BuiltinPreset } from '../workshop/catalog';
+import { bounded, type Achievement } from './rewardState';
+import { BUILTIN_PRESETS, type BuiltinPreset } from '../workshop/catalog';
 import type { AppSettings } from '../state/types';
-import rewards from '../workshop/rewards.json';
 import { invoke } from '@tauri-apps/api/core';
 
 type Totals = { seconds: number; keyPresses: number; mouseClicks: number };
@@ -37,8 +36,12 @@ export function bindUsageSettings(translate: (key: string) => string,
   actions.className = 'settings-row my-actions';
   actions.append(reset);
   achievements.after(actions);
-  reset.onclick = () => {
-    if (confirm(translate('clearCollection') + '?')) void refresh('update_collection', { clear: true });
+  reset.onclick = async () => {
+    if (!confirm(translate('albumReset') + '?')) return;
+    reset.disabled = true;
+    try { await wear(BUILTIN_PRESETS.find(p => p.presetId === 'classic-fresh-taenggeu')!); }
+    catch { achievementsStatus.textContent = translate('skinError'); }
+    finally { reset.disabled = false; }
   };
   const achievementsStatus = document.getElementById('my-achievements-status')!;
   const dialog = document.querySelector<HTMLDialogElement>('#usage-clear-dialog')!;
@@ -76,7 +79,7 @@ export function bindUsageSettings(translate: (key: string) => string,
     }));
   }
 
-  function renderAchievements(data: Summary | undefined, number: Intl.NumberFormat): void {
+  function renderAchievements(data: Summary | undefined): void {
     const items = data?.achievements ?? [];
     achievementsStatus.textContent = items.length
         ? translate('myAchievementsCount').replace('{count}', String(items.filter((item) => item.unlockedOn).length)).replace('{total}', String(items.length))
@@ -85,34 +88,17 @@ export function bindUsageSettings(translate: (key: string) => string,
     if (items.some(item => item.id.startsWith('album-') && !item.unlockedOn)) {
       achievementsStatus.textContent += ' · ' + translate('albumTracking');
     }
-    reset.textContent = translate('clearCollection');
+    reset.textContent = translate('albumReset');
     reset.hidden = !Object.keys(data?.collection ?? {}).length;
     reset.disabled = busy;
     if (failed) achievementsStatus.textContent += ' · ' + translate('usageError');
-    if (data) tickets.render(data, number);
+    if (data) tickets.render(data);
   }
 
-  function notifyCollection() {
-    try { localStorage.setItem('taenggeu.collectionChanged', String(Date.now())); } catch { /* storage unavailable */ }
-    window.dispatchEvent(new Event('taenggeu:collection-changed'));
-  }
-
-  const tickets = bindTickets(achievements, translate, settings, wear, async (achievementId) => {
-    if (busy || !summary) throw new Error('Usage unavailable');
-    busy = true;
-    try {
-      const batch = await claimReward(achievementId, summary, rewards, () => bounded(request('get_usage')),
-        expectedParts => bounded(request('update_collection', { clear: false, achievementId, expectedParts })));
-      summary = batch.result;
-      if (batch.added.length || batch.changed) notifyCollection();
-      failed = false;
-      return batch;
-    } finally {
-      busy = false;
-      render();
-    }
-  });
-
+  const tickets = bindTickets(achievements, translate, settings, wear);
+  const query = new URLSearchParams(location.search);
+  let destination = import.meta.env.DEV && query.has('rewardDemo')
+    ? query.get('destination') ?? undefined : undefined;
   const render = () => {
     const selected = period.value as 'today' | 'lastSevenDays' | 'allTime';
     const data = summary?.[selected];
@@ -131,18 +117,33 @@ export function bindUsageSettings(translate: (key: string) => string,
       ? translate('usageError')
       : summary?.enabled && !summary.inputAvailable ? translate('usageInputUnavailable') : '';
     renderTrend(summary?.daily ?? [], number);
-    renderAchievements(summary, number);
+    renderAchievements(summary);
   };
 
+  // Only the originating pet sends this signal. Wait for fresh data before
+  // animating, since the initial busy render still holds the locked scene.
+  const pendingFlash = new Set<string>();
   const refresh = async (command: string, args?: Record<string, unknown>) => {
     if (busy || tickets.dialog.open) return;
     busy = true;
     render();
     try {
       const operation = request(command, args);
+      const previous = summary?.collection;
       summary = await (command === 'get_usage' ? bounded(operation) : operation);
-      if (command === 'update_collection') {
-        notifyCollection();
+      if (previous && JSON.stringify(previous) !== JSON.stringify(summary.collection)) {
+        window.dispatchEvent(new Event('taenggeu:collection-changed'));
+        localStorage.setItem('taenggeu.collectionChanged', String(Date.now()));
+      }
+      if (pendingFlash.size || destination !== undefined) tickets.render(summary);
+      if (pendingFlash.size) {
+        const ids = summary.achievements.filter(a => a.unlockedOn && pendingFlash.has(a.id)).map(a => a.id);
+        tickets.flash(ids);
+        ids.forEach(id => pendingFlash.delete(id));
+      }
+      if (destination !== undefined) {
+        tickets.open(destination);
+        destination = undefined;
       }
       failed = false;
     } catch (error) {
@@ -175,10 +176,21 @@ export function bindUsageSettings(translate: (key: string) => string,
     if (!requested) return;
     localStorage.removeItem(key);
     if (Date.now() - requested > 30000) return;
+    destination = localStorage.getItem('taenggeu.albumDestination') ?? '';
+    localStorage.removeItem('taenggeu.albumDestination');
     tab.click();
+    void refresh('get_usage');
     requestAnimationFrame(() => document.getElementById('my-achievements')!.scrollIntoView({ block: 'start' }));
   }
   window.addEventListener('storage', openWall);
+  window.addEventListener('storage', event => {
+    if (event.key !== 'taenggeu.albumFlash' || !event.newValue || tickets.dialog.open ||
+        document.hidden || achievements.closest('[hidden]')) return;
+    const { ids } = JSON.parse(event.newValue);
+    if (!Array.isArray(ids)) return;
+    ids.forEach(id => pendingFlash.add(id));
+    void refresh('get_usage');
+  });
   openWall();
   for (const page of [tab, document.getElementById('tab-usage')!]) {
     new MutationObserver(() => {

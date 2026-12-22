@@ -914,7 +914,7 @@ pub fn run() {
             usage::complete_focus,
             usage::record_pet_interaction,
             usage::record_workshop_event,
-            usage::update_collection,
+            usage::take_celebrations,
             sync::get_sync_state,
             sync::save_sync_session,
             sync::clear_sync_session,

@@ -1062,6 +1062,7 @@ async function bootstrap(): Promise<void> {
   }
   window.addEventListener('storage', event => {
     if (event.key === settingsDestination) navigate();
+    if (event.key === 'taenggeu.collectionChanged') void syncCollection();
   });
   window.addEventListener('hashchange', navigate);
   navigate();

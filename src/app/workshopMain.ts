@@ -414,7 +414,7 @@ async function bootstrapWorkshop(): Promise<void> {
     const label = createDesktopTranslator(language);
     const goal = goals.get(id)!;
     if (badgeView(goal, earned.has(goal)).secret) return '??? · ' + label('hint.' + goal);
-    return '🔒 ' + label('achievement.' + goal) + ' · ' + label('claimHint');
+    return '🔒 ' + label('achievement.' + goal) + ' · ' + label('albumAuto');
   };
   const renderPresets = () => {
     const label = createDesktopTranslator(language);
@@ -1223,7 +1223,7 @@ async function bootstrapWorkshop(): Promise<void> {
   }
   applyBtn.addEventListener('click', async () => {
     if (Object.values(draft.slots).some(id => id && locked(id) && !Object.values(savedSnapshot.slots).includes(id))) {
-      setNotice(() => createDesktopTranslator(language)('claimHint'));
+      setNotice(() => createDesktopTranslator(language)('albumAuto'));
       return;
     }
     let updated: AppSettings;

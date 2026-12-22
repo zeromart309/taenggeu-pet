@@ -20,13 +20,13 @@ function badgeUrl(name: string) {
   return new URL(`./badges/${name}.webp`, import.meta.url).href;
 }
 
-const earnedPins = new Map(badgeIds.map(id => [id, badgeUrl(id)]));
+const earnedPins = new Map(badgeIds.map((id) => [id, badgeUrl(id)]));
 const lockedPin = badgeUrl('locked');
 const secretPin = badgeUrl('mystery');
 
 export function badgeView(id: string, earned: boolean) {
   const secret = !earned && id.startsWith('album-');
-  const src = earned ? earnedPins.get(id) ?? lockedPin : secret ? secretPin : lockedPin;
+  const src = earned ? (earnedPins.get(id) ?? lockedPin) : secret ? secretPin : lockedPin;
   return { secret, label: secret ? '???' : 'achievement.' + id, src };
 }
 
@@ -37,4 +37,10 @@ export function badgeIcon(src: string) {
   img.width = img.height = 46;
   img.style.flexShrink = '0';
   return img;
+}
+
+export const specialBadge = (id: string) => id.startsWith('album-') || id === 'active-seven-days';
+export const effectKeys = ['albumMotion', 'albumNotice', 'albumSound'] as const;
+export function effectOn(key: (typeof effectKeys)[number]) {
+  return localStorage.getItem('taenggeu.' + key) !== 'off';
 }

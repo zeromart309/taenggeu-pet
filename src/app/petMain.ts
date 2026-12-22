@@ -348,29 +348,44 @@ async function bootstrap(): Promise<void> {
   scene.setStrokingEnabled(true);
   await scene.applySettings(settings);
   if (settings.customCameraOrbit) scene.setCameraOrbit(settings.customCameraOrbit, true);
-  const fx = mountAchievementFx(stageHost, key => translate(key), quiet, muted,
-    () => scene.playFocusMotion('complete'), () => {
+  const focus = mountFocusPet(stageHost, scene, () => language, quiet, muted,
+    () => { if (isTauriRuntime) void invoke('complete_focus').catch(console.error); });
+  const fx = mountAchievementFx(stageHost, key => translate(key), quiet,
+    async () => focus.status() !== 'off' || await muted(),
+    (motion, sound, special) => scene.celebrateAchievement(motion, sound, special), (destination) => {
+      if (import.meta.env.DEV && !isTauriRuntime) {
+        window.open('/settings.html?rewardDemo&allSets&destination=' + encodeURIComponent(destination), '_blank', 'noopener');
+        return;
+      }
+      localStorage.setItem('taenggeu.albumDestination', destination);
       localStorage.setItem('taenggeu.openAchievements', String(Date.now()));
       void runAction(openSettings);
     });
+  if (import.meta.env.DEV && new URLSearchParams(location.search).has('albumPreview')) {
+    window.addEventListener('storage', event => {
+      if (event.key === 'taenggeu.albumPreview' && event.newValue) {
+        fx.enqueue(...JSON.parse(event.newValue).ids);
+      }
+    });
+  }
   let rewardsTimer: number | undefined;
   let syncRewards = () => {};
   if (isTauriRuntime) {
-    let seen: Set<string> | undefined;
     let pending = false;
     const checkAchievements = async () => {
       if (pending) return;
       pending = true;
       try {
-        const [ids, collectedIds] = await invoke<[string[], string[]]>('reward_state');
+        const [, collectedIds] = await invoke<[string[], string[]]>('reward_state');
         if (collected.size !== collectedIds.length || collectedIds.some(id => !collected.has(id))) {
           collected = new Set(collectedIds);
           refreshNativeMenu();
+          localStorage.setItem('taenggeu.collectionChanged', String(Date.now()));
         }
-        const earned = ids.filter(id => seen && !seen.has(id));
-        seen = new Set(ids);
-        earned.forEach(fx.enqueue);
-        if (earned.length) localStorage.setItem('taenggeu.collectionChanged', String(Date.now()));
+        if (!quiet() && focus.status() === 'off') {
+          const earned = await invoke<string[]>('take_celebrations');
+          if (earned.length) fx.enqueue(...earned);
+        }
       } catch (error) {
         console.error(error);
       } finally {
@@ -384,9 +399,6 @@ async function bootstrap(): Promise<void> {
       rewardsTimer = window.setInterval(checkAchievements, 2000);
     };
   }
-  const focus = mountFocusPet(stageHost, scene, () => language, quiet, muted,
-    () => { if (isTauriRuntime) void invoke('complete_focus').catch(console.error); });
-
 
   let track: Track | null = null;
   const bubble = document.createElement('div');

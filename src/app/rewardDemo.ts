@@ -1,7 +1,6 @@
 // Web DEV only. No IPC, statistics or persisted collection.
 import type { Summary } from './usageSettings';
 import { badgeIds } from './badges';
-import { pendingParts } from './rewardState';
 import rewards from '../workshop/rewards.json';
 
 const samples: Record<string, [number, number]> = {
@@ -48,7 +47,7 @@ function unlockPicnic() {
   mouse.unlockedOn = '2026-12-19';
 }
 let loaded = false;
-let fault = query.get('fault');
+
 export async function demoUsage(command: string, args?: Record<string, unknown>) {
   if (command === 'get_usage' && loaded && unlock && data.enabled) {
     unlock = false;
@@ -63,29 +62,8 @@ export async function demoUsage(command: string, args?: Record<string, unknown>)
     }
     totals.seconds = totals.mouseClicks = totals.keyPresses = 0;
   }
-  if (command === 'update_collection') {
-    if (args?.clear) data.collection = {};
-    else {
-      const once = fault;
-      fault = null;
-      if (once === 'fail') throw new Error('Simulated failure');
-      const goal = args?.achievementId;
-      if (typeof goal !== 'string') throw 'reward_list_changed';
-      const [first] = pendingParts(data, rewards, goal);
-      if (once === 'changed' && first) data.collection[first] = Date.now();
-      const pending = pendingParts(data, rewards, goal);
-      const ids = args?.expectedParts;
-      if (
-        !pending.length ||
-        !Array.isArray(ids) ||
-        ids.length !== pending.length ||
-        !pending.every((id) => ids.includes(id))
-      ) {
-        throw 'reward_list_changed';
-      }
-      for (const key of pending) data.collection[key] = Date.now();
-      if (once === 'timeout') await new Promise((resolve) => setTimeout(resolve, 9000));
-    }
+  for (const [part, goal] of Object.entries(rewards)) {
+    if (data.achievements.some((a) => a.id === goal && a.unlockedOn)) data.collection[part] ??= Date.now();
   }
   return structuredClone(data);
 }

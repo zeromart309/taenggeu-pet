@@ -91,6 +91,7 @@ struct Recorder {
     last_tick: Instant,
     last_wall: SystemTime,
     dirty: bool,
+    celebrations: BTreeSet<String>,
 }
 
 pub struct Usage {
@@ -152,33 +153,65 @@ fn combined_days(history: &History) -> BTreeMap<NaiveDate, Totals> {
     merged
 }
 
+// Only local counter changes enqueue celebrations. Loading, importing and
+// merging use reconcile directly and never replay historical unlocks.
 fn record_achievements(recorder: &mut Recorder) {
-    let history = &mut recorder.history;
-    if achievements::all_recorded(&history.unlocked) {
-        return;
+    let previous = recorder.history.unlocked.clone();
+    if reconcile(&mut recorder.history) {
+        recorder.dirty = true;
+        recorder.celebrations.extend(
+            recorder
+                .history
+                .unlocked
+                .keys()
+                .filter(|id| !previous.contains_key(*id))
+                .cloned(),
+        );
     }
-    let days = combined_days(history);
-    let mut totals = Totals::default();
-    let mut active_days = 0;
-    let mut expected = None;
-    for (date, day) in &days {
-        if day.is_empty() {
-            continue;
-        }
-        active_days = if expected == Some(*date) {
-            active_days + 1
-        } else {
-            1
-        };
-        expected = date.succ_opt();
-        totals.add(*day);
-        recorder.dirty |= achievements::record(&mut history.unlocked, *date, |measure| {
-            metric(measure, active_days, totals)
-        });
-        if achievements::all_recorded(&history.unlocked) {
-            break;
+}
+
+fn collect(history: &mut History, now: i64) -> bool {
+    static CATALOG: std::sync::OnceLock<BTreeMap<String, String>> = std::sync::OnceLock::new();
+    let catalog = CATALOG.get_or_init(|| {
+        serde_json::from_str(include_str!("../../src/workshop/rewards.json"))
+            .expect("bundled reward catalog")
+    });
+    let before = history.collection.len();
+    for (part, goal) in catalog {
+        if history.unlocked.contains_key(goal) && !history.collection.contains_key(part) {
+            history.collection.insert(part.clone(), now);
         }
     }
+    history.collection.len() != before
+}
+
+fn reconcile(history: &mut History) -> bool {
+    let mut changed = false;
+    if !achievements::all_recorded(&history.unlocked) {
+        let days = combined_days(history);
+        let mut totals = Totals::default();
+        let mut active_days = 0;
+        let mut expected = None;
+        for (date, day) in &days {
+            if day.is_empty() {
+                continue;
+            }
+            active_days = if expected == Some(*date) {
+                active_days + 1
+            } else {
+                1
+            };
+            expected = date.succ_opt();
+            totals.add(*day);
+            changed |= achievements::record(&mut history.unlocked, *date, |measure| {
+                metric(measure, active_days, totals)
+            });
+            if achievements::all_recorded(&history.unlocked) {
+                break;
+            }
+        }
+    }
+    collect(history, Local::now().timestamp_millis()) || changed
 }
 
 // Preserve the original claim date when a reward gains matching accessories.
@@ -200,18 +233,21 @@ fn complete_outfits(history: &mut History) {
 
 impl Usage {
     pub fn new(file: PathBuf) -> Self {
-        let mut history = fs::read(&file)
+        let mut history: History = fs::read(&file)
             .ok()
             .and_then(|raw| serde_json::from_slice(&raw).ok())
             .unwrap_or_default();
+        let previous = history.collection.len();
         complete_outfits(&mut history);
+        let dirty = reconcile(&mut history) || history.collection.len() != previous;
         Self {
             file,
             recorder: Mutex::new(Recorder {
                 history,
                 last_tick: Instant::now(),
                 last_wall: SystemTime::now(),
-                dirty: false,
+                dirty,
+                celebrations: BTreeSet::new(),
             }),
         }
     }
@@ -226,6 +262,7 @@ impl Usage {
     fn set_enabled(&self, enabled: bool) -> Result<(), String> {
         let mut recorder = self.recorder.lock().unwrap_or_else(|err| err.into_inner());
         Usage::sample(&mut recorder);
+        record_achievements(&mut recorder);
         let mut history = recorder.history.clone();
         history.enabled = enabled;
         self.write(&history)?;
@@ -390,6 +427,7 @@ impl Usage {
         remote_collection: BTreeMap<String, i64>,
     ) -> Result<(), String> {
         let mut recorder = self.recorder.lock().map_err(|e| e.to_string())?;
+        record_achievements(&mut recorder);
         // After local clear, these counters are deltas since the clear. Fetch
         // the existing cloud baseline before publishing a cumulative MAX.
         let pending = std::mem::take(&mut recorder.history.pending_base);
@@ -427,7 +465,8 @@ impl Usage {
                 .or_insert(claimed_at);
         }
         complete_outfits(&mut recorder.history);
-        record_achievements(&mut recorder);
+        reconcile(&mut recorder.history);
+        recorder.dirty = true;
         self.write(&recorder.history)?;
         recorder.dirty = false;
         Ok(())
@@ -463,6 +502,7 @@ impl Usage {
             ..History::default()
         };
         self.write(&history)?;
+        recorder.celebrations.clear();
         recorder.history = history;
         recorder.last_tick = Instant::now();
         recorder.last_wall = SystemTime::now();
@@ -507,6 +547,7 @@ impl Usage {
             let entry = history.collection.entry(id.clone()).or_insert(*time);
             *entry = (*entry).min(*time);
         }
+        reconcile(&mut history);
         self.write(&history)?;
         if let Err(mut error) = commit() {
             if let Err(rollback) = self.write(&recorder.history) {
@@ -514,6 +555,7 @@ impl Usage {
             }
             return Err(error);
         }
+        recorder.celebrations.clear();
         recorder.history = history;
         recorder.last_tick = Instant::now();
         recorder.last_wall = SystemTime::now();
@@ -648,37 +690,6 @@ pub fn clear_usage(
     Ok(usage.summary())
 }
 
-fn claim(
-    history: &mut History,
-    now: i64,
-    achievement_id: &str,
-    expected: &[String],
-) -> Result<(), String> {
-    let catalog: BTreeMap<String, String> =
-        serde_json::from_str(include_str!("../../src/workshop/rewards.json"))
-            .map_err(|e| e.to_string())?;
-    let pending: BTreeSet<String> = catalog
-        .into_iter()
-        .filter(|(id, goal)| {
-            goal == achievement_id
-                && history.unlocked.contains_key(goal)
-                && !history.collection.contains_key(id)
-        })
-        .map(|(id, _)| id)
-        .collect();
-    // Match the exact missing set for this card while holding the recorder lock.
-    if pending.is_empty()
-        || expected.len() != pending.len()
-        || expected.iter().cloned().collect::<BTreeSet<_>>() != pending
-    {
-        return Err("reward_list_changed".into());
-    }
-    for id in pending {
-        history.collection.insert(id, now);
-    }
-    Ok(())
-}
-
 #[tauri::command]
 pub fn reward_state(usage: State<'_, Usage>) -> Result<(Vec<String>, Vec<String>), String> {
     let mut recorder = usage.recorder.lock().map_err(|e| e.to_string())?;
@@ -690,43 +701,24 @@ pub fn reward_state(usage: State<'_, Usage>) -> Result<(Vec<String>, Vec<String>
 }
 
 #[tauri::command]
-pub fn update_collection(
+pub fn take_celebrations(
     window: tauri::WebviewWindow,
     usage: State<'_, Usage>,
-    clear: bool,
-    achievement_id: Option<String>,
-    expected_parts: Option<Vec<String>>,
-) -> Result<UsageSummary, String> {
-    crate::ensure_settings_window(&window)?;
-    usage.change_collection(clear, achievement_id.as_deref(), expected_parts.as_deref())?;
-    Ok(usage.summary())
-}
-
-impl Usage {
-    fn change_collection(
-        &self,
-        clear: bool,
-        achievement_id: Option<&str>,
-        expected: Option<&[String]>,
-    ) -> Result<(), String> {
-        let mut recorder = self.recorder.lock().map_err(|e| e.to_string())?;
-        record_achievements(&mut recorder);
-        let mut history = recorder.history.clone();
-        if clear {
-            history.collection.clear();
-        } else {
-            claim(
-                &mut history,
-                Local::now().timestamp_millis(),
-                achievement_id.ok_or("reward_list_changed")?,
-                expected.ok_or("reward_list_changed")?,
-            )?;
-        }
-        self.write(&history)?;
-        recorder.history = history;
-        recorder.dirty = false;
-        Ok(())
+) -> Result<BTreeSet<String>, String> {
+    if window.label() != "main" {
+        return Err("main window only".into());
     }
+    let mut recorder = usage.recorder.lock().map_err(|e| e.to_string())?;
+    if recorder.celebrations.is_empty()
+        || crate::guards::game_detect::detect_fullscreen_frontmost().is_some()
+    {
+        return Ok(BTreeSet::new());
+    }
+    if recorder.dirty {
+        usage.write(&recorder.history)?;
+        recorder.dirty = false;
+    }
+    Ok(std::mem::take(&mut recorder.celebrations))
 }
 
 #[cfg(test)]
@@ -734,94 +726,35 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_confirmed_card_is_written_even_when_another_unlocks() {
-        let file = std::env::temp_dir().join(format!("tg-batch-{}.json", std::process::id()));
+    fn partial_upgrade_and_sync_are_silent_and_idempotent() {
+        let file = std::env::temp_dir().join(format!("auto-reward-{}.json", std::process::id()));
+        fs::write(&file,br#"{"unlocked":{"keyboard-1000":"2026-01-02"},"collection":{"pingu-shell":7,"legacy":8}}"#).unwrap();
         let usage = Usage::new(file.clone());
-        let mut before = History::default();
-        before.collection.insert("pingu-shell".into(), 7);
-        before
-            .unlocked
-            .insert("keyboard-1000".into(), Local::now().date_naive());
-        // The new day is processed inside the lock, after the UI confirmed the two missing parts.
-        before.days.insert(
-            Local::now().date_naive(),
-            Totals {
-                seconds: 1,
-                ..Totals::default()
-            },
-        );
-        usage.write(&before).unwrap();
-        usage.recorder.lock().unwrap().history = before.clone();
-        let stale = vec!["pingu-hood".into(), "pingu-desk".into()];
-        for ids in [
-            vec!["sauna-desk".into(), "pingu-hood".into()],
-            vec![],
-            vec!["pingu-hood".into(); 2],
-            vec![
-                "pingu-hood".into(),
-                "pingu-desk".into(),
-                "pingu-shell".into(),
-            ],
-        ] {
-            assert_eq!(
-                usage
-                    .change_collection(false, Some("keyboard-1000"), Some(&ids))
-                    .unwrap_err(),
-                "reward_list_changed"
-            );
-            assert_eq!(usage.summary().collection, before.collection);
-            assert_eq!(
-                Usage::new(file.clone()).summary().collection,
-                before.collection
-            );
-        }
-        assert!(usage.change_collection(false, None, Some(&stale)).is_err());
-        assert!(usage
-            .change_collection(false, Some("keyboard-1000"), None)
-            .is_err());
-        usage
-            .change_collection(false, Some("keyboard-1000"), Some(&stale))
-            .unwrap();
-        let saved = usage.summary().collection;
-        assert_eq!(saved.len(), 3);
-        assert_eq!(Usage::new(file.clone()).summary().collection, saved);
-        assert!(!saved.contains_key("sauna-desk"));
+        usage.flush().unwrap();
+        let saved = Usage::new(file.clone()).summary().collection;
+        assert_eq!(saved.len(), 4);
         assert_eq!(saved["pingu-shell"], 7);
-        usage.change_collection(true, None, None).unwrap();
-        assert!(usage.summary().collection.is_empty());
-        fs::remove_file(file).unwrap();
-    }
-
-    #[test]
-    fn concurrent_confirmations_only_commit_once() {
-        let file = std::env::temp_dir().join(format!("tg-concurrent-{}.json", std::process::id()));
-        let usage = Usage::new(file.clone());
-        let mut history = History::default();
-        history
-            .unlocked
-            .insert("first-day".into(), Local::now().date_naive());
-        usage.recorder.lock().unwrap().history = history;
-        let barrier = std::sync::Barrier::new(2);
-        let ids = vec!["sauna-yangmeori".into(), "sauna-desk".into()];
-        let run = || {
-            barrier.wait();
-            usage.change_collection(false, Some("first-day"), Some(&ids))
-        };
-        let results = std::thread::scope(|scope| {
-            let other = scope.spawn(run);
-            [run(), other.join().unwrap()]
-        });
-        assert_eq!(results.iter().filter(|r| r.is_ok()).count(), 1);
-        assert_eq!(
-            results.into_iter().find_map(Result::err).unwrap(),
-            "reward_list_changed"
-        );
-        let saved = usage.summary().collection;
-        assert_eq!(saved.len(), 2);
-        assert!(usage
-            .change_collection(false, Some("first-day"), Some(&ids))
-            .is_err());
-        assert_eq!(Usage::new(file.clone()).summary().collection, saved);
+        for _ in 0..2 {
+            usage
+                .apply_sync_merge(
+                    Default::default(),
+                    Default::default(),
+                    BTreeMap::from([("album-weekend".into(), Local::now().date_naive())]),
+                    Default::default(),
+                )
+                .unwrap();
+            assert_eq!(usage.summary().collection.len(), 8);
+            assert_eq!(
+                usage.summary().collection["pingu-hood"],
+                saved["pingu-hood"]
+            );
+            assert!(usage.recorder.lock().unwrap().celebrations.is_empty());
+        }
+        usage.set_enabled(true).unwrap();
+        usage.finish_focus().unwrap();
+        usage.finish_focus().unwrap();
+        assert_eq!(usage.recorder.lock().unwrap().celebrations.len(), 2);
+        assert_eq!(usage.summary().collection.len(), 10);
         fs::remove_file(file).unwrap();
     }
 
@@ -831,17 +764,7 @@ mod tests {
         history
             .unlocked
             .insert("album-letter-to-myself".into(), Local::now().date_naive());
-        claim(
-            &mut history,
-            42,
-            "album-letter-to-myself",
-            &[
-                "winter-glasses".into(),
-                "winter-desk".into(),
-                "winter-collar".into(),
-            ],
-        )
-        .unwrap();
+        assert!(collect(&mut history, 42));
         assert_eq!(history.collection["winter-collar"], 42);
         assert_eq!(history.collection.remove("winter-desk"), Some(42));
         assert_eq!(history.collection.remove("winter-glasses"), Some(42));
@@ -853,14 +776,13 @@ mod tests {
     #[test]
     fn claims_survive_legacy_restore() {
         let mut history: History = serde_json::from_str("{}").unwrap();
-        let ids = ["sauna-yangmeori".into(), "sauna-desk".into()];
-        assert!(claim(&mut history, 1, "first-day", &ids).is_err());
+        assert!(!collect(&mut history, 1));
         assert!(history.collection.is_empty());
         history
             .unlocked
             .insert("first-day".into(), Local::now().date_naive());
-        claim(&mut history, 2, "first-day", &ids).unwrap();
-        assert!(claim(&mut history, 3, "first-day", &ids).is_err());
+        assert!(collect(&mut history, 2));
+        assert!(!collect(&mut history, 3));
         assert_eq!(history.collection["sauna-yangmeori"], 2);
         let file = std::env::temp_dir().join(format!("reward-test-{}.json", std::process::id()));
         let usage = Usage::new(file.clone());
@@ -1142,7 +1064,7 @@ mod tests {
                 .unlocked
                 .insert(id.into(), Local::now().date_naive());
         }
-        assert!(claim(&mut history, 4, "together-hour", &[]).is_err());
+        assert!(!collect(&mut history, 4));
         assert!(history.collection.is_empty());
     }
 

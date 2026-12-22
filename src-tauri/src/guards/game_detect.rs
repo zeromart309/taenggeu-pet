@@ -132,7 +132,7 @@ mod tests {
     }
 }
 
-fn detect_fullscreen_frontmost() -> Option<String> {
+pub(crate) fn detect_fullscreen_frontmost() -> Option<String> {
     #[cfg(target_os = "macos")]
     {
         use objc2::msg_send;

@@ -1,73 +1,3 @@
-#my-achievements-list {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 275px), 1fr));
-  gap: 14px;
-}
-.ticket {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding: 15px;
-  min-width: 0;
-  border-radius: var(--radius-lg);
-  border: 1.5px solid var(--desktop-border);
-  background: var(--desktop-panel);
-  box-shadow: var(--shadow-control);
-}
-.ticket.availableReward {
-  background: var(--desktop-bg-elevated);
-  border-color: var(--desktop-accent-lip);
-}
-.ticket-line {
-  display: flex;
-  gap: 11px;
-  align-items: center;
-  flex-wrap: wrap;
-}
-.ticket .my-achievement-copy {
-  min-width: 0;
-}
-.ticket .my-achievement-progress {
-  width: 100%;
-}
-.ticket-stamp {
-  font-size: 11px;
-  font-weight: 700;
-  background: var(--desktop-surface-inset);
-  padding: 4px 8px;
-  border-radius: var(--radius-pill);
-}
-.ticket-reward {
-  border-top: 1.5px dashed var(--desktop-border-strong);
-  padding-top: 10px;
-  margin-top: auto;
-  font-size: 13px;
-}
-.ticket-reward img {
-  background: var(--desktop-panel);
-  border-radius: 50%;
-}
-.ticket-filters {
-  margin: 0 0 8px;
-  gap: 6px;
-}
-#my-achievements .ticket-line button {
-  font: 600 12px var(--font-sans);
-  color: var(--desktop-text);
-  background: var(--desktop-panel);
-  border: 1.5px solid var(--desktop-border-strong);
-  border-radius: var(--radius-pill);
-  cursor: pointer;
-  padding: 8px 12px;
-}
-#my-achievements .ticket-line button:hover {
-  border-color: var(--desktop-accent-lip);
-}
-#my-achievements .ticket-line button[aria-pressed=true] {
-  background: var(--desktop-accent);
-  color: var(--desktop-accent-ink);
-  border-color: var(--desktop-accent-lip);
-}
 dialog.ticket-dialog {
   width: min(470px, 94vw);
   padding: 18px;
@@ -84,12 +14,6 @@ dialog.ticket-dialog {
 .ticket-dialog p {
   font-size: 13px;
   margin: 10px 0;
-}
-.ticket-batch {
-  border-top: 1px dashed var(--desktop-border-strong);
-}
-.ticket-message {
-  font-weight: 700;
 }
 .ticket-model {
   height: clamp(150px, 30vh, 260px);
@@ -109,230 +33,286 @@ dialog.ticket-dialog {
   display: block;
 }
 /* The portrait stays visible until all preview meshes have loaded. */
-.ticket-model img ~ canvas { visibility: hidden; }
+.ticket-model img ~ canvas {
+  visibility: hidden;
+}
 .ticket-model img {
   width: 120px;
   height: 120px;
 }
-.ticket-label,
-.ticket-stamp,
-.ticket-heading,
-.ticket-line button {
+#my-achievements {
+  container-type: inline-size;
+}
+.ticket-line,
+.album-reward,
+.album-prefs label {
   display: flex;
   align-items: center;
   gap: 6px;
-}
-.ticket-label {
   flex-wrap: wrap;
-  justify-content: space-between;
 }
-.ticket-label strong {
-  font-size: 15px;
-  line-height: 1.3;
+.ticket-filters {
+  margin: 12px 0;
 }
-.ticket-stamp {
-  gap: 3px;
-  line-height: 1.25;
-  color: var(--desktop-muted);
+.ticket-filters button,
+.album-prefs summary {
+  cursor: pointer;
+  font: 650 12px var(--font-sans);
+  color: var(--desktop-text);
 }
-.ticket-stamp svg,
-.ticket-line button svg {
-  width: 16px;
-  height: 16px;
-  flex: none;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2.3;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+.ticket-filters button {
+  background: var(--desktop-panel);
+  border: 1px solid var(--desktop-border-strong);
+  padding: 7px 12px;
+  border-radius: 22px;
 }
-.ticket-stamp svg {
-  width: 13px;
-  height: 13px;
+.ticket-filters button:first-child {
+  margin-right: auto;
+  color: var(--desktop-text);
+  border: none;
+  background: var(--desktop-surface-inset);
 }
-.ticketEarned .ticket-stamp {
-  background: #def2e8;
-  color: #226550;
-}
-.availableReward .ticket-stamp {
-  background: #92400e;
-  color: #fff6df;
-}
-:root[data-theme='dark'] .availableReward .ticket-stamp {
-  background: #ffce77;
-  color: #512910;
-}
-:root[data-theme='dark'] .ticketEarned .ticket-stamp {
-  background: #294138;
-  color: #a2ecd0;
-}
-.availableReward .ticket-stamp::before {
-  content: '';
-  width: 6px;
-  height: 6px;
-  margin-right: 2px;
-  border-radius: 50%;
-  background: #ffcd56;
-}
-:root[data-theme='dark'] .availableReward .ticket-stamp::before {
-  background: #92400e;
-}
-.ticket-reward img {
-  width: 38px;
-  height: 38px;
-  border: 1px solid var(--desktop-border);
-}
-.ticket-reward .my-achievement-copy {
-  flex: 1 1 70px;
-}
-#my-achievements .ticket-reward button,
-.ticket-dialog .ticket-line button {
-  min-height: 37px;
-  font: 650 13px/1.3 var(--font-sans);
-  padding: 8px 13px;
-  border-radius: var(--radius-pill);
-  box-shadow: var(--shadow-control);
-  justify-content: center;
-}
-#my-achievements .ticket-reward button[value=proceed],
-.ticket-dialog .ticket-line button[value=proceed] {
+.ticket-filters button[aria-pressed='true'] {
+  background: var(--desktop-accent);
+  color: var(--desktop-accent-ink);
   border-color: var(--desktop-accent-lip);
-  background: linear-gradient(#ffda79, #ffb52b);
-  color: #49260b;
-  box-shadow: inset 0 1px #fff2ad, 0 2px var(--desktop-accent-lip);
 }
-.ticket-line button:not(:disabled):hover {
-  filter: brightness(1.05);
-  outline: 1px solid var(--desktop-accent-lip);
-}
-.ticket-line button:focus-visible {
-  outline: 3px solid var(--desktop-focus);
-  outline-offset: 3px;
-}
-.ticket-line button:not(:disabled):active { filter: brightness(.94); }
-.ticket-line button:disabled {
-  opacity: .65;
-  cursor: wait;
-}
-.ticket-heading {
-  justify-content: center;
-  gap: 13px;
-}
-.ticket-heading h3 {
-  margin: 0;
+.my-list.album-grid {
   display: grid;
-  text-align: left;
-  font-size: 19px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
 }
-.ticket-heading h3 small {
-  font-size: 12px;
-  color: var(--desktop-caramel);
+.album-grid li {
+  min-width: 0;
 }
-.ticket-summary {
-  display: block;
-  text-align: left;
-  margin: 15px 0 6px;
-  font-size: 13px;
-}
-.ticket-batch {
-  display: grid;
-  grid-template-columns: 42px 1fr auto;
-  align-items: center;
-  gap: 10px;
-  padding: 9px 0;
-  text-align: left;
-  font-size: 13px;
-}
-.ticket-batch img {
-  width: 42px;
-  height: 42px;
-  filter: saturate(.36);
-}
-.ticket-batch small {
-  display: block;
-  font-size: 12px;
-  line-height: 1.45;
-}
-.ticket-medal {
+.album-card {
   position: relative;
-  display: inline-block;
-  flex: none;
+  isolation: isolate;
+  overflow: hidden;
+  width: 100%;
+  height: 100%;
+  min-height: 208px;
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  gap: 6px;
+  background: linear-gradient(
+    150deg,
+    hsl(var(--h) 85% 96%),
+    hsl(var(--h) 80% 90%) 75%,
+    hsl(var(--h) 95% 93%)
+  );
+  color: hsl(var(--h) 28% 26%);
+  border: 1px solid hsl(var(--h) 48% 79%);
+  border-radius: 19px;
+  box-shadow:
+    inset 0 2px 1px #fffd,
+    0 3px 0 hsl(var(--h) 35% 75% / 0.56);
+  font: 600 14px/1.35 var(--font-sans);
+  padding: 15px 9px 12px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
 }
-.ticket-medal img {
-  width: 72px;
-  height: 72px;
+.album-card.foil {
+  background: linear-gradient(125deg, #fff0c9, #fff9ec 18%, #e3f6ff 42%, #ffe5ee 64%, #fff3cc);
+  border-color: #dbb779;
+}
+.album-card.foil::before {
+  content: '✧  ✦';
+  position: absolute;
+  right: 12px;
+  top: 10px;
+  color: #a7752f;
+  font-size: 16px;
+}
+.album-card small {
+  font-size: 11px;
+}
+.album-id {
+  position: absolute;
+  top: 11px;
+  left: 12px;
+  letter-spacing: 1px;
+  font: 700 11px var(--font-mono);
+  opacity: 0.77;
+}
+.album-scene {
   display: block;
-  filter: drop-shadow(0 3px 2px var(--desktop-shadow));
+  position: relative;
+  width: clamp(88px, 15cqi, 104px);
+  margin: 0 auto;
+  aspect-ratio: 1;
 }
-.ticket-medal.pending img {
-  filter: saturate(.36) drop-shadow(0 3px 2px var(--desktop-shadow));
+.album-scene img:first-child {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 5px 4px #7b52252b);
 }
-.ticket-heading .ticket-medal img {
-  width: 82px;
-  height: 82px;
+.album-scene img:nth-child(2) {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 30%;
+  height: 30%;
 }
-@media (max-width: 430px) {
-  .ticket { padding: 12px; }
-  .ticket-medal img { width: 64px; height: 64px; }
-  .ticket-line { gap: 8px; }
-  .ticket-reward .my-achievement-copy { flex-basis: 52px; }
-  .ticket-filters { gap: 6px; }
-  #my-achievements .ticket-filters button { padding: 8px 10px; }
-  dialog.ticket-dialog { padding: 14px; }
+.unlit .album-scene img:first-child {
+  filter: grayscale(0.88) sepia(0.13);
+  opacity: 0.64;
+}
+.unlit .album-scene img:only-child {
+  filter: none;
+  opacity: 1;
+}
+.album-card progress {
+  width: 65%;
+  height: 6px;
+  accent-color: hsl(var(--h) 56% 44%);
+}
+.album-stamp {
+  border: 1px dashed currentColor;
+  border-radius: 5px;
+  padding: 2px 7px;
+  transform: rotate(-3deg);
+  font-family: var(--font-mono);
+}
+.album-reward {
+  justify-content: center;
+  font-size: 12px;
+  margin-top: auto;
+  padding-top: 5px;
+  flex-wrap: nowrap;
+}
+.album-reward img {
+  width: 26px;
+  height: 26px;
+  object-fit: contain;
+}
+.unlit .album-reward img {
+  filter: brightness(0.32) sepia(0.22);
+  opacity: 0.72;
+}
+.album-card:hover {
+  box-shadow:
+    inset 0 0 0 2px #fff,
+    0 3px 0 var(--desktop-accent-lip);
+}
+.album-card:active {
+  transform: translateY(2px);
+}
+#my-achievements :focus-visible,
+.ticket-dialog :focus-visible {
+  outline: 3px solid var(--desktop-accent-lip);
+  outline-offset: 2px;
+}
+.album-prefs {
+  margin: 20px 0 6px;
+}
+.album-prefs label {
+  display: inline-flex;
+  margin: 12px 14px 0 0;
+  font-size: 13px;
+}
+.ticket-dialog {
+  max-height: 92vh;
+  overflow: auto;
+}
+.ticket-dialog .album-scene {
+  width: min(164px, 23vh);
+}
+.ticket-dialog .album-reward {
+  margin-top: 12px;
+}
+.ticket-dialog:has(canvas) .album-scene {
+  width: 72px;
+}
+.ticket-dialog p:empty {
+  display: none;
+}
+@container (max-width:550px) {
+  .my-list.album-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px;
+  }
+  .album-card {
+    padding-top: 26px;
+  }
+}
+@container (max-width:295px) {
+  .my-list.album-grid {
+    grid-template-columns: 1fr;
+  }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .ticket-line button {
-    transition: transform .13s ease, filter .13s ease;
+  .album-scene.arrived img:first-child {
+    animation: album-arrive 0.85s both;
   }
-  .ticket-line button:not(:disabled):active { transform: translateY(2px) scale(.97); }
-  .ticket-medal.arrived img {
-    transform-origin: bottom;
-    animation: ticket-arrive .48s ease-out;
-  }
-  .ticket-medal.lit img { animation: ticket-light .7s ease-out; }
-  .ticket-medal.lit::after {
-    content: '';
-    pointer-events: none;
-    position: absolute;
-    inset: 0;
-    border-radius: 50%;
-    background: linear-gradient(115deg, transparent 40%, #fff9debb 50%, transparent 60%) 100% 0 / 300% 100%;
-    animation: ticket-shine .62s ease-out both;
-  }
-  .ticket-medal.lit .ticket-sparkle::before,
-  .ticket-medal.lit .ticket-sparkle::after {
+  .album-scene.arrived::after {
     content: '✦';
-    color: var(--desktop-accent);
-    text-shadow: 0 1px 1px #a4540d, 0 0 5px #ffe184;
-    z-index: 1;
     position: absolute;
-    font-size: 25px;
-    top: 8%;
-    left: -9%;
-    animation: ticket-stars .76s ease-out both;
+    top: 10%;
+    left: 4%;
+    color: #fff;
+    text-shadow:
+      0 0 6px #ffb522,
+      79px 33px #ffe681,
+      10px 56px #fff;
+    animation: album-flash 0.95s both;
   }
-  .ticket-medal.lit .ticket-sparkle::after {
-    top: 48%;
-    left: 89%;
-    font-size: 18px;
-    animation-delay: .09s;
+}
+@keyframes album-arrive {
+  0% {
+    filter: grayscale(1);
+    transform: scale(0.85);
   }
-  @keyframes ticket-arrive {
-    from { transform: translateY(5px) scale(.76); opacity: .35; }
-    55% { transform: translateY(-3px) scale(1.08); }
-    to { transform: none; opacity: 1; }
+  52% {
+    filter: drop-shadow(0 0 16px #ffcc5d);
+    transform: scale(1.13);
   }
-  @keyframes ticket-light {
-    from { filter: saturate(.36); }
-    45% { filter: saturate(1.2) brightness(1.1); transform: scale(1.09); }
+  80% {
+    transform: scale(0.97);
   }
-  @keyframes ticket-shine {
-    from { background-position: 100% 0; }
-    to { background-position: 0 0; }
+}
+@keyframes album-flash {
+  0%,
+  100% {
+    opacity: 0;
   }
-  @keyframes ticket-stars {
-    from { transform: translateY(8px) scale(.3); opacity: 0; }
-    35% { opacity: 1; }
-    to { transform: translateY(-15px) scale(1.1); opacity: 0; }
+  45% {
+    opacity: 1;
+    transform: translateY(-9px) scale(1.3);
+  }
+}
+:root[data-theme='dark'] .album-card {
+  background: linear-gradient(140deg, hsl(var(--h) 29% 25%), hsl(var(--h) 26% 18%));
+  border-color: hsl(var(--h) 25% 37%);
+  box-shadow:
+    inset 0 1px #ffffff26,
+    0 3px #130e0955;
+  color: hsl(var(--h) 78% 92%);
+}
+:root[data-theme='dark'] .album-card.foil {
+  background: linear-gradient(120deg, #503e35, #413952, #264b50, #564032);
+  border-color: #a98658;
+}
+:root[data-theme='dark'] .album-card.foil::before {
+  color: #ffda88;
+}
+:root[data-theme='dark'] .unlit .album-reward img {
+  filter: brightness(1.85) grayscale(1);
+  opacity: 0.5;
+}
+:root[data-theme='dark'] .album-card:hover {
+  border-color: #ffd183;
+}
+@container (max-width:550px) {
+  .ticket-filters button {
+    padding: 7px 8px;
+  }
+  .ticket-filters button:first-child {
+    flex-basis: 100%;
+    text-align: start;
+    background: none;
+    padding: 4px 0;
   }
 }
