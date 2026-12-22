@@ -27,6 +27,40 @@ def make_tar_gz(path: Path, entries: dict[str, bytes]):
             tar.addfile(info, io.BytesIO(data))
 
 
+class PagesConfigTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.project = Path(temp.name)
+        self.config = self.project / "site/wrangler.toml"
+        self.config.parent.mkdir()
+        shutil.copyfile(SCRIPT_PATH.parent.parent / "site/wrangler.toml", self.config)
+
+    def test_deploy_from_archived_site(self):
+        site = self.project / "dist-site"
+        preview = "https://abc123.taenggeu-pet.pages.dev"
+        for branch in ("release-v0.7.1-run-123", "main"):
+            with mock.patch.object(publish_release, "capture", return_value=preview) as capture:
+                result = publish_release.deploy(self.project, site, branch)
+                self.assertEqual(result, None if branch == "main" else preview)
+                capture.assert_called_once_with(
+                    "npx", "--yes", "wrangler@4.171.0", "pages", "deploy", site,
+                    "--project-name", "taenggeu-pet", "--branch", branch,
+                    cwd=self.project / "site", timeout=300)
+
+    def test_reject_unsafe_archive_before_upload(self):
+        source = self.config.read_text()
+        for unsafe in (source.split("[env.preview.vars]")[0],
+                       source.replace("d82b0f15", "05588a39"),
+                       source.replace("05588a39", "d82b0f15"),
+                       source.replace('"false"', '"true"'),
+                       source.replace("[env.production.vars]", '[env.production.vars]\nSYNC_JWT_SECRET = ""')):
+            self.config.write_text(unsafe)
+            with mock.patch.object(publish_release, "capture") as capture, self.assertRaises(ValueError):
+                publish_release.deploy(self.project, self.project / "dist-site", "release-test")
+            capture.assert_not_called()
+
+
 class ParseArgsTests(unittest.TestCase):
     def test_candidate_is_preview_dry_run_only(self):
         base = ["v0.6.0", "123", "--candidate-branch", "candidate/v0.6.0-test"]

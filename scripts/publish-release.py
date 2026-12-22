@@ -185,7 +185,32 @@ def verify_site(base, bundle, scratch):
     print(f"Verified download page, manifest and {len(entries)} downloads on {base}", flush=True)
 
 
+def verify_pages_config(project):
+    # Wrangler reads from the archived CI source, not the publisher's checkout.
+    directory = project / "site"
+    if any((directory / path).exists() for path in
+           ("wrangler.json", "wrangler.jsonc", ".wrangler/deploy/config.json")):
+        raise ValueError("Unexpected Pages configuration override.")
+    config = tomllib.loads((directory / "wrangler.toml").read_text(encoding="utf-8"))
+    if (config.get("name") != "taenggeu-pet" or config.get("pages_build_output_dir") != "../dist-site"
+            or config.get("vars") or set(config.get("env", {})) != {"preview", "production"}):
+        raise ValueError("Expected explicit preview and production Pages configuration.")
+    for env, suffix, database_id in (
+        ("preview", "preview", "d82b0f15-4722-4449-aad3-d7f664720f16"),
+        ("production", "prod", "05588a39-5cfa-4f22-966e-b61c44b1d64c"),
+    ):
+        settings = config["env"][env]
+        databases = [dict(binding="DB", database_name=f"taenggeu-sync-{suffix}",
+                          database_id=database_id, migrations_dir="migrations")]
+        if settings.get("d1_databases") != databases or (
+                env == "preview" and config.get("d1_databases") != databases):
+            raise ValueError(f"Unexpected Pages D1 binding for {env}.")
+        if settings.get("vars") != {"SYNC_ALLOWED_ORIGINS": SITE, "ALLOW_DEV_EMAIL_ECHO": "false"}:
+            raise ValueError(f"Unexpected Pages variables for {env}. Keep secrets in Pages.")
+
+
 def deploy(project, site, branch):
+    verify_pages_config(project)
     output = capture("npx", "--yes", "wrangler@4.171.0", "pages", "deploy", site,
                      "--project-name", "taenggeu-pet", "--branch", branch,
                      cwd=project / "site", timeout=300)
@@ -535,6 +560,7 @@ def publish(args, temp):
         for title, lang in [("简体中文", "zh-CN"), ("English", "en")]
     ))
 
+    verify_pages_config(project)
     if args.dry_run:
         files = sorted(path.name for path in bundle.iterdir())
         print(
