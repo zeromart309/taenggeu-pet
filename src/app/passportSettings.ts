@@ -23,6 +23,22 @@ export function bindPassportSettings(): () => void {
   let state: SyncStateFile | undefined;
   let devices: ManagedDevice[] = [];
   let fresh = '';
+  let revealed = false;
+  let issuedDate = '';
+  function issued(code: string) {
+    fresh = code;
+    issuedDate = new Date().toISOString().slice(0, 10);
+    revealed = false;
+  }
+  function maskCode() {
+    if (!revealed) return;
+    revealed = false;
+    render();
+  }
+  window.addEventListener('blur', maskCode);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) maskCode();
+  });
   let busy = false;
   let message: CloudKey | undefined;
   let savedBase = '';
@@ -88,7 +104,14 @@ export function bindPassportSettings(): () => void {
       ? t('last') + ' · ' + new Date(user.lastSyncAt).toLocaleString(document.documentElement.lang)
       : t('never');
     el('fresh-code-box').hidden = !fresh;
-    el('fresh-code').textContent = fresh;
+    el('reveal').textContent = t(revealed ? 'mask' : 'show');
+    el('reveal').setAttribute('aria-pressed', String(revealed));
+    el('fresh-code').textContent = revealed ? fresh : fresh ? 'TAENG-••••-••••-••••' : '';
+    section.setAttribute('aria-busy', String(busy));
+    el('status').classList.toggle(
+      'pass-error',
+      !!message && ['error', 'copyError', 'saveError', 'locked'].includes(message),
+    );
     el('status').textContent = message ? t(message) : '';
     el('status').hidden = !message;
     el('list').replaceChildren(
@@ -133,14 +156,15 @@ export function bindPassportSettings(): () => void {
     try {
       await work();
       message ??= 'done';
-    } catch {
-      message = fresh && !state?.passport ? 'locked' : 'error';
+    } catch (error) {
+      message = error === 'Cancelled' ? 'cancelled' : fresh && !state?.passport ? 'locked' : 'error';
     } finally {
       busy = false;
       render();
     }
   }
   function reset() {
+    revealed = false;
     fresh = verify.value = confirm.value = '';
     consent.checked = false;
     devices = [];
@@ -159,7 +183,7 @@ export function bindPassportSettings(): () => void {
     }
     if (data.passportCode && data.accessToken && data.refreshToken) {
       reset();
-      fresh = data.passportCode;
+      issued(data.passportCode);
       try {
         state = await saveSyncSession({
           ...result.state.passport!,
@@ -185,6 +209,7 @@ export function bindPassportSettings(): () => void {
     if (tab.getAttribute('aria-selected') === 'false') {
       input('redeem-code').value = '';
       management.open = false;
+      revealed = false;
       consent.checked = false;
       render();
     }
@@ -208,7 +233,7 @@ export function bindPassportSettings(): () => void {
         return;
       }
       const result = await createPassport(input('nickname').value);
-      fresh = result.passportCode;
+      issued(result.passportCode);
       state = result.state;
       input('nickname').value = '';
     });
@@ -224,22 +249,43 @@ export function bindPassportSettings(): () => void {
       state = await clearSyncSession();
       reset();
     });
-  el('copy-code').onclick = () => run(() => navigator.clipboard.writeText(fresh));
+  el('reveal').onclick = () => {
+    revealed = !revealed;
+    message = undefined;
+    render();
+  };
+  el('copy-code').onclick = () =>
+    run(async () => {
+      try {
+        await navigator.clipboard.writeText(fresh);
+        message = 'copied';
+      } catch {
+        message = 'copyError';
+      }
+    });
   el('save-card').onclick = () =>
-    run(() =>
-      savePrivateFile(
-        'png',
-        renderPassportCardCanvas({
+    run(async () => {
+      message = 'saving';
+      revealed = false;
+      render();
+      try {
+        const canvas = await renderPassportCardCanvas({
           nickname: state!.passport!.nickname,
           passportCode: fresh,
-        })
-          .toDataURL()
-          .split(',')[1],
-      ),
-    );
+          issuedDate,
+        });
+        await savePrivateFile('png', canvas.toDataURL().split(',')[1]);
+        message = isTauriRuntime ? 'saved' : 'download';
+      } catch (error) {
+        message = error === 'Cancelled' ? 'cancelled' : 'saveError';
+      }
+    });
   el('hide').onclick = () => {
     fresh = '';
+    revealed = false;
+    message = undefined;
     render();
+    input('sync-now').focus();
   };
   for (const action of ['rotate', 'devices', 'logoutAll', 'export']) {
     el(action).onclick = () => run(() => manage(action));
