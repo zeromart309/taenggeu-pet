@@ -1,5 +1,5 @@
 import { bindTickets } from './rewardTickets';
-import { bounded, claimBatch, type Achievement } from './rewardState';
+import { bounded, claimReward, type Achievement } from './rewardState';
 import type { BuiltinPreset } from '../workshop/catalog';
 import type { AppSettings } from '../state/types';
 import rewards from '../workshop/rewards.json';
@@ -97,12 +97,12 @@ export function bindUsageSettings(translate: (key: string) => string,
     window.dispatchEvent(new Event('taenggeu:collection-changed'));
   }
 
-  const tickets = bindTickets(achievements, translate, settings, wear, async () => {
+  const tickets = bindTickets(achievements, translate, settings, wear, async (achievementId) => {
     if (busy || !summary) throw new Error('Usage unavailable');
     busy = true;
     try {
-      const batch = await claimBatch(summary, rewards, () => bounded(request('get_usage')),
-        expectedParts => bounded(request('update_collection', { clear: false, expectedParts })));
+      const batch = await claimReward(achievementId, summary, rewards, () => bounded(request('get_usage')),
+        expectedParts => bounded(request('update_collection', { clear: false, achievementId, expectedParts })));
       summary = batch.result;
       if (batch.added.length || batch.changed) notifyCollection();
       failed = false;

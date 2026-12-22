@@ -69,9 +69,18 @@ export async function demoUsage(command: string, args?: Record<string, unknown>)
       const once = fault;
       fault = null;
       if (once === 'fail') throw new Error('Simulated failure');
-      if (once === 'changed') unlockPicnic();
-      const pending = pendingParts(data, rewards);
-      if (Array.isArray(args?.expectedParts) && args.expectedParts.join() !== pending.join()) {
+      const goal = args?.achievementId;
+      if (typeof goal !== 'string') throw 'reward_list_changed';
+      const [first] = pendingParts(data, rewards, goal);
+      if (once === 'changed' && first) data.collection[first] = Date.now();
+      const pending = pendingParts(data, rewards, goal);
+      const ids = args?.expectedParts;
+      if (
+        !pending.length ||
+        !Array.isArray(ids) ||
+        ids.length !== pending.length ||
+        !pending.every((id) => ids.includes(id))
+      ) {
         throw 'reward_list_changed';
       }
       for (const key of pending) data.collection[key] = Date.now();
