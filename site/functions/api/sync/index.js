@@ -43,8 +43,8 @@ const numbers = ['scale','petScale','keyboardScale','mouseScale','mouseGap','opa
 const flags = ['soundEnabled','taeyeonStars','showMouseClickHints','showMouseWheelHints',
   'showKeyBubbles','keyboardHorizontal','powerSaveFullscreen','hideOnFullscreen',
   'cursorKeepTextBeam','alwaysOnTop','positionLocked','autostart','clickThrough',
-  'cursorEnabled','cursorRestoreOnQuit','musicHeadphones','audioBeat','albumMotion','albumNotice',
-  'albumSound','waterEnabled','stretchEnabled','eyesEnabled'];
+  'cursorEnabled','cursorRestoreOnQuit','musicHeadphones','audioBeat','albumNotice',
+  'waterEnabled','stretchEnabled','eyesEnabled'];
 const minutes = ['customMinutes','waterMinutes','stretchMinutes','eyesMinutes'];
 const renderKeys = ['renderMode','renderActive','renderIdle','renderSleep','renderDpr','renderAa',
   'renderShadows','renderParticles','renderMouse','renderBattery','renderRemote'];

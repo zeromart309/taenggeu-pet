@@ -11,7 +11,6 @@ pub struct PermissionStatus {
     pub asked_input: bool,
     #[cfg(target_os = "macos")]
     pub asked_ax: bool,
-    #[cfg(target_os = "macos")]
     pub hook_active: bool,
     pub ready: bool,
     pub platform: &'static str,
@@ -64,6 +63,7 @@ pub fn probe_permission_status() -> PermissionStatus {
         PermissionStatus {
             input_monitoring: true,
             accessibility: true,
+            hook_active: super::input_hook::HOOK_READY.load(Ordering::Relaxed),
             ready: true,
             platform: std::env::consts::OS,
         }
@@ -71,7 +71,8 @@ pub fn probe_permission_status() -> PermissionStatus {
 }
 
 #[cfg(target_os = "macos")]
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::AtomicBool;
+use std::sync::atomic::Ordering;
 #[cfg(target_os = "macos")]
 static ASKED_INPUT: AtomicBool = AtomicBool::new(false);
 #[cfg(target_os = "macos")]

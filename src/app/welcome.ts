@@ -511,6 +511,7 @@ export function mountWelcome(host: HTMLElement, scene: TaenggeuStage, settings: 
         else if (!scene.hatch && event) scene.triggerDirectPet(event);
       };
     },
+    get active() { return !!step; },
     get practicing() { return !paused() && step === 'welcomeOrbit'; },
     orbitStart(start: CameraOrbit) {
       if (paused() || step !== 'welcomeOrbit') return;

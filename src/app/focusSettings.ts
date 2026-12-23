@@ -6,7 +6,7 @@ export function mountFocusSettings() {
   const panel = document.createElement('section');
   panel.id = 'focus-settings';
   panel.className = 'settings-section';
-  panel.innerHTML = '<h2></h2><div class="settings-panel"></div>';
+  panel.innerHTML = '<h2 data-i18n="focusReminders"></h2><div class="settings-panel"></div>';
   document.querySelector('#sound-controls')!.parentElement!.after(panel);
   const rows = (['custom', ...habits] as Field[]).map(field => {
     const pref = preference(field);
@@ -15,6 +15,9 @@ export function mountFocusSettings() {
     row.innerHTML = '<label><input type="checkbox"> <span></span></label><label><input type="number" min="1" max="240" required> <span></span></label>';
     const [toggle, input] = row.querySelectorAll('input');
     toggle.hidden = field === 'custom';
+    toggle.setAttribute('role', 'switch');
+    row.firstElementChild!.className = 'settings-toggle';
+    row.firstElementChild!.append(toggle);
     toggle.checked = pref.enabled;
     toggle.onchange = () => {
       localStorage.setItem(pref.key + '.enabled', String(toggle.checked));
@@ -40,7 +43,6 @@ export function mountFocusSettings() {
   });
   return (language: Language) => {
     const t = copy[language];
-    panel.firstElementChild!.textContent = t.focus + ' · ' + t.water + ' / ' + t.stretch + ' / ' + t.eyes;
     rows.forEach(render => render(t));
   };
 }

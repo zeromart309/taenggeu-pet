@@ -3,6 +3,7 @@ import { windowsRendering } from '../engine/windowsRendering';
 import { bindRenderSettings } from './renderSettings';
 import { mountFocusSettings } from "./focusSettings";
 import '../settings.css';
+import { effectOn } from './badges';
 import { bindUsageSettings } from './usageSettings';
 import { bindBackupSettings, bindWindowsStorage } from './backupSettings';
 import { bindMyTaenggeu } from './myTaenggeu';
@@ -238,7 +239,9 @@ function addToggle(panel: string, key: ToggleKey, name: string, description: str
   const hint = document.createElement('small');
   hint.id = `${key}-hint`;
   hint.dataset.i18n = description;
-  hint.hidden = true;
+  const compact = panel === 'feedback-controls' || panel === 'sound-controls' || key === 'musicHeadphones';
+  hint.hidden = compact;
+  if (compact) row.dataset.i18nTitle = description;
   title.id = `${key}-label`;
   title.dataset.i18n = name;
   copy.append(title, hint);
@@ -868,6 +871,7 @@ async function bootstrap(): Promise<void> {
   });
   addSelect('appearance-advanced-controls', 'posture', [['standing', 'standing'], ['sitting', 'sitting'], ['auto', 'auto']]);
   addSelect('size-controls', 'keyboardLayout', [['65', 'layout65'], ['75', 'layout75'], ['108', 'layout108']]);
+  addToggle('size-controls', 'keyboardHorizontal', 'keyboardHorizontal', 'keyboardHorizontalHint');
 
   const syncCollection = async () => {
     if (!isTauriRuntime || import.meta.env.DEV) return;
@@ -981,17 +985,32 @@ async function bootstrap(): Promise<void> {
     window.addEventListener('focus', () => void refreshPermissions());
     void refreshPermissions();
   } else {
-    document.getElementById('interaction-help')!.dataset.i18n = 'previewInteractionHelp';
+    document.getElementById('privacy-controls')!.parentElement!.hidden = true;
   }
   addSelect(windowsRendering ? 'render-controls' : 'size-controls', 'fpsCap', [[30, '30 FPS', true], [60, '60 FPS', true]]);
   addToggle('feedback-controls', 'showMouseClickHints', 'showMouseClickHints', 'showMouseClickHintsHint');
   addToggle('feedback-controls', 'showMouseWheelHints', 'showMouseWheelHints', 'showMouseWheelHintsHint');
   addToggle('feedback-controls', 'showKeyBubbles', 'showKeyBubbles', 'showKeyBubblesHint');
-  addToggle('feedback-controls', 'keyboardHorizontal', 'keyboardHorizontal', 'keyboardHorizontalHint');
+  const notice = document.createElement('label');
+  notice.className = 'settings-row settings-toggle';
+  notice.innerHTML = '<span data-i18n="albumNotice"></span><input type="checkbox" role="switch">';
+  const toggle = notice.querySelector('input')!;
+  const syncNotice = () => { toggle.checked = effectOn('albumNotice'); };
+  syncNotice();
+  window.addEventListener('taenggeu:preferences-restored', syncNotice);
+  toggle.onchange = () => {
+    localStorage.setItem('taenggeu.albumNotice', toggle.checked ? 'on' : 'off');
+    window.dispatchEvent(new Event('taenggeu:option-edit'));
+  };
+  document.getElementById('feedback-controls')!.append(notice);
   addToggle('sound-controls', 'soundEnabled', 'sound', 'soundEnabledHint');
   addSelect('sound-controls', 'soundProfile', [['cream', 'creamSound'], ['walnut', 'walnutSound'], ['thock', 'thockSound']]);
   addRange('keyboardVolume', 0, 100, 'sound-controls');
   addRange('interactionVolume', 0, 100, 'sound-controls');
+  const soundDetails = document.querySelectorAll<HTMLElement>('#sound-controls > :not(:first-child)');
+  renderControls.push(settings => {
+    for (const row of soundDetails) row.hidden = !settings.soundEnabled;
+  });
   if (isTauriRuntime) {
     document.getElementById('music-experimental-section')!.hidden = false;
     addToggle('experimental-controls', 'musicHeadphones', 'musicHeadphones', 'musicHeadphonesHint');

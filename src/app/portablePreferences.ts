@@ -57,9 +57,7 @@ function localOptions() {
 export function restoreLocal(values: Values, background = false) {
   if (!background)
     values = {
-      albumMotion: true,
       albumNotice: true,
-      albumSound: true,
       customMinutes: 30,
       ...Object.fromEntries(
         habits.flatMap((k) => [

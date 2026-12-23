@@ -40,7 +40,7 @@ export function badgeIcon(src: string) {
 }
 
 export const specialBadge = (id: string) => id.startsWith('album-') || id === 'active-seven-days';
-export const effectKeys = ['albumMotion', 'albumNotice', 'albumSound'] as const;
+export const effectKeys = ['albumNotice'] as const;
 export function effectOn(key: (typeof effectKeys)[number]) {
   return localStorage.getItem('taenggeu.' + key) !== 'off';
 }

@@ -44,8 +44,7 @@ dialog.ticket-dialog {
   container-type: inline-size;
 }
 .ticket-line,
-.album-reward,
-.album-prefs label {
+.album-reward {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -54,8 +53,7 @@ dialog.ticket-dialog {
 .ticket-filters {
   margin: 12px 0;
 }
-.ticket-filters button,
-.album-prefs summary {
+.ticket-filters button {
   cursor: pointer;
   font: 650 12px var(--font-sans);
   color: var(--desktop-text);
@@ -218,14 +216,6 @@ dialog.ticket-dialog {
 .ticket-dialog :focus-visible {
   outline: 3px solid var(--desktop-accent-lip);
   outline-offset: 2px;
-}
-.album-prefs {
-  margin: 20px 0 6px;
-}
-.album-prefs label {
-  display: inline-flex;
-  margin: 12px 14px 0 0;
-  font-size: 13px;
 }
 .ticket-dialog {
   max-height: 92vh;

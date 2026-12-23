@@ -1,6 +1,6 @@
 import {getSyncState,setSyncPreferences} from '../sync/client';
 import './rewardTickets.css';
-import { badgeIcon, badgeView, badgeIds, specialBadge, effectKeys, effectOn } from './badges';
+import { badgeIcon, badgeView, badgeIds, specialBadge } from './badges';
 import { createStage } from '../engine/createStage';
 import type { TaenggeuStage } from '../engine/stage';
 import type { AppSettings } from '../state/types';
@@ -46,25 +46,6 @@ export function bindTickets(
   dialog.setAttribute('aria-labelledby', title.id);
   const host = el('div', '', 'ticket-model');
 
-  const prefs = el('details', '', 'album-prefs');
-  list.after(prefs);
-  const label = el('summary');
-  prefs.append(label);
-  const toggles = effectKeys.map((key) => {
-    const field = el('label'),
-      input = el('input'),
-      name = el('span');
-    input.type = 'checkbox';
-    input.checked = effectOn(key);
-    input.onchange = () => {
-      localStorage.setItem('taenggeu.' + key, input.checked ? 'on' : 'off');
-      window.dispatchEvent(new Event('taenggeu:option-edit'));
-    };
-    window.addEventListener('taenggeu:preferences-restored',()=>{input.checked=effectOn(key);});
-    field.append(input, name);
-    prefs.append(field);
-    return { name, key };
-  });
   list.classList.add('album-grid');
   const previewButtons = el('div', '', 'ticket-line');
   if (import.meta.env.DEV && new URLSearchParams(location.search).has('albumPreview')) {
@@ -296,8 +277,6 @@ export function bindTickets(
   function draw() {
     const heading = document.getElementById('my-achievements-title')!;
     heading.textContent = t(expanded ? 'albumBook' : 'albumFeatured');
-    label.textContent = t('albumFx');
-    for (const { name, key } of toggles) name.textContent = t(key);
     const focus =
       document.activeElement instanceof HTMLElement ? document.activeElement.dataset.ticket : undefined;
     const toggle = button(t(expanded ? 'albumFeatured' : 'albumBook') + (expanded ? ' ↑' : ' →'), () => {
@@ -361,7 +340,7 @@ export function bindTickets(
     }
   }
   function flash(ids: string[]) {
-    if (!effectOn('albumMotion') || reduced.matches || document.hidden || dialog.open) return;
+    if (reduced.matches || document.hidden || dialog.open) return;
     for (const id of ids) {
       const frame = list.querySelector<HTMLElement>(
         '[data-ticket="' + (badgeIds.indexOf(id) + 1) + '"] .album-scene',

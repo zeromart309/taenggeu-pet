@@ -34,6 +34,7 @@ export function bindUsageSettings(translate: (key: string) => string,
   reset.type = 'button';
   const actions = document.createElement('div');
   actions.className = 'settings-row my-actions';
+  actions.hidden = true;
   actions.append(reset);
   achievements.after(actions);
   reset.onclick = async () => {
@@ -89,7 +90,7 @@ export function bindUsageSettings(translate: (key: string) => string,
       achievementsStatus.textContent += ' · ' + translate('albumTracking');
     }
     reset.textContent = translate('albumReset');
-    reset.hidden = !Object.keys(data?.collection ?? {}).length;
+    actions.hidden = !Object.keys(data?.collection ?? {}).length;
     reset.disabled = busy;
     if (failed) achievementsStatus.textContent += ' · ' + translate('usageError');
     if (data) tickets.render(data);

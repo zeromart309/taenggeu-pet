@@ -19,8 +19,7 @@ pub(super) fn system(key: &str) -> bool {
 pub(super) fn allowed(key: &str, value: &Value) -> bool {
     match key {
         _ if system(key) => value.is_boolean(),
-        "albumMotion" | "albumNotice" | "albumSound" | "waterEnabled" | "stretchEnabled"
-        | "eyesEnabled" => value.is_boolean(),
+        "albumNotice" | "waterEnabled" | "stretchEnabled" | "eyesEnabled" => value.is_boolean(),
         "customMinutes" | "waterMinutes" | "stretchMinutes" | "eyesMinutes" => {
             value.as_u64().is_some_and(|n| (1..=240).contains(&n))
         }

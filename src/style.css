@@ -1920,7 +1920,6 @@ body {
   color: var(--desktop-caramel);
   cursor: nwse-resize;
   touch-action: none;
-  opacity: 0;
 }
 .pet-resize::before {
   content: '';
@@ -1929,7 +1928,22 @@ body {
   background: repeating-linear-gradient(135deg, currentColor 0 2px, transparent 2px 5px);
   clip-path: polygon(100% 0, 100% 100%, 0 100%);
 }
-.pet-resize:is(:hover, :focus-visible, .active) { opacity: 1; }
+.pet-size-done {
+  position: fixed;
+  bottom: 3px;
+  right: 94px;
+  z-index: 10;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 14px;
+  border: 1px solid #e6a342;
+  background: #ffcd66;
+  color: #522b10;
+  font: 700 12px var(--font-sans);
+  cursor: pointer;
+}
+.pet-size-done:hover { background: #ffdb85; }
+.pet-size-done:focus-visible { outline: 2px solid var(--desktop-focus); }
 .pet-resize:focus-visible { outline: 2px solid var(--desktop-focus); }
 .pet-size-value {
   position: fixed;

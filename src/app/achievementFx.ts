@@ -9,7 +9,7 @@ export function mountAchievementFx(
   t: (key: string) => string,
   quiet: () => boolean,
   muted: () => Promise<boolean>,
-  cheer: (motion: boolean, sound: boolean, special: boolean) => void,
+  cheer: (motion: boolean, special: boolean) => void,
   open: (destination: string) => void,
 ) {
   const toast = document.createElement('div');
@@ -49,9 +49,9 @@ export function mountAchievementFx(
     queue.clear();
     const id = ids[0],
       single = ids.length === 1;
-    const motion = effectOn('albumMotion') && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const motion = !matchMedia('(prefers-reduced-motion: reduce)').matches;
     const sets = BUILTIN_PRESETS.filter((p) => ids.includes(catalog[p.presetId]));
-    cheer(motion, effectOn('albumSound'), ids.some(specialBadge));
+    cheer(motion, ids.some(specialBadge));
     if (motion) localStorage.setItem('taenggeu.albumFlash', JSON.stringify({ ids, at: Date.now() }));
     if (!effectOn('albumNotice')) return;
     const copy = document.createElement('span'),

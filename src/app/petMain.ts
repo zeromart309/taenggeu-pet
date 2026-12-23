@@ -356,7 +356,7 @@ async function bootstrap(): Promise<void> {
     () => { if (isTauriRuntime) void invoke('complete_focus').catch(console.error); });
   const fx = mountAchievementFx(stageHost, key => translate(key), quiet,
     async () => focus.status() !== 'off' || await muted(),
-    (motion, sound, special) => scene.celebrateAchievement(motion, sound, special), (destination) => {
+    (motion, special) => scene.celebrateAchievement(motion, settings.soundEnabled, special), (destination) => {
       if (import.meta.env.DEV && !isTauriRuntime) {
         window.open('/settings.html?rewardDemo&allSets&destination=' + encodeURIComponent(destination), '_blank', 'noopener');
         return;
@@ -555,7 +555,7 @@ async function bootstrap(): Promise<void> {
 
   let resize: ReturnType<typeof mountPetResize> | undefined;
   const syncResize = () => {
-    resize?.sync(translate('freeResize'), !!stageHost.querySelector('.welcome:not([hidden])'));
+    resize?.sync(translate('freeResize'), translate('welcomeFinish'), welcome.active);
     refreshNativeMenu();
   };
   let appliedSettings = settings;
@@ -670,6 +670,7 @@ async function bootstrap(): Promise<void> {
   // The native hook can arrive before or after the webview event. Let the
   // local gesture own feedback whenever the press started on the stage.
   let middlePointer: number | null = null;
+  let trackingMenu = false;
   let localMiddle = false;
   let globalMiddle = false;
   const middleClick = () => {
@@ -680,6 +681,23 @@ async function bootstrap(): Promise<void> {
       showFeedback('mouse', translate('middleMouseClick'));
     }
   };
+
+  const wheelHint = (delta: number) => {
+    if (!settings.globalInputEnabled || !settings.showMouseWheelHints || !delta ||
+        privacyActive || forcedPreview === 'privacy' || !menu.classList.contains('hidden')) return;
+    const arrow = delta > 0 ? '↑' : '↓';
+    showFeedback('wheel', arrow, { comboKey: `wheel:${arrow}` });
+  };
+  // The canvas plays its own wheel reaction when a global hook is unavailable.
+  // Avoid a second sound and particle burst for the same scroll.
+  stageHost.addEventListener('wheel', e => {
+    if (e.target !== scene.getDomElement()) return;
+    if (resize?.active || trackingMenu || (isTauriRuntime && settings.globalInputEnabled && currentPerms.hookActive)) {
+      e.stopPropagation();
+    } else {
+      wheelHint(-e.deltaY);
+    }
+  }, { capture: true, passive: true });
 
   await subscribeRuntimeEvents({
     onSettings: (next) => {
@@ -692,6 +710,7 @@ async function bootstrap(): Promise<void> {
     },
     onInput: (input) => {
       if (hidden()) return;
+      if ((resize?.active || trackingMenu) && input.kind !== 'keyUp' && input.kind !== 'mouseUp' && input.kind !== 'privacyTyping') return;
       if (input.kind === 'keyDown') {
         if (privacyActive || forcedPreview === 'privacy' || !menu.classList.contains('hidden')) return;
         pressedVks.add(input.vk);
@@ -734,11 +753,7 @@ async function bootstrap(): Promise<void> {
         scene.triggerMouseUp(input.button);
       } else if (input.kind === 'mouseWheel') {
         scene.triggerMouseWheel(input.delta);
-        if (settings.globalInputEnabled && settings.showMouseWheelHints && input.delta !== 0
-          && !privacyActive && forcedPreview !== 'privacy' && menu.classList.contains('hidden')) {
-          const arrow = input.delta > 0 ? '↑' : '↓';
-          showFeedback('wheel', arrow, { comboKey: `wheel:${arrow}` });
-        }
+        wheelHint(input.delta);
       } else if (input.kind === 'privacyTyping') {
         setPrivacy(true);
       }
@@ -776,9 +791,6 @@ async function bootstrap(): Promise<void> {
       scene.triggerMouseUp('left');
       scene.triggerMouseUp('right');
     });
-    window.addEventListener('wheel', (e) => {
-      if (!menu.contains(e.target as Node)) scene.triggerMouseWheel(e.deltaY);
-    }, { passive: true });
   }
 
   // Direct local interaction: left click pets Taenggeu; in Tauri drag repositions window
@@ -789,7 +801,16 @@ async function bootstrap(): Promise<void> {
   let lastDragSample: { x: number; y: number; t: number } | null = null;
   let dragVelocity = { vx: 0, vy: 0 };
   if (isTauriRuntime) {
-    resize = mountPetResize(() => settings, () => dragInProgress || dragPointerId !== null || middlePointer !== null, runAction);
+    resize = mountPetResize(
+      () => settings,
+      () => dragInProgress || dragPointerId !== null || middlePointer !== null,
+      runAction, active => {
+        scene.setStrokingEnabled(!active);
+        if (active) {
+          clearFeedback();
+          scene.getDomElement().classList.remove('can-drag');
+        } else if (!hidden()) stageHost.focus({ preventScroll: true });
+      });
     syncResize();
     const tour = stageHost.querySelector('.welcome');
     if (tour) new MutationObserver(syncResize).observe(tour, { attributes: true, attributeFilter: ['hidden'] });
@@ -821,7 +842,7 @@ async function bootstrap(): Promise<void> {
   const syncHoverState = (clientX: number, clientY: number, domTarget: EventTarget | null) => {
     const domEl = scene.getDomElement();
     const hit = scene.hitTestInteractive(clientX, clientY);
-    const canDrag = !settings.positionLocked && hit.hit;
+    const canDrag = !resize?.active && !settings.clickThrough && !settings.positionLocked && hit.hit;
     domEl.classList.toggle('can-drag', canDrag);
     const cursor = domEl.classList.contains('dragging')
       ? 'grabbing'
@@ -850,7 +871,9 @@ async function bootstrap(): Promise<void> {
   let practiceGesture: CameraOrbit | undefined;
   const cancelOrbit = () => {
     if (middlePointer === null) return;
+    const id = middlePointer;
     middlePointer = null;
+    if (stageHost.hasPointerCapture(id)) stageHost.releasePointerCapture(id);
     scene.setStrokingEnabled(menu.classList.contains('hidden'));
     gesture.cancel();
     if (settings.customCameraOrbit) scene.setCameraOrbit(settings.customCameraOrbit);
@@ -858,7 +881,7 @@ async function bootstrap(): Promise<void> {
   };
   // Capture before OrbitControls can start its default middle-button zoom.
   stageHost.addEventListener('pointerdown', (e) => {
-    if (resize?.active || e.button !== 1 || (e.target !== scene.getDomElement() && e.target !== stageHost)
+    if (resize?.active || settings.clickThrough || e.button !== 1 || (e.target !== scene.getDomElement() && e.target !== stageHost)
       || dragInProgress || dragPointerId !== null || !menu.classList.contains('hidden')) return;
     e.preventDefault();
     e.stopPropagation();
@@ -899,7 +922,7 @@ async function bootstrap(): Promise<void> {
   window.addEventListener('blur', cancelOrbit);
 
   stageHost.addEventListener('pointerdown', (e) => {
-    if (resize?.active) return;
+    if (resize?.active || settings.clickThrough) return;
     const targetNode = e.target as Node | null;
     const isOverlay = Boolean(
       targetNode && menu.contains(targetNode),
@@ -1050,7 +1073,7 @@ async function bootstrap(): Promise<void> {
     const distFromStart = dragStartPos && e
       ? Number(Math.hypot(e.clientX - dragStartPos.x, e.clientY - dragStartPos.y).toFixed(2))
       : null;
-    if (kind === 'pointer.up' && e && distFromStart !== null && distFromStart <= 5
+    if (kind === 'pointer.up' && e?.button === 0 && !settings.clickThrough && distFromStart !== null && distFromStart <= 5
       && scene.hitTestInteractive(e.clientX, e.clientY).target === 'character') {
       finishCharacterGesture?.(false, e);
     }
@@ -1099,9 +1122,9 @@ async function bootstrap(): Promise<void> {
     scene.setPaused(hidden());
     welcome.tryGift();
     if (hidden()) {
-      resize?.cancel();
+      if (nativeHidden) resize?.cancel();
       finishPointerAttempt('pointer.cancel');
-      middlePointer = null;
+      cancelOrbit();
       globalMiddle = localMiddle = false;
       pressedVks.clear();
       clearFeedback();
@@ -1336,12 +1359,16 @@ async function bootstrap(): Promise<void> {
   }
 
   const openContextMenu = (x: number, y: number) => {
-    if (resize?.active) return;
+    if (resize?.active || dragInProgress || settings.clickThrough) return;
+    finishPointerAttempt('pointer.cancel');
+    cancelOrbit();
     if (!isTauriRuntime) {
       showMenu(x, y);
       return;
     }
     scene.setStrokingEnabled(false);
+    trackingMenu = true;
+    clearFeedback();
     const request = ++nativePopupRequest;
     let displayed = false;
     nativePopup = nativePopup.then(async () => {
@@ -1359,7 +1386,8 @@ async function bootstrap(): Promise<void> {
       }
     }).finally(() => {
       if (request === nativePopupRequest) {
-        scene.setStrokingEnabled(true);
+        trackingMenu = false;
+        scene.setStrokingEnabled(!resize?.active);
         welcome.menuClosed(displayed);
       }
     });
