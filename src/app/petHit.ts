@@ -5,11 +5,11 @@ type Regions = number[][][];
 export function mountPetHit(scene: TaenggeuStage) {
   let outlines: Regions = [];
   let previous: Regions = [];
-  let scheduled = false;
+  let scheduled: number | undefined;
   const controls = '.welcome-card,.welcome button,.focus-timer,.focus-message,.now-playing,.unlock-pill,.pet-resize,.pet-size-done';
   const normalize = (points: number[][]) => points.map(([x,y]) => [x / innerWidth, y / innerHeight]);
   function publish() {
-    scheduled = false;
+    scheduled = undefined;
     if (!outlines.length) return;
     const regions = [...outlines];
     for (const element of document.querySelectorAll<HTMLElement>(controls)) {
@@ -26,8 +26,7 @@ export function mountPetHit(scene: TaenggeuStage) {
     void invoke('pet_regions', { regions }).catch(error => { previous = []; console.error(error); });
   }
   function schedule() {
-    if (!scheduled) requestAnimationFrame(publish);
-    scheduled = true;
+    scheduled ??= requestAnimationFrame(publish);
   }
   scene.onOutlines = shapes => {
     if (!shapes.length) return;
@@ -51,6 +50,9 @@ export function mountPetHit(scene: TaenggeuStage) {
         top: Math.min(...ys), bottom: 1 - Math.max(...ys),
       })) style.setProperty('--pet-' + key, Math.max(0, value) * 100 + '%');
     }
-    schedule();
+    // The grips appear under a potentially stationary pointer. Publish their
+    // addition/removal in this task instead of waiting for a scene frame.
+    if (scheduled !== undefined) cancelAnimationFrame(scheduled);
+    publish();
   };
 }
