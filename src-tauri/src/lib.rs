@@ -757,15 +757,18 @@ pub(crate) fn open_settings_window(app: &AppHandle) -> Result<(), String> {
         .map_err(|_| "settings lock poisoned")
         .map(|settings| preferred_theme(&settings.theme))?;
     let labels = DesktopLabels::for_locale(current_locale(app));
-    let window =
-        WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("settings.html".into()))
-            .title(labels.settings_title)
-            .theme(theme)
-            .inner_size(860.0, 680.0)
-            .min_inner_size(420.0, 420.0)
-            .resizable(true)
-            .build()
-            .map_err(|e| format!("open settings window: {e}"))?;
+    let builder = WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("settings.html".into()))
+        .title(labels.settings_title)
+        .theme(theme)
+        .inner_size(860.0, 680.0)
+        .min_inner_size(420.0, 420.0)
+        .resizable(true);
+    // Keep the native window name and drag region. The sidebar carries the visible title.
+    #[cfg(target_os = "macos")]
+    let builder = builder.hidden_title(true);
+    let window = builder
+        .build()
+        .map_err(|e| format!("open settings window: {e}"))?;
     let handle = app.clone();
     window.on_window_event(move |event| {
         if matches!(event, tauri::WindowEvent::Destroyed) {
