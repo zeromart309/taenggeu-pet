@@ -106,8 +106,6 @@ export interface AppSettings {
   cursorSkinMode: CursorSkinMode;
   cursorPresetId: string;
   cursorSize: number;
-  cursorRestoreOnQuit: boolean;
-  cursorKeepTextBeam: boolean;
 }
 
 export interface CursorRgbaFrame {
@@ -128,7 +126,6 @@ export interface BakedCursorPack {
   handFrames: CursorRgbaFrame[];
   waitFrames: CursorRgbaFrame[];
   appStartingFrames: CursorRgbaFrame[];
-  textFrames: CursorRgbaFrame[];
 }
 
 export interface PermissionStatus {

@@ -26,7 +26,6 @@ const EXTRA: &[&str] = &[
     "hideOnFullscreen",
     "fpsCap",
     "cursorSize",
-    "cursorKeepTextBeam",
     "alwaysOnTop",
     "positionLocked",
 ];
@@ -616,7 +615,6 @@ mod preference_tests {
         ] {
             extras.insert(key.to_string(), json!(true));
         }
-        extras.insert("cursorRestoreOnQuit".into(), json!(false));
         extras.insert("albumNotice".into(), json!(false));
         state.preferences.update(extras, false).unwrap();
         let file = std::env::temp_dir()
@@ -652,7 +650,6 @@ mod preference_tests {
                 && !target.audio_beat
                 && !target.cursor_enabled
         );
-        assert!(target.cursor_restore_on_quit);
         assert_eq!(prefs.values["autostart"], true);
         assert_eq!(prefs.values["albumNotice"], false);
         // A rejected request must survive a restart and the next upload unchanged.
@@ -664,7 +661,6 @@ mod preference_tests {
         let reopened = serde_json::from_value(serde_json::to_value(stored).unwrap()).unwrap();
         let again = portable(&target, &reopened, 0, &file, None);
         assert_eq!(again.extra["cursorEnabled"], true);
-        assert_eq!(again.extra["cursorRestoreOnQuit"], false);
         assert_eq!(again.extra["autostart"], true);
     }
 }

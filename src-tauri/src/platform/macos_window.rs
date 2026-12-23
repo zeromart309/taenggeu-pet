@@ -233,3 +233,15 @@ pub fn resize_bounds(window: &WebviewWindow) -> Option<[f64; 4]> {
         Some([left, bottom - area.size.height, left + area.size.width, bottom])
     })?
 }
+
+// A single AppKit frame change avoids showing the intermediate size at the old origin.
+pub fn resize_frame(window: &WebviewWindow, width: f64, height: f64, dx: f64, dy: f64) -> Option<()> {
+    with_native_window(window, |_, native| {
+        let old = native.frame();
+        let frame = NSRect::new(
+            NSPoint::new(old.origin.x + dx, old.origin.y + old.size.height - height - dy),
+            NSSize::new(width, height),
+        );
+        native.setFrame_display(frame, true);
+    })
+}

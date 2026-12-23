@@ -145,7 +145,7 @@ function canvasToRgbaFrame(
 }
 
 export const CURSOR_ROLES = [
-  'Arrow', 'Help', 'AppStarting', 'Wait', 'Cross', 'IBeam', 'NWPen', 'No',
+  'Arrow', 'Help', 'AppStarting', 'Wait', 'Cross', 'NWPen', 'No',
   'SizeNS', 'SizeWE', 'SizeNWSE', 'SizeNESW', 'SizeAll', 'UpArrow', 'Hand', 'Pin', 'Person',
 ] as const;
 
@@ -160,13 +160,13 @@ const resizeDirections = {
 } as const;
 const gazeVectors: Partial<Record<Pose, [number, number]>> = {
   Help: [-0.7, -0.7], AppStarting: [0.7, 0], Cross: [-0.15, -0.15],
-  IBeam: [0.8, 0.25], typing: [0.8, 0.25], NWPen: [0.7, 0.7],
+  typing: [0.8, 0.25], NWPen: [0.7, 0.7],
   SizeNS: [0, 1], SizeWE: [1, 0], SizeNWSE: [0.75, 0.75], SizeNESW: [0.75, -0.75],
   SizeAll: [0.8, 0.65], dragging: [0.8, 0.65], UpArrow: [0, -0.95], Pin: [0.7, -0.7],
 };
 const expressions: Partial<Record<Pose, Exclude<ExpressionId, 'auto'>>> = {
   Help: 'surprised', AppStarting: 'cozy', Wait: 'grumpy', Cross: 'cozy',
-  IBeam: 'cozy', typing: 'cozy', NWPen: 'cozy', No: 'grumpy', dragging: 'cozy',
+  typing: 'cozy', NWPen: 'cozy', No: 'grumpy', dragging: 'cozy',
   Hand: 'happy', pressed: 'happy', Pin: 'surprised', Person: 'happy', sleep: 'closed',
 };
 
@@ -243,11 +243,6 @@ function drawRoleGlyph(
       line(cx - 0.15, cy, cx + 0.15, cy);
       line(cx, cy - 0.15, cx, cy + 0.15);
       break;
-    case 'IBeam':
-      line(cx, cy - 0.17, cx, cy + 0.17);
-      line(cx - 0.09, cy - 0.17, cx + 0.09, cy - 0.17);
-      line(cx - 0.09, cy + 0.17, cx + 0.09, cy + 0.17);
-      break;
     case 'NWPen':
       hotspot = [0.09, 0.42];
       line(0.09, 0.42, 0.38, 0.1);
@@ -304,9 +299,8 @@ function drawRole(
 ): [number, number] {
   ctx.clearRect(0, 0, size, size);
   const busy = role === 'Wait';
-  const text = role === 'IBeam';
   drawPet(ctx, appearance, role, frame, size * (busy ? 0.5 : 0.64), size * (busy ? 0.52 : 0.62),
-    size * (text ? 0.20 : 0.26));
+    size * 0.26);
   const [x, y] = drawRoleGlyph(ctx, appearance, role, size, frame);
   return [Math.round(x * size), Math.round(y * size)];
 }
@@ -314,7 +308,7 @@ function drawRole(
 export function buildCursorPackSignature(settings: AppSettings): string {
   const appearance = resolveCursorAppearance(settings);
   return JSON.stringify({
-    preset: appearance.id, size: settings.cursorSize, keepTextBeam: settings.cursorKeepTextBeam,
+    preset: appearance.id, size: settings.cursorSize,
     pointerFill: appearance.pointerFillHex, pointerOutline: appearance.pointerOutlineHex, pointerEdge: appearance.pointerEdgeHex,
     slots: appearance.slots, tints: appearance.tints,
   });
@@ -345,7 +339,7 @@ export async function bakeCursorPack(
   const canvas = makeCanvas(size, size);
   const ctx = canvas.getContext('2d')!;
   const bake = (role: CursorRole): CursorRgbaFrame[] => {
-    if (target === 'companion' || (role === 'IBeam' && settings.cursorKeepTextBeam)) return [];
+    if (target === 'companion') return [];
     return Array.from({length: frameCount(role)}, (_, frame) => {
       const hotspot = drawRole(ctx, appearance, role, size, frame);
       return canvasToRgbaFrame(canvas, ...hotspot);
@@ -354,7 +348,7 @@ export async function bakeCursorPack(
   const extraRoleFrames: BakedCursorPack['extraRoleFrames'] = {};
   if (target === 'windows') {
     for (const role of CURSOR_ROLES) {
-      if (!['Arrow', 'Hand', 'Wait', 'AppStarting', 'IBeam'].includes(role)) extraRoleFrames[role] = bake(role);
+      if (!['Arrow', 'Hand', 'Wait', 'AppStarting'].includes(role)) extraRoleFrames[role] = bake(role);
     }
   }
 
@@ -367,7 +361,6 @@ export async function bakeCursorPack(
     handFrames: bake('Hand'),
     waitFrames: bake('Wait'),
     appStartingFrames: bake('AppStarting'),
-    textFrames: bake('IBeam'),
     extraRoleFrames,
   };
 }

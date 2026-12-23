@@ -1,5 +1,5 @@
 use crate::{config, emit_settings, platform::window_dimensions, AppState};
-use tauri::{LogicalSize, Manager, PhysicalPosition, WebviewWindow};
+use tauri::{Manager, WebviewWindow};
 
 #[derive(serde::Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -10,7 +10,7 @@ pub enum Resize {
     Preset,
 }
 
-// Logical distances to each work-area edge from the fixed top-left corner.
+// Logical distances to each work-area edge from the current top-left corner.
 fn bounds(window: &WebviewWindow) -> Result<[f64; 4], String> {
     #[cfg(target_os = "macos")]
     {
@@ -67,8 +67,35 @@ fn fit(
     }
 }
 
+// The opposite edge of the visible model is inside the transparent window.
+// Keep that normalized point fixed until the work area constrains it.
+fn anchored(
+    layout: &str,
+    scale: f64,
+    edges: [f64; 4],
+    [width, height]: [f64; 2],
+    [x, y]: [f64; 2],
+) -> (f64, f64, f64) {
+    let [left, top, right, bottom] = edges;
+    let (value, _, _) = fit(layout, scale, edges, true);
+    let (w, h) = window_dimensions(layout, value);
+    let dx = (width - w) * x.clamp(0., 1.);
+    let dy = (height - h) * y.clamp(0., 1.);
+    (
+        value,
+        dx.min(right - w).max(left),
+        dy.min(bottom - h).max(top),
+    )
+}
+
 #[tauri::command]
-pub fn size_pet(window: WebviewWindow, scale: f64, mode: Resize) -> Result<f64, String> {
+pub fn size_pet(
+    window: WebviewWindow,
+    scale: f64,
+    mode: Resize,
+    anchor: Option<[f64; 2]>,
+    restore_position: Option<[i32; 2]>,
+) -> Result<f64, String> {
     if window.label() != "main" || !scale.is_finite() {
         return Err("Invalid resize".into());
     }
@@ -82,37 +109,60 @@ pub fn size_pet(window: WebviewWindow, scale: f64, mode: Resize) -> Result<f64, 
             settings.position_locked,
         )
     };
+    let origin = window.outer_position().map_err(|e| e.to_string())?;
+    let dpi = window.scale_factor().map_err(|e| e.to_string())?;
     let (value, dx, dy) = if mode == Resize::Restore {
-        (saved, 0., 0.)
-    } else {
-        fit(
+        let [x, y] = restore_position.unwrap_or([origin.x, origin.y]);
+        (
+            saved,
+            (x as f64 - origin.x as f64) / dpi,
+            (y as f64 - origin.y as f64) / dpi,
+        )
+    } else if mode == Resize::Preview && !locked {
+        let current = window
+            .outer_size()
+            .map_err(|e| e.to_string())?
+            .to_logical::<f64>(dpi);
+        anchored(
             &layout,
             scale,
             bounds(&window)?,
-            mode == Resize::Preset && !locked,
+            [current.width, current.height],
+            anchor.unwrap_or([0., 0.]),
         )
+    } else {
+        fit(&layout, scale, bounds(&window)?, !locked)
     };
-    let resize = |factor| {
+    let resize = |factor, dx: f64, dy: f64| -> Result<(), String> {
         let (width, height) = window_dimensions(&layout, factor);
-        window
-            .set_size(LogicalSize::new(width, height))
-            .map_err(|e| e.to_string())
+        #[cfg(target_os = "macos")]
+        {
+            crate::platform::macos_window::resize_frame(&window, width, height, dx, dy)
+                .ok_or_else(|| "Missing native window".to_owned())
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            window
+                .set_size(tauri::LogicalSize::new(width, height))
+                .map_err(|e| e.to_string())?;
+            if dx != 0. || dy != 0. {
+                window
+                    .set_position(tauri::PhysicalPosition::new(
+                        origin.x + (dx * dpi).round() as i32,
+                        origin.y + (dy * dpi).round() as i32,
+                    ))
+                    .map_err(|e| e.to_string())?;
+            }
+            Ok(())
+        }
     };
     if mode == Resize::Preview || mode == Resize::Restore {
-        resize(value)?;
+        resize(value, dx, dy)?;
         return Ok(value);
     }
-    let origin = window.outer_position().map_err(|e| e.to_string())?;
-    let dpi = window.scale_factor().map_err(|e| e.to_string())?;
-    let position = PhysicalPosition::new(
-        origin.x + (dx * dpi).round() as i32,
-        origin.y + (dy * dpi).round() as i32,
-    );
     let commit = || {
-        resize(value)?;
-        if position != origin {
-            window.set_position(position).map_err(|e| e.to_string())?;
-        }
+        resize(value, dx, dy)?;
+        let position = window.outer_position().map_err(|e| e.to_string())?;
         let mut guard = state.settings.lock().map_err(|_| "settings lock")?;
         let mut next = guard.clone();
         next.scale = value;
@@ -127,7 +177,7 @@ pub fn size_pet(window: WebviewWindow, scale: f64, mode: Resize) -> Result<f64, 
         Ok(value)
     };
     commit().inspect_err(|_| {
-        let _ = resize(saved);
+        let _ = resize(saved, 0., 0.);
         let _ = window.set_position(origin);
     })
 }
@@ -135,6 +185,22 @@ pub fn size_pet(window: WebviewWindow, scale: f64, mode: Resize) -> Result<f64, 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn edge_and_corner_anchors_follow_visible_bounds() {
+        let area = [-500., -500., 900., 900.];
+        assert_eq!(
+            anchored("65", 1.5, area, [420., 440.], [0.75, 0.5]),
+            (1.5, -157.5, -110.)
+        );
+        assert_eq!(
+            anchored("65", 0.5, area, [420., 440.], [0.25, 0.75]),
+            (0.5, 52.5, 165.)
+        );
+        assert_eq!(
+            anchored("65", 1.5, [0., 0., 800., 700.], [420., 440.], [1., 1.]),
+            (1.5, 0., 0.)
+        );
+    }
     #[test]
     fn smallest_window_preserves_the_layout_ratio() {
         assert_eq!(window_dimensions("65", 0.4), (168., 176.));

@@ -99,8 +99,6 @@ pub struct AppSettings {
     pub cursor_skin_mode: String,
     pub cursor_preset_id: String,
     pub cursor_size: u32,
-    pub cursor_restore_on_quit: bool,
-    pub cursor_keep_text_beam: bool,
 }
 
 fn legacy_onboarding_default() -> bool {
@@ -156,8 +154,6 @@ impl Default for AppSettings {
             cursor_skin_mode: "follow-pet".into(),
             cursor_preset_id: "classic-fresh-cursor".into(),
             cursor_size: 40,
-            cursor_restore_on_quit: true,
-            cursor_keep_text_beam: true,
         }
     }
 }
@@ -182,8 +178,6 @@ pub struct PreferencesPatch {
     pub cursor_skin_mode: Option<String>,
     pub cursor_preset_id: Option<String>,
     pub cursor_size: Option<u32>,
-    pub cursor_restore_on_quit: Option<bool>,
-    pub cursor_keep_text_beam: Option<bool>,
     pub theme: Option<String>,
     pub language: Option<String>,
     pub keyboard_volume: Option<f64>,
@@ -219,12 +213,6 @@ impl PreferencesPatch {
         }
         if let Some(value) = self.cursor_size {
             settings.cursor_size = value.clamp(24, 64);
-        }
-        if let Some(value) = self.cursor_keep_text_beam {
-            settings.cursor_keep_text_beam = value;
-        }
-        if let Some(value) = self.cursor_restore_on_quit {
-            settings.cursor_restore_on_quit = value;
         }
         if self.onboarding_shown == Some(true) {
             settings.onboarding_shown = true;

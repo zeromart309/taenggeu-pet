@@ -9,7 +9,6 @@ pub(super) fn system(key: &str) -> bool {
         key,
         "autostart"
             | "cursorEnabled"
-            | "cursorRestoreOnQuit"
             | "clickThrough"
             | "musicHeadphones"
             | "audioBeat"

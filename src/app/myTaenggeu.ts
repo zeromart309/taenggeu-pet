@@ -1,8 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
-import { getCameraPresetSpec } from '../engine/cameraPresets';
-import { isTauriRuntime, openWorkshop } from '../platform/bridge';
+import { isTauriRuntime } from '../platform/bridge';
 import type { AppSettings, DeskProfileSummary } from '../state/types';
-import { HEADPHONE_PART_ID, headphonePart } from '../workshop/headphonePalette';
 import { BUILTIN_PRESETS } from '../workshop/catalog';
 
 type ProfileAction = { kind: 'save'; name: string } | { kind: 'apply' | 'delete'; id: number };
@@ -12,9 +10,8 @@ export function bindMyTaenggeu(
   commit: (run: () => Promise<AppSettings>) => Promise<void>,
 ): (settings: AppSettings) => void {
   const skin = document.getElementById('my-skin')!;
-  const camera = document.getElementById('my-camera')!;
-  const headphones = document.getElementById('my-headphones')!;
-  const workshop = document.querySelector<HTMLButtonElement>('#my-open-workshop')!;
+  const thumbnail = document.querySelector<HTMLImageElement>('#my-thumbnail')!;
+  const portraits = import.meta.glob<string>('../sync/portraits/*.webp', { eager: true, query: '?url', import: 'default' });
   const form = document.querySelector<HTMLFormElement>('#my-profile-form')!;
   const nameInput = document.querySelector<HTMLInputElement>('#my-profile-name')!;
   const list = document.getElementById('my-profile-list')!;
@@ -35,6 +32,8 @@ export function bindMyTaenggeu(
     form.querySelector('button')!.disabled = busy;
     if (rendered?.profiles === profiles && rendered.language === language && rendered.busy === busy) return;
     rendered = { profiles, language, busy };
+    const focused = list.contains(document.activeElement)
+      ? (document.activeElement as HTMLElement).dataset.action : undefined;
     list.replaceChildren();
     for (const profile of profiles) {
       const row = document.createElement('li');
@@ -60,9 +59,13 @@ export function bindMyTaenggeu(
         deletion.returnValue = '';
         deletion.showModal();
       });
+      apply.dataset.action = `apply-${profile.id}`;
+      remove.dataset.action = `delete-${profile.id}`;
       actions.append(apply, remove);
       row.append(name, actions);
       list.append(row);
+      if (focused === apply.dataset.action) apply.focus({ preventScroll: true });
+      if (focused === remove.dataset.action) remove.focus({ preventScroll: true });
     }
   }
 
@@ -93,7 +96,6 @@ export function bindMyTaenggeu(
     tab.click();
     tab.focus();
   });
-  workshop.addEventListener('click', () => void openWorkshop().catch(console.error));
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     void run({ kind: 'save', name: nameInput.value });
@@ -108,28 +110,13 @@ export function bindMyTaenggeu(
   const previewNote = document.getElementById('my-preview-note');
   if (previewNote) previewNote.hidden = isTauriRuntime;
   const noProfiles: DeskProfileSummary[] = [];
-  let paletteKey = '';
 
   return (settings) => {
     const preset = BUILTIN_PRESETS.find(({ presetId }) => presetId === settings.activePreset);
     skin.textContent = preset ? translate(preset.presetId) : translate('customSkin');
-    camera.textContent = translate(getCameraPresetSpec(settings.cameraPreset).label);
-    const overrides = settings.tints?.[HEADPHONE_PART_ID];
-    const colors = headphonePart(settings.slots).tintChannels.map(
-      (channel) => overrides?.[channel.id] ?? channel.defaultHex,
-    );
-    const key = colors.join(',');
-    if (key !== paletteKey) {
-      paletteKey = key;
-      headphones.setAttribute('aria-label', key.replaceAll(',', ' / '));
-      headphones.setAttribute('role', 'img');
-      headphones.replaceChildren(...colors.map((hex) => {
-        const chip = document.createElement('i');
-        chip.style.backgroundColor = hex;
-        chip.title = hex.toUpperCase();
-        return chip;
-      }));
-    }
+    const portrait = preset && portraits[`../sync/portraits/${preset.presetId}.webp`];
+    thumbnail.hidden = !portrait;
+    if (portrait && thumbnail.getAttribute('src') !== portrait) thumbnail.src = portrait;
     profiles = settings.deskProfiles ?? noProfiles;
     if (isTauriRuntime) renderProfiles();
   };

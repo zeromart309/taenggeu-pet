@@ -47,8 +47,6 @@ pub struct BakedCursorPack {
     pub wait_frames: Vec<CursorRgbaFrame>,
     #[serde(default)]
     pub app_starting_frames: Vec<CursorRgbaFrame>,
-    #[serde(default)]
-    pub text_frames: Vec<CursorRgbaFrame>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize)]
@@ -175,14 +173,7 @@ pub fn on_app_exit(app: &AppHandle) {
     macos_overlay::sync_visibility(app);
     #[cfg(windows)]
     {
-        let should_restore = app
-            .try_state::<crate::AppState>()
-            .and_then(|s| s.settings.lock().ok().map(|cfg| cfg.cursor_restore_on_quit))
-            .unwrap_or(true);
-        if should_restore
-            && win_cursors::owns_cursor_session()
-            && win_cursors::has_pending_backup(app)
-        {
+        if win_cursors::owns_cursor_session() && win_cursors::has_pending_backup(app) {
             diagnostics::record(app, "restore.trigger=exit");
             let _ = win_cursors::restore_cursors(app);
         }
@@ -213,7 +204,7 @@ pub fn apply_cursor_pack(app: AppHandle, pack: BakedCursorPack) -> Result<(), St
     macos_overlay::apply_pack(&app, &pack)?;
 
     #[cfg(windows)]
-    if let Err(error) = win_cursors::apply_pack(&app, &pack, settings.cursor_keep_text_beam) {
+    if let Err(error) = win_cursors::apply_pack(&app, &pack) {
         use tauri::Emitter;
         let _ = app.emit("taeng-cursor-error", &error);
         return Err(error);

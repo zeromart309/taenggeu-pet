@@ -163,15 +163,15 @@
   color: var(--desktop-text);
 }
 
-#panel-interaction h2 {
+.settings-grid .settings-section > h2 {
   margin-left: 1px;
   font-weight: 650;
   font-size: 13px;
   letter-spacing: 0;
   color: var(--desktop-text);
 }
-#panel-interaction h2::before { content: none; }
-#panel-interaction h2 svg {
+.settings-grid .settings-section > h2::before { content: none; }
+.settings-grid .settings-section > h2 svg {
   width: 16px;
   height: 16px;
   fill: none;
@@ -330,14 +330,6 @@
   border-top: 1px solid var(--desktop-border);
 }
 
-.settings-camera-row {
-  padding: 12px 15px;
-  border: 1.5px solid var(--desktop-border);
-  border-radius: var(--radius-md);
-  background: var(--desktop-panel);
-  box-shadow: 0 2px 0 var(--desktop-border);
-}
-
 .settings-folder-row {
   align-items: stretch;
   flex-direction: column;
@@ -489,7 +481,6 @@
 }
 
 /* Primary Egg-Yolk Action Buttons */
-#my-open-workshop,
 #my-profile-form button[type='submit'],
 #backup-export {
   background: var(--desktop-accent);
@@ -499,7 +490,6 @@
   box-shadow: 0 2px 0 var(--desktop-accent-lip);
 }
 
-#my-open-workshop:hover:not(:disabled),
 #my-profile-form button[type='submit']:hover:not(:disabled),
 #backup-export:hover:not(:disabled) {
   background: var(--desktop-accent-hover);
@@ -507,7 +497,6 @@
   box-shadow: 0 3px 0 var(--desktop-accent-lip);
 }
 
-#my-open-workshop:active:not(:disabled),
 #my-profile-form button[type='submit']:active:not(:disabled),
 #backup-export:active:not(:disabled) {
   transform: translateY(1px);
@@ -720,23 +709,8 @@
   padding: 0;
 }
 
-.my-stats > div {
-  padding: 12px 14px;
-  border: 1.5px solid var(--desktop-border);
-  border-radius: var(--radius-md);
-  background: var(--desktop-panel);
-  box-shadow: 0 2px 0 var(--desktop-border);
-  transition:
-    border-color var(--dur-fast) var(--ease-out),
-    box-shadow var(--dur-fast) var(--ease-out),
-    transform var(--dur-fast) var(--ease-out);
-}
-
-.my-stats > div:hover {
-  border-color: var(--desktop-caramel-border);
-  box-shadow: 0 3px 0 var(--desktop-caramel-border);
-  transform: translateY(-1px);
-}
+.my-stats > div { padding: 6px 12px; }
+.my-stats > div + div { border-left: 1px solid var(--desktop-border); }
 
 .my-stats dt,
 .my-trend small {
@@ -760,13 +734,11 @@
   grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 8px;
   margin: 0;
-  padding: 14px 12px;
+  padding: 4px 0 14px;
   list-style: none;
-  border: 1.5px solid var(--desktop-border);
-  border-radius: var(--radius-md);
-  background: var(--desktop-panel);
-  box-shadow: 0 2px 0 var(--desktop-border);
 }
+#usage-overview { margin-top: 16px; }
+.my-stats { padding: 12px 0; border-block: 1px solid var(--desktop-border); }
 
 .my-trend li {
   display: grid;
@@ -1324,12 +1296,6 @@
   border-radius: 8px;
 }
 
-#my-achievements-title::before {
-  width: 18px;
-  height: 18px;
-  border-radius: 0;
-  background: url('./achievement-medal.svg') center / contain no-repeat;
-}
 
 #windows-storage:not([hidden]) {
   display: grid;
@@ -1356,10 +1322,9 @@
   font-variant-numeric: tabular-nums;
 }
 
-.my-actions[hidden],
-#panel-interaction [hidden] { display: none; }
+.settings-grid [hidden] { display: none !important; }
 
-#panel-interaction .settings-panel {
+.settings-grid .settings-panel:not(:where(#skin-controls)) {
   gap: 0;
   padding: 0 14px;
   background: var(--desktop-panel);
@@ -1368,7 +1333,7 @@
   box-shadow: 0 2px 0 var(--desktop-border);
 }
 
-#panel-interaction .settings-row {
+.settings-grid .settings-row {
   padding: 7px 0;
   min-height: 42px;
   border: 0;
@@ -1377,21 +1342,21 @@
   box-shadow: none;
 }
 
-#panel-interaction .settings-row + .settings-row {
+.settings-grid .settings-row + .settings-row {
   border-top: 1px solid var(--desktop-border);
 }
 
-#panel-interaction .settings-range {
+.settings-grid .settings-range {
   grid-template-columns: minmax(7em, 1fr) minmax(90px, 1.25fr) 4em auto;
 }
-#panel-interaction .settings-range input { grid-area: 1 / 2; }
-#panel-interaction .settings-value {
+.settings-grid .settings-range input { grid-area: 1 / 2; }
+.settings-grid .settings-value {
   justify-self: end;
   padding: 0;
   background: none;
   border: none;
 }
-#panel-interaction .settings-row :is(button, select) {
+.settings-grid .settings-row:not(.settings-camera-row) :is(button, select) {
   min-height: 30px;
   padding: 4px 10px;
   box-shadow: none;
@@ -1417,6 +1382,32 @@
 }
 #panel-interaction .focus-row label:last-child input { color: var(--desktop-text); }
 @media (max-width: 680px) {
-  #panel-interaction .settings-range { grid-template-columns: minmax(0, 1fr) auto; }
-  #panel-interaction .settings-range input { grid-area: auto; }
+  .settings-grid .settings-range { grid-template-columns: minmax(0, 1fr) auto; }
+  .settings-grid .settings-range input { grid-area: auto; }
 }
+
+.settings-grid .settings-panel:empty { display: none; }
+.settings-grid .settings-details { border-width: 1px; }
+.settings-grid .settings-details > .settings-panel {
+  border: 0;
+  border-top: 1px solid var(--desktop-border);
+  border-radius: 0;
+  box-shadow: none;
+}
+#appearance-advanced-details { margin-top: 10px; }
+.my-look span { flex: 1; overflow-wrap: anywhere; }
+.my-look img { object-fit: contain; border-radius: 10px; }
+.my-look button { flex-shrink: 0; }
+details.settings-camera-row { display: block; }
+.settings-camera-row summary {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+}
+.settings-camera-row summary::-webkit-details-marker { display: none; }
+.settings-camera-row summary::after { content: '▾'; color: var(--desktop-muted); }
+.settings-camera-row[open] summary::after { transform: rotate(180deg); }
+.settings-camera-row .cam-selector-head { flex: 1; }
+.settings-camera-row .cam-selector { margin: 8px 0; }

@@ -63,7 +63,7 @@ type ScaleKey = 'keyboardVolume' | 'interactionVolume' | 'scale' | 'petScale' | 
 type ToggleKey = 'showMouseClickHints' | 'showMouseWheelHints' | 'showKeyBubbles' | 'keyboardHorizontal'
   | 'positionLocked' | 'clickThrough' | 'alwaysOnTop' | 'soundEnabled' | 'globalInputEnabled'
   | 'privacyPasswordGuard' | 'powerSaveFullscreen' | 'hideOnFullscreen' | 'musicHeadphones' | 'audioBeat'
-  | 'cursorEnabled' | 'cursorRestoreOnQuit' | 'cursorKeepTextBeam';
+  | 'cursorEnabled';
 
 const defaults = defaultSettings();
 const nativeVersion = isTauriRuntime ? getVersion().catch((error) => {
@@ -97,6 +97,7 @@ function bindTabs(onSelect?: (tabId: string) => void): void {
     }
   };
   const select = (selected: HTMLButtonElement) => {
+    const changed = selected.getAttribute('aria-selected') !== 'true';
     for (const tab of tabs) {
       const active = tab === selected;
       tab.tabIndex = active ? 0 : -1;
@@ -104,6 +105,7 @@ function bindTabs(onSelect?: (tabId: string) => void): void {
       document.getElementById(tab.getAttribute('aria-controls')!)!.hidden = !active;
     }
     syncPageTitle(selected);
+    if (changed) window.scrollTo(0, 0);
     onSelect?.(selected.id);
   };
   tabs.forEach((tab, index) => {
@@ -239,7 +241,7 @@ function addToggle(panel: string, key: ToggleKey, name: string, description: str
   const hint = document.createElement('small');
   hint.id = `${key}-hint`;
   hint.dataset.i18n = description;
-  const compact = panel === 'feedback-controls' || panel === 'sound-controls' || key === 'musicHeadphones';
+  const compact = panel !== 'privacy-controls' && key !== 'audioBeat' && key !== 'clickThrough';
   hint.hidden = compact;
   if (compact) row.dataset.i18nTitle = description;
   title.id = `${key}-label`;
@@ -280,9 +282,6 @@ function bindCursorControls(): void {
   advancedBody.append(advancedPanel);
   advancedDetails.append(advancedSummary, advancedBody);
   previewSection.after(advancedDetails);
-
-  addToggle(advancedPanel.id, 'cursorKeepTextBeam', 'cursorKeepTextBeam', 'cursorKeepTextBeamHint');
-  addToggle(advancedPanel.id, 'cursorRestoreOnQuit', 'cursorRestoreOnQuit', 'cursorRestoreOnQuitHint');
 
   const preview = document.createElement('canvas');
   preview.width = preview.height = 96;
@@ -409,8 +408,7 @@ function bindCursorControls(): void {
       cursorError ? `${translate('cursorError')} ${cursorError}` : '',
       diagnosticsName ? translate('cursorExportedCape', { filename: diagnosticsName }) : '',
     ].filter(Boolean).join(' ');
-    document.getElementById('cursorRestoreOnQuit')!.closest('label')!.hidden = platform !== 'windows';
-    (document.getElementById('cursorPresetId') as HTMLSelectElement).disabled = settings.cursorSkinMode !== 'preset';
+    document.getElementById('cursorPresetId')!.closest<HTMLElement>('.settings-row')!.hidden = settings.cursorSkinMode !== 'preset';
     previewSettings = settings;
     renderPreview();
   });
@@ -851,7 +849,7 @@ async function bootstrap(): Promise<void> {
   addRange('keyboardScale', 65, 145);
   addRange('mouseScale', 65, 145);
   addRange('mouseGap', 50, 175);
-  addRange('opacity', 30, 100);
+  addRange('opacity', 30, 100, 'appearance-controls');
 
   addSelect('general-controls', 'language', [
     ['system', 'followSystem'],
@@ -861,17 +859,19 @@ async function bootstrap(): Promise<void> {
     labelKey: 'cameraPreset',
     onChange: (preset) => change('cameraPreset', preset),
   });
-  const cameraRow = document.createElement('div');
-  cameraRow.className = 'settings-camera-row';
-  cameraRow.append(cameraSelector.element);
-  document.getElementById('appearance-advanced-controls')!.append(cameraRow);
+  const cameraRow = document.createElement('details');
+  cameraRow.className = 'settings-row settings-camera-row';
+  const summary = document.createElement('summary');
+  summary.append(cameraSelector.element.querySelector('.cam-selector-head')!);
+  cameraRow.append(summary, cameraSelector.element);
+  document.getElementById('appearance-controls')!.append(cameraRow);
   renderControls.push((settings) => {
     cameraSelector.setTranslator(translate);
     cameraSelector.setValue(settings.cameraPreset);
   });
-  addSelect('appearance-advanced-controls', 'posture', [['standing', 'standing'], ['sitting', 'sitting'], ['auto', 'auto']]);
-  addSelect('size-controls', 'keyboardLayout', [['65', 'layout65'], ['75', 'layout75'], ['108', 'layout108']]);
-  addToggle('size-controls', 'keyboardHorizontal', 'keyboardHorizontal', 'keyboardHorizontalHint');
+  addSelect('appearance-controls', 'posture', [['standing', 'standing'], ['sitting', 'sitting'], ['auto', 'auto']]);
+  addSelect('layout-controls', 'keyboardLayout', [['65', 'layout65'], ['75', 'layout75'], ['108', 'layout108']]);
+  addToggle('layout-controls', 'keyboardHorizontal', 'keyboardHorizontal', 'keyboardHorizontalHint');
 
   const syncCollection = async () => {
     if (!isTauriRuntime || import.meta.env.DEV) return;
@@ -962,6 +962,7 @@ async function bootstrap(): Promise<void> {
   if (isTauriRuntime) {
     bindMaintenance();
     bindCursorControls();
+    document.getElementById('skin-directory-details')!.hidden = false;
     renderControls.push(bindSkinDirectory(document.getElementById('skin-advanced-directory')!, translate, showError));
     addToggle('display-controls', 'alwaysOnTop', 'alwaysOnTop', 'alwaysOnTopHint');
     addToggle('display-controls', 'positionLocked', 'lockPosition', 'lockPositionHint');
@@ -987,7 +988,7 @@ async function bootstrap(): Promise<void> {
   } else {
     document.getElementById('privacy-controls')!.parentElement!.hidden = true;
   }
-  addSelect(windowsRendering ? 'render-controls' : 'size-controls', 'fpsCap', [[30, '30 FPS', true], [60, '60 FPS', true]]);
+  addSelect(windowsRendering ? 'render-controls' : 'display-controls', 'fpsCap', [[30, '30 FPS', true], [60, '60 FPS', true]]);
   addToggle('feedback-controls', 'showMouseClickHints', 'showMouseClickHints', 'showMouseClickHintsHint');
   addToggle('feedback-controls', 'showMouseWheelHints', 'showMouseWheelHints', 'showMouseWheelHintsHint');
   addToggle('feedback-controls', 'showKeyBubbles', 'showKeyBubbles', 'showKeyBubblesHint');

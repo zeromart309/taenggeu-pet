@@ -530,7 +530,6 @@ pub async fn restore_user_backup(window: WebviewWindow, app: AppHandle) -> Resul
         replacement.y = settings.y;
         replacement.display_id = settings.display_id.clone();
         replacement.skin_directory = settings.skin_directory.clone();
-        replacement.cursor_restore_on_quit = settings.cursor_restore_on_quit;
         let replacement = normalize_loaded_settings(replacement);
         let root = skin_directory_path(&app, &settings);
         let packs = temp.path().join("packs");

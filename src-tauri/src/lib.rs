@@ -143,7 +143,6 @@ fn update_preferences(app: AppHandle, patch: PreferencesPatch) -> Result<AppSett
     let edits = [
         ("clickThrough", patch.click_through),
         ("cursorEnabled", patch.cursor_enabled),
-        ("cursorRestoreOnQuit", patch.cursor_restore_on_quit),
         ("musicHeadphones", patch.music_headphones),
         ("audioBeat", patch.audio_beat),
     ];

@@ -22,6 +22,7 @@ export function bindRenderSettings(t: Translate) {
   };
   window.addEventListener('taenggeu:preferences-restored',()=>{
     Object.assign(prefs,parsePreferences(localStorage.getItem(preferenceKey)));
+    apps.value = prefs.apps;
     for(const key of Object.keys(options) as (keyof typeof options)[])
       (document.getElementById('render-'+key) as HTMLSelectElement).value=prefs[key];
   });
@@ -55,7 +56,7 @@ export function bindRenderSettings(t: Translate) {
   const row = document.createElement('div');
   row.className = 'settings-row';
   row.innerHTML = '<small style="overflow-wrap:anywhere;white-space:pre-line"></small><button type="button" data-i18n="render_copy" disabled></button>';
-  host.append(row);
+  rules.append(row);
   const output = row.querySelector('small')!;
   const copy = row.querySelector('button')!;
   copy.style.flexShrink = '0';
@@ -99,6 +100,7 @@ export function bindRenderSettings(t: Translate) {
     }
     channel.postMessage('sample');
   };
+  rules.closest('details')!.addEventListener('toggle', request);
   window.setInterval(request, 1000);
   request();
   return render;

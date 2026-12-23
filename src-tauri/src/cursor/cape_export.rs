@@ -152,8 +152,6 @@ pub fn build_cape_bytes(pack: &BakedCursorPack) -> Result<Vec<u8>, String> {
         ("com.apple.coregraphics.Wait", pack.wait_frames.as_slice()),
         // NSCursor's busyButClickableCursor reports CoreCursor type 4.
         ("com.apple.cursor.4", pack.app_starting_frames.as_slice()),
-        ("com.apple.coregraphics.IBeam", pack.text_frames.as_slice()),
-        ("com.apple.coregraphics.IBeamS", pack.text_frames.as_slice()),
     ] {
         if !frames.is_empty() {
             append_cursor_dict(&mut xml, key, frames, points, 1.0 / 6.0)?;
@@ -197,8 +195,7 @@ mod tests {
             arrow_frames: vec![frame.clone()],
             hand_frames: vec![frame.clone()],
             wait_frames: vec![frame.clone(), frame.clone()],
-            app_starting_frames: vec![frame.clone(), frame.clone()],
-            text_frames: vec![frame],
+            app_starting_frames: vec![frame.clone(), frame],
         };
         let bytes = build_cape_bytes(&pack).expect("cape plist generated");
         let text = String::from_utf8(bytes).expect("utf8 plist");
@@ -208,7 +205,7 @@ mod tests {
         assert!(text.contains("com.apple.coregraphics.Wait"));
         assert!(text.contains("com.apple.coregraphics.ArrowS"));
         assert!(text.contains("com.apple.cursor.4"));
-        assert!(text.contains("com.apple.coregraphics.IBeamS"));
+        assert!(!text.contains("com.apple.coregraphics.IBeam"));
         assert!(text.contains("<integer>2</integer>"));
     }
 }

@@ -4,7 +4,6 @@ export const systemKeys = [
   'autostart',
   'clickThrough',
   'cursorEnabled',
-  'cursorRestoreOnQuit',
   'musicHeadphones',
   'audioBeat',
 ] as const;

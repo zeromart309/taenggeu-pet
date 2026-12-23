@@ -182,30 +182,15 @@
             </dialog>
           </section>
           <p id="my-preview-note" class="settings-help" data-i18n="myPreviewNote" hidden></p>
-          <section class="settings-section" aria-labelledby="my-setup-title" hidden>
-            <h2 id="my-setup-title" data-i18n="mySetup">当前配置</h2>
-            <div class="settings-panel">
-              <div class="settings-row"><span data-i18n="currentSkin">当前皮肤</span><output id="my-skin">—</output></div>
-              <div class="settings-row"><span data-i18n="cameraPreset">泰蛋视角</span><output id="my-camera">—</output></div>
-              <div class="settings-row">
-                <span data-i18n="myHeadphones">耳机配色</span>
-                <span id="my-headphones" class="my-colors"></span>
-              </div>
-              <div class="settings-row my-actions">
-                <button type="button" id="my-edit-appearance" data-i18n="appearance">外观</button>
-                <button type="button" id="my-open-workshop" data-i18n="myWorkshop">皮肤工坊</button>
-              </div>
-            </div>
-          </section>
           <section class="settings-section" id="my-achievements" aria-labelledby="my-achievements-title" hidden>
-            <h2 id="my-achievements-title">陪伴成就</h2>
+            <h2><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M10 13a5 5 0 1 1 0-10 5 5 0 1 1 0 10 M6 11l-1 7 5-3 5 3-1-7"/></svg><span id="my-achievements-title">陪伴成就</span></h2>
             <div class="settings-panel">
               <p id="my-achievements-status" class="my-status"></p>
               <ul id="my-achievements-list" class="my-list"></ul>
             </div>
           </section>
           <section class="settings-section" id="my-profiles" aria-labelledby="my-profiles-title">
-            <h2 id="my-profiles-title" data-i18n="myProfiles">常用方案</h2>
+            <h2 id="my-profiles-title"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M7 3a3 3 0 0 0 6 0l5 3-2 4-2-1v8H6V9l-2 1-2-4z"/></svg><span data-i18n="myProfiles">穿戴方案</span></h2>
             <div class="settings-panel">
               <form class="settings-row my-profile-form" id="my-profile-form">
                 <input type="text" id="my-profile-name" required maxlength="40" data-i18n-placeholder="myProfileName" data-i18n-aria-label="myProfileName" placeholder="方案名称" aria-label="方案名称" />
@@ -224,10 +209,17 @@
               </form>
             </dialog>
           </section>
+          <div class="settings-panel">
+            <div class="settings-row my-look">
+              <img id="my-thumbnail" alt="" width="38" height="38" />
+              <span id="my-skin"></span>
+              <button type="button" id="my-edit-appearance" data-i18n="editAppearance">编辑外观</button>
+            </div>
+          </div>
         </div>
         <div id="panel-usage" class="settings-grid" role="tabpanel" aria-labelledby="tab-usage" tabindex="0" hidden>
           <section id="usage-section" class="settings-section" aria-labelledby="section-usage" hidden>
-            <h2 id="section-usage" data-i18n="usageTitle">使用统计</h2>
+            <h2 id="section-usage"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M3 3v14h15 M7 13V9 M11 13V4 M15 13V7"/></svg><span data-i18n="recordPrivacy">记录与隐私</span></h2>
             <div class="settings-panel">
               <label class="settings-row settings-toggle">
                 <span>
@@ -237,9 +229,12 @@
                 <input type="checkbox" role="switch" id="usage-enabled" aria-labelledby="usage-enabled-label" aria-describedby="usage-help" />
               </label>
               <div class="settings-row">
-                <span data-i18n="usageTitle">使用统计</span>
+                <span data-i18n="localHistory">本机历史</span>
                 <button type="button" id="usage-clear" data-i18n="usageClear">清空历史</button>
               </div>
+            </div>
+            <h2 id="usage-overview"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M3 15l5-6 4 3 5-8 M12 4h5v5"/></svg><span data-i18n="usageOverview">使用概览</span></h2>
+            <div class="settings-panel">
               <div class="settings-row">
                 <label for="usage-period" data-i18n="usagePeriod">统计范围</label>
                 <select id="usage-period">
@@ -277,7 +272,7 @@
           <p id="usage-preview" class="settings-help" data-i18n="myPreviewNote"></p>
         </div>
         <div id="panel-appearance" class="settings-grid appearance-panel" role="tabpanel" aria-labelledby="tab-appearance" tabindex="0" hidden>
-          <section class="settings-section appearance-showcase" aria-labelledby="section-skin">
+          <section class="settings-section appearance-showcase" aria-label="当前皮肤" data-i18n-aria-label="currentSkin">
             <div class="settings-panel" id="skin-controls">
               <div id="skin-preview-host"></div>
               <div id="skin-cards-host"></div>
@@ -290,6 +285,7 @@
             </div>
           </section>
           <section class="settings-section" aria-labelledby="section-style">
+            <h2 id="section-style"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M10 2a8 8 0 1 0 0 16q2 0 1-3t3-3q5 0 4-4a8 8 0 0 0-8-6 M6 9v.4 M9 6v.4 M13 7v.4"/></svg><span data-i18n="style">主题与视角</span></h2>
             <div class="settings-panel" id="appearance-controls">
               <div class="settings-row" id="appearance-headphones-row">
                 <span data-i18n="myHeadphones">耳机配色</span>
@@ -297,23 +293,27 @@
               </div>
             </div>
           </section>
-          <details class="settings-details" id="appearance-advanced-details">
-            <summary data-i18n="advancedAppearance">高级外观微调</summary>
-            <div class="settings-details-body">
-              <div class="settings-panel" id="appearance-advanced-controls"></div>
+          <section class="settings-section" aria-labelledby="section-layout">
+            <h2 id="section-layout"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M2 4h16v12H2z M2 9h16 M8 9v7"/></svg><span data-i18n="deskLayout">桌面布局</span></h2>
+            <div class="settings-panel" id="layout-controls"></div>
+            <details class="settings-details" id="appearance-advanced-details">
+              <summary data-i18n="advancedAppearance">布局微调</summary>
               <div class="settings-panel" id="size-controls"></div>
-              <div class="settings-panel" id="skin-advanced-directory"></div>
-            </div>
+            </details>
+          </section>
+          <details class="settings-details" id="skin-directory-details" hidden>
+            <summary data-i18n="skinDirectory">皮肤目录</summary>
+            <div class="settings-panel" id="skin-advanced-directory"></div>
           </details>
         </div>
         <div id="panel-cursor" class="settings-grid" role="tabpanel" aria-labelledby="tab-cursor" tabindex="0" hidden>
           <p id="cursor-unavailable" class="settings-help" data-i18n="cursorUnavailable">泰蛋光标可在 macOS 和 Windows 桌面版使用。</p>
           <section id="cursor-options" class="settings-section" aria-labelledby="section-cursor" hidden>
-            <h2 id="section-cursor" data-i18n="cursorEnabled">泰蛋光标</h2>
+            <h2 id="section-cursor"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M3 3l14 6-6 2-2 6z"/></svg><span data-i18n="cursorStyle">光标样式</span></h2>
             <div id="cursor-controls" class="settings-panel"></div>
           </section>
           <section id="cursor-preview-section" class="settings-section" aria-labelledby="section-cursor-preview" hidden>
-            <h2 id="section-cursor-preview" data-i18n="cursorPreview">光标预览</h2>
+            <h2 id="section-cursor-preview"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M1.5 10Q10-3 18.5 10Q10 23 1.5 10z M13 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0"/></svg><span data-i18n="cursorPreview">光标预览</span></h2>
             <div id="cursor-preview-controls" class="settings-panel"></div>
           </section>
         </div>
@@ -353,15 +353,15 @@
         </div>
         <div id="panel-systemTab" class="settings-grid" role="tabpanel" aria-labelledby="tab-systemTab" tabindex="0" hidden>
           <section class="settings-section" aria-labelledby="section-general">
-            <h2 id="section-general" data-i18n="general">通用</h2>
+            <h2 id="section-general"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M3 6h3m4 0h7 M3 14h7m4 0h3 M6 6a2 2 0 1 0 4 0 2 2 0 1 0-4 0 M10 14a2 2 0 1 0 4 0 2 2 0 1 0-4 0"/></svg><span data-i18n="general">通用</span></h2>
             <div class="settings-panel" id="general-controls"></div>
           </section>
           <section class="settings-section" aria-labelledby="section-display">
-            <h2 id="section-display" data-i18n="display">显示与性能</h2>
+            <h2 id="section-display"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M2 3h16v11H2z M10 14v3 M6 17h8"/></svg><span data-i18n="display">显示与性能</span></h2>
             <div class="settings-panel" id="display-controls"></div>
           </section>
           <section class="settings-section settings-about" aria-labelledby="section-about">
-            <h2 id="section-about" data-i18n="about">关于</h2>
+            <h2 id="section-about"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0 M10 6v.5 M10 9v5"/></svg><span data-i18n="about">关于</span></h2>
             <div class="settings-panel">
               <div class="settings-row settings-update">
                 <div class="settings-update-info">
@@ -394,7 +394,7 @@
                 </div>
               </div>
               <section class="settings-section" id="maintenance-section" hidden aria-labelledby="section-maintenance">
-                <h2 id="section-maintenance" data-i18n="maintenance">维护</h2>
+                <h2 id="section-maintenance"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M17 4l-4 4-2-2 4-4a5 5 0 0 0-6 6l-7 7 3 3 7-7a5 5 0 0 0 5-7z"/></svg><span data-i18n="maintenance">维护</span></h2>
                 <div class="settings-panel" id="maintenance-controls">
                   <div class="settings-row">
                     <span data-i18n="desktopPosition">桌面位置</span>
@@ -403,7 +403,7 @@
                 </div>
               </section>
               <section class="settings-section" id="backup-section" aria-labelledby="backup-title" hidden>
-                <h2 id="backup-title" data-i18n="backupTitle">数据与备份</h2>
+                <h2 id="backup-title"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M2 3h16v4H2z M4 7v10h12V7 M8 11h4"/></svg><span data-i18n="backupTitle">数据与备份</span></h2>
                 <div class="settings-panel">
                   <div id="windows-storage" hidden>
                     <div class="settings-row">

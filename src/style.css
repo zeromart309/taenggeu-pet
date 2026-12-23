@@ -1542,6 +1542,11 @@ body {
 .pet-input-feedback span {
   position: absolute;
   translate: -50% calc(-100% - .35rem);
+  animation: pet-input-fade 850ms ease-out both;
+}
+
+.pet-input-feedback span,
+.pet-size-tools {
   white-space: nowrap;
   padding: .28em .72em;
   border: 1.5px solid color-mix(in srgb, var(--feedback-ink) 22%, var(--feedback-bg));
@@ -1559,7 +1564,6 @@ body {
   font-variant-numeric: tabular-nums;
   line-height: 1.3;
   text-align: center;
-  animation: pet-input-fade 850ms ease-out both;
 }
 
 .pet-input-feedback span[data-chord="true"] {
@@ -1909,55 +1913,67 @@ body {
 
 .pet-size-frame {
   position: fixed;
-  inset: max(5px, var(--pet-top, 5%) - 7px) max(7px, var(--pet-right, 5%) - 7px)
-    max(37px, var(--pet-bottom, 12%) - 6px) max(5px, var(--pet-left, 5%) - 7px);
+  inset: max(51px, var(--pet-top, 15%) - 1.9vmin) max(12px, var(--pet-right, 5%) - 1.9vmin)
+    max(12px, var(--pet-bottom, 12%) - 1.9vmin) max(12px, var(--pet-left, 5%) - 1.9vmin);
   pointer-events: none;
   z-index: 10;
-  border: 2px dashed #ffb329;
-  border-radius: 15px;
-  box-shadow: 0 0 0 1px #683a18, inset 0 0 0 1px #fff9e7;
+  border: 3px solid var(--feedback-bg);
+  border-radius: 12px;
+  box-shadow: 0 0 0 1px var(--feedback-ink), inset 0 0 0 1px var(--feedback-ink);
 }
-.pet-size-frame > * {
+.pet-size-frame button {
+  pointer-events: auto;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 0;
+}
+.pet-size-frame button:focus-visible { outline: 2px solid #1873c9; }
+.pet-resize {
   position: absolute;
-  bottom: -35px;
-  height: 30px;
-  border: 1px solid #6f411c;
-  border-radius: 16px;
-  color: #43250d;
-  background: #ffca52;
-  box-shadow: 0 0 0 2px #fff9ed, 0 3px 6px #30160055;
-  font: 750 13px/28px var(--font-sans);
-}
-.pet-size-frame button { pointer-events: auto; cursor: pointer; }
-.pet-size-frame button:hover { background: #ffe397; }
-.pet-size-frame button:focus-visible { outline: 3px solid #1873c9; }
-.pet-size-frame .pet-resize {
-  right: -6px;
-  width: 34px;
-  height: 34px;
-  cursor: nwse-resize;
+  translate: -50% -50%;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
   touch-action: none;
-  font: bold 23px/30px system-ui;
 }
-.pet-resize::before { content: '⤡'; }
-.pet-size-done { right: 95px; padding: 0 9px; white-space: nowrap; }
-@media (max-width: 245px) {
-  .pet-size-frame {
-    right: min(12px, max(7px, var(--pet-right) - 7px));
-    bottom: max(26px, var(--pet-bottom) - 3px);
-  }
-  .pet-size-frame > * { bottom: -24px; height: 22px; line-height: 20px; font-size: 12px; }
-  .pet-size-frame .pet-resize { width: 28px; height: 26px; font-size: 20px; line-height: 24px; }
-  .pet-size-frame .pet-size-value { width: 48px; right: 29px; }
-  .pet-size-done { padding: 0 7px; right: 83px; }
+.pet-resize::before {
+  content: '';
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--feedback-ink);
+  border-radius: 50%;
+  background: var(--feedback-bg);
+  box-shadow: 0 0 0 1.5px var(--feedback-bg), 0 2px 5px #0004;
 }
-.pet-size-frame .pet-size-value {
-  right: 35px;
-  background: #432914;
-  color: white;
-  width: 53px;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
+.pet-resize:is(:hover, :active)::before {
+  scale: 1.2;
+  background: var(--feedback-ink);
+}
+.pet-size-tools {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 17px);
+  translate: -50% 0;
+  display: flex;
+  align-items: center;
+  gap: .5em;
+  padding: .24em .3em .24em .8em;
+}
+.pet-size-value { min-width: 3.2em; }
+.pet-size-frame .pet-size-done {
+  padding: .22em .7em;
+  border-radius: .65em;
+  background: var(--feedback-ink);
+  color: var(--feedback-bg);
+  cursor: pointer;
+}
+.pet-size-done:hover { opacity: .82; }
+@media (max-height: 240px) {
+  .pet-size-tools { font-size: 11px; bottom: calc(100% + 14px); }
+  .pet-resize::before { width: 9px; height: 9px; }
 }
 .unlock-pill:not([hidden]) {border-radius:20px;padding:8px;cursor:default;pointer-events:auto;max-width:min(97%,360px);box-sizing:border-box}
 .unlock-pill > div {display:grid;gap:4px;flex-shrink:0}

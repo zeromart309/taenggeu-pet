@@ -329,7 +329,6 @@ fn load_cursor(app: &AppHandle, role: &str, kind: &str, path: &Path) -> Result<(
 pub fn apply_pack(
     app: &AppHandle,
     pack: &BakedCursorPack,
-    keep_text_beam: bool,
 ) -> Result<(), String> {
     let _operation = CURSOR_OPERATION
         .lock()
@@ -352,7 +351,7 @@ pub fn apply_pack(
         Some(pack.hand_frames.as_slice()),
         Some(pack.wait_frames.as_slice()),
         Some(app_starting_frames.as_slice()),
-        (!keep_text_beam).then_some(pack.text_frames.as_slice()),
+        None, // Preserve the original system I-beam.
     ];
     let extra_frames =
         EXTRA_ROLES.map(|(role, _)| pack.extra_role_frames.get(role).map(Vec::as_slice));

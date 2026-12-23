@@ -73,8 +73,6 @@ export function defaultSettings(): AppSettings {
     cursorSkinMode: 'follow-pet',
     cursorPresetId: 'classic-fresh-cursor',
     cursorSize: 40,
-    cursorRestoreOnQuit: true,
-    cursorKeepTextBeam: true,
   };
 }
 
@@ -130,8 +128,6 @@ function normalizeStageSettings(settings: AppSettings): AppSettings {
     cursorSkinMode: normalizeCursorSkinMode(settings.cursorSkinMode),
     cursorPresetId: normalizeCursorPresetId(settings.cursorPresetId),
     cursorSize: clampCursorSize(settings.cursorSize),
-    cursorRestoreOnQuit: settings.cursorRestoreOnQuit !== false,
-    cursorKeepTextBeam: settings.cursorKeepTextBeam !== false,
   };
 }
 
@@ -246,7 +242,7 @@ export type PreferencesPatch = Partial<Pick<AppSettings,
   | 'keyboardVolume' | 'interactionVolume' | 'soundProfile'
   | 'theme' | 'language' | 'soundEnabled' | 'alwaysOnTop' | 'clickThrough' | 'globalInputEnabled'
   | 'privacyPasswordGuard' | 'powerSaveFullscreen' | 'hideOnFullscreen' | 'musicHeadphones' | 'audioBeat' | 'taeyeonStars'
-  | 'cursorEnabled' | 'cursorSkinMode' | 'cursorPresetId' | 'cursorSize' | 'cursorRestoreOnQuit' | 'cursorKeepTextBeam'
+  | 'cursorEnabled' | 'cursorSkinMode' | 'cursorPresetId' | 'cursorSize'
 >>;
 
 export async function updatePreferences(patch: PreferencesPatch): Promise<AppSettings> {

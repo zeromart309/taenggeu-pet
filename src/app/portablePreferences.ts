@@ -26,7 +26,6 @@ const windows = /^Win/.test(navigator.platform);
 const adapter: Adapter = {
   async read(key) {
     if (key === 'autostart') return windows ? getWindowsAutostart() : undefined;
-    if (key === 'cursorRestoreOnQuit' && !windows) return undefined;
     return (await getSettings())[key];
   },
   async write(key, enabled) {

@@ -315,8 +315,8 @@ async function bootstrap(): Promise<void> {
     }
     const hex = bubbleColor(settings);
     stageHost.style.setProperty('--welcome-accent', hex);
-    feedback.style.setProperty('--feedback-bg', hex);
-    feedback.style.setProperty('--feedback-ink', bubbleTextColor(hex));
+    document.documentElement.style.setProperty('--feedback-bg', hex);
+    document.documentElement.style.setProperty('--feedback-ink', bubbleTextColor(hex));
     if (!settings.showKeyBubbles) clearFeedback('key');
     if (!settings.showMouseClickHints) clearFeedback('mouse');
     if (!settings.showMouseWheelHints) clearFeedback('wheel');
