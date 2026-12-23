@@ -10,6 +10,7 @@ mod locale;
 mod macos_menu;
 mod pet_drag;
 mod pet_size;
+mod pet_hit;
 mod platform;
 mod profiles;
 mod sync;
@@ -564,10 +565,12 @@ pub(crate) fn sync_click_through(app: &AppHandle) {
         #[cfg(target_os = "macos")]
         platform::macos_window::sync_click_through(&win);
         #[cfg(windows)]
-        if let Ok(settings) = app.state::<AppState>().settings.lock() {
+        let through = app.state::<AppState>().settings.lock().map(|s| s.click_through).ok();
+        #[cfg(windows)]
+        if let Some(through) = through {
             platform::windows_display::sync_click_through(
                 &win,
-                settings.click_through,
+                through,
                 input::input_hook::alt_held(),
             );
         }
@@ -916,6 +919,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             reminders_muted,
             pet_size::size_pet,
+            pet_hit::pet_regions,
             finish_pet,
             visual_state,
             get_settings,

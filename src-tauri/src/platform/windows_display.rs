@@ -1,8 +1,14 @@
 use crate::platform::clamp_pet_drag_position;
 use std::mem::size_of;
+use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{window::Monitor, PhysicalPosition, WebviewWindow};
+use windows_sys::Win32::Foundation::{POINT, RECT};
 use windows_sys::Win32::Graphics::Gdi::{EnumDisplayDevicesW, DISPLAY_DEVICEW};
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+    GetAsyncKeyState, VK_LBUTTON, VK_MBUTTON, VK_RBUTTON,
+};
 use windows_sys::Win32::UI::WindowsAndMessaging::EDD_GET_DEVICE_INTERFACE_NAME;
+use windows_sys::Win32::UI::WindowsAndMessaging::{GetCursorPos, GetWindowRect};
 
 pub fn configure_pet_window(window: &WebviewWindow, always_on_top: bool) {
     let _ = window.set_decorations(false);
@@ -126,6 +132,39 @@ pub fn clamped_position(
     PhysicalPosition::new(x, y)
 }
 
+static THROUGH: AtomicBool = AtomicBool::new(false);
+static IGNORED: AtomicBool = AtomicBool::new(false);
+
+pub fn track_point(window: &WebviewWindow, cursor: POINT) {
+    let through = THROUGH.load(Ordering::Relaxed);
+    if !through
+        && [VK_LBUTTON, VK_MBUTTON, VK_RBUTTON]
+            .iter()
+            .any(|key| unsafe { GetAsyncKeyState(i32::from(*key)) } < 0)
+    {
+        return;
+    }
+    let Ok(hwnd) = window.hwnd() else { return };
+    let mut rect = RECT::default();
+    if unsafe { GetWindowRect(hwnd.0, &mut rect) } == 0 {
+        return;
+    }
+    let ignore = through
+        || !crate::pet_hit::pet_accepts_point(
+            f64::from(cursor.x - rect.left) / f64::from((rect.right - rect.left).max(1)),
+            f64::from(cursor.y - rect.top) / f64::from((rect.bottom - rect.top).max(1)),
+        );
+    if IGNORED.swap(ignore, Ordering::Relaxed) != ignore
+        && window.set_ignore_cursor_events(ignore).is_err()
+    {
+        IGNORED.store(!ignore, Ordering::Relaxed);
+    }
+}
+
 pub fn sync_click_through(window: &WebviewWindow, click_through: bool, alt_held: bool) {
-    let _ = window.set_ignore_cursor_events(click_through && !alt_held);
+    THROUGH.store(click_through && !alt_held, Ordering::Relaxed);
+    let mut cursor = POINT::default();
+    if unsafe { GetCursorPos(&mut cursor) } != 0 {
+        track_point(window, cursor);
+    }
 }

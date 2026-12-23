@@ -506,7 +506,7 @@ mod windows_impl {
     use std::ptr::{null, null_mut};
     use std::sync::atomic::Ordering;
     use std::time::Duration;
-    use tauri::AppHandle;
+    use tauri::{AppHandle, Manager};
     use windows_sys::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_MENU, VK_RETURN};
@@ -524,9 +524,20 @@ mod windows_impl {
     }
 
     pub(super) fn watch_alt_key(app: AppHandle) {
-        // Keep dragging available even when global input reactions are disabled.
+        // Reuse the existing modifier watcher even when the global input hook
+        // is disabled. No extra timer or webview IPC on pointer movement.
+        let mut last = None;
         loop {
             let held = unsafe { GetAsyncKeyState(i32::from(VK_MENU)) } < 0;
+            let mut cursor = windows_sys::Win32::Foundation::POINT::default();
+            let moved = unsafe { windows_sys::Win32::UI::WindowsAndMessaging::GetCursorPos(&mut cursor) } != 0
+                && last != Some((cursor.x, cursor.y));
+            if moved {
+                last = Some((cursor.x, cursor.y));
+                if let Some(win) = app.get_webview_window("main") {
+                    crate::platform::windows_display::track_point(&win, cursor);
+                }
+            }
             if OPTION_HELD.swap(held, Ordering::Relaxed) != held {
                 let handle = app.clone();
                 let _ = app.run_on_main_thread(move || crate::sync_click_through(&handle));

@@ -17,7 +17,11 @@ export function mountPetResize(
   const done = document.createElement('button');
   done.className = 'pet-size-done';
   grip.hidden = badge.hidden = done.hidden = true;
-  document.body.append(grip, badge, done);
+  const frame = document.createElement('div');
+  frame.className = 'pet-size-frame';
+  frame.hidden = true;
+  frame.append(grip, badge, done);
+  document.body.append(frame);
 
   let drag: { id: number; x: number; y: number; width: number; height: number; scale: number; dpi: number } | undefined;
   let original: AppSettings | undefined;
@@ -75,7 +79,7 @@ export function mountPetResize(
         original = undefined;
         finishing = false;
         done.disabled = false;
-        done.hidden = grip.hidden = badge.hidden = true;
+        frame.hidden = done.hidden = grip.hidden = badge.hidden = true;
         onActive(false);
       }
     });
@@ -95,7 +99,7 @@ export function mountPetResize(
       original = settings();
       applied = original.scale;
       show(applied);
-      grip.hidden = badge.hidden = done.hidden = false;
+      frame.hidden = grip.hidden = badge.hidden = done.hidden = false;
       onActive(true);
     }
     grip.focus({ preventScroll: true });
@@ -104,7 +108,8 @@ export function mountPetResize(
   grip.onpointerdown = e => {
     if (e.button !== 0 || drag || finishing || !original) return;
     grip.setPointerCapture(e.pointerId);
-    drag = { id: e.pointerId, x: e.screenX, y: e.screenY, width: innerWidth, height: innerHeight,
+    const { right, bottom } = grip.getBoundingClientRect();
+    drag = { id: e.pointerId, x: e.screenX, y: e.screenY, width: right, height: bottom,
       scale, dpi: devicePixelRatio };
   };
   grip.onpointermove = grip.onpointerup = e => {

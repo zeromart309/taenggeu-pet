@@ -6,7 +6,7 @@ export function mountFocusSettings() {
   const panel = document.createElement('section');
   panel.id = 'focus-settings';
   panel.className = 'settings-section';
-  panel.innerHTML = '<h2 data-i18n="focusReminders"></h2><div class="settings-panel"></div>';
+  panel.innerHTML = '<h2><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0 M10 6v4l3 2"/></svg><span data-i18n="focusReminders"></span></h2><div class="settings-panel"></div>';
   document.querySelector('#sound-controls')!.parentElement!.after(panel);
   const rows = (['custom', ...habits] as Field[]).map(field => {
     const pref = preference(field);

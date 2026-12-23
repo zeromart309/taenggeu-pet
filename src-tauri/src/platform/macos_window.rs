@@ -102,20 +102,10 @@ pub fn sync_click_through(window: &WebviewWindow) {
         let option_held = crate::input::input_hook::option_held();
         let ignore = enabled && !option_held;
         let _ = with_native_window(&win, |_, native| {
-            let prev_ignore = native.ignoresMouseEvents();
-            if prev_ignore != ignore {
-                native.setIgnoresMouseEvents(ignore);
-                crate::drag_debug::log_event(
-                    "rust",
-                    "drag.rust.ignore_cursor_events",
-                    &serde_json::json!({
-                        "clickThrough": enabled,
-                        "optionHeld": option_held,
-                        "prevIgnore": prev_ignore,
-                        "nextIgnore": ignore,
-                    }),
-                );
+            extern "C" {
+                fn pet_track_window(window: *const std::ffi::c_void, through: bool);
             }
+            unsafe { pet_track_window((native as *const NSWindow).cast(), ignore) };
         });
     });
 }

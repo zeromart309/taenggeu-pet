@@ -177,16 +177,22 @@
   color: var(--desktop-text);
 }
 
-.settings-brand-tag {
-  flex: none;
-  padding: 3px 10px;
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--desktop-caramel-border);
-  background: var(--desktop-caramel-soft);
-  color: var(--desktop-caramel-ink);
-  font-size: 11px;
+#panel-interaction h2 {
+  margin-left: 1px;
   font-weight: 650;
-  letter-spacing: 0.06em;
+  font-size: 13px;
+  letter-spacing: 0;
+  color: var(--desktop-text);
+}
+#panel-interaction h2::before { content: none; }
+#panel-interaction h2 svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: var(--desktop-caramel);
+  stroke-width: 1.65;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .settings-main .settings-error {

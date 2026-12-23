@@ -44,6 +44,7 @@ export interface TaenggeuStage {
     progress(): number;
   };
   welcomePosition?: (egg: WelcomeBounds, desk: WelcomeBounds | undefined, width: number, height: number) => void;
+  onOutlines?: (regions: number[][][]) => void;
   onHeadStroke?: () => void;
   hatch?: { phase: import('./scene/HatchShell').HatchPhase; gift: boolean; start: number; reduced: boolean };
   revealDesk?(reduced: boolean): void;

@@ -2,9 +2,11 @@ fn main() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
         println!("cargo:rerun-if-changed=src/guards/process_tap.m");
         println!("cargo:rerun-if-changed=src/input/access.m");
+        println!("cargo:rerun-if-changed=src/platform/pet_hit.m");
         cc::Build::new()
             .file("src/guards/process_tap.m")
             .file("src/input/access.m")
+            .file("src/platform/pet_hit.m")
             .flag("-fobjc-arc")
             .compile("process_tap");
         println!("cargo:rustc-link-lib=framework=CoreAudio");

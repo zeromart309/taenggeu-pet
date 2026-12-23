@@ -1,3 +1,4 @@
+import { mountPetHit } from './petHit';
 import { mountAchievementFx } from './achievementFx';
 import { actionLabel, mountFocusPet } from './focusPet';
 import { actions as focusActions } from '../state/focus';
@@ -801,16 +802,19 @@ async function bootstrap(): Promise<void> {
   let lastDragSample: { x: number; y: number; t: number } | null = null;
   let dragVelocity = { vx: 0, vy: 0 };
   if (isTauriRuntime) {
+    let frame: (active: boolean) => void;
     resize = mountPetResize(
       () => settings,
       () => dragInProgress || dragPointerId !== null || middlePointer !== null,
       runAction, active => {
+        frame(active);
         scene.setStrokingEnabled(!active);
         if (active) {
           clearFeedback();
           scene.getDomElement().classList.remove('can-drag');
         } else if (!hidden()) stageHost.focus({ preventScroll: true });
       });
+    frame = mountPetHit(scene);
     syncResize();
     const tour = stageHost.querySelector('.welcome');
     if (tour) new MutationObserver(syncResize).observe(tour, { attributes: true, attributeFilter: ['hidden'] });
@@ -922,7 +926,7 @@ async function bootstrap(): Promise<void> {
   window.addEventListener('blur', cancelOrbit);
 
   stageHost.addEventListener('pointerdown', (e) => {
-    if (resize?.active || settings.clickThrough) return;
+    if (resize?.active || (settings.clickThrough && !e.altKey)) return;
     const targetNode = e.target as Node | null;
     const isOverlay = Boolean(
       targetNode && menu.contains(targetNode),

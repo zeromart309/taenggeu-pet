@@ -1,3 +1,4 @@
+import { projectOutlines } from './hitOutline';
 import { monitorPet, windowsRendering } from '../windowsRendering';
 import type { Policy } from '../renderPolicy';
 import { HatchShell } from './HatchShell';
@@ -308,6 +309,16 @@ export class TaenggeuScene implements TaenggeuStage {
     return this.renderer.domElement;
   }
 
+  public onOutlines?: (regions: number[][][]) => void;
+  private nextOutline = 0;
+
+  private interactiveRoots() {
+    const roots: THREE.Object3D[] = [this.characterSlot];
+    if (this.shell) roots.push(...this.shell.surfaces);
+    if (this.desk.visible && !this.hatch) roots.push(this.keyboard.group);
+    return roots;
+  }
+
   public hitTestInteractive(clientX: number, clientY: number): InteractiveHitResult {
     const bounds = this.renderer.domElement.getBoundingClientRect();
     if (bounds.width <= 0 || bounds.height <= 0) {
@@ -320,10 +331,7 @@ export class TaenggeuScene implements TaenggeuStage {
     }
     this.rayNdc.set(nx, ny);
     this.raycaster.setFromCamera(this.rayNdc, this.camera);
-    const roots: THREE.Object3D[] = [this.characterSlot];
-    if (this.shell) roots.push(...this.shell.surfaces);
-    if (this.desk.visible && !this.hatch) roots.push(this.keyboard.group);
-    const hits = this.raycaster.intersectObjects(roots, true);
+    const hits = this.raycaster.intersectObjects(this.interactiveRoots(), true);
     for (const hit of hits) {
       if (!this.isObjectVisibleInHierarchy(hit.object)) continue;
       if (this.isOverlayMaterial(hit.object)) continue;
@@ -1430,6 +1438,12 @@ export class TaenggeuScene implements TaenggeuStage {
         }
         this.renderer.render(this.scene, this.camera);
         this.monitor?.rendered();
+        if (this.onOutlines && now >= this.nextOutline) {
+          this.nextOutline = now + 180;
+          this.onOutlines(projectOutlines(this.camera, this.renderer.domElement, this.interactiveRoots(), mesh =>
+            this.isOverlayMaterial(mesh) ? -1 : !this.isDescendantOf(mesh, this.keyboard.group) ? 0 :
+              this.keyboard.isMouseObject(mesh) ? 1 : 2));
+        }
         if (this.welcomePosition && (now >= this.nextProjection || interacting)) {
           this.projectWelcome();
           this.nextProjection = now + 80;
