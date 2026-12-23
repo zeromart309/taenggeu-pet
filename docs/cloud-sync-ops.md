@@ -25,14 +25,14 @@
 
 ## 备份和迁移
 
-本次**没有新增 SQL 迁移**。依次执行 0001_cloud_sync.sql 和 0002_session_limits.sql。0002 将原型会话刷新时间置零，清空旧邮箱绑定与验证码。旧短口令需要重签，存量真实账号须先评估转换与恢复，禁止直接套用空库流程。
+本次新增 `0003_portrait.sql`，为 users 增加非空 portrait 字段，已有账号默认使用 `classic-fresh-taenggeu`。新库按 0001_cloud_sync.sql、0002_session_limits.sql、0003_portrait.sql 顺序迁移，现有库只应用待执行项。先核实字段和迁移记录，再上线读取头像的资料与导出接口。0002 将原型会话刷新时间置零，清空旧邮箱绑定与验证码。旧短口令需要重签，存量真实账号须先评估转换与恢复，禁止直接套用空库流程。
 
 在隔离临时目录复制 migrations 并准备仅含本地占位 DB 的 Wrangler 配置，使用相同的 migrations_dir。以下命令只操作本地。
 
 ```sh
 wrangler d1 migrations apply DB --local
 wrangler d1 migrations list DB --local
-wrangler d1 execute DB --local --command 'PRAGMA foreign_key_check; SELECT name FROM d1_migrations'
+wrangler d1 execute DB --local --command 'PRAGMA foreign_key_check; PRAGMA table_info(users); SELECT name FROM d1_migrations'
 ```
 
 远端操作前进入归档的 site 目录，先核对账号、项目和 DB UUID。默认绑定指向预览，远端始终显式指定环境。记录 D1 Time Travel 恢复点与 UTC 时间，导出到受控的加密存储，记录校验和，限制访问并配置到期销毁。目标保留上限 30 天，核对实际计划的恢复窗口。先在隔离库演练恢复并核对外键、用户数与日桶，再迁移。以下只示例预览。
@@ -43,14 +43,18 @@ wrangler d1 time-travel info taenggeu-sync-preview --env preview
 wrangler d1 export DB --env preview --remote --output "$SECURE_BACKUP_PATH"
 wrangler d1 migrations apply DB --env preview --remote
 wrangler d1 migrations list DB --env preview --remote
-wrangler d1 execute DB --env preview --remote --command 'PRAGMA foreign_key_check; SELECT name FROM d1_migrations'
+wrangler d1 execute DB --env preview --remote --command 'PRAGMA foreign_key_check; PRAGMA table_info(users); SELECT name FROM d1_migrations'
 ```
 
 生产另行审批，重新备份并明确使用 production 和 taenggeu-sync-prod。不得复用预览恢复点或测试数据。
 
+## 本地交互回归
+
+在项目根目录使用 Node 24 运行 `node scripts/local-passport.mjs`，另开终端执行 `VITE_PASSPORT_LOCAL=1 npm run dev -- --port 18842 --strictPort`，使用独立浏览器配置访问 `http://127.0.0.1:18842/settings.html#passport`。验证请求目标是本机 18841 后再建测试卡。该工具默认使用内存 SQLite 和随机临时密钥，重启即丢失测试会话。仅用于本机浏览器回归，勿使用真实数据。正式构建不启用这个开发开关。
+
 ## 预览联调与放量
 
-1. 本地先运行 `node scripts/test-cloud-sync-api.mjs`、`cargo test --locked --manifest-path src-tauri/Cargo.toml` 和 `npm run build:site`。检查 dist-site 没有 u.html，部署路由没有 auth/email、events、passport/profile 或 u。使用 Wrangler Pages 本地服务和独立随机 .dev.vars 联调，禁止指向真实服务。
+1. 本地先运行 `node scripts/test-cloud-sync-api.mjs`、`cargo test --locked --manifest-path src-tauri/Cargo.toml` 和 `npm run build:site`。检查 dist-site 没有 u.html，部署路由没有 auth/email、events 或 u。确认认证接口 `GET/PATCH /api/passport/profile` 仅用于昵称与头像，未授权读取被拒绝，导出含头像，不提供公开分享。使用 Wrangler Pages 本地服务和独立随机 .dev.vars 联调，禁止指向真实服务。
 2. 预览迁移通过后部署兼容版本。两台隔离配置的桌面端在未登录时保存同一预览 HTTPS 地址。核实 TLS、CORS、无重定向、无请求正文和令牌日志。验证统计、同步、遥测默认均关闭，拒绝授权无请求。分别勾选授权，在 A 创卡、B 登录，手动同步后检查两端总量和云端导出。检查 macOS Keychain 与 Windows Credential Manager，拒写不得回落到文件。
 3. 合成 41 日数据验证每批上限、重试和当天优先。A 离线清空并新增计数，重启回拉后重复同步，验证 A 的基数只加一次、B 的历史不被 A 重发。验证 429、5xx、UTC 零点、回拨、配额降级及手动独立。检查退出、重签旧卡和所有旧令牌失效、逐台吊销、删除取消与输入 DELETE 后级联清除。用合成账号核对生产无对应记录。
 4. 完成真实双平台、网络可达性、隐私与跨境处理验收后再决定生产变更。发布顺序为兼容迁移、Functions、客户端。保留旧版兼容部署 ID。

@@ -382,6 +382,7 @@ assert.equal((await action('export',{passportCode:'bad'})).status,403);
 assert.equal((await (await action('devices')).json()).devices.length,2);
 const exported = await (await action('export')).json();
 assert.ok(exported.daily.length >= 2);
+assert.equal(exported.profile[0].portrait, 'pingu-hood');
 assert.doesNotMatch(JSON.stringify(exported),/passport_hash|refresh_token|code_hash|passport_salt|passport_lookup/);
 assert.equal((await action('revoke',{target:'dev_win_0002'})).status,200);
 assert.equal((await post(syncPost,{},dev2Refreshed.accessToken)).status,401);

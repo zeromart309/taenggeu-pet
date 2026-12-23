@@ -48,7 +48,7 @@ export async function onRequestPost({ request, env }) {
     if (action === 'export') {
       const rows = await env.DB.batch([
         query(
-          'SELECT id,nickname,created_at,updated_at,profile_json,profile_updated_at FROM users WHERE id=?1',
+          'SELECT id,nickname,portrait,created_at,updated_at,profile_json,profile_updated_at FROM users WHERE id=?1',
         ),
         devices,
         ...['daily_usage', 'achievements', 'collection'].map((table) =>
