@@ -1,74 +1,74 @@
 {
-  "version": "0.7.1",
+  "version": "0.8.0",
   "releaseUrl": "https://taenggeu-pet.pages.dev/download",
-  "notes": "## 开箱与权限\n\n- 仅首次启动自动开箱。中途退出后不会重复播放，随时可在设置中重播。\n- macOS 自动略过已生效的权限，主动授权生效后接着引导。也可以选择「稍后设置」。\n- 修复打开设置后引导衔接的问题。引导中可自愿开启本地使用统计。\n- 十二月礼物在开箱可见时才领取。\n\n## 桌宠与菜单\n\n- 修复启动或调整大小后眨眼时右眼偶尔跳动的问题。\n- 减少桌宠抢占键盘焦点，统一托盘与桌宠菜单，方便调整大小、重启和退出。\n- Windows x64 单文件版新增性能选项，改善软件渲染时的表现。",
-  "notesZh": "## 开箱与权限\n\n- 仅首次启动自动开箱。中途退出后不会重复播放，随时可在设置中重播。\n- macOS 自动略过已生效的权限，主动授权生效后接着引导。也可以选择「稍后设置」。\n- 修复打开设置后引导衔接的问题。引导中可自愿开启本地使用统计。\n- 十二月礼物在开箱可见时才领取。\n\n## 桌宠与菜单\n\n- 修复启动或调整大小后眨眼时右眼偶尔跳动的问题。\n- 减少桌宠抢占键盘焦点，统一托盘与桌宠菜单，方便调整大小、重启和退出。\n- Windows x64 单文件版新增性能选项，改善软件渲染时的表现。",
-  "notesEn": "## Unboxing and permissions\n\n- Unboxing starts automatically only on first launch. If interrupted, replay it anytime from Settings.\n- On macOS, the tour skips permissions already in effect and continues when a requested permission takes effect. You can also choose Set up later.\n- The tour resumes after Settings closes and lets you opt in to local usage statistics.\n- December gifts are claimed only when unboxing is visible.\n\n## Pet and menus\n\n- Fixed an occasional right-eye jump when blinking after launch or resizing.\n- Reduced keyboard focus interruptions. The tray and pet share a menu with resize, restart and quit controls.\n- The single-file Windows x64 app adds performance options and improves software rendering.",
+  "notes": "## 泰蛋通行证\n\n- 在设置的「我的」里创建通行证，选择头像和昵称。请妥善保存带有私密口令的卡片，持卡人可以登录你的账号。\n- 可查看和移除设备、全部退出、导出云端数据或删除账号。更换口令后，旧卡立即失效。\n\n## 换设备，继续陪伴\n\n- 可选择手动同步或开启自动同步，带走已有的陪伴记录、成就、收藏、外观方案和偏好。部分系统设置需要在新设备上确认。\n- 同步、使用统计和匿名遥测分别由你选择，默认关闭。仍可离线使用泰蛋。\n\n## 陪伴成就\n\n- 全新成就卡片展示解锁进度与收藏装扮，支持试穿和精选展示。",
+  "notesZh": "## 泰蛋通行证\n\n- 在设置的「我的」里创建通行证，选择头像和昵称。请妥善保存带有私密口令的卡片，持卡人可以登录你的账号。\n- 可查看和移除设备、全部退出、导出云端数据或删除账号。更换口令后，旧卡立即失效。\n\n## 换设备，继续陪伴\n\n- 可选择手动同步或开启自动同步，带走已有的陪伴记录、成就、收藏、外观方案和偏好。部分系统设置需要在新设备上确认。\n- 同步、使用统计和匿名遥测分别由你选择，默认关闭。仍可离线使用泰蛋。\n\n## 陪伴成就\n\n- 全新成就卡片展示解锁进度与收藏装扮，支持试穿和精选展示。",
+  "notesEn": "## Taenggeu Passport\n\n- Create a passport in Settings → My Space and choose a portrait and nickname. Keep your card private. Anyone with its code can sign in.\n- Review and remove devices, sign out everywhere, export cloud data or delete your account. Changing your code immediately invalidates the old card.\n\n## Pick up on another device\n\n- Sync manually or opt into automatic sync to bring existing activity history, achievements, collections, outfits and preferences to another device. Some system settings require confirmation on each device.\n- Sync, usage statistics and anonymous telemetry are separate choices, all off by default. You can still use Taenggeu offline.\n\n## Achievements\n\n- New achievement cards show progress and collectible outfits. Try on rewards and pin your favorites.",
   "platforms": {
     "darwin-aarch64": {
-      "url": "https://taenggeu-pet.pages.dev/releases/v0.7.1/TaenggeuPet-0.7.1-macos-universal.app.tar.gz",
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUTUN1eUdhcnRBTUxXQmxEeEtMQmZMZHl4c3VkdDRQeE1TRSt0Q3RDdzNpV0hSaFhpTnE5dzJjb3oybklUcEIwc2RmQkJQYmE2cngxUEJjZ0Q0aW9yYUp4THltN2NBWGdVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NTYyODQ5CWZpbGU6VGFlbmdnZXVQZXQtMC43LjEtbWFjb3MtdW5pdmVyc2FsLmFwcC50YXIuZ3oJdmVyc2lvbjowLjcuMQpWdUdrT24rSnlRRkVkZ2pYdXpya040OUNsMVZxb3p4cXJtZzg0Y2tqNnp2QU0rMGJSbmNFYWkvTE8yKyt1TkZuVWptVnlNcGJ0dFFpa2VCVVNmTU9Cdz09Cg=="
+      "url": "https://taenggeu-pet.pages.dev/releases/v0.8.0/TaenggeuPet-0.8.0-macos-universal.app.tar.gz",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUTUN1eUdhcnRBTUNSL0swOEw3cmlFampJT0pNNkFNK3puKzEyaFZoOEkzMlpGVXlKajEvdlpFRko4OVVIaWM3Q2Z1NE00Ti9sU29UUXlmVUF0bmZ3cjZuK1NvUThCd0E4PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MDEzNDcyCWZpbGU6VGFlbmdnZXVQZXQtMC44LjAtbWFjb3MtdW5pdmVyc2FsLmFwcC50YXIuZ3oJdmVyc2lvbjowLjguMApqYXdkME5RYTJqQmVUMWs5cVpRQ0h0QkNXQ1lLNkpEVzFHNlVDNmZwNmNGL0lyOGQ1VGc4ckUwODlXVlVQY01DVlBVVkdFYlZ6U2c1QzlKTXYwWWFBdz09Cg=="
     },
     "darwin-x86_64": {
-      "url": "https://taenggeu-pet.pages.dev/releases/v0.7.1/TaenggeuPet-0.7.1-macos-universal.app.tar.gz",
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUTUN1eUdhcnRBTUxXQmxEeEtMQmZMZHl4c3VkdDRQeE1TRSt0Q3RDdzNpV0hSaFhpTnE5dzJjb3oybklUcEIwc2RmQkJQYmE2cngxUEJjZ0Q0aW9yYUp4THltN2NBWGdVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NTYyODQ5CWZpbGU6VGFlbmdnZXVQZXQtMC43LjEtbWFjb3MtdW5pdmVyc2FsLmFwcC50YXIuZ3oJdmVyc2lvbjowLjcuMQpWdUdrT24rSnlRRkVkZ2pYdXpya040OUNsMVZxb3p4cXJtZzg0Y2tqNnp2QU0rMGJSbmNFYWkvTE8yKyt1TkZuVWptVnlNcGJ0dFFpa2VCVVNmTU9Cdz09Cg=="
+      "url": "https://taenggeu-pet.pages.dev/releases/v0.8.0/TaenggeuPet-0.8.0-macos-universal.app.tar.gz",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUTUN1eUdhcnRBTUNSL0swOEw3cmlFampJT0pNNkFNK3puKzEyaFZoOEkzMlpGVXlKajEvdlpFRko4OVVIaWM3Q2Z1NE00Ti9sU29UUXlmVUF0bmZ3cjZuK1NvUThCd0E4PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MDEzNDcyCWZpbGU6VGFlbmdnZXVQZXQtMC44LjAtbWFjb3MtdW5pdmVyc2FsLmFwcC50YXIuZ3oJdmVyc2lvbjowLjguMApqYXdkME5RYTJqQmVUMWs5cVpRQ0h0QkNXQ1lLNkpEVzFHNlVDNmZwNmNGL0lyOGQ1VGc4ckUwODlXVlVQY01DVlBVVkdFYlZ6U2c1QzlKTXYwWWFBdz09Cg=="
     },
     "windows-x86_64": {
-      "url": "https://taenggeu-pet.pages.dev/releases/v0.7.1/TaenggeuPet-0.7.1-windows-x64.exe",
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUTUN1eUdhcnRBTURmbWFRMWM5NWhnNlpheWRjRnpvMlQxamJCa0lHQnZPendSZFREcU1oclVoUlpTekM1YTd2K1pxUWpMZjU3NDZUWmRDYmNIOWpEcXFobWM2NDhLWlFjPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NTYzMDc3CWZpbGU6VGFlbmdnZXVQZXQtMC43LjEtd2luZG93cy14NjQuZXhlCXZlcnNpb246MC43LjEKSEpsWUhTTjB6dVdoQU1jMnJITUhkL2VVWEl4TVpFMUFBTlcxTWNYRUlKL3JGeUIxVG5DZkoyN015MU96TWRubGpmM1ZkWjZacm1ySkp0M0R6RFJEQ3c9PQo=",
-      "sha256": "567209593669b8ed1aa910f9e8cba850cd8c3e4c60cf9811e4aa373708bea2b7"
+      "url": "https://taenggeu-pet.pages.dev/releases/v0.8.0/TaenggeuPet-0.8.0-windows-x64.exe",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUTUN1eUdhcnRBTU93NGdFNWNjQ2pOdlFwV2QwTjJaaVF6b1lNNDN1M1lHSWU2MmZ3ZlJaa1dHZVY5VDY1Vmc0eXgySUZGNTg4d3MyTVRhWVpWU2V3akhPYjk0MWFubWdzPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MDE0NTI3CWZpbGU6VGFlbmdnZXVQZXQtMC44LjAtd2luZG93cy14NjQuZXhlCXZlcnNpb246MC44LjAKUGhjVmVqSUFQQnR0ejBYYm9ZaytDYmljN3NQT0JRNUVIcFFZQ3R4OVpYbERpZ0FpbWxhRmsyZGRLVFU5Y2hDbGJ4VHJNamNibjFzbzhEUEEweXlvREE9PQo=",
+      "sha256": "293632131b439f042d7c054f600098b95534914bced6608544867b39e4fd7f1a"
     }
   },
-  "publishedAt": "2026-12-18T03:05:26.578Z",
+  "publishedAt": "2026-12-23T08:29:31.102Z",
   "assets": [
     {
-      "name": "TaenggeuPet-0.7.1-macos-universal.app.tar.gz",
-      "browser_download_url": "https://taenggeu-pet.pages.dev/releases/v0.7.1/TaenggeuPet-0.7.1-macos-universal.app.tar.gz",
-      "sha256": "f09cb4ecd7d085475aba2b0dfe07abfb8e2642830c3cc33a4416dc371cb25ecb",
-      "size": 17368962,
+      "name": "TaenggeuPet-0.8.0-macos-universal.app.tar.gz",
+      "browser_download_url": "https://taenggeu-pet.pages.dev/releases/v0.8.0/TaenggeuPet-0.8.0-macos-universal.app.tar.gz",
+      "sha256": "8e440261e0b15faeb6bba4c0737a59f7d25f32ffba1655c731b352c2a5a5c51b",
+      "size": 18822753,
       "platform": "macos",
       "mirrors": [
         {
           "name": "github.com",
-          "url": "https://github.com/zeromart309/taenggeu-pet-releases/releases/download/v0.7.1/TaenggeuPet-0.7.1-macos-universal.app.tar.gz"
+          "url": "https://github.com/zeromart309/taenggeu-pet-releases/releases/download/v0.8.0/TaenggeuPet-0.8.0-macos-universal.app.tar.gz"
         },
         {
           "name": "ghfast.top",
-          "url": "https://ghfast.top/https://github.com/zeromart309/taenggeu-pet-releases/releases/download/v0.7.1/TaenggeuPet-0.7.1-macos-universal.app.tar.gz"
+          "url": "https://ghfast.top/https://github.com/zeromart309/taenggeu-pet-releases/releases/download/v0.8.0/TaenggeuPet-0.8.0-macos-universal.app.tar.gz"
         }
       ]
     },
     {
-      "name": "TaenggeuPet-0.7.1-macos-universal.dmg",
-      "browser_download_url": "https://taenggeu-pet.pages.dev/releases/v0.7.1/TaenggeuPet-0.7.1-macos-universal.dmg",
-      "sha256": "4ddf28fc4a6227ba65f6929cb0799890f4a2414bba330e567d9a5d38c9c5eb0d",
-      "size": 18107575,
+      "name": "TaenggeuPet-0.8.0-macos-universal.dmg",
+      "browser_download_url": "https://taenggeu-pet.pages.dev/releases/v0.8.0/TaenggeuPet-0.8.0-macos-universal.dmg",
+      "sha256": "f631207ff1d3db4c2afc74168f815c1178cdeab89b7e84279a192cad1429a286",
+      "size": 19585206,
       "platform": "macos",
       "mirrors": [
         {
           "name": "github.com",
-          "url": "https://github.com/zeromart309/taenggeu-pet-releases/releases/download/v0.7.1/TaenggeuPet-0.7.1-macos-universal.dmg"
+          "url": "https://github.com/zeromart309/taenggeu-pet-releases/releases/download/v0.8.0/TaenggeuPet-0.8.0-macos-universal.dmg"
         },
         {
           "name": "ghfast.top",
-          "url": "https://ghfast.top/https://github.com/zeromart309/taenggeu-pet-releases/releases/download/v0.7.1/TaenggeuPet-0.7.1-macos-universal.dmg"
+          "url": "https://ghfast.top/https://github.com/zeromart309/taenggeu-pet-releases/releases/download/v0.8.0/TaenggeuPet-0.8.0-macos-universal.dmg"
         }
       ]
     },
     {
-      "name": "TaenggeuPet-0.7.1-windows-x64.exe",
-      "browser_download_url": "https://taenggeu-pet.pages.dev/releases/v0.7.1/TaenggeuPet-0.7.1-windows-x64.exe",
-      "sha256": "567209593669b8ed1aa910f9e8cba850cd8c3e4c60cf9811e4aa373708bea2b7",
-      "size": 10269184,
+      "name": "TaenggeuPet-0.8.0-windows-x64.exe",
+      "browser_download_url": "https://taenggeu-pet.pages.dev/releases/v0.8.0/TaenggeuPet-0.8.0-windows-x64.exe",
+      "sha256": "293632131b439f042d7c054f600098b95534914bced6608544867b39e4fd7f1a",
+      "size": 11612160,
       "platform": "windows",
       "mirrors": [
         {
           "name": "github.com",
-          "url": "https://github.com/zeromart309/taenggeu-pet-releases/releases/download/v0.7.1/TaenggeuPet-0.7.1-windows-x64.exe"
+          "url": "https://github.com/zeromart309/taenggeu-pet-releases/releases/download/v0.8.0/TaenggeuPet-0.8.0-windows-x64.exe"
         },
         {
           "name": "ghfast.top",
-          "url": "https://ghfast.top/https://github.com/zeromart309/taenggeu-pet-releases/releases/download/v0.7.1/TaenggeuPet-0.7.1-windows-x64.exe"
+          "url": "https://ghfast.top/https://github.com/zeromart309/taenggeu-pet-releases/releases/download/v0.8.0/TaenggeuPet-0.8.0-windows-x64.exe"
         }
       ]
     }
@@ -76,54 +76,54 @@
   "mirrors": [
     {
       "name": "github.com",
-      "baseUrl": "https://github.com/zeromart309/taenggeu-pet-releases/releases/download/v0.7.1/",
+      "baseUrl": "https://github.com/zeromart309/taenggeu-pet-releases/releases/download/v0.8.0/",
       "assets": [
         {
-          "name": "TaenggeuPet-0.7.1-macos-universal.app.tar.gz",
-          "browser_download_url": "https://github.com/zeromart309/taenggeu-pet-releases/releases/download/v0.7.1/TaenggeuPet-0.7.1-macos-universal.app.tar.gz",
-          "sha256": "f09cb4ecd7d085475aba2b0dfe07abfb8e2642830c3cc33a4416dc371cb25ecb",
-          "size": 17368962,
+          "name": "TaenggeuPet-0.8.0-macos-universal.app.tar.gz",
+          "browser_download_url": "https://github.com/zeromart309/taenggeu-pet-releases/releases/download/v0.8.0/TaenggeuPet-0.8.0-macos-universal.app.tar.gz",
+          "sha256": "8e440261e0b15faeb6bba4c0737a59f7d25f32ffba1655c731b352c2a5a5c51b",
+          "size": 18822753,
           "platform": "macos"
         },
         {
-          "name": "TaenggeuPet-0.7.1-macos-universal.dmg",
-          "browser_download_url": "https://github.com/zeromart309/taenggeu-pet-releases/releases/download/v0.7.1/TaenggeuPet-0.7.1-macos-universal.dmg",
-          "sha256": "4ddf28fc4a6227ba65f6929cb0799890f4a2414bba330e567d9a5d38c9c5eb0d",
-          "size": 18107575,
+          "name": "TaenggeuPet-0.8.0-macos-universal.dmg",
+          "browser_download_url": "https://github.com/zeromart309/taenggeu-pet-releases/releases/download/v0.8.0/TaenggeuPet-0.8.0-macos-universal.dmg",
+          "sha256": "f631207ff1d3db4c2afc74168f815c1178cdeab89b7e84279a192cad1429a286",
+          "size": 19585206,
           "platform": "macos"
         },
         {
-          "name": "TaenggeuPet-0.7.1-windows-x64.exe",
-          "browser_download_url": "https://github.com/zeromart309/taenggeu-pet-releases/releases/download/v0.7.1/TaenggeuPet-0.7.1-windows-x64.exe",
-          "sha256": "567209593669b8ed1aa910f9e8cba850cd8c3e4c60cf9811e4aa373708bea2b7",
-          "size": 10269184,
+          "name": "TaenggeuPet-0.8.0-windows-x64.exe",
+          "browser_download_url": "https://github.com/zeromart309/taenggeu-pet-releases/releases/download/v0.8.0/TaenggeuPet-0.8.0-windows-x64.exe",
+          "sha256": "293632131b439f042d7c054f600098b95534914bced6608544867b39e4fd7f1a",
+          "size": 11612160,
           "platform": "windows"
         }
       ]
     },
     {
       "name": "ghfast.top",
-      "baseUrl": "https://ghfast.top/https://github.com/zeromart309/taenggeu-pet-releases/releases/download/v0.7.1/",
+      "baseUrl": "https://ghfast.top/https://github.com/zeromart309/taenggeu-pet-releases/releases/download/v0.8.0/",
       "assets": [
         {
-          "name": "TaenggeuPet-0.7.1-macos-universal.app.tar.gz",
-          "browser_download_url": "https://ghfast.top/https://github.com/zeromart309/taenggeu-pet-releases/releases/download/v0.7.1/TaenggeuPet-0.7.1-macos-universal.app.tar.gz",
-          "sha256": "f09cb4ecd7d085475aba2b0dfe07abfb8e2642830c3cc33a4416dc371cb25ecb",
-          "size": 17368962,
+          "name": "TaenggeuPet-0.8.0-macos-universal.app.tar.gz",
+          "browser_download_url": "https://ghfast.top/https://github.com/zeromart309/taenggeu-pet-releases/releases/download/v0.8.0/TaenggeuPet-0.8.0-macos-universal.app.tar.gz",
+          "sha256": "8e440261e0b15faeb6bba4c0737a59f7d25f32ffba1655c731b352c2a5a5c51b",
+          "size": 18822753,
           "platform": "macos"
         },
         {
-          "name": "TaenggeuPet-0.7.1-macos-universal.dmg",
-          "browser_download_url": "https://ghfast.top/https://github.com/zeromart309/taenggeu-pet-releases/releases/download/v0.7.1/TaenggeuPet-0.7.1-macos-universal.dmg",
-          "sha256": "4ddf28fc4a6227ba65f6929cb0799890f4a2414bba330e567d9a5d38c9c5eb0d",
-          "size": 18107575,
+          "name": "TaenggeuPet-0.8.0-macos-universal.dmg",
+          "browser_download_url": "https://ghfast.top/https://github.com/zeromart309/taenggeu-pet-releases/releases/download/v0.8.0/TaenggeuPet-0.8.0-macos-universal.dmg",
+          "sha256": "f631207ff1d3db4c2afc74168f815c1178cdeab89b7e84279a192cad1429a286",
+          "size": 19585206,
           "platform": "macos"
         },
         {
-          "name": "TaenggeuPet-0.7.1-windows-x64.exe",
-          "browser_download_url": "https://ghfast.top/https://github.com/zeromart309/taenggeu-pet-releases/releases/download/v0.7.1/TaenggeuPet-0.7.1-windows-x64.exe",
-          "sha256": "567209593669b8ed1aa910f9e8cba850cd8c3e4c60cf9811e4aa373708bea2b7",
-          "size": 10269184,
+          "name": "TaenggeuPet-0.8.0-windows-x64.exe",
+          "browser_download_url": "https://ghfast.top/https://github.com/zeromart309/taenggeu-pet-releases/releases/download/v0.8.0/TaenggeuPet-0.8.0-windows-x64.exe",
+          "sha256": "293632131b439f042d7c054f600098b95534914bced6608544867b39e4fd7f1a",
+          "size": 11612160,
           "platform": "windows"
         }
       ]
