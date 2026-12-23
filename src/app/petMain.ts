@@ -1291,7 +1291,7 @@ async function bootstrap(): Promise<void> {
       const free = await item('freeResize', async () => resize!.arm());
       const reset = await item('resetPetSize', () => resize!.preset(1));
       const sizeMenu = track(await Submenu.new({
-        text: label('resizePet'), items: [...sizes.map(([, entry]) => entry), free, reset],
+        text: label('resizePet'), items: [...sizes.map(([, entry]) => entry), reset],
       }));
       const updates = await systemItem('checkUpdates', 'tray_check_updates');
       const restart = await systemItem('restartPet', 'tray_restart');
@@ -1304,7 +1304,7 @@ async function bootstrap(): Promise<void> {
         }
       }
       const menu = track(await Menu.new({
-        items: [settingsItem, focusMenu, skins, cameraMenu, sizeMenu, workshop,
+        items: [settingsItem, free, sizeMenu, focusMenu, skins, cameraMenu, workshop,
           { item: 'Separator' }, clickThrough, cursor, positionLock, visibility,
           { item: 'Separator' }, updates, restart, ...elevation, quit],
       }));
