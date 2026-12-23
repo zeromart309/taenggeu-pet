@@ -4,7 +4,7 @@ import { badgeIcon, badgeView, badgeIds, specialBadge } from './badges';
 import { createStage } from '../engine/createStage';
 import type { TaenggeuStage } from '../engine/stage';
 import type { AppSettings } from '../state/types';
-import { BUILTIN_PRESETS, type BuiltinPreset } from '../workshop/catalog';
+import { BUILTIN_PRESETS, withSkinBody, type BuiltinPreset } from '../workshop/catalog';
 import rewards from '../workshop/rewards.json';
 import { highlights, type Achievement, type Snapshot } from './rewardState';
 
@@ -128,7 +128,7 @@ export function bindTickets(
       const config = {
         ...settings(),
         activePreset: p.presetId,
-        slots: { ...p.slots },
+        slots: withSkinBody(settings().slots, p),
         bodyVariant: p.bodyVariant,
         tints: {},
         scale: 1,

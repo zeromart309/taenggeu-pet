@@ -44,6 +44,15 @@ const THEMES = {
   'dark-geek': [0x272a32, 0x3a3f4b, 0xf6d365, 0x323640, 0xf5ecd8, 0x413925],
 };
 
+function deskColor(id: string, tints: Record<string, string>) {
+  const desk = deskThemes.get(id);
+  return (channel: DeskChannel, fallback: number) => {
+    if (!desk) return fallback;
+    const hex = /^#[0-9a-f]{6}$/i.test(tints[channel]) ? tints[channel] : desk.colors[channel];
+    return parseInt(hex.slice(1), 16);
+  };
+}
+
 const alpha = (text: string): Key[] => [...text].map((letter) => [letter, letter.charCodeAt(0)]);
 const MAIN: Key[][] = [
   [['Esc', 27], ...alpha('1234567890'), ['−', 189], ['+', 187], ['Backspace', 8, 2]],
@@ -216,15 +225,11 @@ export class KeyboardStage {
     this.rebuild('65');
   }
 
-  setTheme(id: string, tints: Record<string, string> = {}): void {
+  setTheme(id: string, tints: Record<string, string> = {}, mouseId = id): void {
     const desk = deskThemes.get(id);
     const theme = id === 'walnut-65' || id === 'dark-geek' ? id : 'cream-65';
     const [caseColor, light, accent, , ink, accentInk] = THEMES[theme];
-    const color = (channel: DeskChannel, fallback: number) => {
-      if (!desk) return fallback;
-      const hex = /^#[0-9a-f]{6}$/i.test(tints[channel]) ? tints[channel] : desk.colors[channel];
-      return parseInt(hex.slice(1), 16);
-    };
+    const color = deskColor(id, tints);
     const paint = (group: Cap, hex: number, legacyInk: number) => {
       const { surface, ink } = this.caps[group];
       surface.color.setHex(hex);
@@ -245,8 +250,16 @@ export class KeyboardStage {
       this.gingham = gingham;
       this.rebuild(this.currentLayout);
     }
+    this.setMouseTheme(mouseId, mouseId === id ? tints : {});
+  }
+
+  private setMouseTheme(id: string, tints: Record<string, string>): void {
+    const desk = deskThemes.get(id);
+    const theme = id === 'walnut-65' || id === 'dark-geek' ? id : 'cream-65';
+    const [, light, accent] = THEMES[theme];
+    const color = deskColor(id, tints);
     this.cuteMouse.applyTheme({
-      gingham,
+      gingham: id === 'gingham-desk',
       buttonHex: desk ? color('main', light) : undefined,
       domeHex: color('modifier', theme === 'walnut-65' ? 0xf5e5d1 : theme === 'dark-geek' ? light : 0xf7f4ec),
       shellHex: color('trim', theme === 'cream-65' ? 0xf5e2a8 : accent),

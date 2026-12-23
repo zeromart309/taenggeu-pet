@@ -29,11 +29,12 @@ const EXTRA: &[&str] = &[
     "alwaysOnTop",
     "positionLocked",
 ];
-const LOOK: &[&str] = &["activePreset", "slots", "tints"];
+const LOOK: &[&str] = &["activePreset", "slots"];
 fn fields(s: &AppSettings, pins: &[String]) -> BTreeMap<String, Value> {
     let all = json!(s);
     let mut result: BTreeMap<String, Value> =
         serde_json::from_value(json!(CloudSettingsSnapshot::from_settings(s))).unwrap();
+    result.remove("tints");
     for &k in EXTRA {
         result.insert(k.into(), all[k].clone());
     }
@@ -70,6 +71,7 @@ fn unpack(p: &CloudProfilePayload) -> BTreeMap<String, Value> {
         .as_ref()
         .map(|s| serde_json::from_value(json!(s)).unwrap())
         .unwrap_or_default();
+    v.remove("tints");
     for (k, value) in &p.extra {
         if EXTRA.contains(&k.as_str()) || k == "pins" || preferences::allowed(k, value) {
             v.insert(k.clone(), value.clone());
@@ -123,7 +125,6 @@ struct Archive {
     position: (Option<i32>, Option<i32>),
     history: Vec<u8>,
     values: BTreeMap<String, Value>,
-    desks: Vec<DeskProfile>,
     #[serde(default)]
     baseline: Option<CloudProfilePayload>,
     #[serde(default)]
@@ -183,7 +184,6 @@ pub(super) fn sign_in(
         pins_at: guard.pins_at,
         history: usage.backup_bytes()?,
         values: fields(&settings, &guard.pins),
-        desks: settings.desk_profiles.clone(),
     };
     let mut edits = old.edits.clone();
     let mut saved = old.looks.clone();
@@ -214,7 +214,6 @@ pub(super) fn sign_in(
                 position: (None, None),
                 history: b"{}".to_vec(),
                 values: fields(&AppSettings::default(), &[]),
-                desks: vec![],
                 baseline: None,
                 looks: vec![],
                 pins_at: 0,
@@ -224,7 +223,6 @@ pub(super) fn sign_in(
         let join = merge.unwrap_or(true);
         if !join {
             apply(&mut updated, &mut next.pins, &target.values)?;
-            updated.desk_profiles = target.desks;
             next.pins_at = target.pins_at;
             next.preferences = target.preferences;
             (updated.x, updated.y) = target.position;
@@ -232,7 +230,6 @@ pub(super) fn sign_in(
             edits = target.edits;
         } else {
             saved = looks::combine(saved, &target.looks);
-            updated.desk_profiles = combine(&updated.desk_profiles, &target.desks);
         }
         if !guard.owner.is_empty() || has_legacy {
             // A crash between replacing usage, preferences and the public owner must fail closed.
@@ -272,7 +269,6 @@ pub(super) fn sign_in(
         }
         let mut rollback = settings.clone();
         apply(&mut rollback, &mut vec![], &old.values)?;
-        rollback.desk_profiles = old.desks;
         (rollback.x, rollback.y) = old.position;
         write_local(app, &mut settings, rollback)?;
         write_atomic(&timestamps, &serde_json::to_vec(&old.edits).unwrap())?;
@@ -283,40 +279,6 @@ pub(super) fn sign_in(
     *guard = next.clone();
     let _ = fs::remove_file(&journal);
     Ok(next)
-}
-
-fn combine(local: &[DeskProfile], remote: &[DeskProfile]) -> Vec<DeskProfile> {
-    let mut result = local.to_vec();
-    for p in remote {
-        let mut value = json!(p);
-        if result
-            .iter()
-            .any(|item| looks::same_recipe(json!(item), value.clone(), "id"))
-        {
-            continue;
-        }
-        if result.iter().any(|item| json!(item)["id"] == value["id"]) {
-            value["id"] = json!((1..=u32::MAX)
-                .find(|n| !result.iter().any(|v| json!(v)["id"] == *n))
-                .unwrap());
-        }
-        let base = value["name"].as_str().unwrap().to_string();
-        let mut suffix = 2;
-        while result
-            .iter()
-            .any(|item| json!(item)["name"] == value["name"])
-        {
-            value["name"] = json!(format!(
-                "{} ({suffix})",
-                base.chars().take(34).collect::<String>()
-            ));
-            suffix += 1;
-        }
-        if let Ok(profile) = serde_json::from_value(value) {
-            result.push(profile)
-        }
-    }
-    result
 }
 
 pub(super) fn portable(
@@ -331,7 +293,6 @@ pub(super) fn portable(
         let d = AppSettings::default();
         settings.active_preset = d.active_preset;
         settings.slots = d.slots;
-        settings.tints.clear();
     }
     if let Some(pending) = state.pending_outfit.as_ref().or_else(|| {
         (!looks::builtin(&json!(s)))
@@ -389,12 +350,7 @@ pub(super) fn portable(
     CloudProfilePayload {
         updated_at: revision,
         settings: Some(CloudSettingsSnapshot::from_settings(&settings)),
-        desk_profiles: s
-            .desk_profiles
-            .iter()
-            .filter(|p| looks::builtin(&json!(p)))
-            .cloned()
-            .collect(),
+        desk_profiles: [],
         extra: values
             .into_iter()
             .filter(|(k, v)| {
@@ -453,8 +409,7 @@ pub(super) fn merge_cloud(
     current.extend(local.extra.clone());
 
     let first = next.baseline.is_none();
-    let existing =
-        LOOK.iter().any(|k| current[*k] != defaults[*k]) || !settings.desk_profiles.is_empty();
+    let existing = LOOK.iter().any(|k| current[*k] != defaults[*k]);
     let draft = fs::read(file.with_file_name("workshop-draft.json"))
         .ok()
         .is_some_and(|v| v != b"null");
@@ -504,15 +459,6 @@ pub(super) fn merge_cloud(
     let mut merged = settings.clone();
     apply(&mut merged, &mut next.pins, &accepted)?;
     restore_preferences(screen, &mut merged, &mut next.preferences, &accepted);
-    merged.desk_profiles = combine(
-        &settings.desk_profiles,
-        &remote
-            .desk_profiles
-            .iter()
-            .filter(|p| looks::builtin(&json!(p)))
-            .cloned()
-            .collect::<Vec<_>>(),
-    );
     let presets = looks::library(file)?;
     let union = looks::combine(presets.clone(), &remote.looks);
     if union != presets {

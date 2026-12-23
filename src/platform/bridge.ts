@@ -3,7 +3,7 @@ import { normalizeMouseGap } from '../engine/stage';
 import { normalizeLanguagePreference } from '../i18n';
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
-import type { BuiltinPreset } from '../workshop/catalog';
+import { withSkinBody, type BuiltinPreset } from '../workshop/catalog';
 import { normalizeCursorPresetId } from '../cursor/catalog';
 import type {
   AppSettings,
@@ -105,6 +105,7 @@ export function normalizeFpsCap(value: unknown): number {
 function normalizeStageSettings(settings: AppSettings): AppSettings {
   return {
     ...settings,
+    tints: {},
     scale: clampPetScale(settings.scale),
     petScale: clampDeskScale(settings.petScale),
     keyboardScale: clampDeskScale(settings.keyboardScale),
@@ -145,6 +146,7 @@ function loadBrowserSettings(): AppSettings {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     const stored = raw ? JSON.parse(raw) : {};
+    delete stored.deskProfiles;
     delete stored.renderMode; // Legacy renderer selection.
     const parsed = { ...defaultSettings(), ...stored };
     const legacySound = localStorage.getItem(SOUND_KEY);
@@ -177,7 +179,11 @@ export async function getSettings(): Promise<AppSettings> {
   return loadBrowserSettings();
 }
 
+export type WearSlot = 'headwear' | 'eyewear' | 'keyboard' | 'mouse';
+
 export async function updateAppearance(params: {
+  wearSlot?: WearSlot | 'body';
+  mouseTheme?: string | null;
   activePreset: string;
   bodyVariant: AppSettings['bodyVariant'];
   posture?: AppSettings['posture'];
@@ -218,7 +224,8 @@ export async function updateAppearance(params: {
     bodyVariant: params.bodyVariant,
     posture: params.posture ? normalizePosture(params.posture) : cur.posture ?? 'standing',
     slots: params.slots,
-    tints: params.tints,
+    mouseTheme: params.mouseTheme,
+    tints: {},
     keyboardLayout: params.keyboardLayout ?? cur.keyboardLayout,
     customCameraOrbit: params.cameraPreset && params.cameraPreset !== cur.cameraPreset ? null : cur.customCameraOrbit,
     cameraPreset: params.cameraPreset ?? cur.cameraPreset,
@@ -282,12 +289,24 @@ export async function openSettings(target?: SettingsDestination): Promise<void> 
   });
 }
 
-export function applyBuiltinPreset(preset: BuiltinPreset): Promise<AppSettings> {
+export async function applyBuiltinPreset(preset: BuiltinPreset): Promise<AppSettings> {
+  const current = await getSettings();
   return updateAppearance({
+    wearSlot: 'body',
     activePreset: preset.presetId,
     bodyVariant: preset.bodyVariant,
-    slots: { ...preset.slots },
+    slots: withSkinBody(current.slots, preset),
+    mouseTheme: current.mouseTheme,
     tints: {},
+  });
+}
+
+export async function wearPart(wearSlot: WearSlot, id: string | null): Promise<AppSettings> {
+  const { activePreset, bodyVariant, slots, mouseTheme } = await getSettings();
+  return updateAppearance({
+    activePreset, bodyVariant, wearSlot, tints: {},
+    slots: wearSlot === 'mouse' ? slots : { ...slots, [wearSlot]: id },
+    mouseTheme: wearSlot === 'mouse' ? id : mouseTheme ?? slots.keyboard,
   });
 }
 
@@ -366,14 +385,6 @@ export async function setClickThrough(enabled: boolean): Promise<void> {
   if (isTauriRuntime) {
     await invoke('set_click_through', { enabled });
   }
-}
-
-export async function openWorkshop(): Promise<void> {
-  if (isTauriRuntime) {
-    await invoke('open_workshop');
-    return;
-  }
-  window.open('/workshop.html', '_blank', 'noopener');
 }
 
 export async function saveWindowPosition(x: number, y: number): Promise<void> {

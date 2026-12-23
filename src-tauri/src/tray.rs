@@ -1,7 +1,7 @@
 use crate::locale::{current_locale, DesktopLabels};
 #[cfg(windows)]
 use crate::windows_elevation::restart_as_administrator;
-use crate::{open_settings_window, open_workshop_window, toggle_pet_visibility};
+use crate::{open_settings_page, open_settings_window, toggle_pet_visibility};
 use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, TrayIconBuilder, TrayIconEvent};
@@ -31,18 +31,48 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
 
     let icon = Image::from_bytes(include_bytes!("../icons/tray-icon-egg.png"))?;
 
+    // AppKit reports individual clicks and consumes the second one if the menu opens.
+    #[cfg(target_os = "macos")]
+    let last_click = std::sync::Mutex::new(None::<std::time::Instant>);
     TrayIconBuilder::with_id(TRAY_ID)
         .icon(icon)
         .tooltip(labels.brand)
         .menu(&menu)
-        .show_menu_on_left_click(true)
-        .on_tray_icon_event(|tray, event| {
-            if let TrayIconEvent::DoubleClick {
-                button: MouseButton::Left,
-                ..
-            } = event
-            {
-                let _ = open_workshop_window(tray.app_handle());
+        .show_menu_on_left_click(!cfg!(target_os = "macos"))
+        .on_tray_icon_event(move |tray, event| {
+            #[cfg(target_os = "macos")]
+            let double = matches!(
+                event,
+                TrayIconEvent::Click {
+                    button: MouseButton::Left,
+                    button_state: tauri::tray::MouseButtonState::Down,
+                    ..
+                }
+            ) && last_click.lock().is_ok_and(|mut last| {
+                let now = std::time::Instant::now();
+                if last.take().is_some_and(|then| {
+                    now.duration_since(then).as_secs_f64()
+                        <= objc2_app_kit::NSEvent::doubleClickInterval()
+                }) {
+                    true
+                } else {
+                    *last = Some(now);
+                    false
+                }
+            });
+            #[cfg(not(target_os = "macos"))]
+            let double = matches!(
+                event,
+                TrayIconEvent::DoubleClick {
+                    button: MouseButton::Left,
+                    ..
+                }
+            );
+            if double {
+                let app = tray.app_handle().clone();
+                tauri::async_runtime::spawn_blocking(move || {
+                    let _ = open_settings_page(&app, true);
+                });
             }
         })
         // Tauri routes menu IDs globally, including context menu selections.

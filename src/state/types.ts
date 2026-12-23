@@ -57,10 +57,8 @@ export interface WorkshopSlotSelection {
   keyboard: string | null;
 }
 
-export interface DeskProfileSummary { id: number; name: string }
-
 export interface AppSettings {
-  deskProfiles?: DeskProfileSummary[];
+  mouseTheme?: string | null;
   x: number | null;
   y: number | null;
   displayId: string | null;
@@ -167,4 +165,5 @@ export interface InstalledWorkshopPack {
     presets: string[];
   };
   rootDir: string;
+  skins?: Array<{ presetId: string; name?: string; slots: WorkshopSlotSelection & { body_finish?: string } }>;
 }

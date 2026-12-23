@@ -5,7 +5,7 @@ import type { PreferencesPatch } from '../platform/bridge';
 import type { AppSettings, ExpressionId, Zone } from '../state/types';
 import type { Track } from '../state/music';
 import { BUILTIN_PRESETS } from '../workshop/catalog';
-import { HEADPHONE_PART_ID, headphonePart } from '../workshop/headphonePalette';
+
 import type { mountFocusPet } from './focusPet';
 
 interface Preview {
@@ -44,7 +44,6 @@ export function mountWorkbench(app: Preview) {
         <p>轻点或滑过泰蛋互动 · 中键拖动保存视角 · 双击中键复位</p>
         <div class="tools"><select aria-label="官方皮肤"></select>
           <a href="/settings.html" target="_blank" rel="noopener">设置 ↗</a>
-          <a href="/workshop.html" target="_blank" rel="noopener">工坊 ↗</a>
         </div>
       </footer>
     </div>
@@ -238,19 +237,6 @@ export function mountWorkbench(app: Preview) {
       last = index;
     }, 40);
   }, () => beat !== undefined);
-  const colors = row(2, '耳机配色', 3);
-  let palette = '';
-  button(colors, '跟随皮肤', () => { palette = ''; scene.applyTints(settings()); }, () => !palette);
-  for (const preset of BUILTIN_PRESETS) {
-    const channels = headphonePart(preset.slots).tintChannels;
-    const color = Object.fromEntries(channels.map(c => [c.id, c.defaultHex]));
-    const el = button(colors, preset.name, () => {
-      palette = preset.presetId;
-      scene.applyTints({ ...settings(), tints: { ...settings().tints, [HEADPHONE_PART_ID]: color } });
-    }, () => palette === preset.presetId);
-    el.style.setProperty('--chip', color.shell);
-  }
-
   const packs = row(3, '键盘音包', 3);
   for (const soundProfile of ['cream', 'walnut', 'thock'] as const) {
     button(packs, { cream: '奶油', walnut: '胡桃', thock: '麻将音' }[soundProfile],
@@ -284,7 +270,6 @@ export function mountWorkbench(app: Preview) {
   function update() {
     if (settings() !== previous) {
       previous = settings();
-      palette = '';
       select.value = previous.activePreset;
       sound.textContent = previous.soundEnabled ? '关闭音效' : '开启音效';
     }

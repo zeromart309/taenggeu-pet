@@ -288,7 +288,6 @@ pub async fn run_sync(app: AppHandle, window: WebviewWindow) -> Result<SyncState
         let changed = result.baseline.as_ref().is_some_and(|p| {
             p.looks != merged.looks
                 || p.extra != merged.extra
-                || p.desk_profiles != merged.desk_profiles
                 || serde_json::json!(p.settings) != serde_json::json!(merged.settings)
         });
         if pending || changed {

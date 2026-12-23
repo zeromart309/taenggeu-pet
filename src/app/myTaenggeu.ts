@@ -1,123 +1,153 @@
-import { invoke } from '@tauri-apps/api/core';
-import { isTauriRuntime } from '../platform/bridge';
-import type { AppSettings, DeskProfileSummary } from '../state/types';
-import { BUILTIN_PRESETS } from '../workshop/catalog';
+import { rememberSkin } from './recentSkins';
+import { createWorkshopTranslator } from '../i18n/workshop';
+import type { Language } from '../i18n';
+import { isTauriRuntime, listWorkshopPacks, wearPart } from '../platform/bridge';
+import type { AppSettings, InstalledWorkshopPack } from '../state/types';
+import { BUILTIN_PARTS, BUILTIN_PRESETS, isPartLocked, lockedPresetPart, type BuiltinPreset } from '../workshop/catalog';
 
-type ProfileAction = { kind: 'save'; name: string } | { kind: 'apply' | 'delete'; id: number };
+const portraits = import.meta.glob<string>('../sync/portraits/*.webp', { eager: true, query: '?url', import: 'default' });
+
+function installedSkins(packs: InstalledWorkshopPack[]): BuiltinPreset[] {
+  return packs.flatMap(({ manifest, skins }) => (skins ?? []).flatMap(({ presetId, name, slots }) => {
+    const bodyFinish = slots.bodyFinish ?? slots.body_finish;
+    if (!bodyFinish || !BUILTIN_PARTS.some(p => p.slot === 'body_finish' && p.partId === bodyFinish)
+      || !BUILTIN_PARTS.some(p => p.slot === 'shell' && p.partId === slots.shell)) return [];
+    return [{
+      presetId: `pack:${manifest.packId}/${presetId}`,
+      name: name || manifest.name,
+      bodyVariant: 'regular' as const,
+      slots: { bodyFinish, shell: slots.shell, face: 'official-omega', headwear: null, eyewear: null, keyboard: null },
+    }];
+  }));
+}
 
 export function bindMyTaenggeu(
   translate: (key: string) => string,
+  collected: () => Set<string>,
+  apply: (preset: BuiltinPreset) => Promise<void>,
   commit: (run: () => Promise<AppSettings>) => Promise<void>,
 ): (settings: AppSettings) => void {
-  const skin = document.getElementById('my-skin')!;
-  const thumbnail = document.querySelector<HTMLImageElement>('#my-thumbnail')!;
-  const portraits = import.meta.glob<string>('../sync/portraits/*.webp', { eager: true, query: '?url', import: 'default' });
-  const form = document.querySelector<HTMLFormElement>('#my-profile-form')!;
-  const nameInput = document.querySelector<HTMLInputElement>('#my-profile-name')!;
-  const list = document.getElementById('my-profile-list')!;
-  const message = document.getElementById('my-profile-message')!;
-  const deletion = document.querySelector<HTMLDialogElement>('#my-profile-delete')!;
-  const question = document.getElementById('my-profile-delete-question')!;
-  let profiles: DeskProfileSummary[] = [];
-  let selectedForDeletion: DeskProfileSummary | undefined;
+  const host = document.getElementById('quick-skins')!;
+  const parts = document.getElementById('wear-parts')!;
+  const title = document.getElementById('my-skin')!;
+  let installed: BuiltinPreset[] = [];
+  let expanded = false;
+  let current: AppSettings;
+  let revision = 0;
   let busy = false;
-  let messageKey = '';
-  let rendered: { profiles: DeskProfileSummary[]; language: string; busy: boolean } | undefined;
-
-  function renderProfiles(): void {
-    message.textContent = messageKey
-      ? translate(messageKey)
-      : profiles.length ? '' : translate('myNoProfiles');
-    const language = document.documentElement.lang;
-    form.querySelector('button')!.disabled = busy;
-    if (rendered?.profiles === profiles && rendered.language === language && rendered.busy === busy) return;
-    rendered = { profiles, language, busy };
-    const focused = list.contains(document.activeElement)
-      ? (document.activeElement as HTMLElement).dataset.action : undefined;
-    list.replaceChildren();
-    for (const profile of profiles) {
-      const row = document.createElement('li');
-      row.className = 'settings-row';
-      const name = document.createElement('span');
-      name.textContent = profile.name;
-      const actions = document.createElement('div');
-      actions.className = 'my-row-actions';
-      const apply = document.createElement('button');
-      apply.type = 'button';
-      apply.textContent = translate('myApplyProfile');
-      apply.setAttribute('aria-label', `${apply.textContent} ${profile.name}`);
-      apply.disabled = busy;
-      apply.addEventListener('click', () => void run({ kind: 'apply', id: profile.id }));
-      const remove = document.createElement('button');
-      remove.type = 'button';
-      remove.textContent = translate('myDeleteProfile');
-      remove.setAttribute('aria-label', `${remove.textContent} ${profile.name}`);
-      remove.disabled = busy;
-      remove.addEventListener('click', () => {
-        selectedForDeletion = profile;
-        question.textContent = translate('myDeleteQuestion').replace('{name}', profile.name);
-        deletion.returnValue = '';
-        deletion.showModal();
-      });
-      apply.dataset.action = `apply-${profile.id}`;
-      remove.dataset.action = `delete-${profile.id}`;
-      actions.append(apply, remove);
-      row.append(name, actions);
-      list.append(row);
-      if (focused === apply.dataset.action) apply.focus({ preventScroll: true });
-      if (focused === remove.dataset.action) remove.focus({ preventScroll: true });
-    }
-  }
-
-  async function run(action: ProfileAction): Promise<void> {
-    if (busy) return;
-    busy = true;
-    messageKey = '';
-    renderProfiles();
-    try {
-      await commit(() => invoke<AppSettings>('manage_desk_profile', { action }));
-      if (action.kind === 'save') nameInput.value = '';
-      messageKey = { save: 'myProfileSaved', apply: 'myProfileApplied', delete: 'myProfileDeleted' }[action.kind];
-    } catch (error) {
-      messageKey = {
-        invalid_name: 'myProfileInvalid',
-        duplicate_name: 'myProfileDuplicate',
-        profile_limit: 'myProfileLimit',
-        profile_missing: 'myProfileMissing',
-      }[String(error)] ?? 'myProfileError';
-    } finally {
-      busy = false;
-      renderProfiles();
-    }
-  }
-
-  document.getElementById('my-edit-appearance')!.addEventListener('click', () => {
-    const tab = document.querySelector<HTMLButtonElement>('#tab-appearance')!;
+  document.getElementById('my-edit-appearance')!.onclick = () => {
+    const tab = document.getElementById('tab-appearance')!;
     tab.click();
     tab.focus();
-  });
-  form.addEventListener('submit', (event) => {
-    event.preventDefault();
-    void run({ kind: 'save', name: nameInput.value });
-  });
-  deletion.addEventListener('close', () => {
-    const profile = selectedForDeletion;
-    selectedForDeletion = undefined;
-    if (profile && deletion.returnValue === 'delete') void run({ kind: 'delete', id: profile.id });
-  });
-
-  document.getElementById('my-profiles')!.hidden = !isTauriRuntime;
-  const previewNote = document.getElementById('my-preview-note');
-  if (previewNote) previewNote.hidden = isTauriRuntime;
-  const noProfiles: DeskProfileSummary[] = [];
-
-  return (settings) => {
-    const preset = BUILTIN_PRESETS.find(({ presetId }) => presetId === settings.activePreset);
-    skin.textContent = preset ? translate(preset.presetId) : translate('customSkin');
-    const portrait = preset && portraits[`../sync/portraits/${preset.presetId}.webp`];
-    thumbnail.hidden = !portrait;
-    if (portrait && thumbnail.getAttribute('src') !== portrait) thumbnail.src = portrait;
-    profiles = settings.deskProfiles ?? noProfiles;
-    if (isTauriRuntime) renderProfiles();
   };
+
+  const rows = (['headwear', 'eyewear', 'keyboard', 'mouse'] as const).map(slot => {
+    const row = document.createElement('label');
+    row.className = 'settings-row';
+    const label = document.createElement('span');
+    const select = document.createElement('select');
+    select.id = 'wear-' + slot;
+    const category = slot === 'mouse' ? 'keyboard' : slot;
+    if (category !== 'keyboard') select.add(new Option('', ''));
+    for (const part of BUILTIN_PARTS.filter(p => p.slot === category)) select.add(new Option('', part.partId));
+    select.onchange = () => {
+      const id = select.value;
+      if (isPartLocked(id, collected(), isTauriRuntime)) return render(current);
+      void change(() => commit(() => wearPart(slot, id || null)));
+    };
+    row.append(label, select);
+    parts.append(row);
+    return { slot, label, select };
+  });
+
+  async function change(run: () => Promise<void>) {
+    if (busy) return;
+    busy = true;
+    render(current);
+    try { await run(); }
+    finally { busy = false; render(current); }
+  }
+
+  async function refresh() {
+    const request = ++revision;
+    try {
+      const skins = installedSkins(await listWorkshopPacks());
+      if (request !== revision) return;
+      installed = skins;
+      if (current) render(current);
+    } catch (error) { console.error(error); }
+  }
+  window.addEventListener('focus', () => void refresh());
+  let lastKey = '';
+  function render(settings: AppSettings) {
+    if (!current || current.skinDirectory !== settings.skinDirectory) void refresh();
+    current = settings;
+    const { activePreset, slots, mouseTheme } = settings;
+    const lang = document.documentElement.lang as Language;
+    const key = JSON.stringify([activePreset, slots, mouseTheme, lang, expanded, busy, installed, [...collected()]]);
+    if (lastKey === key) return;
+    lastKey = key;
+    const t = createWorkshopTranslator(lang);
+    for (const { slot, label, select } of rows) {
+      label.textContent = slot === 'mouse' ? translate('wearMouse') : t('slot.' + slot);
+      select.disabled = busy;
+      for (const option of select.options) {
+        option.disabled = isPartLocked(option.value, collected(), isTauriRuntime);
+        const name = slot === 'mouse' || slot === 'keyboard'
+          ? translate('wear.' + option.value)
+          : option.value ? t('part.' + option.value) : translate('wearNone');
+        option.text = name
+          + (option.disabled ? ' · ' + translate('skinLocked') : '');
+      }
+      select.value = (slot === 'mouse' ? mouseTheme ?? slots.keyboard : slots[slot]) ?? '';
+    }
+
+    const skins = new Map([...BUILTIN_PRESETS, ...installed].map(p => [p.presetId, p]));
+    if (!skins.has(activePreset)) skins.set(activePreset, {
+      presetId: activePreset, name: translate('customSkin'), bodyVariant: settings.bodyVariant, slots,
+    });
+    const name = (p: BuiltinPreset) => BUILTIN_PRESETS.includes(p) ? translate(p.presetId) : p.name;
+    title.textContent = name(skins.get(activePreset)!);
+    const recent = rememberSkin(activePreset);
+    const focus = host.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.skin : null;
+    host.replaceChildren();
+    host.classList.toggle('expanded', expanded);
+    for (const id of new Set([...recent, ...skins.keys()])) {
+      const p = skins.get(id);
+      if (!p) continue;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.skin = id;
+      button.setAttribute('aria-pressed', String(id === activePreset));
+      const locked = !!lockedPresetPart(p, collected(), isTauriRuntime);
+      button.disabled = busy || locked;
+      button.title = name(p) + (locked ? ' · ' + translate('skinLocked') : '');
+      button.setAttribute('aria-label', button.title);
+      const portrait = BUILTIN_PRESETS.includes(p) ? p :
+        BUILTIN_PRESETS.find(item => item.slots.shell === p.slots.shell) ?? BUILTIN_PRESETS[0];
+      const img = document.createElement('img');
+      img.src = portraits['../sync/portraits/' + portrait.presetId + '.webp'];
+      img.alt = '';
+      const caption = document.createElement('span');
+      caption.textContent = name(p);
+      button.append(img, caption);
+      if (locked) button.classList.add('locked');
+      button.onclick = () => {
+        if (id !== current.activePreset) void change(() => apply(p));
+      };
+      host.append(button);
+    }
+    const more = document.createElement('button');
+    more.type = 'button';
+    more.dataset.skin = 'more';
+    more.title = translate(expanded ? 'fewerSkins' : 'allSkins');
+    more.setAttribute('aria-label', more.title);
+    more.setAttribute('aria-expanded', String(expanded));
+    more.textContent = expanded ? '−' : '···';
+    more.onclick = () => { expanded = !expanded; render(current); };
+    host.append(more);
+    if (focus) Array.from(host.children).find((b): b is HTMLButtonElement =>
+      b instanceof HTMLButtonElement && b.dataset.skin === focus)?.focus({ preventScroll: true });
+  }
+  return render;
 }

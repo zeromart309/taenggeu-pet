@@ -8,7 +8,6 @@ use crate::{
         WorkshopSlotSelection,
     },
     emit_settings,
-    profiles::DeskProfile,
     usage::{SyncUsageSnapshot, Totals, Usage},
     AppState,
 };
@@ -96,6 +95,7 @@ pub struct CloudSettingsSnapshot {
     pub posture: String,
     pub active_preset: String,
     pub slots: WorkshopSlotSelection,
+    #[serde(skip_deserializing)]
     pub tints: BTreeMap<String, BTreeMap<String, String>>,
     pub cursor_skin_mode: String,
     pub cursor_preset_id: String,
@@ -113,7 +113,7 @@ impl CloudSettingsSnapshot {
             posture: s.posture.clone(),
             active_preset: s.active_preset.clone(),
             slots: s.slots.clone(),
-            tints: s.tints.clone(),
+            tints: BTreeMap::new(),
             cursor_skin_mode: s.cursor_skin_mode.clone(),
             cursor_preset_id: s.cursor_preset_id.clone(),
         }
@@ -132,7 +132,6 @@ impl CloudSettingsSnapshot {
         target.posture = self.posture.clone();
         target.active_preset = self.active_preset.clone();
         target.slots = self.slots.clone();
-        target.tints = self.tints.clone();
         target.cursor_skin_mode = self.cursor_skin_mode.clone();
         target.cursor_preset_id = self.cursor_preset_id.clone();
     }
@@ -143,7 +142,9 @@ impl CloudSettingsSnapshot {
 pub struct CloudProfilePayload {
     pub updated_at: i64,
     pub settings: Option<CloudSettingsSnapshot>,
-    pub desk_profiles: Vec<DeskProfile>,
+    // Required empty array in the v1 wire format. Never restore saved outfits.
+    #[serde(skip_deserializing)]
+    pub desk_profiles: [(); 0],
     #[serde(default)]
     pub extra: BTreeMap<String, serde_json::Value>,
     #[serde(default)]
@@ -683,6 +684,27 @@ mod tests {
         assert!(store.persist(&state).is_err());
         assert!(!fs::read_to_string(&file).unwrap().contains("secret"));
         fs::remove_file(file).unwrap();
+    }
+
+    #[test]
+    fn legacy_desks_and_colors_are_discarded_on_load_and_sync() {
+        let old = serde_json::json!({
+            "deskProfiles": [{"id":1, "name":"old"}],
+            "tints": {"music-headphones":{"shell":"#ff0000"}},
+            "mouseTheme":"walnut-65"
+        });
+        let local: AppSettings = serde_json::from_value(old.clone()).unwrap();
+        assert_eq!(local.mouse_theme.as_deref(), Some("walnut-65"));
+        assert!(local.tints.is_empty());
+        assert!(serde_json::json!(local).get("deskProfiles").is_none());
+        let mut settings = serde_json::json!(CloudSettingsSnapshot::from_settings(&local));
+        settings["tints"] = old["tints"].clone();
+        let remote: CloudProfilePayload = serde_json::from_value(serde_json::json!({
+            "updatedAt":1, "settings":settings, "deskProfiles":old["deskProfiles"]
+        })).unwrap();
+        let wire = serde_json::json!(remote);
+        assert_eq!(wire["deskProfiles"], serde_json::json!([]));
+        assert_eq!(wire["settings"]["tints"], serde_json::json!({}));
     }
 
     #[test]

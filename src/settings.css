@@ -481,7 +481,6 @@
 }
 
 /* Primary Egg-Yolk Action Buttons */
-#my-profile-form button[type='submit'],
 #backup-export {
   background: var(--desktop-accent);
   border-color: var(--desktop-accent-lip);
@@ -490,14 +489,12 @@
   box-shadow: 0 2px 0 var(--desktop-accent-lip);
 }
 
-#my-profile-form button[type='submit']:hover:not(:disabled),
 #backup-export:hover:not(:disabled) {
   background: var(--desktop-accent-hover);
   border-color: var(--desktop-accent-lip);
   box-shadow: 0 3px 0 var(--desktop-accent-lip);
 }
 
-#my-profile-form button[type='submit']:active:not(:disabled),
 #backup-export:active:not(:disabled) {
   transform: translateY(1px);
   box-shadow: 0 1px 0 var(--desktop-accent-lip);
@@ -794,27 +791,6 @@
   gap: 7px;
 }
 
-.my-profile-form input {
-  min-width: 0;
-  width: 100%;
-  padding: 8px 12px;
-  border: 1.5px solid var(--desktop-border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--desktop-bg-elevated);
-  color: var(--desktop-text);
-  font: inherit;
-  transition: border-color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
-}
-
-.my-profile-form input:focus {
-  border-color: var(--desktop-focus);
-  background: var(--desktop-panel);
-}
-
-.my-profile-form button {
-  flex-shrink: 0;
-}
-
 .my-list {
   display: flex;
   flex-direction: column;
@@ -872,19 +848,6 @@
 .my-achievement-progress::-moz-progress-bar {
   background: linear-gradient(90deg, var(--desktop-accent), var(--desktop-caramel));
   border-radius: var(--radius-pill);
-}
-
-.my-colors {
-  display: flex;
-  gap: 6px;
-}
-
-.my-colors i {
-  width: 18px;
-  aspect-ratio: 1;
-  border: 1.5px solid var(--desktop-border-strong);
-  border-radius: 50%;
-  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.45), 0 1.5px 0 var(--desktop-border);
 }
 
 .sr-only-row {
@@ -990,38 +953,6 @@
   font-size: 10.5px;
   font-weight: 700;
   white-space: nowrap;
-}
-
-.skin-preview-workshop-btn {
-  pointer-events: auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px 11px;
-  border: 1.5px solid var(--desktop-accent-lip);
-  border-radius: var(--radius-pill);
-  background: var(--desktop-accent);
-  color: var(--desktop-accent-ink);
-  font: inherit;
-  font-size: 11.5px;
-  font-weight: 730;
-  cursor: pointer;
-  box-shadow: 0 2px 0 var(--desktop-accent-lip);
-  transition:
-    background-color var(--dur-fast) var(--ease-out),
-    transform var(--dur-fast) var(--ease-out),
-    box-shadow var(--dur-fast) var(--ease-out);
-}
-
-.skin-preview-workshop-btn:hover {
-  background: var(--desktop-accent-hover);
-  transform: translateY(-1px);
-  box-shadow: 0 3px 0 var(--desktop-accent-lip);
-}
-
-.skin-preview-workshop-btn:active {
-  transform: translateY(1px);
-  box-shadow: 0 1px 0 var(--desktop-accent-lip);
 }
 
 .skin-carousel-btn {
@@ -1281,9 +1212,7 @@
     font-size: 1.02rem;
   }
 
-  .my-profile-form {
-    flex-wrap: wrap;
-  }
+
 }
 
 .focus-row label { display: flex; align-items: center; gap: 6px; }
@@ -1396,7 +1325,6 @@
 }
 #appearance-advanced-details { margin-top: 10px; }
 .my-look span { flex: 1; overflow-wrap: anywhere; }
-.my-look img { object-fit: contain; border-radius: 10px; }
 .my-look button { flex-shrink: 0; }
 details.settings-camera-row { display: block; }
 .settings-camera-row summary {
@@ -1411,3 +1339,43 @@ details.settings-camera-row { display: block; }
 .settings-camera-row[open] summary::after { transform: rotate(180deg); }
 .settings-camera-row .cam-selector-head { flex: 1; }
 .settings-camera-row .cam-selector { margin: 8px 0; }
+
+#quick-skins {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 7px;
+  padding: 2px 0 12px;
+}
+#quick-skins button {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  min-width: 0;
+  padding: 3px;
+  background: var(--desktop-bg-elevated);
+  border: 1px solid var(--desktop-border);
+  border-radius: 12px;
+  color: var(--desktop-text);
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+#quick-skins button:hover:not(:disabled) { background: var(--desktop-hover); }
+#quick-skins button[aria-pressed=true] {
+  border-color: var(--desktop-accent-lip);
+  background: color-mix(in srgb, var(--desktop-accent) 26%, var(--desktop-panel));
+  box-shadow: inset 0 0 0 1px var(--desktop-accent-lip);
+}
+#quick-skins img { width: min(100%, 52px); aspect-ratio: 1; object-fit: contain; }
+#quick-skins span { display: none; }
+#quick-skins.expanded { grid-template-columns: repeat(auto-fit, minmax(86px, 1fr)); }
+#quick-skins.expanded span { display: block; font-size: 11px; overflow-wrap: anywhere; }
+#quick-skins button.locked { cursor: default; }
+#quick-skins .locked img { opacity: .52; filter: grayscale(.7); }
+#quick-skins .locked::after { content: '🔒'; position: absolute; right: 2px; top: 2px; font-size: 10px; }
+#quick-skins:not(.expanded) button:nth-child(n+7):not(:last-child) { display: none; }
+@media (max-width: 620px) {
+  #quick-skins:not(.expanded) { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  #quick-skins:not(.expanded) button:nth-child(n+5):not(:last-child) { display: none; }
+}

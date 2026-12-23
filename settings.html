@@ -181,6 +181,16 @@
               </div>
             </dialog>
           </section>
+          <section class="settings-section" id="my-current">
+            <h2><span data-i18n="currentLook">当前外观</span></h2>
+            <div class="settings-panel">
+              <div class="settings-row my-look">
+                <span id="my-skin"></span>
+                <button type="button" id="my-edit-appearance" data-i18n="editAppearance">编辑外观</button>
+              </div>
+              <div id="quick-skins"></div>
+            </div>
+          </section>
           <p id="my-preview-note" class="settings-help" data-i18n="myPreviewNote" hidden></p>
           <section class="settings-section" id="my-achievements" aria-labelledby="my-achievements-title" hidden>
             <h2><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M10 13a5 5 0 1 1 0-10 5 5 0 1 1 0 10 M6 11l-1 7 5-3 5 3-1-7"/></svg><span id="my-achievements-title">陪伴成就</span></h2>
@@ -189,33 +199,6 @@
               <ul id="my-achievements-list" class="my-list"></ul>
             </div>
           </section>
-          <section class="settings-section" id="my-profiles" aria-labelledby="my-profiles-title">
-            <h2 id="my-profiles-title"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M7 3a3 3 0 0 0 6 0l5 3-2 4-2-1v8H6V9l-2 1-2-4z"/></svg><span data-i18n="myProfiles">穿戴方案</span></h2>
-            <div class="settings-panel">
-              <form class="settings-row my-profile-form" id="my-profile-form">
-                <input type="text" id="my-profile-name" required maxlength="40" data-i18n-placeholder="myProfileName" data-i18n-aria-label="myProfileName" placeholder="方案名称" aria-label="方案名称" />
-                <button type="submit" data-i18n="mySaveProfile">保存当前配置</button>
-              </form>
-              <p class="my-status" id="my-profile-message" role="status"></p>
-              <ul class="my-list" id="my-profile-list"></ul>
-            </div>
-            <dialog class="settings-update-dialog" id="my-profile-delete">
-              <form method="dialog">
-                <p id="my-profile-delete-question"></p>
-                <div class="settings-row settings-update-actions">
-                  <button value="cancel" autofocus data-i18n="cancel">取消</button>
-                  <button value="delete" data-i18n="myDeleteProfile">删除</button>
-                </div>
-              </form>
-            </dialog>
-          </section>
-          <div class="settings-panel">
-            <div class="settings-row my-look">
-              <img id="my-thumbnail" alt="" width="38" height="38" />
-              <span id="my-skin"></span>
-              <button type="button" id="my-edit-appearance" data-i18n="editAppearance">编辑外观</button>
-            </div>
-          </div>
         </div>
         <div id="panel-usage" class="settings-grid" role="tabpanel" aria-labelledby="tab-usage" tabindex="0" hidden>
           <section id="usage-section" class="settings-section" aria-labelledby="section-usage" hidden>
@@ -284,13 +267,13 @@
               </div>
             </div>
           </section>
+          <section class="settings-section">
+            <h2 data-i18n="wearParts">配饰与键鼠</h2>
+            <div class="settings-panel" id="wear-parts"></div>
+          </section>
           <section class="settings-section" aria-labelledby="section-style">
             <h2 id="section-style"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M10 2a8 8 0 1 0 0 16q2 0 1-3t3-3q5 0 4-4a8 8 0 0 0-8-6 M6 9v.4 M9 6v.4 M13 7v.4"/></svg><span data-i18n="style">主题与视角</span></h2>
             <div class="settings-panel" id="appearance-controls">
-              <div class="settings-row" id="appearance-headphones-row">
-                <span data-i18n="myHeadphones">耳机配色</span>
-                <span id="appearance-headphones" class="my-colors"></span>
-              </div>
             </div>
           </section>
           <section class="settings-section" aria-labelledby="section-layout">

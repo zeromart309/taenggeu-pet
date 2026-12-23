@@ -1,10 +1,8 @@
 import { windowsRendering } from '../engine/windowsRendering';
 import { createStage } from '../engine/createStage';
 import type { TaenggeuStage } from '../engine/stage';
-import { openWorkshop } from '../platform/bridge';
-import type { AppSettings, PostureId, WorkshopSlotSelection } from '../state/types';
+import type { AppSettings, PostureId } from '../state/types';
 import { BUILTIN_PARTS, BUILTIN_PRESETS, type BuiltinPreset } from '../workshop/catalog';
-import { HEADPHONE_PART_ID, headphonePart } from '../workshop/headphonePalette';
 
 export interface SkinPreviewOptions {
   previewHost: HTMLElement;
@@ -25,25 +23,6 @@ export interface SkinPreviewHandle {
 const partColorMap = new Map(
   BUILTIN_PARTS.map((part) => [part.partId, part.previewHex ?? '#f5e2a8']),
 );
-
-function resolveSwatchColors(
-  slots: WorkshopSlotSelection,
-  tints?: Record<string, Record<string, string>>,
-): { body: string; shell: string; accent: string; keyboard: string } {
-  const body = partColorMap.get(slots.bodyFinish ?? 'fresh-ivory') ?? '#fbfaf6';
-  const shellPartId = slots.shell ?? 'yellow-jagged-shell';
-  const shell = tints?.[shellPartId]?.shell ?? partColorMap.get(shellPartId) ?? '#f5e2a8';
-  const accentPartId = slots.eyewear ?? slots.headwear;
-  const accent = accentPartId
-    ? (tints?.[accentPartId]?.frame
-      ?? tints?.[accentPartId]?.cap
-      ?? tints?.[accentPartId]?.towel
-      ?? partColorMap.get(accentPartId)
-      ?? '#d97706')
-    : shell;
-  const keyboard = partColorMap.get(slots.keyboard ?? 'cream-65') ?? '#f3eee2';
-  return { body, shell, accent, keyboard };
-}
 
 function toPreviewSettings(settings: AppSettings): AppSettings {
   return {
@@ -126,19 +105,7 @@ export function createSkinPreview(options: SkinPreviewOptions): SkinPreviewHandl
   tagPill.className = 'skin-preview-tag';
   titlePill.append(liveDot, skinTitle, tagPill);
 
-  const workshopBtn = document.createElement('button');
-  workshopBtn.type = 'button';
-  workshopBtn.id = 'appearance-open-workshop';
-  workshopBtn.className = 'skin-preview-workshop-btn';
-  const workshopLabel = document.createElement('span');
-  workshopLabel.dataset.i18n = 'myWorkshop';
-  const workshopArrow = document.createElement('span');
-  workshopArrow.setAttribute('aria-hidden', 'true');
-  workshopArrow.textContent = '↗';
-  workshopBtn.append(workshopLabel, workshopArrow);
-  workshopBtn.addEventListener('click', () => void openWorkshop().catch(console.error));
-
-  topbar.append(titlePill, workshopBtn);
+  topbar.append(titlePill);
 
   const prevBtn = document.createElement('button');
   prevBtn.type = 'button';
@@ -211,12 +178,12 @@ export function createSkinPreview(options: SkinPreviewOptions): SkinPreviewHandl
     btn.setAttribute('aria-checked', 'false');
     btn.dataset.presetId = preset.presetId;
 
-    const colors = resolveSwatchColors(preset.slots);
+    const { shell, bodyFinish } = preset.slots;
     const dot = document.createElement('span');
     dot.className = 'skin-pill-dot';
     dot.setAttribute('aria-hidden', 'true');
-    dot.style.background = colors.shell;
-    dot.style.boxShadow = `inset 0 0 0 1.5px ${colors.body}`;
+    dot.style.background = partColorMap.get(shell ?? '') ?? '#f5e2a8';
+    dot.style.boxShadow = `inset 0 0 0 1.5px ${partColorMap.get(bodyFinish ?? '') ?? '#fbfaf6'}`;
 
     const name = document.createElement('span');
     name.className = 'skin-pill-name';
@@ -229,28 +196,6 @@ export function createSkinPreview(options: SkinPreviewOptions): SkinPreviewHandl
     presetPills.set(preset.presetId, btn);
     grid.append(btn);
   }
-
-  // Custom skin capsule (shown only when a custom Workshop look is active)
-  const customPill = document.createElement('button');
-  customPill.type = 'button';
-  customPill.className = 'skin-pill skin-pill-custom';
-  customPill.setAttribute('role', 'radio');
-  customPill.setAttribute('aria-checked', 'false');
-  customPill.hidden = true;
-
-  const customDot = document.createElement('span');
-  customDot.className = 'skin-pill-dot';
-  customDot.setAttribute('aria-hidden', 'true');
-
-  const customTitle = document.createElement('span');
-  customTitle.className = 'skin-pill-name';
-  customTitle.dataset.i18n = 'customSkin';
-
-  customPill.append(customDot, customTitle);
-  customPill.addEventListener('click', () => {
-    void openWorkshop().catch(console.error);
-  });
-  grid.append(customPill);
 
   let offscreen = windowsRendering;
   const observer = windowsRendering ? new IntersectionObserver(([entry]) => {
@@ -268,6 +213,7 @@ export function createSkinPreview(options: SkinPreviewOptions): SkinPreviewHandl
       activePreset: preview.activePreset,
       bodyVariant: preview.bodyVariant,
       slots: preview.slots,
+      mouseTheme: preview.mouseTheme,
       tints: preview.tints,
       keyboardLayout: preview.keyboardLayout,
       cameraPreset: preview.cameraPreset,
@@ -312,12 +258,8 @@ export function createSkinPreview(options: SkinPreviewOptions): SkinPreviewHandl
   const onVisibilityChange = () => syncPaused();
   document.addEventListener('visibilitychange', onVisibilityChange);
 
-  let lastHeadphoneKey = '';
-  let lastCustomSwatchKey = '';
-
   function renderMeta(settings: AppSettings): void {
     const activeBuiltin = BUILTIN_PRESETS.find((p) => p.presetId === settings.activePreset);
-    const isCustom = !activeBuiltin;
 
     skinTitle.textContent = activeBuiltin ? translate(activeBuiltin.presetId) : translate('customSkin');
     tagPill.textContent = activeBuiltin
@@ -332,29 +274,6 @@ export function createSkinPreview(options: SkinPreviewOptions): SkinPreviewHandl
     standBtn.setAttribute('aria-pressed', String(settings.posture === 'standing'));
     sitBtn.setAttribute('aria-pressed', String(settings.posture === 'sitting'));
 
-    // Headphone color dots (rendered into #appearance-headphones in Appearance tab)
-    const headphonesDots = document.getElementById('appearance-headphones');
-    if (headphonesDots) {
-      const overrides = settings.tints?.[HEADPHONE_PART_ID];
-      const hpColors = headphonePart(settings.slots).tintChannels.map(
-        (ch) => overrides?.[ch.id] ?? ch.defaultHex,
-      );
-      const hpKey = hpColors.join(',');
-      if (hpKey !== lastHeadphoneKey) {
-        lastHeadphoneKey = hpKey;
-        headphonesDots.setAttribute('aria-label', hpKey.replaceAll(',', ' / '));
-        headphonesDots.setAttribute('role', 'img');
-        headphonesDots.replaceChildren(
-          ...hpColors.map((hex) => {
-            const dot = document.createElement('i');
-            dot.style.background = hex;
-            dot.title = hex.toUpperCase();
-            return dot;
-          }),
-        );
-      }
-    }
-
     // Update 4x2 skin capsules
     for (const [presetId, btn] of presetPills) {
       const locked = isPresetLocked(presetId);
@@ -366,18 +285,6 @@ export function createSkinPreview(options: SkinPreviewOptions): SkinPreviewHandl
       btn.setAttribute('aria-checked', String(active));
     }
 
-    customPill.hidden = !isCustom;
-    customPill.classList.toggle('is-active', isCustom);
-    customPill.setAttribute('aria-checked', String(isCustom));
-    if (isCustom) {
-      const colors = resolveSwatchColors(settings.slots, settings.tints);
-      const swatchKey = `${colors.body}|${colors.shell}`;
-      if (swatchKey !== lastCustomSwatchKey) {
-        lastCustomSwatchKey = swatchKey;
-        customDot.style.background = colors.shell;
-        customDot.style.boxShadow = `inset 0 0 0 1.5px ${colors.body}`;
-      }
-    }
   }
 
   return {

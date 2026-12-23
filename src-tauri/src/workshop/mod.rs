@@ -45,6 +45,7 @@ pub struct WorkshopPackManifest {
 pub struct InstalledWorkshopPack {
     pub manifest: WorkshopPackManifest,
     pub root_dir: String,
+    pub skins: Vec<serde_json::Value>,
 }
 
 pub fn default_packs_root(app: &AppHandle) -> PathBuf {
@@ -158,7 +159,25 @@ pub fn list_installed_packs(app: &AppHandle) -> Vec<InstalledWorkshopPack> {
             .filter_map(|entry| {
                 let dir = entry.path();
                 let manifest = read_manifest(&dir)?;
+                let skins = manifest
+                    .presets
+                    .iter()
+                    .take(128)
+                    .filter_map(|file| {
+                        let raw = read_relative_asset(&dir, Path::new(file)).ok()?;
+                        if raw.len() > 65536 {
+                            return None;
+                        }
+                        let preset: serde_json::Value = serde_json::from_slice(&raw).ok()?;
+                        Some(serde_json::json!({
+                            "presetId": preset.get("presetId")?.as_str()?,
+                            "name": preset.get("name").and_then(|v| v.as_str()),
+                            "slots": preset.get("slots")?.as_object()?,
+                        }))
+                    })
+                    .collect();
                 Some(InstalledWorkshopPack {
+                    skins,
                     manifest,
                     root_dir: dir.to_string_lossy().into_owned(),
                 })
@@ -274,6 +293,7 @@ pub fn import_taengpack_bytes(
             return Err(format!("Install pack: {error}"));
         }
         Ok(InstalledWorkshopPack {
+            skins: Vec::new(),
             manifest,
             root_dir: target_dir.to_string_lossy().into_owned(),
         })

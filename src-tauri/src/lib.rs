@@ -12,7 +12,6 @@ mod pet_drag;
 mod pet_size;
 mod pet_hit;
 mod platform;
-mod profiles;
 mod sync;
 mod tray;
 mod updater;
@@ -31,7 +30,6 @@ use config::{
 };
 use input::permission::PermissionStatus;
 use locale::{current_locale, DesktopLabels};
-use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -225,7 +223,8 @@ fn update_appearance(
     body_variant: String,
     posture: Option<String>,
     slots: WorkshopSlotSelection,
-    tints: BTreeMap<String, BTreeMap<String, String>>,
+    wear_slot: Option<String>,
+    mouse_theme: Option<String>,
     keyboard_layout: Option<String>,
     camera_preset: Option<String>,
     keyboard_scale: Option<f64>,
@@ -239,10 +238,32 @@ fn update_appearance(
         .lock()
         .map_err(|_| "settings lock poisoned")?;
     let mut snapshot = guard.clone();
-    snapshot.active_preset = active_preset;
-    snapshot.body_variant = normalize_body_variant(&body_variant);
-    snapshot.slots = slots;
-    snapshot.tints = tints;
+    // Merge only the requested part while holding the settings lock.
+    match wear_slot.as_deref() {
+        Some("body") => {
+            snapshot.active_preset = active_preset;
+            snapshot.body_variant = normalize_body_variant(&body_variant);
+            snapshot.slots.body_finish = slots.body_finish;
+            snapshot.slots.shell = slots.shell;
+            snapshot.slots.face = slots.face;
+        }
+        Some("headwear") => snapshot.slots.headwear = slots.headwear,
+        Some("eyewear") => snapshot.slots.eyewear = slots.eyewear,
+        Some("keyboard") => {
+            if snapshot.mouse_theme.is_none() {
+                snapshot.mouse_theme = snapshot.slots.keyboard.clone();
+            }
+            snapshot.slots.keyboard = slots.keyboard;
+        }
+        Some("mouse") => snapshot.mouse_theme = mouse_theme,
+        Some(_) => return Err("Unknown wear slot".into()),
+        None => {
+            snapshot.active_preset = active_preset;
+            snapshot.body_variant = normalize_body_variant(&body_variant);
+            snapshot.slots = slots;
+            snapshot.mouse_theme = mouse_theme;
+        }
+    }
     PreferencesPatch {
         posture,
         keyboard_layout,
@@ -405,11 +426,6 @@ fn request_input_permission(target: String) -> Result<PermissionStatus, String> 
 #[tauri::command]
 async fn open_settings(app: AppHandle) -> Result<(), String> {
     open_settings_window(&app)
-}
-
-#[tauri::command]
-fn open_workshop(app: AppHandle) -> Result<(), String> {
-    open_workshop_window(&app)
 }
 
 #[tauri::command]
@@ -738,6 +754,10 @@ fn settings_window_open(app: AppHandle) -> bool {
 
 // Call from outside the event loop because WebView2 window creation can block it.
 pub(crate) fn open_settings_window(app: &AppHandle) -> Result<(), String> {
+    open_settings_page(app, false)
+}
+
+pub(crate) fn open_settings_page(app: &AppHandle, my: bool) -> Result<(), String> {
     let state = app.state::<AppState>();
     let _guard = state
         .settings_window
@@ -745,6 +765,10 @@ pub(crate) fn open_settings_window(app: &AppHandle) -> Result<(), String> {
         .map_err(|_| "settings window lock poisoned")?;
 
     if let Some(win) = app.get_webview_window("settings") {
+        if my {
+            win.eval("if(location.hash==='#my'){window.dispatchEvent(new Event('hashchange'))}else{location.hash='my'}")
+                .map_err(|e| e.to_string())?;
+        }
         win.unminimize().map_err(|e| e.to_string())?;
         win.show().map_err(|e| e.to_string())?;
         return win.set_focus().map_err(|e| e.to_string());
@@ -756,7 +780,8 @@ pub(crate) fn open_settings_window(app: &AppHandle) -> Result<(), String> {
         .map_err(|_| "settings lock poisoned")
         .map(|settings| preferred_theme(&settings.theme))?;
     let labels = DesktopLabels::for_locale(current_locale(app));
-    let builder = WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("settings.html".into()))
+    let page = if my { "settings.html#my" } else { "settings.html" };
+    let builder = WebviewWindowBuilder::new(app, "settings", WebviewUrl::App(page.into()))
         .title(labels.settings_title)
         .theme(theme)
         .inner_size(860.0, 680.0)
@@ -925,7 +950,6 @@ pub fn run() {
             finish_pet,
             visual_state,
             get_settings,
-            profiles::manage_desk_profile,
             settings_recovered,
             usage::get_usage,
             usage::welcome_usage,
@@ -977,7 +1001,6 @@ pub fn run() {
             render_status::render_environment,
             render_status::set_mouse_wake,
             request_input_permission,
-            open_workshop,
             open_settings,
             list_workshop_packs,
             get_skin_directory,

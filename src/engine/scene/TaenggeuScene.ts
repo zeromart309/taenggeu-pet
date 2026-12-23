@@ -1114,7 +1114,7 @@ export class TaenggeuScene implements TaenggeuStage {
     if (settings.clickThrough) this.stateMachine.cancelStroke();
     this.latestSettings = settings;
     const keyboard = settings.slots.keyboard ?? 'cream-65';
-    this.keyboard.setTheme(keyboard, settings.tints[keyboard]);
+    this.keyboard.setTheme(keyboard, settings.tints[keyboard], settings.mouseTheme ?? keyboard);
     this.applyHeadphoneTints(settings);
     const selected = new THREE.Color();
     const defaults = new THREE.Color();

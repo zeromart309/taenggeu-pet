@@ -1,3 +1,4 @@
+import { rememberSkin } from './recentSkins';
 import { mountPetHit } from './petHit';
 import { mountAchievementFx } from './achievementFx';
 import { actionLabel, mountFocusPet } from './focusPet';
@@ -29,7 +30,6 @@ import {
   getSettings,
   isTauriRuntime,
   openSettings,
-  openWorkshop,
   saveWindowPosition,
   startWindowDrag,
   subscribeRuntimeEvents,
@@ -165,6 +165,7 @@ async function bootstrap(): Promise<void> {
   };
 
   let settings = await getSettings();
+  rememberSkin(settings.activePreset);
   const feedback = document.createElement('div');
   feedback.className = 'pet-input-feedback';
   feedback.setAttribute('aria-hidden', 'true');
@@ -577,6 +578,7 @@ async function bootstrap(): Promise<void> {
     syncStatus();
   };
   const applySettings = async (next: AppSettings) => {
+    if (next.activePreset !== settings.activePreset) rememberSkin(next.activePreset);
     settings = next;
     void runAction(() => syncCursor(next));
     syncPresentation();
@@ -1269,7 +1271,6 @@ async function bootstrap(): Promise<void> {
         text: label('cameraPreset'),
         items: cameras.map(([, entry]) => entry),
       }));
-      const workshop = await item('workshop', openWorkshop);
       const clickThrough = track(await CheckMenuItem.new({
         text: label('clickThrough'),
         action: () => void runAction(toggleClickThrough).finally(refreshNativeMenu),
@@ -1304,7 +1305,7 @@ async function bootstrap(): Promise<void> {
         }
       }
       const menu = track(await Menu.new({
-        items: [settingsItem, free, sizeMenu, focusMenu, skins, cameraMenu, workshop,
+        items: [settingsItem, free, sizeMenu, focusMenu, skins, cameraMenu,
           { item: 'Separator' }, clickThrough, cursor, positionLock, visibility,
           { item: 'Separator' }, updates, restart, ...elevation, quit],
       }));
@@ -1460,7 +1461,6 @@ async function bootstrap(): Promise<void> {
 
   const actions: Record<string, () => Promise<void>> = {
     'open-settings': welcome.visitSettings,
-    'open-workshop': openWorkshop,
     'toggle-posture': togglePosture,
     'toggle-click-through': toggleClickThrough,
   };

@@ -46,7 +46,7 @@ import { permissionView } from './macPermissions';
 import type { AppSettings, PermissionStatus } from '../state/types';
 import { bakeCursorPack, CURSOR_FRAME_MS, CURSOR_ROLES, drawCursorPreviewCanvas, type CursorRole } from '../cursor/baker';
 import { BUILTIN_CURSOR_PRESETS } from '../cursor/catalog';
-import { BUILTIN_PRESETS, lockedPresetPart } from '../workshop/catalog';
+import { BUILTIN_PRESETS, withSkinBody, lockedPresetPart } from '../workshop/catalog';
 import { bindSkinDirectory } from './skinDirectorySettings';
 import { createCameraSelector } from './cameraSelector';
 import { createSkinPreview } from './skinPreview';
@@ -812,12 +812,6 @@ async function bootstrap(): Promise<void> {
   void bindAbout().catch(console.error);
   let onAppearanceVisibility = (_visible: boolean) => {};
   bindTabs((tabId) => onAppearanceVisibility(tabId === 'tab-appearance'));
-  renderControls.push(bindMyTaenggeu((key) => translate(key), async (run) => {
-    const revision = settingsRevision;
-    const next = await run();
-    if (revision === settingsRevision) saved = next;
-    render();
-  }));
   let collected = new Set<string>();
   const passport = bindPassportSettings((key) => translate(key), () => collected);
   renderControls.push(passport.render);
@@ -834,17 +828,13 @@ async function bootstrap(): Promise<void> {
   } else if (import.meta.env.DEV && new URLSearchParams(location.search).has('rewardDemo')) {
     const { demoUsage } = await import('./rewardDemo');
     renderControls.push(bindUsageSettings(key => translate(key), () => saved, async preset => {
-      saved = { ...saved, activePreset: preset.presetId, bodyVariant: preset.bodyVariant, slots: {...preset.slots}, tints: {} };
+      saved = { ...saved, activePreset: preset.presetId, bodyVariant: preset.bodyVariant, slots: withSkinBody(saved.slots, preset), tints: {} };
       render();
     }, demoUsage));
     requestAnimationFrame(() => document.getElementById('my-achievements')!.scrollIntoView());
   }
   addSelect('appearance-controls', 'theme', [['system', 'followSystem'], ['light', 'light'], ['dark', 'dark']]);
   addRange('scale', 40, 160, 'appearance-controls');
-  // Keep headphones row as the 3rd primary item
-  const headphonesRow = document.getElementById('appearance-headphones-row');
-  if (headphonesRow) document.getElementById('appearance-controls')!.append(headphonesRow);
-
   addRange('petScale', 65, 145);
   addRange('keyboardScale', 65, 145);
   addRange('mouseScale', 65, 145);
@@ -910,7 +900,7 @@ async function bootstrap(): Promise<void> {
       ...pending,
       activePreset: preset.presetId,
       bodyVariant: preset.bodyVariant,
-      slots: { ...preset.slots },
+      slots: withSkinBody(saved.slots, preset),
       tints: {},
     });
     const revision = settingsRevision;
@@ -925,6 +915,17 @@ async function bootstrap(): Promise<void> {
       render();
     }
   };
+  renderControls.push(bindMyTaenggeu(key => translate(key), () => collected, applySkinPreset, async run => {
+    const revision = settingsRevision;
+    try {
+      const next = await run();
+      if (revision === settingsRevision) saved = next;
+    } catch (error) {
+      showError('skinError', error);
+    } finally {
+      render();
+    }
+  }));
   const skinPreview = createSkinPreview({
     previewHost: document.getElementById('skin-preview-host')!,
     cardsHost: document.getElementById('skin-cards-host')!,
@@ -1061,7 +1062,7 @@ async function bootstrap(): Promise<void> {
       target = request.target;
     }
     if (passport.navigate(target)) return;
-    if (['my', 'myTaenggeu', 'panel-myTaenggeu', 'tab-myTaenggeu', 'my-profiles', 'my-achievements'].includes(target)) {
+    if (['my', 'myTaenggeu', 'panel-myTaenggeu', 'tab-myTaenggeu', 'my-achievements'].includes(target)) {
       document.getElementById('tab-myTaenggeu')!.click();
       const section = document.getElementById(target);
       if (section?.matches('.settings-section:not([hidden])')) section.scrollIntoView({ block: 'start' });

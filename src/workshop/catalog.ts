@@ -77,6 +77,11 @@ export interface BuiltinPreset {
   slots: WorkshopSlotSelection;
 }
 
+export function withSkinBody(current: WorkshopSlotSelection, preset: BuiltinPreset): WorkshopSlotSelection {
+  const { bodyFinish, shell, face } = preset.slots;
+  return { ...current, bodyFinish, shell, face };
+}
+
 interface PackPresetJson {
   presetId: string;
   name: string;
