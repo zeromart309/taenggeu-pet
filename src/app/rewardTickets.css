@@ -169,13 +169,13 @@ dialog.ticket-dialog {
   height: 6px;
   accent-color: hsl(var(--h) 56% 44%);
 }
-.album-card:not(.unlit) {
-  justify-content: center;
-}
 .album-card:not(.unlit) .album-reward {
   margin-top: 0;
 }
 .album-name {
+  width: 100%;
+  justify-content: center;
+  text-wrap: balance;
   display: flex;
   align-items: center;
   gap: 5px;
