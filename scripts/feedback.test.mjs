@@ -19,6 +19,7 @@ function setup(t) {
     TURNSTILE_SITE_KEY: 'public-key', TURNSTILE_SECRET_KEY: 'private-key',
     TURNSTILE_REQUEST: async (url, options) => {
       assert.equal(url, 'https://challenges.cloudflare.com/turnstile/v0/siteverify');
+      assert.notEqual(options.redirect, 'error', 'Pages Functions rejects redirect: error');
       assert.equal(options.body.get('secret'), 'private-key');
       assert.equal(options.body.get('response'), 'test-token');
       return Response.json({ success: true, hostname: 'example.test', action: 'feedback' });
@@ -26,6 +27,7 @@ function setup(t) {
     FEEDBACK_NOTIFY_TO: 'owner@example.test',
     MAIL_PROVIDER: 'resend', RESEND_FROM: 'site@example.test', RESEND_API_KEY: 'mock',
     MAIL_REQUEST: async (_, options) => {
+      assert.notEqual(options.redirect, 'error', 'Pages Functions rejects redirect: error');
       mails.push(JSON.parse(options.body));
       return Response.json({ id: 'mock' });
     },

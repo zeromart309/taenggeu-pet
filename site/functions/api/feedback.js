@@ -24,7 +24,7 @@ async function verify(env, token, hostname) {
   const response = await request('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
     method: 'POST',
     body: new URLSearchParams({ secret: env.TURNSTILE_SECRET_KEY, response: token }),
-    redirect: 'error',
+    redirect: 'manual',
     signal: AbortSignal.timeout(8000),
   });
   if (!response.ok) throw new Error('Verification unavailable');

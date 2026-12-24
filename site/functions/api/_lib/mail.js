@@ -74,7 +74,7 @@ export async function sendTransactional({ provider, key, from }, to, message, re
   }
   const response = await request(url, {
     method: 'POST',
-    redirect: 'error',
+    redirect: 'manual',
     signal: AbortSignal.timeout(8000),
     headers,
     body: JSON.stringify(body),
