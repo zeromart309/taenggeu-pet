@@ -43,7 +43,7 @@ initSiteLanguage(() => {
     section.append(title);
     for (const paragraph of paragraphs) {
       const p = document.createElement("p");
-      // Only bundled policy copy contains markup (DELETE and the contact link).
+      // The bundled policy marks the DELETE command as inline code.
       p.innerHTML = paragraph;
       section.append(p);
     }

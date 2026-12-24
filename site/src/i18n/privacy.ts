@@ -1,6 +1,6 @@
 import type { Language } from "../../../src/i18n";
 
-export const sectionIds = ["guest", "input", "sync", "email", "website", "deletion", "contact"] as const;
+export const sectionIds = ["guest", "input", "sync", "email", "website", "deletion", "updates"] as const;
 type Policy = {
   title: string;
   date: string;
@@ -9,8 +9,6 @@ type Policy = {
   progress: string;
   sections: Record<typeof sectionIds[number], [heading: string, first: string, ...rest: string[]]>;
 };
-
-const issues = '<a href="https://github.com/zeromart309/taenggeu-pet/issues">GitHub Issues</a>';
 
 export const policies = {
   "zh-CN": {
@@ -45,7 +43,7 @@ export const policies = {
       ],
       website: [
         "官网、更新与每日报告",
-        "官网会在浏览器中保存你的语言偏好，清除网站数据即可移除。访问官网、检查更新、下载安装包或请求云服务时，Cloudflare 以及你选择的下载服务（GitHub 或 ghfast.top）会接收 IP 地址、请求时间、路径和客户端类型等网络数据，用于响应请求和防止滥用。",
+        "官网会在浏览器中保存你的语言偏好，清除网站数据即可移除。访问官网、检查更新、下载安装包或请求云服务时，Cloudflare 以及你选择的下载服务会接收 IP 地址、请求时间、路径和客户端类型等网络数据，用于响应请求和防止滥用。",
         "每日报告默认关闭。开启后，仅发送日期、应用版本、系统、客户端类型、语言以及通行证登录、音乐联动和全局输入状态，供服务端汇总。报告正文不含账号、设备编号或键鼠次数。光标诊断日志仅写入本机，由你决定是否导出，分享前请检查内容。",
       ],
       deletion: [
@@ -53,9 +51,9 @@ export const policies = {
         "桌面版支持按范围导出本机备份。ZIP 文件未加密，请妥善保存。你可以在通行证管理中查看或移除设备、导出云端数据，或输入 <code>DELETE</code> 删除云端账号。",
         "删除云端账号会删除在线账号及关联的设备记录、同步记录、成就与收藏。当前设备及其他设备上的本机存档、已导出的文件和收件箱邮件会保留。服务端备份副本按运维保留周期清理。",
       ],
-      contact: [
-        "联系我们",
-        `如对本政策有疑问，或要申请查阅、更正、删除个人信息，请通过 ${issues} 联系我们。请勿在公开的 Issue 中提交口令、验证码或敏感个人信息。政策变更时，我们会在本页公布并更新生效日期。`,
+      updates: [
+        "政策更新",
+        "政策变更时，我们会在本页公布并更新生效日期。",
       ],
     },
   },
@@ -91,7 +89,7 @@ export const policies = {
       ],
       website: [
         "Website, updates and daily reports",
-        "The website saves your language preference in your browser. Clear site data to remove it. When you visit the site, check for updates, download installers or use cloud services, Cloudflare and any download provider you choose (GitHub or ghfast.top) receive network data such as your IP address, request time, path and client type to serve requests and prevent abuse.",
+        "The website saves your language preference in your browser. Clear site data to remove it. When you visit the site, check for updates, download installers or use cloud services, Cloudflare and any download provider you choose receive network data such as your IP address, request time, path and client type to serve requests and prevent abuse.",
         "Daily reports are off by default. If enabled, they send only the date, app version, operating system, client type, language and the status of Passport sign-in, music reactions and global input for aggregation. The report body excludes account and device IDs and keyboard and mouse counts. Cursor diagnostic logs stay on your device unless you choose to export them. Review them before sharing.",
       ],
       deletion: [
@@ -99,9 +97,9 @@ export const policies = {
         "Choose what to include in a local backup in the desktop app. Keep the unencrypted ZIP file safe. In Passport management, you can view or remove devices, export cloud data or enter <code>DELETE</code> to delete your cloud account.",
         "Deletion removes your online account and associated device records, sync records, achievements and collections. Local saves on this and other devices, exported files and inbox messages remain. Server backups are cleared according to the operational retention schedule.",
       ],
-      contact: [
-        "Contact us",
-        `For questions or requests to access, correct or delete personal information, contact us through ${issues}. Keep secret codes, verification codes and sensitive personal information out of public issues. We will publish changes here and update the effective date.`,
+      updates: [
+        "Policy updates",
+        "We will publish changes here and update the effective date.",
       ],
     },
   },
@@ -137,7 +135,7 @@ export const policies = {
       ],
       website: [
         "公式サイト、更新、日次レポート",
-        "公式サイトは言語設定をブラウザに保存します。サイトデータを消去すると設定も削除されます。サイトの閲覧、更新確認、インストーラーのダウンロード、クラウドの利用時に、Cloudflare や選択した配布先（GitHub、ghfast.top）は応答と不正利用防止のため、IP アドレス、リクエスト日時、パス、クライアントの種類などを受け取ります。",
+        "公式サイトは言語設定をブラウザに保存します。サイトデータを消去すると設定も削除されます。サイトの閲覧、更新確認、インストーラーのダウンロード、クラウドの利用時に、Cloudflare や選択した配布先は応答と不正利用防止のため、IP アドレス、リクエスト日時、パス、クライアントの種類などを受け取ります。",
         "日次レポートは初期設定でオフです。オンにすると、集計用に日付、アプリのバージョン、OS、クライアントの種類、言語、パスポートのログイン状態、音楽連動とグローバル入力の設定状態だけを送ります。本文にはアカウントや端末の識別子、キー入力やクリックの回数を含めません。カーソルの診断ログは端末内だけに記録し、書き出すかはご自身で選べます。共有前に内容をご確認ください。",
       ],
       deletion: [
@@ -145,9 +143,9 @@ export const policies = {
         "デスクトップアプリでは範囲を選んで端末のバックアップを書き出せます。ZIP ファイルは暗号化されていないため、大切に保管してください。パスポート管理では端末の確認や登録解除、クラウドデータの書き出しができます。<code>DELETE</code> と入力するとクラウドアカウントを削除できます。",
         "削除の対象はオンラインアカウントと関連する端末の登録情報、同期記録、実績、コレクションです。この端末や他の端末の保存データ、書き出したファイル、受信メールは残ります。サーバーのバックアップは運用上の保管期間に従って削除します。",
       ],
-      contact: [
-        "お問い合わせ",
-        `ご質問や個人情報の開示、訂正、削除のご依頼は ${issues} からご連絡ください。公開の Issue に秘密コード、認証コード、機微な個人情報を書き込まないでください。本ポリシーの変更はこのページでお知らせし、施行日を更新します。`,
+      updates: [
+        "ポリシーの変更",
+        "本ポリシーの変更はこのページでお知らせし、施行日を更新します。",
       ],
     },
   },
@@ -183,7 +181,7 @@ export const policies = {
       ],
       website: [
         "공식 웹사이트, 업데이트 및 일일 보고서",
-        "공식 웹사이트는 언어 설정을 브라우저에 저장합니다. 사이트 데이터를 지우면 이 설정도 삭제됩니다. 사이트 방문, 업데이트 확인, 설치 파일 다운로드 또는 클라우드 이용 시 Cloudflare와 선택한 다운로드 서비스(GitHub 또는 ghfast.top)는 요청 처리와 악용 방지를 위해 IP 주소, 요청 시각, 경로와 클라이언트 유형 등의 네트워크 정보를 받습니다.",
+        "공식 웹사이트는 언어 설정을 브라우저에 저장합니다. 사이트 데이터를 지우면 이 설정도 삭제됩니다. 사이트 방문, 업데이트 확인, 설치 파일 다운로드 또는 클라우드 이용 시 Cloudflare와 선택한 다운로드 서비스는 요청 처리와 악용 방지를 위해 IP 주소, 요청 시각, 경로와 클라이언트 유형 등의 네트워크 정보를 받습니다.",
         "일일 보고서는 기본적으로 꺼져 있습니다. 켜면 집계를 위해 날짜, 앱 버전, 운영체제, 클라이언트 유형, 언어, 여권 로그인 상태, 음악 연동 및 전역 입력 설정 상태만 전송합니다. 보고서 본문에는 계정과 기기 식별자, 키 입력 및 클릭 횟수가 포함되지 않습니다. 커서 진단 로그는 기기에만 기록하며 직접 내보낼 수 있습니다. 공유하기 전에 내용을 확인하세요.",
       ],
       deletion: [
@@ -191,9 +189,9 @@ export const policies = {
         "데스크톱 앱에서 범위를 선택해 기기 백업을 내보낼 수 있습니다. ZIP 파일은 암호화되지 않으므로 안전하게 보관하세요. 여권 관리에서 기기를 확인하거나 연결을 해제하고 클라우드 데이터를 내보낼 수 있습니다. <code>DELETE</code>를 입력하면 클라우드 계정을 삭제할 수 있습니다.",
         "클라우드 계정을 삭제하면 온라인 계정과 연결된 기기 등록 기록, 동기화 기록, 업적과 수집품이 삭제됩니다. 이 기기와 다른 기기의 저장 데이터, 내보낸 파일과 받은 메일은 남습니다. 서버 백업은 운영상 보관 기간에 따라 삭제합니다.",
       ],
-      contact: [
-        "문의하기",
-        `이 방침에 대한 질문이나 개인정보 열람, 정정, 삭제 요청은 ${issues}를 이용해 주세요. 공개 이슈에 비밀 코드, 인증 코드나 민감한 개인정보를 올리지 마세요. 방침이 변경되면 이 페이지에 공지하고 시행일을 갱신합니다.`,
+      updates: [
+        "방침 변경",
+        "방침이 변경되면 이 페이지에 공지하고 시행일을 갱신합니다.",
       ],
     },
   },
