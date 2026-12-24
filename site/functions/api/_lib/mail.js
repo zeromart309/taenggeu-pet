@@ -3,7 +3,7 @@ export const brevoSender = 'passport@mail.zeromart.cc.cd';
 
 // Optional attachment fields accepted on `message`:
 //   attachments: [{ filename, content, contentType?, contentId? }]  (content is base64)
-// Brevo maps them onto the documented `attachment` / `inlineImage` arrays;
+// Brevo maps them onto the documented `attachment` array;
 // Resend maps them onto its documented `attachments` array (`content_id` = contentId).
 // When `html` is supplied but `text` is missing, a plain-text version is derived
 // so transactional mails are never HTML-only (Brevo requires textContent or htmlContent).
@@ -37,22 +37,8 @@ export async function sendTransactional({ provider, key, from }, to, message, re
       textContent: text,
       htmlContent: html && '<html><body>' + html + '</body></html>',
     };
-    if (attachments?.length) {
-      const inline = attachments.filter((a) => a.contentId);
-      const files = attachments.filter((a) => !a.contentId);
-      if (inline.length)
-        body.inlineImage = inline.map((a) => ({
-          name: a.filename,
-          content: a.content,
-          ...(a.contentType ? { type: a.contentType } : {}),
-        }));
-      if (files.length)
-        body.attachment = files.map((a) => ({
-          name: a.filename,
-          content: a.content,
-          ...(a.contentType ? { type: a.contentType } : {}),
-        }));
-    }
+    if (attachments?.length)
+      body.attachment = attachments.map(({ filename, content }) => ({ name: filename, content }));
   } else if (provider === 'resend') {
     url = 'https://api.resend.com/emails';
     headers.Authorization = 'Bearer ' + key;

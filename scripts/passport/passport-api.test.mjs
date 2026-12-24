@@ -2,7 +2,11 @@
 //   a) registration without a verification code (email optional yet validated when present)
 //   b) legacy v0.8.0 client creation (no email) still works
 //   c) recover: send code -> re-sign; old sessions die; code is single-use
-//   d) card mail payload carries inline image attachments (attachment / inlineImage)
+//   d) standalone keepsake and fallback
+import { database } from './pages.mjs';
+import { localAssets } from './assets.mjs';
+import { buildCardPng } from '../../site/functions/api/_lib/card.js';
+import { onRequestPost as manage } from '../../site/functions/api/passport/manage.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -18,52 +22,10 @@ import { onRequestPost as refresh } from '../../site/functions/api/passport/refr
 import { onRequestPost as syncPost } from '../../site/functions/api/sync/index.js';
 
 const ORIGIN = 'http://localhost';
-const PORTRAITS = path.resolve('site/public/passport-portraits');
-
-function createD1Adapter(sqlite) {
-  function makeStatement(sql, params = []) {
-    return {
-      sql,
-      params,
-      bind(...next) {
-        return makeStatement(sql, next);
-      },
-      async first() {
-        return sqlite.prepare(sql).get(...params) ?? null;
-      },
-      async all() {
-        return { results: sqlite.prepare(sql).all(...params) };
-      },
-      async run() {
-        return { success: true, meta: sqlite.prepare(sql).run(...params) };
-      },
-    };
-  }
-  return {
-    prepare(sql) {
-      return makeStatement(sql);
-    },
-    async batch(statements) {
-      sqlite.exec('BEGIN');
-      try {
-        const out = [];
-        for (const s of statements)
-          out.push(await (s.sql.trim().startsWith('SELECT') ? s.all() : s.run()));
-        sqlite.exec('COMMIT');
-        return out;
-      } catch (error) {
-        sqlite.exec('ROLLBACK');
-        throw error;
-      }
-    },
-  };
-}
-
 function freshDb() {
   const sqlite = new DatabaseSync(':memory:');
   for (const file of fs.readdirSync('site/migrations').sort()) {
-    if (file.endsWith('.sql'))
-      sqlite.exec(fs.readFileSync(path.join('site/migrations', file), 'utf8'));
+    if (file.endsWith('.sql')) sqlite.exec(fs.readFileSync(path.join('site/migrations', file), 'utf8'));
   }
   return sqlite;
 }
@@ -81,14 +43,14 @@ function req(pathname, method, body, token) {
 
 function makeEnv(sqlite, extra = {}) {
   return {
-    DB: createD1Adapter(sqlite),
+    DB: database(sqlite),
     SYNC_LOOKUP_SECRET: 'test-lookup-key-for-local-verification-only',
     SYNC_JWT_SECRET: 'test-secret-key-for-local-verification-only-32bytes',
     ALLOW_DEV_EMAIL_ECHO: 'false',
     MAIL_PROVIDER: 'resend',
     RESEND_API_KEY: 'mock',
     RESEND_FROM: 'passport@mail.example.invalid',
-    PORTRAIT_LOADER: (file) => fs.readFileSync(path.join(PORTRAITS, file)).toString('base64'),
+    ASSETS: localAssets,
     ...extra,
   };
 }
@@ -140,7 +102,7 @@ test('a) registration succeeds without a verification code; email required when 
     // Duplicate email rejected; nickname validation still enforced.
     assert.equal((await createPassport(env, { email: 'new@example.invalid' })).status, 409);
     assert.equal((await createPassport(env, { email: 'x@example.invalid', nickname: ' ' })).status, 400);
-    // Two mails expected: registration card only (no code mail was ever requested).
+    // One mail expected: registration card only (no code mail was ever requested).
     assert.equal(mail.length, 1);
   } finally {
     restore();
@@ -190,7 +152,7 @@ test('a2) email registration does not depend on a configured mail channel', asyn
   assert.ok(sqlite.prepare('SELECT email FROM users').get().email !== null);
 });
 
-test('d) card mail carries the image card: attachments + inlineImage in the provider payload', async () => {
+test('d) Brevo carries a standalone PNG without login details', async () => {
   const sqlite = freshDb();
   const env = makeEnv(sqlite, {
     MAIL_PROVIDER: 'brevo',
@@ -207,27 +169,15 @@ test('d) card mail carries the image card: attachments + inlineImage in the prov
     assert.equal(headers['api-key'], 'brevo-mock-key');
     assert.equal(body.sender.email, 'passport@mail.zeromart.cc.cd');
     assert.equal(body.subject, '泰蛋通行证 · 领证纪念卡');
-    // Inline images (cid) via Brevo inlineImage.
-    assert.ok(Array.isArray(body.inlineImage) && body.inlineImage.length === 3);
-    const names = body.inlineImage.map((a) => a.name).sort();
-    assert.deepEqual(names, [
-      'classic-fresh-taenggeu.webp',
-      'taenggeu-passport-card.png',
-      'taenggeu-passport-card.svg',
-    ]);
-    const png = body.inlineImage.find((a) => a.name === 'taenggeu-passport-card.png');
-    assert.equal(png.type, 'image/png');
-    // PNG signature in base64: iVBORw0KGgo
-    assert.ok(png.content.startsWith('iVBORw0KGgo'));
-    const svg = body.inlineImage.find((a) => a.name === 'taenggeu-passport-card.svg');
-    assert.equal(svg.type, 'image/svg+xml');
-    assert.ok(Buffer.from(svg.content, 'base64').toString('utf8').includes('<svg'));
-    const avatar = body.inlineImage.find((a) => a.name === 'classic-fresh-taenggeu.webp');
-    assert.equal(avatar.type, 'image/webp');
-    assert.ok(Buffer.from(avatar.content, 'base64').length > 1000);
-    // Card HTML references the cid images and carries nickname/date/serial/no-login hint.
-    assert.match(body.htmlContent, /cid:passportCard/);
-    assert.match(body.htmlContent, /cid:portrait/);
+    assert.equal(body.inlineImage, undefined);
+    assert.equal(body.attachment.length, 1);
+    assert.deepEqual(Object.keys(body.attachment[0]).sort(), ['content', 'name']);
+    assert.equal(body.attachment[0].name, 'taenggeu-passport-card.png');
+    const png = Buffer.from(body.attachment[0].content, 'base64');
+    assert.equal(png.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
+    assert.equal(png.readUInt32BE(16), 760);
+    assert.equal(png.readUInt32BE(20), 440);
+    assert.doesNotMatch(body.htmlContent, /cid:|<img/);
     assert.match(body.htmlContent, /TaeyeonFan/);
     assert.match(body.htmlContent, /领证日/);
     assert.match(body.htmlContent, /纪念卡不能用于登录/);
@@ -235,10 +185,8 @@ test('d) card mail carries the image card: attachments + inlineImage in the prov
     assert.ok(body.textContent.includes('TaeyeonFan'));
     // The card must never leak the passport code / password.
     assert.ok(!JSON.stringify(body).includes(data.passportCode));
-    // Storage hygiene: the PNG is compact (compressed), not deliberate.
-    assert.ok(png.content.length < 200_000);
-    // No non-inline `attachment` array for the card-only mail.
-    assert.equal(body.attachment, undefined);
+    for (const secret of [data.accessToken, data.refreshToken, data.userId])
+      assert.ok(!JSON.stringify(body).includes(secret));
   } finally {
     restore();
   }
@@ -336,13 +284,15 @@ test('c) recover: code mail, re-sign with a new passport, old sessions die, code
     assert.notEqual(next.accessToken, original.accessToken);
     // old passport code is dead
     assert.equal(
-      (await redeem({
-        request: req('/api/passport/redeem', 'POST', {
-          deviceId: 'dev_win_0002',
-          passportCode: original.passportCode,
-        }),
-        env,
-      })).status,
+      (
+        await redeem({
+          request: req('/api/passport/redeem', 'POST', {
+            deviceId: 'dev_win_0002',
+            passportCode: original.passportCode,
+          }),
+          env,
+        })
+      ).status,
       401,
     );
     // both previous sessions (access tokens) are revoked
@@ -354,20 +304,21 @@ test('c) recover: code mail, re-sign with a new passport, old sessions die, code
     }
     // old device refresh session is gone
     assert.equal(
-      (await refresh({
-        request: req('/api/passport/refresh', 'POST', {
-          userId: original.userId,
-          deviceId: 'dev_win_0002',
-          refreshToken: secondSession.refreshToken,
-        }),
-        env,
-      })).status,
+      (
+        await refresh({
+          request: req('/api/passport/refresh', 'POST', {
+            userId: original.userId,
+            deviceId: 'dev_win_0002',
+            refreshToken: secondSession.refreshToken,
+          }),
+          env,
+        })
+      ).status,
       401,
     );
     // the re-signed session works
     assert.equal(
-      (await syncPost({ request: req('/api/sync', 'POST', { daily: {} }, next.accessToken), env }))
-        .status,
+      (await syncPost({ request: req('/api/sync', 'POST', { daily: {} }, next.accessToken), env })).status,
       200,
     );
     // only the re-signed device remains
@@ -383,7 +334,11 @@ test('c) recover: code mail, re-sign with a new passport, old sessions die, code
       env,
     });
     assert.equal(replay.status, 401);
-    assert.equal(sqlite.prepare("SELECT consumed_at FROM email_codes WHERE purpose='recover'").get().consumed_at !== null, true);
+    assert.equal(
+      sqlite.prepare("SELECT consumed_at FROM email_codes WHERE purpose='recover'").get().consumed_at !==
+        null,
+      true,
+    );
     // the new passport code lets the user sign in on another device
     const login2 = await redeem({
       request: req('/api/passport/redeem', 'POST', {
@@ -434,10 +389,12 @@ test('recover rejects malformed/missing codes and unknown emails without leaking
     }
     // Invalid email -> 400.
     assert.equal(
-      (await recover({
-        request: req('/api/passport/recover', 'POST', { email: 'nope' }),
-        env,
-      })).status,
+      (
+        await recover({
+          request: req('/api/passport/recover', 'POST', { email: 'nope' }),
+          env,
+        })
+      ).status,
       400,
     );
   } finally {
@@ -492,14 +449,16 @@ test('recover code expires after 10 minutes and after 5 wrong attempts', async (
     }
     // Correct code no longer works after 5 failures.
     assert.equal(
-      (await recoverVerify({
-        request: req('/api/passport/recover/verify', 'POST', {
-          email: 'expiry@example.invalid',
-          code: fresh,
-          deviceId: 'dev_expiry_0001',
-        }),
-        env,
-      })).status,
+      (
+        await recoverVerify({
+          request: req('/api/passport/recover/verify', 'POST', {
+            email: 'expiry@example.invalid',
+            code: fresh,
+            deviceId: 'dev_expiry_0001',
+          }),
+          env,
+        })
+      ).status,
       401,
     );
   } finally {
@@ -530,7 +489,7 @@ test('send-code keeps its accepted shape and cooldown on the shared OTP core', a
     assert.ok(row.code_hash.length >= 32);
     assert.ok(!JSON.stringify(row).includes(mail[0].body.html.match(/<strong>([0-9]{6})<\/strong>/)[1]));
     // Delivery failure cleans up the reserved row and reports 502.
-    sqlite.exec("DELETE FROM email_codes; DELETE FROM request_limits");
+    sqlite.exec('DELETE FROM email_codes; DELETE FROM request_limits');
     mail.failNext = true;
     const failed = await send('join2@example.invalid');
     assert.equal(failed.status, 502);
@@ -538,4 +497,158 @@ test('send-code keeps its accepted shape and cooldown on the shared OTP core', a
   } finally {
     restore();
   }
+});
+
+test('same millisecond concurrent recovery and replay leave exactly the winning session', async (t) => {
+  const now = Date.now();
+  t.mock.method(Date, 'now', () => now);
+  const sqlite = freshDb();
+  const env = makeEnv(sqlite);
+  const { mail, restore } = captureMail();
+  t.after(restore);
+  const email = 'race@example.invalid';
+  await createPassport(env, { email });
+  await recover({ request: req('/api/passport/recover', 'POST', { email }), env });
+  const code = mail.at(-1).body.html.match(/<strong>(\d{6})/)[1];
+  const issue = (deviceId) =>
+    recoverVerify({ request: req('/api/passport/recover/verify', 'POST', { email, code, deviceId }), env });
+  const devices = ['dev_race_01', 'dev_race_02'];
+  const results = await Promise.all(devices.map(issue));
+  assert.deepEqual(results.map((r) => r.status).sort(), [200, 401]);
+  const winner = results.findIndex((r) => r.ok);
+  const session = await results[winner].json();
+  const snapshot = () =>
+    ['devices', 'users', 'email_codes'].map((table) => sqlite.prepare('SELECT * FROM ' + table).all());
+  const before = snapshot();
+  assert.deepEqual(
+    before[0].map((d) => d.id),
+    [devices[winner]],
+  );
+  assert.equal((await issue('dev_race_03')).status, 401);
+  assert.deepEqual(snapshot(), before);
+  assert.equal(
+    (await syncPost({ request: req('/api/sync', 'POST', { daily: {} }, session.accessToken), env })).status,
+    200,
+  );
+  assert.equal(
+    (
+      await redeem({
+        request: req('/api/passport/redeem', 'POST', {
+          deviceId: 'dev_race_04',
+          passportCode: session.passportCode,
+        }),
+        env,
+      })
+    ).status,
+    200,
+  );
+});
+
+test('correction needs session, current private code and owner-bound new OTP, then revokes old credentials', async (t) => {
+  const sqlite = freshDb();
+  const env = makeEnv(sqlite);
+  const { mail, restore } = captureMail();
+  t.after(restore);
+  const old = 'typo@example.invalid',
+    target = 'fixed@example.invalid';
+  const first = await (await createPassport(env, { email: old })).json();
+  const other = await (
+    await createPassport(env, { email: 'other@example.invalid', deviceId: 'dev_other_01' })
+  ).json();
+  const send = (email) => recover({ request: req('/api/passport/recover', 'POST', { email }), env });
+  const otp = () => mail.at(-1).body.html.match(/<strong>(\d{6})/)[1];
+  const recoverWith = (email, code) =>
+    recoverVerify({
+      request: req('/api/passport/recover/verify', 'POST', { email, code, deviceId: 'dev_fixed_01' }),
+      env,
+    });
+  const correct = (session, action, body = {}) =>
+    manage({
+      request: req(
+        '/api/passport/manage',
+        'POST',
+        { action, passportCode: session.passportCode, target, ...body },
+        session.accessToken,
+      ),
+      env,
+    });
+  await send(old);
+  const previous = otp();
+  assert.equal((await correct({}, 'correctSend')).status, 401);
+  assert.equal((await correct(first, 'correctSend', { passportCode: other.passportCode })).status, 403);
+  assert.equal((await correct(first, 'correctSend', { target: 'other@example.invalid' })).status, 409);
+  assert.equal((await correct(first, 'correctSend')).status, 200);
+  const value = otp();
+  assert.equal((await correct(other, 'correctVerify', { otp: value })).status, 422);
+  assert.equal(
+    (await correct(first, 'correctVerify', { otp: value === '123456' ? '654321' : '123456' })).status,
+    422,
+  );
+  const result = await correct(first, 'correctVerify', { otp: value });
+  assert.equal(result.status, 200);
+  const fixed = await result.json();
+  assert.equal(fixed.userId, first.userId);
+  assert.notEqual(fixed.passportCode, first.passportCode);
+  assert.equal((await correct(first, 'correctVerify', { otp: value })).status, 401);
+  assert.equal((await correct(fixed, 'devices')).status, 200);
+  assert.equal((await recoverWith(old, previous)).status, 401);
+  const count = mail.length;
+  await send(old);
+  assert.equal(mail.length, count);
+  assert.equal(
+    (
+      await redeem({
+        request: req('/api/passport/redeem', 'POST', {
+          deviceId: 'dev_fixed_02',
+          passportCode: first.passportCode,
+        }),
+        env,
+      })
+    ).status,
+    401,
+  );
+  assert.equal(
+    (
+      await refresh({
+        request: req('/api/passport/refresh', 'POST', {
+          deviceId: 'dev_mac_0001',
+          userId: first.userId,
+          refreshToken: first.refreshToken,
+        }),
+        env,
+      })
+    ).status,
+    401,
+  );
+  await send(target);
+  assert.equal(mail.length, count + 1);
+  assert.equal((await recoverWith(target, otp())).status, 200);
+});
+
+test('Chinese glyphs and portrait pixels affect the saved PNG', async () => {
+  const draw = (nickname, portrait) =>
+    buildCardPng({ ASSETS: localAssets }, { nickname, portrait, issued: '2026-12-24', serial: 'A1234567' });
+  const base = await draw('泰蛋');
+  assert.ok(base !== (await draw('你好')));
+  assert.ok(base !== (await draw('泰蛋', 'pingu-hood')));
+});
+
+test('missing assets degrade to escaped HTML and text without broken image references', async (t) => {
+  const env = makeEnv(freshDb(), {
+    ASSETS: { fetch: async () => new Response(null, { status: 404 }) },
+    MAIL_PROVIDER: 'brevo',
+    BREVO_API_KEY: 'mock',
+  });
+  const { mail, restore } = captureMail();
+  t.after(restore);
+  const response = await createPassport(env, {
+    email: 'fallback@example.invalid',
+    nickname: '<b>小泰蛋</b>',
+  });
+  assert.equal(response.status, 201);
+  const body = mail[0].body;
+  assert.equal(body.attachment, undefined);
+  assert.doesNotMatch(body.htmlContent, /cid:|<img|<b>|附件/);
+  assert.match(body.htmlContent, /&lt;b&gt;小泰蛋/);
+  assert.match(body.textContent, /纪念编号/);
 });

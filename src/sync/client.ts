@@ -257,6 +257,7 @@ export async function createPassport(nickname: string, email: string): Promise<{
   session: PassportSession;
   passportCode: string;
 }> {
+  if (!nickname.trim() || !email.trim()) throw new Error('Nickname and email required');
   const current = await getSyncState();
   const { data } = await apiJson<{
     userId: string;
@@ -390,7 +391,7 @@ export interface ManagedDevice {
   last_sync_at: number;
 }
 
-export async function managePassport(action: string, passportCode: string, target?: string) {
+export async function managePassport(action: string, passportCode: string, target?: string, otp?: string) {
   const { state, data } = await authedApiJson<{
     devices?: ManagedDevice[];
     signedOut?: boolean;
@@ -399,7 +400,7 @@ export async function managePassport(action: string, passportCode: string, targe
     refreshToken?: string;
   }>('/api/passport/manage', {
     method: 'POST',
-    body: { action, passportCode, target, confirmation: action === 'delete' ? target : undefined },
+    body: { action, passportCode, target, otp, confirmation: action === 'delete' ? target : undefined },
   });
   return { state, data };
 }

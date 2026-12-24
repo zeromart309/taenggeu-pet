@@ -252,7 +252,26 @@ export function bindPassportSettings(
       input('recover-email').value = input('recover-code').value = '';
       recoverNotice = undefined;
       await persistIssued(result.passportCode, result.session);
-      message = 'recoverDone';
+      if (!unsavedSession) message = 'recoverDone';
+    });
+  };
+  input('correct-email').oninput = () => {
+    input('correct-code').value = '';
+    message = undefined;
+    render();
+  };
+  input('correct-code').oninput = render;
+  el('correct-send').onclick = () =>
+    run(async () => {
+      await manage('correctSend', input('correct-email').value.trim());
+      message = 'otpSent';
+    });
+  (el('correct-form') as HTMLFormElement).onsubmit = (event) => {
+    event.preventDefault();
+    if (input('correct-submit').disabled) return;
+    void run(async () => {
+      await manage('correctVerify', input('correct-email').value.trim(), input('correct-code').value);
+      if (!unsavedSession) message = 'recoverDone';
     });
   };
   el('existing').onclick = () => {
@@ -377,6 +396,9 @@ export function bindPassportSettings(
     input('recover-submit').disabled = busy || address.value !== savedBase || !state ||
       !input('recover-email').validity.valid || !input('recover-email').value.trim() ||
       !input('recover-code').validity.valid || !input('recover-code').value.trim();
+    input('correct-send').disabled = busy || !member || !verify.value.trim() ||
+      !input('correct-email').validity.valid;
+    input('correct-submit').disabled = input('correct-send').disabled || !input('correct-code').validity.valid;
     el('recover-notice').hidden = !recoverNotice;
     el('recover-notice').textContent = recoverNotice ? t(recoverNotice) : '';
     for (const action of ['rotate', 'logoutAll', 'devices', 'export'])
@@ -398,7 +420,8 @@ export function bindPassportSettings(
     } catch (error) {
       const status = (error as { status?: number })?.status;
       message =
-        status === 422 ? 'otpFailed' : error === 'Cancelled'
+        error instanceof Error && error.message === 'Email already registered' ? 'emailTaken'
+          : status === 422 || (status === 401 && !state?.passport && error instanceof Error && error.message === 'Invalid or expired code') ? 'otpFailed' : error === 'Cancelled'
           ? 'cancelled'
           : fresh && !state?.passport
             ? 'locked'
@@ -420,11 +443,13 @@ export function bindPassportSettings(
     fresh = issuedName = verify.value = confirm.value = '';
     devices = [];
     el('confirm-box').hidden = true;
+    input('correct-email').value = input('correct-code').value = '';
+    (el('correct') as HTMLDetailsElement).open = false;
     (el('security') as HTMLDetailsElement).open = false;
     management.open = false;
   }
-  async function manage(action: string, target?: string) {
-    const result = await managePassport(action, verify.value, target);
+  async function manage(action: string, target?: string, otp?: string) {
+    const result = await managePassport(action, verify.value, target, otp);
     const data = result.data;
     if (data.devices && management.open) devices = data.devices;
     if (action === 'export') await savePrivateFile('json', JSON.stringify(data, null, 2));
@@ -462,6 +487,8 @@ export function bindPassportSettings(
     input('recover-email').value = input('recover-code').value = '';
     input('redeem-code').type = 'password';
     clearManagement();
+    input('correct-email').value = input('correct-code').value = '';
+    (el('correct') as HTMLDetailsElement).open = false;
     (el('security') as HTMLDetailsElement).open = false;
     management.open = false;
     revealed = false;

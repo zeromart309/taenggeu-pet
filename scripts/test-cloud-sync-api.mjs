@@ -1,3 +1,4 @@
+import { localAssets } from './passport/assets.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -111,8 +112,7 @@ const registration = {
   ...env, ALLOW_DEV_EMAIL_ECHO: 'false',
   MAIL_PROVIDER: 'resend',
   RESEND_API_KEY: 'mock', RESEND_FROM: 'passport@mail.example.invalid',
-  // Node tests read the ported portrait assets from disk (Pages uses env.ASSETS instead).
-  PORTRAIT_LOADER: (file) => fs.readFileSync(path.join('site/public/passport-portraits', file)).toString('base64'),
+  ASSETS: localAssets,
 };
 const email = 'test@example.invalid';
 const mail = [];
@@ -161,10 +161,8 @@ assert.ok(!JSON.stringify(mail).includes(dev1.passportCode));
 assert.ok(!JSON.stringify(dev1).includes(email));
 assert.equal(sqlite.prepare('SELECT email_verified_at FROM users').get().email_verified_at, null);
 assert.ok(sqlite.prepare('SELECT email FROM users').get().email.length > 10);
-// Card email carries inline card images (portrait webp + png raster + svg source) and text.
-assert.ok(cardMail.attachments.some((a) => a.content_id === 'portrait' && a.contentType === 'image/webp'));
-assert.ok(cardMail.attachments.some((a) => a.content_id === 'passportCard' && a.contentType === 'image/png'));
-assert.ok(cardMail.attachments.some((a) => a.content_id === 'passportCardSvg' && a.contentType === 'image/svg+xml'));
+assert.equal(cardMail.attachments.length, 1);
+assert.doesNotMatch(cardMail.html, /cid:/);
 assert.ok(cardMail.attachments.some((a) => a.filename === 'taenggeu-passport-card.png'));
 assert.ok(typeof cardMail.text === 'string' && cardMail.text.includes('TaeyeonFan'));
 assert.ok(!JSON.stringify(cardMail).includes(dev1.passportCode));
@@ -507,7 +505,7 @@ assert.equal((await send(brevo)).status, 502);
 assert.equal(requests.length, 1);
 assert.equal((await send(brevo)).status, 200);
 assert.equal(requests.length, 2);
-// Registration on Brevo: no code required; the welcome card uses Brevo inlineImage.
+// Registration on Brevo: no code required; the welcome card uses a Brevo PNG attachment.
 sqlite.exec('DELETE FROM request_limits');
 const created = await register({}, brevo);
 assert.equal(created.status, 201);
@@ -526,12 +524,11 @@ for (const { url, headers, body, redirect } of requests) {
 const cardBody = requests[2].body;
 assert.match(cardBody.htmlContent, /TaeyeonFan/);
 assert.ok(cardBody.textContent.includes('TaeyeonFan'));
-assert.ok(Array.isArray(cardBody.inlineImage) && cardBody.inlineImage.length === 3);
-assert.ok(cardBody.inlineImage.some((a) => a.name === 'classic-fresh-taenggeu.webp' && a.type === 'image/webp'));
-assert.ok(cardBody.inlineImage.some((a) => a.name === 'taenggeu-passport-card.png' && a.type === 'image/png'));
-assert.ok(cardBody.inlineImage.some((a) => a.name === 'taenggeu-passport-card.svg' && a.type === 'image/svg+xml'));
-assert.equal(cardBody.attachment, undefined);
-assert.match(cardBody.htmlContent, /cid:passportCard/);
+assert.equal(cardBody.inlineImage, undefined);
+assert.equal(cardBody.attachment.length, 1);
+assert.equal(cardBody.attachment[0].name, 'taenggeu-passport-card.png');
+assert.match(cardBody.attachment[0].content, /^iVBORw0KGgo/);
+assert.doesNotMatch(cardBody.htmlContent, /cid:/);
 assert.match(cardBody.htmlContent, /纪念卡不能用于登录/);
 assert.match(cardBody.htmlContent, /#/);
 assert.match(cardBody.htmlContent, /领证日/);

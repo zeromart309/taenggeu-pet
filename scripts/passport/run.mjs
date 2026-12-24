@@ -7,16 +7,22 @@ import { createLab } from './service.mjs';
 import { integrate } from './plugin.mjs';
 import { configuration, mailTransport, selectProvider } from './mail.mjs';
 const real = process.argv.includes('--real');
+const simulation = !real && !process.argv.includes('--legacy');
+const qa = simulation && process.argv.includes('--qa');
 const provider = real ? selectProvider(process.argv.slice(2)) : null;
 const transport = real ? mailTransport(() => configuration(provider)) : null;
 const cookie = real ? 'passport124mail' : 'passport124';
 const host = '127.0.0.1',
-  port = real ? 15125 : 15124;
+  port = real ? 15125 : qa ? 15126 : 15124;
 const origin = 'http://' + host + ':' + port;
-const identifier = 'dev.taenggeu.passport124' + (real ? '.mail' : '');
+const identifier = 'dev.taenggeu.passport124' + (real ? '.mail' : qa ? '.qa' : '');
 const folder = join(homedir(), '.local', 'share', identifier);
 fs.mkdirSync(folder, { recursive: true, mode: 0o700 });
-const run = createLab(join(folder, real ? 'real.json' : 'playground.json'), Date.now, transport);
+const api =
+  simulation &&
+  (await (await import('./pages.mjs')).pages(origin, qa ? ':memory:' : join(folder, 'pages.sqlite')));
+const run =
+  !simulation && createLab(join(folder, real ? 'real.json' : 'playground.json'), Date.now, transport);
 if (real)
   console.log(
     transport.status().configured
@@ -31,7 +37,16 @@ const server = await createServer({
       name: 'local-passport',
       enforce: 'pre',
       transformIndexHtml(html) {
-        if (!real) return html;
+        if (simulation && html.includes('id="passport-dialog"')) {
+          return html.replace(
+            '<div id="passport-account">',
+            `<details class="pass-box" id="mock-mail">
+            <summary>DEV · 模拟收件箱（不外发）</summary>
+            <button type="button">刷新邮件</button><div style="max-height:240px;overflow:auto;user-select:text"></div>
+          </details><script type="module" src="/scripts/passport/inbox.js"></script><div id="passport-account">`,
+          );
+        }
+        if (!real && !simulation) return html;
         return html.replace(
           '</body>',
           `<script type="module">
@@ -42,6 +57,25 @@ const server = await createServer({
         );
       },
       transform(src, id) {
+        if (simulation) {
+          if (!id.endsWith('/src/sync/client.ts')) return;
+          // Keep the real client and UI. Use its memory session adapter so no
+          // live keychain or configured sync host is reachable from this build.
+          const source = src
+            .replace("import { isTauriRuntime } from '../platform/bridge';", 'const isTauriRuntime = false;')
+            .replace(/const DEFAULT_API_BASE =[\s\S]*?;/, 'const DEFAULT_API_BASE = location.origin;')
+            .replace(
+              'const url = new URL(apiBase);',
+              "if (apiBase !== location.origin) throw Error('Local only'); const url = new URL(apiBase);",
+            );
+          if (
+            !source.includes('const isTauriRuntime = false;') ||
+            !source.includes('DEFAULT_API_BASE = location.origin;') ||
+            !source.includes('Local only')
+          )
+            throw Error('PassportDEV client changed');
+          return source;
+        }
         if (id.includes('/src/') && id.endsWith('.ts')) return integrate(src, id);
       },
       configureServer(vite) {
@@ -50,6 +84,7 @@ const server = await createServer({
             res.statusCode = 403;
             return res.end();
           }
+          if (simulation) return req.url.startsWith('/api/') ? api(req, res) : next();
           if (!req.url.startsWith('/__passport/')) return next();
           res.setHeader('Cache-Control', 'no-store');
           res.setHeader('Content-Type', 'application/json');

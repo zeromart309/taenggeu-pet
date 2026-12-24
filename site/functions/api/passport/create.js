@@ -1,3 +1,4 @@
+import { portraitName } from '../_lib/card.js';
 import { normalizeEmail, sendCard } from '../_lib/registration.js';
 import {
   configureCors,
@@ -35,6 +36,7 @@ export async function onRequestPost({ request, env }) {
     if (typeof body.nickname !== 'string' || !body.nickname.trim() || body.nickname.length > 24)
       return json({ error: 'Nickname required' }, 400, request);
     const nickname = sanitizeNickname(body.nickname);
+    const portrait = portraitName(body.portrait);
     const deviceName = String(body.deviceName || '')
       .trim()
       .slice(0, 48);
@@ -65,7 +67,7 @@ export async function onRequestPost({ request, env }) {
     const refreshHash = await sha256Hex(refreshToken);
 
     const accessToken = await signAccessToken({ sub: userId, did: deviceId, sid: refreshHash }, env);
-    // Issue user + device in one D1 transaction. A supplied recovery code (if any) is
+    // Issue user + device in one D1 transaction. A supplied legacy join code (if any) is
     // consumed for bookkeeping only; absence never blocks creation.
     const code = typeof body.code === 'string' && /^\d{6}$/.test(body.code) ? body.code : null;
     const codeHash = code && email ? await passportLookupHex('join:' + email + ':' + code, env) : '';
@@ -75,10 +77,10 @@ export async function onRequestPost({ request, env }) {
         db
           .prepare(
             `INSERT INTO users
-              (id, nickname, passport_lookup, passport_hash, passport_salt, profile_json, profile_updated_at, created_at, updated_at, email, email_verified_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, '{}', 0, ?6, ?6, ?7, NULL)`,
+              (id, nickname, passport_lookup, passport_hash, passport_salt, profile_json, profile_updated_at, created_at, updated_at, email, email_verified_at, portrait)
+             VALUES (?1, ?2, ?3, ?4, ?5, '{}', 0, ?6, ?6, ?7, NULL, ?8)`,
           )
-          .bind(userId, nickname, passportLookup, passportHash, passportSalt, now, email),
+          .bind(userId, nickname, passportLookup, passportHash, passportSalt, now, email, portrait),
         db
           .prepare(
             `INSERT INTO devices
@@ -93,7 +95,8 @@ export async function onRequestPost({ request, env }) {
         return json({ error: 'Email already registered' }, 409, request);
       throw error;
     }
-    if (!inserted.meta.changes || !device.meta.changes) return json({ error: 'Registration failed' }, 422, request);
+    if (!inserted.meta.changes || !device.meta.changes)
+      return json({ error: 'Registration failed' }, 422, request);
     if (codeHash) {
       await db
         .prepare(
@@ -107,7 +110,7 @@ export async function onRequestPost({ request, env }) {
         .run();
     }
     const cardSent = address
-      ? await sendCard(env, address, nickname, userId, now, 'classic-fresh-taenggeu').then(
+      ? await sendCard(env, address, nickname, userId, now, portrait).then(
           () => true,
           () => false,
         )

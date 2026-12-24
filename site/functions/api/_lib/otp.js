@@ -11,8 +11,8 @@ export function generateSixDigitCode() {
   return String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, '0');
 }
 
-export function emailCodeHash(purpose, email, code, env) {
-  return passportLookupHex(`${purpose}:${email}:${code}`, env);
+export function emailCodeHash(purpose, email, code, env, scope = '') {
+  return passportLookupHex(`${purpose}:${email}:${scope ? scope + ':' : ''}${code}`, env);
 }
 
 /**
@@ -30,11 +30,12 @@ export async function issueEmailCode({
   subject,
   html,
   afterReserve,
+  scope,
 }) {
   const now = Date.now();
   const id = `${purpose}_${randomId('')}`.slice(0, 40);
   const code = generateSixDigitCode();
-  const hash = await emailCodeHash(purpose, email, code, env);
+  const hash = await emailCodeHash(purpose, email, code, env, scope);
   // Reserve the cooldown atomically. Pending deliveries cannot be redeemed.
   const result = await db
     .prepare(

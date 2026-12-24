@@ -1,3 +1,6 @@
+import { codeScope, reissue } from '../_lib/reissue.js';
+import { normalizeEmail } from '../_lib/registration.js';
+import { issueEmailCode } from '../_lib/otp.js';
 import {
   authenticateRequest,
   bytesToHex,
@@ -28,10 +31,12 @@ export async function onRequestPost({ request, env }) {
   const reply = (data, status = 200) => json(data, status, request);
   try {
     const { userId, deviceId, sid } = await authenticateRequest(request, env);
-    const { action, passportCode, target, confirmation } = await readJson(request, 4096);
+    const { action, passportCode, target, confirmation, otp } = await readJson(request, 4096);
     await limit(request, env, 'manage', 24, userId);
     const query = (sql, ...args) => env.DB.prepare(sql).bind(userId, ...args);
-    const user = await query('SELECT passport_salt, passport_hash FROM users WHERE id=?1').first();
+    const user = await query(
+      'SELECT id, nickname, email, passport_lookup, passport_salt, passport_hash FROM users WHERE id=?1',
+    ).first();
     const code = normalizePassportCode(passportCode);
     if (
       !user ||
@@ -40,11 +45,41 @@ export async function onRequestPost({ request, env }) {
     )
       return reply({ error: 'Invalid code' }, 403);
 
+    if (action === 'correctSend' || action === 'correctVerify') {
+      const address = normalizeEmail(target);
+      const email = await passportLookupHex('email:' + address, env);
+      if (await env.DB.prepare('SELECT id FROM users WHERE email=?1').bind(email).first())
+        return reply({ error: 'Email already registered' }, 409);
+      if (action === 'correctSend') {
+        await limit(request, env, 'correct-address', 3, email);
+        await limit(request, env, 'correct-ip', 5);
+        await issueEmailCode({
+          db: env.DB,
+          env,
+          purpose: 'correct',
+          email,
+          address,
+          scope: codeScope(user),
+          subject: '泰蛋通行证 · 更正邮箱',
+          html: (value) =>
+            `<p>确认更正邮箱并重签的验证码 <strong>${value}</strong>，10 分钟内有效。如非本人操作，请勿转发。</p>`,
+          afterReserve: () => limit(request, env, 'correct-total', 15, 'all'),
+        });
+        return reply({ ok: true });
+      }
+      if (typeof otp !== 'string' || !/^[0-9]{6}$/.test(otp)) return reply({ error: 'Invalid code' }, 422);
+      const device = await query(
+        'SELECT id,device_name AS name,platform FROM devices WHERE user_id=?1 AND id=?2',
+        deviceId,
+      ).first();
+      const result = device && (await reissue(env, user, email, otp, device, sid));
+      return result ? reply(result) : reply({ error: 'Invalid or expired code' }, 422);
+    }
+
     const devices = query(
       'SELECT id, device_name, platform, created_at, last_sync_at FROM devices WHERE user_id=?1 ORDER BY created_at',
     );
-    if (action === 'devices')
-      return reply({ devices: (await devices.all()).results, current: deviceId });
+    if (action === 'devices') return reply({ devices: (await devices.all()).results, current: deviceId });
     if (action === 'export') {
       const rows = await env.DB.batch([
         query(

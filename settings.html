@@ -114,7 +114,7 @@
               <div id="passport-guest" class="pass-box">
                 <form id="passport-form">
                   <label id="passport-new-field"><b data-cloud="name"></b><input id="passport-nickname" required maxlength="24" autocomplete="off" data-field="nicknameHint" /></label>
-                  <label id="passport-email-field"><b data-cloud="email"></b><input id="passport-email" type="email" maxlength="120" autocomplete="email" required /></label>
+                  <label id="passport-email-field"><b data-cloud="email"></b><input id="passport-email" type="email" maxlength="120" autocomplete="email" required /><small data-cloud="emailHint"></small></label>
                   <label id="passport-existing-field" hidden><b><svg aria-hidden="true" class="pass-icon" viewBox="0 0 24 24" width="17" height="17"><path d="M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></svg><span data-cloud="code"></span></b><input id="passport-redeem-code" type="password" autocomplete="off" spellcheck="false" placeholder="TAENG-XXXX-XXXX-XXXX" /></label>
                   <div class="pass-actions" id="passport-code-tools" hidden><button type="button" id="passport-paste" data-cloud="paste"></button><button type="button" id="passport-show"></button></div>
                   <button class="pass-primary" id="passport-create" type="submit" data-cloud="create" disabled></button>
@@ -152,6 +152,16 @@
                 <div class="pass-box pass-verification">
                   <label><b data-cloud="verify"></b><input id="passport-verify" type="password" autocomplete="off" placeholder="TAENG-XXXX-XXXX-XXXX" /></label>
                 </div>
+                <details class="pass-box" id="passport-correct">
+                  <summary data-cloud="correct"></summary>
+                  <form id="passport-correct-form" class="pass-recover-body">
+                    <p data-cloud="correctHint"></p>
+                    <label><b data-cloud="newEmail"></b><input id="passport-correct-email" type="email" maxlength="120" autocomplete="email" required /></label>
+                    <button type="button" id="passport-correct-send" data-cloud="sendOtp" disabled></button>
+                    <label><b data-cloud="otp"></b><input id="passport-correct-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required /></label>
+                    <button type="submit" id="passport-correct-submit" class="pass-primary" data-cloud="recoverSubmit" disabled></button>
+                  </form>
+                </details>
                 <details class="pass-box" id="passport-management">
                   <summary><svg aria-hidden="true" class="pass-icon" viewBox="0 0 24 24" width="17" height="17"><path d="M2 4h15v11H2z M6 20h5m-3-5v5 M15 10h7v11h-7z"/></svg><span data-cloud="devices"></span></summary>
                   <div class="pass-actions">

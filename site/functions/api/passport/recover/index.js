@@ -1,3 +1,4 @@
+import { codeScope } from '../../_lib/reissue.js';
 import {
   configureCors,
   handleError,
@@ -29,10 +30,10 @@ export async function onRequestPost({ request, env }) {
     await limit(request, env, 'recover-ip', 5);
     await limit(request, env, 'recover-address', 3, email);
     const accepted = () => json({ ok: true, expiresInSeconds: 600 }, 200, request);
-    const user = await db.prepare('SELECT id FROM users WHERE email=?1').bind(email).first();
+    const user = await db.prepare('SELECT id,passport_lookup FROM users WHERE email=?1').bind(email).first();
     if (!user) return accepted();
     await limit(request, env, 'recover-total', 15, 'all');
-    await deliverRegistrationCode(env, db, 'recover', email, address);
+    await deliverRegistrationCode(env, db, 'recover', email, address, undefined, codeScope(user));
     return accepted();
   } catch (error) {
     return handleError(error, request);
