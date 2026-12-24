@@ -244,12 +244,15 @@ async function authedApiJson<T>(
   }
 }
 
-export async function requestRegistrationCode(email: string) {
-  const current = await getSyncState();
-  await apiJson(current.apiBase, '/api/passport/send-code', { method: 'POST', body: { email } });
-}
-
-export async function createPassport(nickname: string, email: string, code: string): Promise<{
+/**
+ * Create a passport from nickname + email only. The email is not verified:
+ * there is no OTP step and no code is sent in this request.
+ *
+ * Contract: POST /api/passport/create
+ *   body: { deviceId, nickname, email, platform }
+ *   -> { userId, nickname, passportCode, cardSent, accessToken, refreshToken }
+ */
+export async function createPassport(nickname: string, email: string): Promise<{
   cardSent: boolean;
   session: PassportSession;
   passportCode: string;
@@ -268,7 +271,6 @@ export async function createPassport(nickname: string, email: string, code: stri
       deviceId: current.deviceId,
       nickname: nickname.trim(),
       email,
-      code,
       platform: detectPlatform(),
     },
   });
@@ -281,6 +283,64 @@ export async function createPassport(nickname: string, email: string, code: stri
     profileUpdatedAt: 0,
   };
   return { session, passportCode: data.passportCode, cardSent: data.cardSent };
+}
+
+/**
+ * Request a recovery code for an existing email.
+ *
+ * Contract: POST /api/passport/send-code
+ *   body: { email, purpose: 'recover' }
+ *   -> 2xx once the code has been mailed to the address (or silently when the
+ *      address is unknown, to avoid account enumeration).
+ */
+export async function requestRecoverCode(email: string) {
+  const current = await getSyncState();
+  await apiJson(current.apiBase, '/api/passport/send-code', {
+    method: 'POST',
+    body: { email, purpose: 'recover' },
+  });
+}
+
+/**
+ * Reissue a passport using the email + 6-digit recovery code. On success the
+ * server invalidates the old private code and every older session; the caller
+ * must persist the returned session and show the new passportCode once.
+ *
+ * Contract: POST /api/passport/recover
+ *   body: { email, code, deviceId, platform }
+ *   -> { userId, nickname, passportCode, accessToken, refreshToken }
+ */
+export async function recoverPassport(email: string, code: string): Promise<{
+  session: PassportSession;
+  passportCode: string;
+}> {
+  const current = await getSyncState();
+  const { data } = await apiJson<{
+    userId: string;
+    nickname: string;
+    passportCode: string;
+    accessToken: string;
+    refreshToken: string;
+  }>(current.apiBase, '/api/passport/recover', {
+    method: 'POST',
+    body: {
+      email: email.trim(),
+      code: code.trim(),
+      deviceId: current.deviceId,
+      platform: detectPlatform(),
+    },
+  });
+  return {
+    passportCode: data.passportCode,
+    session: {
+      userId: data.userId,
+      nickname: data.nickname,
+      accessToken: data.accessToken,
+      refreshToken: data.refreshToken,
+      lastSyncAt: 0,
+      profileUpdatedAt: 0,
+    },
+  };
 }
 
 export async function redeemPassport(passportCode: string): Promise<SyncStateFile> {

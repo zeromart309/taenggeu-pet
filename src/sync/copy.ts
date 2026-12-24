@@ -123,6 +123,20 @@ const copy = {
     '가입 시 Brevo 또는 Resend를 통한 인증번호와 기념 카드 이메일 수신에 동의합니다. 동기화 서버로 닉네임, 사진, 기기 ID, 운영체제를 전송하고 동기화 시 기존 일별 통계, 업적, 컬렉션, 즐겨찾기, 설정, 외형, 프리셋을 전송하는 데 동의합니다. 언제든 로그아웃할 수 있습니다.',
   ],
   email: ['注册邮箱', 'Registration email', '登録メールアドレス', '가입 이메일'],
+  recover: ['邮箱找回并重签', 'Recover by email', 'メールで復旧・再発行', '이메일로 재발급'],
+  recoverSubmit: ['验证并重签', 'Verify and reissue', '認証して再発行', '인증 후 재발급'],
+  recoverSent: [
+    '验证码已发送到该邮箱，10 分钟内有效。',
+    'Recovery code sent. It is valid for 10 minutes.',
+    '認証コードを送信しました。10分間有効です。',
+    '인증번호를 보냈어요. 10분간 유효합니다.',
+  ],
+  recoverDone: [
+    '已重签通行证。旧口令和旧会话已失效，请保存新口令。',
+    'Passport reissued. The old code and sessions no longer work. Save the new code.',
+    'パスポートを再発行しました。古いコードとセッションは無効です。新しいコードを保存してください。',
+    '패스포트를 재발급했어요. 기존 코드와 세션은 더 이상 사용할 수 없으니 새 코드를 보관하세요.',
+  ],
   otp: ['6 位验证码', '6-digit code', '6 桁の認証コード', '인증번호 6자리'],
   sendOtp: ['发送验证码', 'Send code', '認証コードを送信', '인증번호 보내기'],
   otpSent: [

@@ -240,6 +240,33 @@
 .pass-line span {
   flex: 1 1 180px;
 }
+.pass-recover {
+  border-top: 1px dashed var(--desktop-border-strong);
+  padding-top: 12px;
+}
+.pass-recover summary {
+  cursor: pointer;
+  font-weight: 650;
+  color: var(--desktop-muted);
+  font-size: 13px;
+}
+.pass-recover[open] summary {
+  color: var(--desktop-caramel-ink);
+  margin-bottom: 10px;
+}
+.pass-recover-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.pass-recover-body button {
+  justify-self: start;
+}
+.pass-recover-note {
+  margin: 0;
+  font-size: 12px;
+  color: var(--desktop-muted);
+}
 .pass-risk,
 .pass-line:not(:first-child),
 #passport-list .pass-line {

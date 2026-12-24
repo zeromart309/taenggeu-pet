@@ -9,7 +9,8 @@ import { isTauriRuntime } from '../platform/bridge';
 import {
   clearSyncSession,
   createPassport,
-  requestRegistrationCode,
+  recoverPassport,
+  requestRecoverCode,
   getSyncState,
   identity,
   managePassport,
@@ -141,7 +142,7 @@ export function bindPassportSettings(
   let busy = false;
   let message: CloudKey | undefined;
   let savedBase = '';
-  const consent = input('consent');
+  let recoverNotice: CloudKey | undefined;
   const address = input('api-base');
   const confirm = input('confirm');
   const verify = input('verify');
@@ -213,35 +214,52 @@ export function bindPassportSettings(
 
   function selectMode(login: boolean) {
     existing = login;
-    el('email-field').hidden = el('otp-field').hidden = el('send').hidden = login;
-    input('email').value = input('otp').value = '';
-    input('email').required = input('otp').required = !login;
+    el('email-field').hidden = login;
+    input('email').value = '';
+    input('email').required = !login;
     el('new-field').hidden = el('create').hidden = login;
     el('existing-field').hidden = el('login').hidden = !login;
     input('nickname').required = !login;
     el('code-tools').hidden = !login;
     el('existing').setAttribute('aria-pressed', String(login));
-    consent.checked = false;
     input('redeem-code').value = '';
     message = undefined;
     render();
   }
-  input('nickname').oninput = input('otp').oninput = render;
-  input('email').oninput = () => {
-    input('otp').value = '';
+  input('nickname').oninput = input('email').oninput = () => {
     message = undefined;
     render();
   };
-  el('send').onclick = () => run(async () => {
-    await requestRegistrationCode(input('email').value.trim());
-    message = 'otpSent';
-  });
+  // Recover: email -> request code -> 6-digit code -> reissue. The reissued
+  // code reuses the fresh-code box so it can be viewed, copied or saved.
+  input('recover-email').oninput = input('recover-code').oninput = () => {
+    message = undefined;
+    recoverNotice = undefined;
+    render();
+  };
+  el('recover-send').onclick = () =>
+    run(async () => {
+      await requestRecoverCode(input('recover-email').value.trim());
+      recoverNotice = 'recoverSent';
+    });
+  (el('recover-form') as HTMLFormElement).onsubmit = (event) => {
+    event.preventDefault();
+    if (input('recover-submit').disabled) return;
+    void run(async () => {
+      const email = input('recover-email').value.trim();
+      const code = input('recover-code').value.trim();
+      const result = await recoverPassport(email, code);
+      input('recover-email').value = input('recover-code').value = '';
+      recoverNotice = undefined;
+      await persistIssued(result.passportCode, result.session);
+      message = 'recoverDone';
+    });
+  };
   el('existing').onclick = () => {
     selectMode(true);
     setExpanded('account', true);
     input('redeem-code').focus();
   };
-  consent.checked = false;
   el('auto-row').hidden = !isTauriRuntime;
 
   function render() {
@@ -288,7 +306,6 @@ export function bindPassportSettings(
     el('notice').textContent = offline ? t('offline') : message ? t(message) : '';
     if (state && savedBase !== state.apiBase) {
       address.value = savedBase = state.apiBase;
-      consent.checked = false;
     }
     el('guest').hidden = !!user || !!fresh;
     el('member').hidden = !member;
@@ -351,11 +368,17 @@ export function bindPassportSettings(
     input('telemetry-toggle').disabled = busy || !state || address.value !== savedBase;
     address.readOnly = true;
     input('create').disabled = input('login').disabled =
-      busy || !consent.checked || address.value !== savedBase || !state;
-    input('send').disabled = existing || input('create').disabled || !input('email').validity.valid;
-    input('create').disabled ||= input('send').disabled || !input('nickname').value.trim() ||
-      !input('otp').validity.valid;
+      busy || address.value !== savedBase || !state;
+    input('create').disabled ||= existing || !input('nickname').value.trim() ||
+      !input('email').validity.valid || !input('email').value.trim();
     input('login').disabled ||= !input('redeem-code').value.trim();
+    input('recover-send').disabled = busy || address.value !== savedBase || !state ||
+      !input('recover-email').validity.valid || !input('recover-email').value.trim();
+    input('recover-submit').disabled = busy || address.value !== savedBase || !state ||
+      !input('recover-email').validity.valid || !input('recover-email').value.trim() ||
+      !input('recover-code').validity.valid || !input('recover-code').value.trim();
+    el('recover-notice').hidden = !recoverNotice;
+    el('recover-notice').textContent = recoverNotice ? t(recoverNotice) : '';
     for (const action of ['rotate', 'logoutAll', 'devices', 'export'])
       input(action).disabled ||= !verify.value.trim();
     for (const button of el('list').querySelectorAll('button')) button.disabled ||= !verify.value.trim();
@@ -395,7 +418,6 @@ export function bindPassportSettings(
     revealed = false;
     unsavedSession = false;
     fresh = issuedName = verify.value = confirm.value = '';
-    consent.checked = false;
     devices = [];
     el('confirm-box').hidden = true;
     (el('security') as HTMLDetailsElement).open = false;
@@ -423,7 +445,7 @@ export function bindPassportSettings(
     }
   }
 
-  consent.onchange = confirm.oninput = verify.oninput = input('redeem-code').oninput = render;
+  confirm.oninput = verify.oninput = input('redeem-code').oninput = render;
   function clearManagement() {
     verify.value = confirm.value = '';
     devices = [];
@@ -436,14 +458,15 @@ export function bindPassportSettings(
     }
   };
   function clearPrivateInputs() {
-    input('email').value = input('otp').value = '';
-    input('redeem-code').value = input('nickname').value = input('edit-name').value = '';
+    input('email').value = input('redeem-code').value = input('nickname').value = input('edit-name').value = '';
+    input('recover-email').value = input('recover-code').value = '';
     input('redeem-code').type = 'password';
     clearManagement();
     (el('security') as HTMLDetailsElement).open = false;
     management.open = false;
     revealed = false;
-    consent.checked = false;
+    recoverNotice = undefined;
+    (el('recover') as HTMLDetailsElement).open = false;
     render();
   }
   new MutationObserver(() => {
@@ -468,9 +491,9 @@ export function bindPassportSettings(
         return;
       }
       const result = await createPassport(
-        input('nickname').value, input('email').value.trim(), input('otp').value,
+        input('nickname').value, input('email').value.trim(),
       );
-      input('email').value = input('otp').value = '';
+      input('email').value = '';
       input('nickname').value = '';
       await persistIssued(result.passportCode, result.session);
       if (!result.cardSent && !unsavedSession) message = 'cardFailed';
