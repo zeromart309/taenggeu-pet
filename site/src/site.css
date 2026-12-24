@@ -90,34 +90,6 @@ h3 { font-size: 1.05rem; }
 .zeromart-credit { display: inline-flex; align-items: center; flex-shrink: 0; line-height: 0; text-decoration: none; }
 .zeromart-credit img { display: block; width: auto; height: 28px; }
 
-.release-main { max-width: 1000px; padding-block: clamp(32px, 6vw, 76px); }
-.release-intro { margin-bottom: 28px; }
-.release-intro h1 { font-size: clamp(2.3rem, 5.7vw, 4.65rem); }
-.release-version { color: var(--muted); margin-top: 8px; }
-.pending { color: var(--muted); }
-.platform-card, .launch-guide, .mirrors {
-  background: var(--card);
-  border: var(--border);
-  border-radius: 14px;
-  padding: clamp(16px, 3vw, 30px);
-}
-.platform-card p, .launch-guide p, .mirrors p { color: var(--muted); margin-top: 6px; }
-.platform-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-block: 16px; }
-.platform-card { min-width: 0; }
-.asset-row { border-top: var(--border); margin-top: 14px; padding-top: 12px; }
-.asset-details, .command-row, .checksum { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
-.asset-details { font-size: .85rem; color: var(--muted); }
-.checksum code, .command-row code { overflow-wrap: anywhere; padding: 6px 9px; background: var(--tint); border-radius: 5px; }
-.checksum code { font-size: .78rem; }
-.mirrors { padding-block: 14px; overflow-wrap: anywhere; }
-.mirrors summary, .launch-guide summary { font-weight: 700; cursor: pointer; }
-.mirrors ul { margin-block: 6px 0; }
-.launch-guide { margin-block: 14px; padding-block: 14px; }
-.launch-guide h2 { margin-top: 16px; }
-.launch-guide ol { padding-inline-start: 1.4rem; }
-.launch-guide li { padding: 8px 0 8px 5px; }
-.launch-guide li::marker { font-weight: 750; color: #865b27; }
-
 @media (max-width: 860px) {
   .header-inner { flex-wrap: wrap; gap: 4px 10px; padding-block: 9px 5px; }
   .site-nav { order: 1; width: 100%; justify-content: space-between; gap: 8px; }
@@ -125,7 +97,6 @@ h3 { font-size: 1.05rem; }
 
 @media (max-width: 720px) {
   .shell { width: calc(100% - 32px); }
-  .platform-grid { grid-template-columns: minmax(0, 1fr); }
 }
 
 .clipboard-field {

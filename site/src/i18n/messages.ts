@@ -20,6 +20,10 @@ const messages = {
     "macOS와 Windows용 탱그를 다운로드하세요.",
     "macOS・Windows 版の TaenggeuPet をダウンロード。",
   ],
+  backTop: ["回到顶部", "Back to top", "맨 위로", "ページ上部へ"],
+  day: ["切换到白天", "Switch to day", "낮으로 전환", "昼に切り替え"],
+  night: ["切换到夜晚", "Switch to night", "밤으로 전환", "夜に切り替え"],
+  playGift: ["轻摇圣诞蛋壳，点亮灯串", "Rock the egg and light the garland", "알을 흔들어 전구 켜기", "たまごを揺らしてライトを点灯"],
   options: ["其他下载与安装帮助", "More downloads & install help", "다른 다운로드 및 설치 도움말", "その他のダウンロードとインストール方法"],
   privacy: ["隐私政策", "Privacy", "개인정보 처리방침", "プライバシー"],
   downloadTitle: [
