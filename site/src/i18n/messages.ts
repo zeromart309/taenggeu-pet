@@ -57,10 +57,10 @@ const messages = {
     "13 以降 · Apple Silicon／Intel 対応ユニバーサル",
   ],
   smartscreen: [
-    "若 SmartScreen 提示未知发布者，请先核对来源与 SHA-256，再选择「更多信息 → 仍要运行」。",
-    "If SmartScreen flags an unknown publisher, verify the source and SHA-256 first, then choose More info → Run anyway.",
-    "SmartScreen에서 알 수 없는 게시자로 표시되면 출처와 SHA-256을 확인한 뒤 추가 정보 → 실행을 선택하세요.",
-    "SmartScreen で発行元が不明と表示されたら、配布元と SHA-256 を確認し、「詳細情報 → 実行」を選択してください。",
+    "若 SmartScreen 提示未知发布者，请确认来自本站下载，再选择「更多信息 → 仍要运行」。",
+    "If SmartScreen flags an unknown publisher, confirm you downloaded it from this site, then choose More info → Run anyway.",
+    "SmartScreen에서 알 수 없는 게시자로 표시되면 이 사이트에서 다운로드한 파일인지 확인한 뒤 추가 정보 → 실행을 선택하세요.",
+    "SmartScreen で発行元が不明と表示されたら、このサイトからのダウンロードであることを確認し、「詳細情報 → 実行」を選択してください。",
   ],
   primarySource: [
     "主下载源为 Cloudflare Pages。GitHub 为发行原链，ghfast.top 为第三方备用下载。",
@@ -99,10 +99,10 @@ const messages = {
     "インストールガイド",
   ],
   moreDownloads: [
-    "备用下载与校验",
-    "Alternate downloads and checksums",
-    "대체 다운로드 및 체크섬",
-    "代替ダウンロードとチェックサム",
+    "备用下载",
+    "Mirror downloads",
+    "대체 다운로드",
+    "ミラーからのダウンロード",
   ],
   openHeading: [
     "在「隐私与安全性」中选择「仍要打开」",
@@ -218,18 +218,6 @@ const messages = {
     "Download {asset}",
     "{asset} 다운로드",
     "{asset}をダウンロード",
-  ],
-  copySha: [
-    "复制 SHA-256",
-    "Copy SHA-256",
-    "SHA-256 복사",
-    "SHA-256 をコピー",
-  ],
-  copyAssetSha: [
-    "复制 {asset} 的 SHA-256",
-    "Copy SHA-256 for {asset}",
-    "{asset}의 SHA-256 복사",
-    "{asset}の SHA-256 をコピー",
   ],
   releaseUnavailable: [
     "暂时无法读取发布信息，请稍后刷新页面。",

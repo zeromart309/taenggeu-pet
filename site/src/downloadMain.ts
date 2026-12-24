@@ -99,23 +99,6 @@ function renderAsset(installer: typeof installers[number], asset?: Asset) {
     details.append(pending);
   }
   row.replaceChildren(title, details);
-  const digest = (asset?.sha256 ?? asset?.digest)?.replace(/^sha256:/i, '');
-  if (digest && /^[\da-f]{64}$/i.test(digest)) {
-    const checksum = document.createElement('div');
-    checksum.className = 'checksum';
-    const code = document.createElement('code');
-    code.textContent = digest;
-    const copy = document.createElement('button');
-    copy.type = 'button';
-    copy.className = 'pill';
-    copy.textContent = t('copySha');
-    copy.setAttribute('aria-label', t('copyAssetSha', { asset: label }));
-    copyOnClick(copy, digest, 'copySha');
-    const name = document.createElement('strong');
-    name.textContent = label;
-    checksum.append(name, code, copy);
-    element('checksums').append(checksum);
-  }
 }
 
 function renderMirrors(release: Release, assets: Asset[]) {
@@ -161,7 +144,6 @@ export function renderDownloads() {
   element('release-version').textContent = version
     ? (version.startsWith('v') ? version : `v${version}`)
     : t(loadedRelease ? 'releaseUnavailable' : 'loadingRelease');
-  element('checksums').replaceChildren();
   for (const installer of installers) {
     const asset = installerAsset(installer, assets);
     if (installer.id === 'windows-exe') {
@@ -200,8 +182,8 @@ document.querySelector('#downloads')?.addEventListener('click', event => {
   if (link) burstAtElement(link, ['🎉', '✨', '💛'], 10);
 });
 
-const openChecksum = () => {
+const openMirrors = () => {
   if (location.hash === '#verify') document.querySelector<HTMLDetailsElement>('#verify')!.open = true;
 };
-window.addEventListener('hashchange', openChecksum);
-openChecksum();
+window.addEventListener('hashchange', openMirrors);
+openMirrors();

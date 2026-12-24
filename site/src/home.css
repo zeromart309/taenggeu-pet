@@ -55,7 +55,7 @@ article + article { border-left: 1px solid var(--line); }
 h2 { font-size: 26px; letter-spacing: -.03em; }
 h3, article p, .asset-details, .pending { font-size: 14px; font-weight: 400; color: var(--muted); }
 .asset-row { margin-top: 14px; }
-.asset-details, .command-row, .checksum { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 10px; }
+.asset-details, .command-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 10px; }
 .pill { border-radius: 30px; border: 1px solid var(--line); padding: 7px 22px; font-size: 14px; }
 .pill:not(.primary):hover { background: var(--near); }
 #windows-help { margin-top: 12px; font-size: 13px; }
@@ -68,7 +68,6 @@ details h2 { margin: 18px 0 8px; font-size: 19px; }
 details p, details ul { color: var(--muted); margin-top: 8px; }
 li { margin: 10px 0; }
 ol, ul { padding-left: 1.3em; }
-.checksum { padding-top: 15px; border-top: 1px solid var(--line); }
 code { background: var(--near); padding: 6px; font-size: 13px; overflow-wrap: anywhere; }
 .clipboard-field { position: fixed; inset: 0 auto auto 0; opacity: 0; pointer-events: none; }
 @media (max-width: 620px) {
