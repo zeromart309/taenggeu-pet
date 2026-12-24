@@ -114,9 +114,12 @@
               <div id="passport-guest" class="pass-box">
                 <form id="passport-form">
                   <label id="passport-new-field"><b data-cloud="name"></b><input id="passport-nickname" required maxlength="24" autocomplete="off" data-field="nicknameHint" /></label>
+                  <label id="passport-email-field"><b data-cloud="email"></b><input id="passport-email" type="email" maxlength="120" autocomplete="off" required /></label>
+                  <label id="passport-otp-field"><b data-cloud="otp"></b><input id="passport-otp" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required /></label>
                   <label id="passport-existing-field" hidden><b><svg aria-hidden="true" class="pass-icon" viewBox="0 0 24 24" width="17" height="17"><path d="M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></svg><span data-cloud="code"></span></b><input id="passport-redeem-code" type="password" autocomplete="off" spellcheck="false" placeholder="TAENG-XXXX-XXXX-XXXX" /></label>
                   <div class="pass-actions" id="passport-code-tools" hidden><button type="button" id="passport-paste" data-cloud="paste"></button><button type="button" id="passport-show"></button></div>
                   <label class="pass-consent"><input type="checkbox" id="passport-consent" autocomplete="off" /><span data-cloud="consent"></span></label>
+                  <button type="button" id="passport-send" data-cloud="sendOtp" disabled></button>
                   <button class="pass-primary" id="passport-create" type="submit" data-cloud="create" disabled></button>
                   <button class="pass-primary" id="passport-login" type="submit" data-cloud="login" hidden disabled></button>
                 </form>

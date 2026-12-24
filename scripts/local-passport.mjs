@@ -52,7 +52,18 @@ for (const file of fs.readdirSync('site/migrations').sort()) {
   sqlite.exec(fs.readFileSync(path.join('site/migrations', file), 'utf8'));
   sqlite.prepare('INSERT INTO versions VALUES(?)').run(file);
 }
+// Process-local fake mailbox. Never use live credentials or a network transport here.
+let lastCode = '';
+globalThis.fetch = async (url, options) => {
+  if (url !== 'https://api.resend.com/emails') throw Error('Unexpected network request');
+  const { html } = JSON.parse(options.body);
+  const match = html.match(/<strong>([0-9]{6})<\/strong>/);
+  if (match) lastCode = match[1];
+  return Response.json({ id: 'mock' });
+};
 const env = {
+  RESEND_API_KEY: 'local-mock',
+  RESEND_FROM: 'passport@mail.example.invalid',
   DB: createD1Adapter(sqlite),
   SYNC_ALLOWED_ORIGINS: 'http://127.0.0.1:18842',
   SYNC_LOOKUP_SECRET: process.env.LOCAL_LOOKUP || randomBytes(32).toString('hex'),
@@ -60,6 +71,7 @@ const env = {
 };
 const routes = new Map();
 for (const name of [
+  'passport/send-code',
   'passport/create',
   'passport/redeem',
   'passport/profile',
@@ -76,6 +88,10 @@ for (const name of [
 http
   .createServer(async (req, res) => {
     try {
+      if (req.url === '/mock-inbox' && req.headers.host === '127.0.0.1:18841') {
+        res.writeHead(200, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' }).end(lastCode);
+        return;
+      }
       const handler = routes.get(req.url)?.['onRequest' + req.method[0] + req.method.slice(1).toLowerCase()];
       if (!handler) {
         res.writeHead(404).end();

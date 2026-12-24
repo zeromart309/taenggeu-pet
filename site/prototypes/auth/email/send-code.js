@@ -10,7 +10,6 @@ import {
   readJson,
   requireDb,
   sanitizeEmail,
-  sendEmailCode,
   passportLookupHex,
 } from '../../../functions/api/_lib/cloud.js';
 
@@ -32,6 +31,9 @@ export async function onRequestOptions({ request, env }) {
 export async function onRequestPost({ request, env }) {
   configureCors(request, env);
   try {
+    const local = ['localhost', '127.0.0.1'].includes(new URL(request.url).hostname);
+    if (!local || env.ALLOW_DEV_EMAIL_ECHO !== 'true' || env.RESEND_API_KEY)
+      return json({ error: 'Prototype unavailable' }, 503, request);
     const db = requireDb(env);
     const body = await readJson(request, 8 * 1024);
     const address = sanitizeEmail(body.email);
@@ -84,16 +86,11 @@ export async function onRequestPost({ request, env }) {
       .bind(id, email, userId, purpose, codeHash, now + CODE_TTL_MS, now)
       .run();
 
-    const local = ['localhost', '127.0.0.1'].includes(new URL(request.url).hostname);
-    const delivery = await sendEmailCode({
-      RESEND_API_KEY: env.RESEND_API_KEY, RESEND_FROM: env.RESEND_FROM,
-      ALLOW_DEV_EMAIL_ECHO: local ? env.ALLOW_DEV_EMAIL_ECHO : undefined,
-    }, address, code, purpose);
     return json(
       {
         ok: true,
         expiresInSeconds: Math.floor(CODE_TTL_MS / 1000),
-        ...(delivery.devCode ? { devCode: delivery.devCode } : {}),
+        devCode: code,
       },
       200,
       request,

@@ -244,7 +244,13 @@ async function authedApiJson<T>(
   }
 }
 
-export async function createPassport(nickname: string): Promise<{
+export async function requestRegistrationCode(email: string) {
+  const current = await getSyncState();
+  await apiJson(current.apiBase, '/api/passport/send-code', { method: 'POST', body: { email } });
+}
+
+export async function createPassport(nickname: string, email: string, code: string): Promise<{
+  cardSent: boolean;
   session: PassportSession;
   passportCode: string;
 }> {
@@ -253,6 +259,7 @@ export async function createPassport(nickname: string): Promise<{
     userId: string;
     nickname: string;
     passportCode: string;
+    cardSent: boolean;
     accessToken: string;
     refreshToken: string;
   }>(current.apiBase, '/api/passport/create', {
@@ -260,6 +267,8 @@ export async function createPassport(nickname: string): Promise<{
     body: {
       deviceId: current.deviceId,
       nickname: nickname.trim(),
+      email,
+      code,
       platform: detectPlatform(),
     },
   });
@@ -271,7 +280,7 @@ export async function createPassport(nickname: string): Promise<{
     lastSyncAt: 0,
     profileUpdatedAt: 0,
   };
-  return { session, passportCode: data.passportCode };
+  return { session, passportCode: data.passportCode, cardSent: data.cardSent };
 }
 
 export async function redeemPassport(passportCode: string): Promise<SyncStateFile> {

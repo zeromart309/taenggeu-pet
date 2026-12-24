@@ -5,6 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 
 import { onRequestPost as telemetryPost } from '../site/functions/api/telemetry.js';
 import { onRequestPatch as updateIdentity, onRequestGet as getIdentity } from '../site/functions/api/passport/profile.js';
+import { onRequestPost as sendCode } from '../site/functions/api/passport/send-code.js';
 import { onRequestPost as passportCreate } from '../site/functions/api/passport/create.js';
 import { onRequestPost as passportRedeem } from '../site/functions/api/passport/redeem.js';
 import { onRequestPost as passportRefresh } from '../site/functions/api/passport/refresh.js';
@@ -106,16 +107,53 @@ const env = {
 }
 
 // 2. Passport Create + Redeem on Device 2 + Refresh (M2)
-const createRes = await passportCreate({
-  request: req('/api/passport/create', 'POST', {
-    deviceId: 'dev_mac_0001',
-    nickname: 'TaeyeonFan',
-    platform: 'macos',
-  }),
-  env,
+const registration = {
+  ...env, ALLOW_DEV_EMAIL_ECHO: 'false',
+  RESEND_API_KEY: 'mock', RESEND_FROM: 'passport@mail.example.invalid',
+};
+const email = 'test@example.invalid';
+const mail = [];
+let mailFailure = false;
+const originalFetch = globalThis.fetch;
+globalThis.fetch = async (url, options) => {
+  assert.equal(url, 'https://api.resend.com/emails');
+  if (mailFailure) return new Response(null, { status: 403 });
+  mail.push(JSON.parse(options.body));
+  return Response.json({ id: 'mock' });
+};
+const send = (config = registration) => sendCode({
+  request: req('/api/passport/send-code', 'POST', { email }), env: config,
 });
-assert.equal(createRes.status, 201);
-const dev1 = await createRes.json();
+const register = code => passportCreate({
+  request: req('/api/passport/create', 'POST', {
+    deviceId: 'dev_mac_0001', nickname: 'TaeyeonFan', platform: 'macos', email, code,
+  }), env: registration,
+});
+assert.equal((await send(env)).status, 503);
+assert.equal((await send({ ...registration, RESEND_FROM: 'onboarding@resend.dev' })).status, 503);
+assert.equal((await register()).status, 422);
+mailFailure = true;
+assert.equal((await send()).status, 502);
+assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM email_codes').get().n, 0);
+mailFailure = false;
+assert.deepEqual(await (await send()).json(), { ok: true, expiresInSeconds: 600 });
+await send();
+assert.equal(mail.length, 1);
+const otp = mail[0].html.match(/<strong>([0-9]{6})<\/strong>/)[1];
+assert.equal((await register(otp === '000000' ? '111111' : '000000')).status, 422);
+assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM users').get().n, 0);
+const results = await Promise.all([register(otp), register(otp)]);
+assert.deepEqual(results.map(r => r.status).sort(), [201, 422]);
+const dev1 = await results.find(r => r.status === 201).json();
+assert.equal(dev1.cardSent, true);
+assert.equal(mail.length, 2);
+assert.ok(mail[1].html.includes('TaeyeonFan'));
+assert.ok(!JSON.stringify(mail).includes(dev1.passportCode));
+assert.ok(!JSON.stringify(dev1).includes(email));
+assert.ok(sqlite.prepare('SELECT email_verified_at FROM users').get().email_verified_at);
+assert.ok(!sqlite.prepare('SELECT email FROM users').get().email.includes('@'));
+globalThis.fetch = originalFetch;
+sqlite.exec('DELETE FROM request_limits');
 assert.match(dev1.passportCode, /^TAENG-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/);
 
 const redeemRes = await passportRedeem({
@@ -421,4 +459,29 @@ assert.equal((await action('delete',{confirmation:'DELETE'})).status,200);
 for(const table of ['users','devices','daily_usage','collection','achievements','event_redemptions','email_codes'])
   assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM '+table).get().n,0,table);
 Date.now = clock;
+// Separate, in-memory registration failure cases after deletion.
+sqlite.exec('DELETE FROM request_limits');
+globalThis.fetch = async () => new Response(null, { status: 403 });
+const seed = async (expires) => {
+  const { passportLookupHex } = await import('../site/functions/api/_lib/cloud.js');
+  const key = await passportLookupHex('email:' + email, registration);
+  const digest = await passportLookupHex('join:' + key + ':123456', registration);
+  sqlite.prepare(`INSERT OR REPLACE INTO email_codes (id,email,purpose,code_hash,expires_at,created_at)
+    VALUES ('seed',?,'join',?,?,?)`).run(key, digest, expires, Date.now());
+};
+await seed(Date.now() - 100);
+assert.equal((await register('123456')).status, 422);
+sqlite.exec('DELETE FROM request_limits');
+await seed(Date.now() + 600000);
+for (let i = 0; i < 5; i++) assert.equal((await register('000000')).status, 422);
+assert.equal((await register('123456')).status, 429);
+sqlite.exec('DELETE FROM request_limits');
+assert.equal((await register('123456')).status, 422);
+await seed(Date.now() + 600000);
+const partial = await register('123456');
+assert.equal(partial.status, 201);
+const issued = await partial.json();
+assert.equal(issued.cardSent, false);
+assert.ok(issued.passportCode);
+globalThis.fetch = originalFetch;
 console.log('ALL CLOUD SYNC API TESTS PASSED');

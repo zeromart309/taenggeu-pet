@@ -1,6 +1,6 @@
 # Cloudflare Pages 与 D1 云同步运维手册
 
-本分支只做本地验证。下列远端步骤供获授权人员使用。M2/M3 只依赖 Pages Functions、D1 和系统钥匙串。R2 未开通时仍可同步。邮件、活动和公开页位于 `site/prototypes`，禁止把该目录复制到 Functions 或静态输出。
+本分支只做本地验证。下列远端步骤供获授权人员使用。M2/M3 只依赖 Pages Functions、D1 和系统钥匙串。R2 未开通时仍可同步。邮箱换绑与找回、活动和公开页位于 `site/prototypes`，禁止把该目录复制到 Functions 或静态输出。
 
 ## 环境隔离模板
 
@@ -48,9 +48,17 @@ wrangler d1 execute DB --env preview --remote --command 'PRAGMA foreign_key_chec
 
 生产另行审批，重新备份并明确使用 production 和 taenggeu-sync-prod。不得复用预览恢复点或测试数据。
 
+## 通行证注册发信（本地实现，尚未上线）
+
+- 桌面端经用户同意调用 `POST /api/passport/send-code`。验证码 10 分钟有效，60 秒冷却，五次错误失效。每 15 分钟按 IP、邮箱和全站分别限制 5、3、15 次请求或发信。结合实际套餐验收每日额度、告警和滥用防护，再决定放量。
+- `POST /api/passport/create` 必须提交邮箱、验证码、昵称和设备标识。D1 使用现有 users、email_codes、devices 与 request_limits 表，邮箱和验证码只存带密钥的摘要。无需新增迁移，禁止重跑清空邮箱的 0002。成功后私密口令仅返回客户端，纪念卡经 Resend 发送，含昵称、纪念编号和日期。纪念邮件失败仍须保存口令。
+- 先确认项目拥有的独立发信子域及 DNS 托管，在 [Resend Domains](https://resend.com/docs/dashboard/domains/introduction) 仅启用发送。逐条比对供应商给出的主机名、记录类型、优先级和值，遇到冲突先停下。保留根域 MX、SPF 和收信配置。等待域名验证通过。
+- 仅在授权的 Pages 服务端环境通过 Secrets 设置 `RESEND_FROM`（纯邮箱地址）和 `RESEND_API_KEY`（限定已验证域的发送权限）。生产、预览分别隔离，未授权环境留空，禁止测试发件地址、验证码回显、Vite 注入和复用 PassportDEV 配置。核实注册接口日志脱敏及 Resend 数据处理。只向本人控制的地址试投。
+- 旧版仅昵称注册在新服务上会失败。验收后需协调 Functions 与桌面版本的发布时间及回退方案。不要提前发布 main 的 Pages Functions。旧口令登录路径保持不变。
+
 ## 本地交互回归
 
-在项目根目录使用 Node 24 运行 `node scripts/local-passport.mjs`，另开终端执行 `VITE_PASSPORT_LOCAL=1 npm run dev -- --port 18842 --strictPort`，使用独立浏览器配置访问 `http://127.0.0.1:18842/settings.html#passport`。验证请求目标是本机 18841 后再建测试卡。该工具默认使用内存 SQLite 和随机临时密钥，重启即丢失测试会话。仅用于本机浏览器回归，勿使用真实数据。正式构建不启用这个开发开关。
+在项目根目录使用 Node 24 运行 `node scripts/local-passport.mjs`，另开终端执行 `VITE_PASSPORT_LOCAL=1 npm run dev -- --port 18842 --strictPort`，使用独立浏览器配置访问 `http://127.0.0.1:18842/settings.html#passport`。验证请求目标是本机 18841 后再建测试卡。使用 example.invalid 模拟地址，点击发送后在本机另开 http://127.0.0.1:18841/mock-inbox 查看最新模拟码。该进程拦截全部出站 fetch，不调用邮件服务。该工具默认使用内存 SQLite 和随机临时密钥，重启即丢失测试会话。仅用于本机浏览器回归，勿使用真实数据。正式构建不启用这个开发开关。
 
 ## 预览联调与放量
 

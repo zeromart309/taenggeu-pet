@@ -9,6 +9,7 @@ import { isTauriRuntime } from '../platform/bridge';
 import {
   clearSyncSession,
   createPassport,
+  requestRegistrationCode,
   getSyncState,
   identity,
   managePassport,
@@ -212,6 +213,9 @@ export function bindPassportSettings(
 
   function selectMode(login: boolean) {
     existing = login;
+    el('email-field').hidden = el('otp-field').hidden = el('send').hidden = login;
+    input('email').value = input('otp').value = '';
+    input('email').required = input('otp').required = !login;
     el('new-field').hidden = el('create').hidden = login;
     el('existing-field').hidden = el('login').hidden = !login;
     input('nickname').required = !login;
@@ -222,7 +226,16 @@ export function bindPassportSettings(
     message = undefined;
     render();
   }
-  input('nickname').oninput = render;
+  input('nickname').oninput = input('otp').oninput = render;
+  input('email').oninput = () => {
+    input('otp').value = '';
+    message = undefined;
+    render();
+  };
+  el('send').onclick = () => run(async () => {
+    await requestRegistrationCode(input('email').value.trim());
+    message = 'otpSent';
+  });
   el('existing').onclick = () => {
     selectMode(true);
     setExpanded('account', true);
@@ -339,7 +352,9 @@ export function bindPassportSettings(
     address.readOnly = true;
     input('create').disabled = input('login').disabled =
       busy || !consent.checked || address.value !== savedBase || !state;
-    input('create').disabled ||= !input('nickname').value.trim();
+    input('send').disabled = existing || input('create').disabled || !input('email').validity.valid;
+    input('create').disabled ||= input('send').disabled || !input('nickname').value.trim() ||
+      !input('otp').validity.valid;
     input('login').disabled ||= !input('redeem-code').value.trim();
     for (const action of ['rotate', 'logoutAll', 'devices', 'export'])
       input(action).disabled ||= !verify.value.trim();
@@ -360,7 +375,7 @@ export function bindPassportSettings(
     } catch (error) {
       const status = (error as { status?: number })?.status;
       message =
-        error === 'Cancelled'
+        status === 422 ? 'otpFailed' : error === 'Cancelled'
           ? 'cancelled'
           : fresh && !state?.passport
             ? 'locked'
@@ -421,6 +436,7 @@ export function bindPassportSettings(
     }
   };
   function clearPrivateInputs() {
+    input('email').value = input('otp').value = '';
     input('redeem-code').value = input('nickname').value = input('edit-name').value = '';
     input('redeem-code').type = 'password';
     clearManagement();
@@ -451,9 +467,13 @@ export function bindPassportSettings(
         input('redeem-code').value = '';
         return;
       }
-      const result = await createPassport(input('nickname').value);
+      const result = await createPassport(
+        input('nickname').value, input('email').value.trim(), input('otp').value,
+      );
+      input('email').value = input('otp').value = '';
       input('nickname').value = '';
       await persistIssued(result.passportCode, result.session);
+      if (!result.cardSent && !unsavedSession) message = 'cardFailed';
     });
   };
   el('sync-now').onclick = () => {

@@ -296,41 +296,6 @@ export function maskEmail(email) {
   return '已绑定';
 }
 
-export async function sendEmailCode(env, email, code, purpose) {
-  const apiKey = env?.RESEND_API_KEY;
-  const from = env?.RESEND_FROM || 'TaenggeuPet <noreply@taenggeu.pet>';
-  if (!apiKey) {
-    if (env?.ALLOW_DEV_EMAIL_ECHO === 'true') {
-      return { delivered: false, devCode: code };
-    }
-    throw Object.assign(new Error('Email service is not configured'), { status: 503 });
-  }
-  const subject =
-    purpose === 'bind'
-      ? `TaenggeuPet 邮箱绑定验证码：${code}`
-      : `TaenggeuPet 通行证登录验证码：${code}`;
-  const html = `
-    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; max-width: 460px; margin: 0 auto; padding: 24px; background: #fff9ec; border-radius: 16px; color: #5b3a2e;">
-      <h2 style="margin: 0 0 12px;">TaenggeuPet 泰蛋通行证</h2>
-      <p style="margin: 0 0 16px;">你的 6 位数字验证码如下（10 分钟内有效）：</p>
-      <div style="font-size: 32px; font-weight: 700; letter-spacing: 6px; padding: 14px 20px; background: #ffffff; border: 1px solid #f0dfc4; border-radius: 12px; text-align: center;">${code}</div>
-      <p style="margin: 16px 0 0; font-size: 13px; color: #8c6d5f;">如果这不是你的操作，请忽略此邮件。</p>
-    </div>
-  `;
-  const response = await fetch('https://api.resend.com/emails', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ from, to: [email], subject, html }),
-  });
-  if (!response.ok) {
-    throw Object.assign(new Error('Failed to send verification email'), { status: 502 });
-  }
-  return { delivered: true };
-}
-
 export function handleError(error, request) {
   const status = typeof error?.status === 'number' ? error.status : 500;
   const message = status >= 500 ? 'Internal server error' : error.message;
