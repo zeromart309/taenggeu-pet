@@ -13,9 +13,9 @@
 
 纪念卡使用 [Brevo 事务邮件附件](https://developers.brevo.com/reference/send-transac-email) 的 `attachment[{name,content}]` 和独立 HTML/纯文本。头像以创建时的官方头像为准（默认经典泰蛋），中文字体来自 [Noto Sans CJK SC Medium](https://github.com/notofonts/noto-cjk/blob/main/Sans/OTF/SimplifiedChinese/NotoSansCJKsc-Medium.otf)，授权见 `site/public/passport-art/OFL.txt`。从仓库根目录执行 `python3 scripts/passport/font.py /path/to/NotoSansCJKsc-Medium.otf`（Pillow）和 `node scripts/passport/portraits.mjs`（ImageMagick）重新生成字形和头像。超出字库分片的字符如部分表情用问号代替，正文保留原昵称。素材读取失败时仅发文字。
 
-## 旧实验版真实邮件模式（15125）
+## 真实邮件模式（15125）
 
-下述显式 `--real` 模式保留旧版实验流程和数据，实际发送邮件，不用于新注册流程验收。
+显式 `--real` 使用同一正式 UI 和 Pages 路由，创建即向填写的邮箱发信，无注册验证码和模拟收件箱。独立 PNG 渲染失败时不发送纯文字替代邮件。
 
 在仓库根目录用本机交互终端选择一个服务。配置命令只写本机文件，不发信。真实模式必须明确指定唯一渠道，切换渠道需重启。发送失败不会改用另一家。
 
@@ -26,7 +26,7 @@ node scripts/passport/configure.mjs --brevo
 node scripts/passport/run.mjs --real --brevo
 ```
 
-在隐藏提示中填写 Brevo API 密钥，勿填 SMTP 密码。发件人固定为「泰蛋通行证 <passport@mail.zeromart.cc.cd>」。配置保存在 `~/.config/taenggeu-pet/passport-brevo.json`，权限 0600。验证码和通知使用纯文本，纪念卡使用 HTML，无内嵌头像。参见 [Brevo 事务邮件接口](https://developers.brevo.com/reference/send-transac-email)。
+在隐藏提示中填写 Brevo API 密钥，勿填 SMTP 密码。发件人固定为「泰蛋通行证 <passport@mail.zeromart.cc.cd>」。配置保存在 `~/.config/taenggeu-pet/passport-brevo.json`，权限 0600。纪念卡以独立 PNG 附件发送。参见 [Brevo 事务邮件接口](https://developers.brevo.com/reference/send-transac-email)。
 
 ### Resend
 
@@ -46,9 +46,9 @@ node scripts/passport/run.mjs --real --resend
 
 ### 共同注意事项
 
-同一渠道的 15125 已运行时在另一终端只执行对应的配置命令，服务每次请求重新读取。切回注册页或等待约 30 秒可刷新提示。配置检查只确认文件、权限及格式，未验证 Resend 权限、域名状态或实际送达。未配置时无法发送，也不能获取模拟验证码。
+启动时只读校验所选渠道的文件权限和格式。配置变化需重启。测试发件人仅限自己的 Resend 注册邮箱，限制由服务端执行，启动不会验证密钥或投递。
 
-真实模式独立标识为 `dev.taenggeu.passport124.mail`，只监听 `127.0.0.1:15125`。在[我的注册页](http://127.0.0.1:15125/settings.html)自行输入邮箱并主动发送。验证码有效期 10 分钟，错误 5 次即作废，重启会失效。每个邮箱至少间隔 60 秒，每小时最多 5 次，服务每小时最多 30 次。验证码和口令均不写入明文日志。注册后发送纪念卡，邮件的恢复入口需在运行真实模式的电脑上打开。已注册但纪念邮件发送失败时请先保存口令。此服务仅供受信本机开发，账户资料保存在本机开发目录。
+真实模式独立标识为 `dev.taenggeu.passport124.mail`，只监听 `127.0.0.1:15125`。在[注册页](http://127.0.0.1:15125/settings.html#passport)输入昵称、邮箱，点击创建后保存私密口令，查收邮件附件 `taenggeu-passport-card.png`。注册成功但邮件失败仍会保留账号。数据仅写入该独立目录的 `pages.sqlite`，不迁移或覆盖旧 `real.json`。会话只在页面内存中，勿在此使用正式账号的口令。
 
 无外发回归使用 `node --test scripts/passport/*.test.mjs`，真实模式测试替换了 HTTP 传输。下方为独立模拟模式说明。
 

@@ -5,30 +5,27 @@ import { join } from 'node:path';
 import fs from 'node:fs';
 import { createLab } from './service.mjs';
 import { integrate } from './plugin.mjs';
-import { configuration, mailTransport, selectProvider } from './mail.mjs';
+import { configuration, testSender, selectProvider } from './mail.mjs';
 const real = process.argv.includes('--real');
-const simulation = !real && !process.argv.includes('--legacy');
+const legacy = process.argv.includes('--legacy');
+if (real && (legacy || process.argv.includes('--qa'))) throw Error('Real mail requires a dedicated instance');
+const simulation = !real && !legacy;
 const qa = simulation && process.argv.includes('--qa');
 const provider = real ? selectProvider(process.argv.slice(2)) : null;
-const transport = real ? mailTransport(() => configuration(provider)) : null;
-const cookie = real ? 'passport124mail' : 'passport124';
+const auth = real ? configuration(provider) : null;
+if (real && !auth) throw Error('Run node scripts/passport/configure.mjs --' + provider);
+const bindings = real ? (await import('./real-pages.mjs')).realMailBindings(auth) : null;
+const cookie = 'passport124';
 const host = '127.0.0.1',
   port = real ? 15125 : qa ? 15126 : 15124;
 const origin = 'http://' + host + ':' + port;
 const identifier = 'dev.taenggeu.passport124' + (real ? '.mail' : qa ? '.qa' : '');
 const folder = join(homedir(), '.local', 'share', identifier);
 fs.mkdirSync(folder, { recursive: true, mode: 0o700 });
-const api =
-  simulation &&
-  (await (await import('./pages.mjs')).pages(origin, qa ? ':memory:' : join(folder, 'pages.sqlite')));
-const run =
-  !simulation && createLab(join(folder, real ? 'real.json' : 'playground.json'), Date.now, transport);
-if (real)
-  console.log(
-    transport.status().configured
-      ? provider + ' configured, delivery untested'
-      : provider + ' not configured. Run node scripts/passport/configure.mjs --' + provider,
-  );
+const api = !legacy && (await import('./pages.mjs')).pages;
+const handleApi = api && (await api(origin, qa ? ':memory:' : join(folder, 'pages.sqlite'), bindings));
+const run = legacy && createLab(join(folder, 'playground.json'));
+if (real) console.log(provider + ' real mail configured, delivery untested');
 const server = await createServer({
   cacheDir: join(folder, 'vite'),
   server: { host, port, strictPort: true, cors: false, hmr: false, watch: null },
@@ -37,6 +34,16 @@ const server = await createServer({
       name: 'local-passport',
       enforce: 'pre',
       transformIndexHtml(html) {
+        if (real && html.includes('id="passport-dialog"')) {
+          const notice =
+            auth.from === testSender
+              ? 'Resend 真实发送 · 仅限 Resend 账号注册邮箱'
+              : (provider === 'brevo' ? 'Brevo' : 'Resend') + ' · 真实发送';
+          return html.replace(
+            '<!-- passport-lab-inbox -->',
+            `<small id="real-mail">${notice}</small><script type="module">if (!location.hash) location.hash = 'passport';</script>`,
+          );
+        }
         if (simulation && html.includes('id="passport-dialog"')) {
           return html.replace(
             '<!-- passport-lab-inbox -->',
@@ -46,7 +53,7 @@ const server = await createServer({
           </details><script type="module" src="/scripts/passport/inbox.js"></script>`,
           );
         }
-        if (!real && !simulation) return html;
+        if (legacy) return html;
         return html.replace(
           '</body>',
           `<script type="module">
@@ -57,7 +64,7 @@ const server = await createServer({
         );
       },
       transform(src, id) {
-        if (simulation) {
+        if (!legacy) {
           if (!id.endsWith('/src/sync/client.ts')) return;
           // Keep the real client and UI. Use its memory session adapter so no
           // live keychain or configured sync host is reachable from this build.
@@ -84,7 +91,7 @@ const server = await createServer({
             res.statusCode = 403;
             return res.end();
           }
-          if (simulation) return req.url.startsWith('/api/') ? api(req, res) : next();
+          if (handleApi) return req.url.startsWith('/api/') ? handleApi(req, res) : next();
           if (!req.url.startsWith('/__passport/')) return next();
           res.setHeader('Cache-Control', 'no-store');
           res.setHeader('Content-Type', 'application/json');

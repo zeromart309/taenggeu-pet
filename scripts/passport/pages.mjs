@@ -1,5 +1,4 @@
-// Loopback only. Import the Pages handlers unchanged and replace their outbound
-// transport, D1 and static bindings. Never read live credentials in this mode.
+// Loopback only. The default transport never reads credentials or uses the network.
 import { DatabaseSync } from 'node:sqlite';
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
@@ -34,7 +33,7 @@ export function database(sqlite) {
   };
 }
 
-export async function pages(origin, file) {
+export async function pages(origin, file, realMail = null) {
   if (file !== ':memory:' && !fs.existsSync(file)) fs.closeSync(fs.openSync(file, 'wx', 0o600));
   const db = new DatabaseSync(file);
   db.exec('CREATE TABLE IF NOT EXISTS versions(name TEXT PRIMARY KEY)');
@@ -50,22 +49,24 @@ export async function pages(origin, file) {
     db.prepare('INSERT OR IGNORE INTO lab_keys VALUES(?,?)').run(id, randomBytes(32).toString('hex'));
     return db.prepare('SELECT value FROM lab_keys WHERE id=?').get(id).value;
   }
-  const inbox = [];
+  const inbox = realMail ? null : [];
   const env = {
     ASSETS: localAssets,
     DB: database(db),
     SYNC_ALLOWED_ORIGINS: origin,
     SYNC_LOOKUP_SECRET: key('lookup'),
     SYNC_JWT_SECRET: key('sign'),
-    MAIL_PROVIDER: 'brevo',
-    BREVO_API_KEY: 'mock',
-    MAIL_REQUEST: async (url, options) => {
-      if (url !== 'https://api.brevo.com/v3/smtp/email') throw Error('Unexpected mail transport');
-      const { to, subject, textContent, attachment } = JSON.parse(options.body);
-      inbox.unshift({ address: to[0].email, subject, text: textContent, png: attachment?.[0].content });
-      inbox.length = Math.min(12, inbox.length);
-      return Response.json({ messageId: 'mock' }, { status: 201 });
-    },
+    ...(realMail ?? {
+      MAIL_PROVIDER: 'brevo',
+      BREVO_API_KEY: 'mock',
+      MAIL_REQUEST: async (url, options) => {
+        if (url !== 'https://api.brevo.com/v3/smtp/email') throw Error('Unexpected mail transport');
+        const { to, subject, textContent, attachment } = JSON.parse(options.body);
+        inbox.unshift({ address: to[0].email, subject, text: textContent, png: attachment?.[0].content });
+        inbox.length = Math.min(12, inbox.length);
+        return Response.json({ messageId: 'mock' }, { status: 201 });
+      },
+    }),
   };
   const routes = new Map();
   for (const route of [
@@ -95,7 +96,7 @@ export async function pages(origin, file) {
         (req.method !== 'GET' && req.headers.origin !== origin)
       )
         return reject(403);
-      if (req.url === '/api/mock-inbox' && req.method === 'POST') {
+      if (inbox && req.url === '/api/mock-inbox' && req.method === 'POST') {
         res.setHeader('Content-Type', 'application/json');
         return res.end(JSON.stringify(inbox));
       }
