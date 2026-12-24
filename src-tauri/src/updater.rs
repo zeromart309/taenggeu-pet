@@ -23,8 +23,8 @@ pub(crate) use windows::{check_runtime, startup_ready};
 #[cfg(any(windows, test))]
 mod windows_verify;
 
-pub const DEFAULT_RELEASE_API: &str = "https://taenggeu-pet.pages.dev/releases/latest.json";
-pub const RELEASE_PAGE_URL: &str = "https://taenggeu-pet.pages.dev/download.html";
+pub const DEFAULT_RELEASE_API: &str = "https://taenggeu.zeromart.cc.cd/releases/latest.json";
+pub const RELEASE_PAGE_URL: &str = "https://taenggeu.zeromart.cc.cd/download";
 const PROGRESS_EVENT: &str = "taeng-update-progress";
 
 #[derive(Clone, Debug, Deserialize, Serialize)]

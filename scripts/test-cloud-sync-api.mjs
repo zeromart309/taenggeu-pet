@@ -359,7 +359,7 @@ for (const extra of [{ deviceId: 'dev_test' }, { syncEnabled: 1 }, { locale: 'un
 }
 assert.equal((await post(telemetryPost, { data: '测'.repeat(400) })).status, 413);
 env.SYNC_ALLOWED_ORIGINS = 'https://preview.example.org';
-for (const origin of ['https://malicious.example.org', 'tauri://localhost', env.SYNC_ALLOWED_ORIGINS]) {
+for (const origin of ['https://malicious.example.org', 'tauri://localhost', 'https://taenggeu.zeromart.cc.cd', 'https://taenggeu-pet.pages.dev', env.SYNC_ALLOWED_ORIGINS]) {
   const res = await post(telemetryPost, tele, null, null, origin);
   assert.equal(res.headers.get('Access-Control-Allow-Origin'), origin.includes('malicious') ? null : origin);
 }

@@ -18,7 +18,8 @@ import tomllib
 
 SOURCE = "zeromart309/taenggeu-pet"
 PUBLIC = "zeromart309/taenggeu-pet-releases"
-SITE = "https://taenggeu-pet.pages.dev"
+SITE = "https://taenggeu.zeromart.cc.cd"
+SYNC_ALLOWED_ORIGINS = f"{SITE},https://taenggeu-pet.pages.dev"
 ROOT = Path(__file__).resolve().parent.parent
 TAG = re.compile(r"v(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)")
 HYBRID_REQUIRED_WINDOWS_JOBS = (
@@ -205,7 +206,7 @@ def verify_pages_config(project):
         if settings.get("d1_databases") != databases or (
                 env == "preview" and config.get("d1_databases") != databases):
             raise ValueError(f"Unexpected Pages D1 binding for {env}.")
-        if settings.get("vars") != {"SYNC_ALLOWED_ORIGINS": SITE, "ALLOW_DEV_EMAIL_ECHO": "false"}:
+        if settings.get("vars") != {"SYNC_ALLOWED_ORIGINS": SYNC_ALLOWED_ORIGINS, "ALLOW_DEV_EMAIL_ECHO": "false"}:
             raise ValueError(f"Unexpected Pages variables for {env}. Keep secrets in Pages.")
 
 

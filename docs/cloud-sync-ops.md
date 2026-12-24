@@ -17,6 +17,8 @@
 
 两个环境的 JWT 与查找密钥各至少 32 随机字节。只在 Pages 对应环境设置。不要把密钥放入 TOML、构建输出、工单或终端日志。换 JWT 会令旧 access 失效，须验证 refresh。查找密钥决定口令索引，不可直接替换。上线前完成双读、新写、新索引回填和未迁移账号重签演练。密钥泄漏时停写、吊销会话、通知受影响用户并重签。
 
+官网正式域名为 `https://taenggeu.zeromart.cc.cd`。旧域名 `https://taenggeu-pet.pages.dev` 作为旧客户端更新与同步兼容入口保留，新旧域名同时指向同一生产部署。`[env.preview.vars]` 与 `[env.production.vars]` 的 `SYNC_ALLOWED_ORIGINS` 均设为 `https://taenggeu.zeromart.cc.cd,https://taenggeu-pet.pages.dev`；Functions 代码内默认 CORS 白名单同时包含两者以及 Tauri 本地源。
+
 ## 发布归档与防覆盖
 
 1. 只接受包含 c6da003 同等配置及发布校验的 CI 源码归档。发布脚本从解包归档读取配置，当前工作树无法修复旧归档。旧 v0.7.1 归档不得直接重发。禁止额外 wrangler.json、wrangler.jsonc 或 .wrangler/deploy/config.json 覆盖。

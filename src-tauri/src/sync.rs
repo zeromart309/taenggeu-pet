@@ -25,7 +25,7 @@ use std::{
 };
 use tauri::{AppHandle, Emitter, Manager, State, Url, WebviewWindow};
 
-pub const DEFAULT_SYNC_API_BASE: &str = "https://taenggeu-pet.pages.dev";
+pub const DEFAULT_SYNC_API_BASE: &str = "https://taenggeu.zeromart.cc.cd";
 
 #[derive(Clone, Default, Deserialize, Serialize)]
 #[serde(default, rename_all = "camelCase")]

@@ -362,7 +362,7 @@ jobs:
           VERSION: ${{ needs.verify.outputs.version }}
           TAENGGEU_UPDATER_PUBLIC_KEY: ${{ vars.TAENGGEU_UPDATER_PUBLIC_KEY }}
         run: |
-          pages="https://taenggeu-pet.pages.dev"
+          pages="https://taenggeu.zeromart.cc.cd"
           github_release="https://github.com/zeromart309/taenggeu-pet-releases/releases/download/v$VERSION/"
           signature="release-assets/taenggeupet-macos-universal/TaenggeuPet-$VERSION-macos-universal.app.tar.gz.sig"
           node scripts/generate-release-manifest.mjs --version "$VERSION" --dir release-assets \

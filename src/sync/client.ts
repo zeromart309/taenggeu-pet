@@ -34,7 +34,7 @@ const PREVIEW_STORAGE_KEY = 'taenggeu.sync.preview.v1';
 const DEFAULT_API_BASE =
   import.meta.env.DEV && import.meta.env.VITE_PASSPORT_LOCAL === '1'
     ? 'http://127.0.0.1:18841'
-    : 'https://taenggeu-pet.pages.dev';
+    : 'https://taenggeu.zeromart.cc.cd';
 
 function previewDefaultState(): SyncStateFile {
   if (preview) return preview;

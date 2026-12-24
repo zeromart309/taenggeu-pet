@@ -722,7 +722,7 @@ fn open_release_page() -> Result<(), String> {
 
 #[tauri::command]
 fn open_official_website() -> Result<(), String> {
-    open_project_page("https://taenggeu-pet.pages.dev/")
+    open_project_page("https://taenggeu.zeromart.cc.cd/")
 }
 
 fn open_project_page(url: &str) -> Result<(), String> {

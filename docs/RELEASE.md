@@ -2,7 +2,8 @@
 
 TaenggeuPet 从 `v0.1.0` 开始独立编号和分发。旧 `taenggeu`、`taenggeu-web`、`taenggeu-releases` 的版本、站点和安装包属于各自仓库。首发在 Cloudflare Pages 同时发布 macOS Universal 和 Windows x64。后续使用 GitHub 私有源码仓构建，公开发行仓分发安装包，CNB 作为国内下载镜像。
 
-- 官网固定为 `https://taenggeu-pet.pages.dev/`，公开下载页为同域的 `/download`。已发出的 `/download.html` 由 Pages 重定向到 `/download`。
+- 官网正式域名为 `https://taenggeu.zeromart.cc.cd/`，公开下载页为同域的 `/download`。已发出的 `/download.html` 由 Pages 重定向到 `/download`。
+- 旧域名 `https://taenggeu-pet.pages.dev/` 作为旧客户端更新/同步兼容入口保留，新旧域名同时指向同一生产部署。Pages 配置与 Functions CORS 的 `SYNC_ALLOWED_ORIGINS` 同时放行两个域名；已安装 v0.8.0 及更早客户端内硬编码的 `pages.dev` 更新与同步地址不可失效。
 - 桌面端与下载页共用 `/releases/latest.json`。带部署 ID 的 Pages 地址用于预览验收，应用与清单始终引用正式域名。
 - Pages 首发安装包通过 `/releases/v0.1.0/` 静态分发。正式发布后保留原文件和 SHA-256，修订安装包时递增版本号。
 
@@ -183,9 +184,9 @@ node scripts/verify-release-artifacts.mjs --windows-only --version $version --di
 version=$(node -p "require('./package.json').version")
 node scripts/generate-release-manifest.mjs \
   --version "$version" --dir release-assets --out release-assets/latest.json \
-  --base-url "https://taenggeu-pet.pages.dev/releases/v$version/" \
+  --base-url "https://taenggeu.zeromart.cc.cd/releases/v$version/" \
   --macos-signature-file "release-assets/TaenggeuPet-$version-macos-universal.app.tar.gz.sig" \
-  --release-url 'https://taenggeu-pet.pages.dev/download' \
+  --release-url 'https://taenggeu.zeromart.cc.cd/download' \
   --notes-zh-file "docs/releases/v$version.zh-CN.md" --notes-en-file "docs/releases/v$version.en.md"
 node scripts/verify-release-artifacts.mjs --version "$version" --dir release-assets --manifest release-assets/latest.json
 ```

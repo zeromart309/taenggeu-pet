@@ -10,7 +10,7 @@ export const REFRESH_TTL_MS = 180 * 24 * 60 * 60 * 1000; // 180 days
 const origins = new WeakMap();
 export function configureCors(request, env) {
   const origin = request.headers.get('Origin');
-  const allowed = ['https://taenggeu-pet.pages.dev', 'tauri://localhost',
+  const allowed = ['https://taenggeu.zeromart.cc.cd', 'https://taenggeu-pet.pages.dev', 'tauri://localhost',
     'http://tauri.localhost', 'https://tauri.localhost',
     ...(env?.SYNC_ALLOWED_ORIGINS || '').split(',').map(s => s.trim())];
   if (origin && origin !== 'null' && allowed.includes(origin)) origins.set(request, origin);

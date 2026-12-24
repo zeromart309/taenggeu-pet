@@ -10,7 +10,7 @@ const help = `Usage: node scripts/generate-release-manifest.mjs [options]
                              Without this flag, links are relative and web-only
   --mirror-base-url <url>    Optional HTTPS prefix (repeatable or comma-separated)
   --mirror-name <label>      Optional label shared by mirror links
-  --release-url <https-url>  Default: https://taenggeu-pet.pages.dev/download.html
+  --release-url <https-url>  Default: https://taenggeu.zeromart.cc.cd/download
   --notes <text>             Inline release notes
   --notes-file <path>        Read UTF-8 release notes instead
   --notes-zh-file <path>     Simplified Chinese release notes
@@ -99,7 +99,7 @@ async function generate(args) {
     throw new Error(`Invalid release version: ${version}`);
   }
   const releaseUrl = httpsUrl(
-    options.get("--release-url") ?? "https://taenggeu-pet.pages.dev/download.html",
+    options.get("--release-url") ?? "https://taenggeu.zeromart.cc.cd/download",
     "--release-url",
   );
   if (options.has("--notes") && options.has("--notes-file")) {

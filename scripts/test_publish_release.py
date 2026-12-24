@@ -54,6 +54,8 @@ class PagesConfigTests(unittest.TestCase):
                        source.replace("d82b0f15", "05588a39"),
                        source.replace("05588a39", "d82b0f15"),
                        source.replace('"false"', '"true"'),
+                       source.replace(f'SYNC_ALLOWED_ORIGINS = "{publish_release.SYNC_ALLOWED_ORIGINS}"',
+                                      'SYNC_ALLOWED_ORIGINS = "https://taenggeu-pet.pages.dev"'),
                        source.replace("[env.production.vars]", '[env.production.vars]\nSYNC_JWT_SECRET = ""')):
             self.config.write_text(unsafe)
             with mock.patch.object(publish_release, "capture") as capture, self.assertRaises(ValueError):
