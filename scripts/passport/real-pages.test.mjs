@@ -30,8 +30,8 @@ for (const auth of [
     const [file] = body.attachment ?? body.attachments;
     assert.equal(file.filename ?? file.name, 'taenggeu-passport-card.png');
     const png = Buffer.from(file.content, 'base64');
-    assert.equal(png.readUInt32BE(16), 760);
-    assert.equal(png.readUInt32BE(20), 280);
+    assert.equal(png.readUInt32BE(16), 1272);
+    assert.equal(png.readUInt32BE(20), 800);
     assert.ok(!JSON.stringify(body).includes('cid:'));
     env.ASSETS = null;
     await assert.rejects(send, /Mail unavailable/);

@@ -1,5 +1,5 @@
 import { codeScope, reissue } from '../_lib/reissue.js';
-import { normalizeEmail } from '../_lib/registration.js';
+import { normalizeEmail, sendCard } from '../_lib/registration.js';
 import { issueEmailCode } from '../_lib/otp.js';
 import {
   authenticateRequest,
@@ -35,7 +35,7 @@ export async function onRequestPost({ request, env }) {
     await limit(request, env, 'manage', 24, userId);
     const query = (sql, ...args) => env.DB.prepare(sql).bind(userId, ...args);
     const user = await query(
-      'SELECT id, nickname, email, passport_lookup, passport_salt, passport_hash FROM users WHERE id=?1',
+      'SELECT id, nickname, email, portrait, created_at, passport_lookup, passport_salt, passport_hash FROM users WHERE id=?1',
     ).first();
     const code = normalizePassportCode(passportCode);
     if (
@@ -45,7 +45,7 @@ export async function onRequestPost({ request, env }) {
     )
       return reply({ error: 'Invalid code' }, 403);
 
-    if (action === 'correctSend' || action === 'correctVerify') {
+    if (action === 'correctSend' || action === 'correctVerify' || action === 'correctVerifyCard') {
       const address = normalizeEmail(target);
       const email = await passportLookupHex('email:' + address, env);
       if (await env.DB.prepare('SELECT id FROM users WHERE email=?1').bind(email).first())
@@ -73,6 +73,9 @@ export async function onRequestPost({ request, env }) {
         deviceId,
       ).first();
       const result = device && (await reissue(env, user, email, otp, device, sid));
+      if (result && action === 'correctVerifyCard') {
+        result.cardSent = await sendCard(env, address, user.nickname, user.id, user.created_at, user.portrait).catch(() => false);
+      }
       return result ? reply(result) : reply({ error: 'Invalid or expired code' }, 422);
     }
 

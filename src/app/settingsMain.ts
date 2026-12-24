@@ -8,7 +8,6 @@ import { bindUsageSettings } from './usageSettings';
 import { bindBackupSettings, bindWindowsStorage } from './backupSettings';
 import { bindMyTaenggeu } from './myTaenggeu';
 import { bindPassportSettings } from './passportSettings';
-import { sendDailyTelemetryIfEnabled } from '../sync/client';
 import { renderReleaseNotesMarkdown } from './releaseNotesMarkdown';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
@@ -1050,7 +1049,6 @@ async function bootstrap(): Promise<void> {
   if (revision === settingsRevision) saved = settings;
   render();
   controls.removeAttribute('inert');
-  void appVersion.then((ver) => sendDailyTelemetryIfEnabled(saved, ver));
 
   function navigate() {
     let target = location.hash.slice(1);

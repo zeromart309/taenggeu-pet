@@ -1,7 +1,7 @@
 // Worker-safe keepsake renderer. Receives only public card fields.
 export const CARD_SUBJECT = '泰蛋通行证 · 领证纪念卡';
-const WIDTH = 760;
-const HEIGHT = 280;
+const WIDTH = 1272;
+const HEIGHT = 800;
 const DEFAULT_PORTRAIT = 'classic-fresh-taenggeu';
 const PORTRAITS = [
   'baked-egg-official',
@@ -197,14 +197,23 @@ export async function buildCardPng(env, { nickname, issued, serial, portrait }) 
       return [0, 4, 31].includes(page) || (page >= 6 && page <= 27) ? char : '?';
     })
     .join('');
+  const chars = [...display];
+  const name = chars.length > 14
+    ? [chars.slice(0,12).join(''), chars.slice(12).join('')]
+    : [display];
   const lines = [
-    [display, 186, 51, 34, '#402c22'],
-    [issued, 186, 100, 19, '#805332'],
-    ['泰蛋通行证 · 纪念卡', 44, 205, 24, '#805332'],
-    ['#' + serial, 507, 205, 24, '#805332'],
+    ['泰蛋通行证', 180, 74, 54, '#462e21'],
+    ['T A E N G G E U    /    P A S S P O R T', 786, 96, 22, '#94613b'],
+    ['昵称', 568, 230, 27, '#97613a'],
+    ...name.map((line,i) => [line,568,284+i*59,name.length === 1 ? 64 : 46,'#382821']),
+    ['公开编号',568,452,26,'#97613a'],
+    [serial,568,498,42,'#382821'],
+    ['签发日期',870,452,26,'#97613a'],
+    [issued,870,498,39,'#382821'],
+    ['纪 念 卡',568,627,24,'#97613a'],
   ];
   const pages = new Map();
-  const portraitData = asset(env, portraitName(portrait), 152 * 152 * 4);
+  const portraitData = asset(env, portraitName(portrait), 384 * 384 * 4);
   for (const [text] of lines) {
     for (const char of text) {
       const page = char.codePointAt(0) >> 11;
@@ -214,16 +223,38 @@ export async function buildCardPng(env, { nickname, issued, serial, portrait }) 
   const [avatar, ...fonts] = await Promise.all([portraitData, ...pages.values()]);
   [...pages.keys()].forEach((key, i) => pages.set(key, fonts[i]));
   const c = makeCanvas(WIDTH, HEIGHT);
-  c.rect(0, 0, WIDTH, HEIGHT, '#fffaf0');
-  c.circle(101, 90, 58, '#ffe6af');
-  for (let y = 0; y < 116; y++) {
-    for (let x = 0; x < 116; x++) {
-      const offset = (Math.floor(y * 152 / 116) * 152 + Math.floor(x * 152 / 116)) * 4;
-      if ((x - 58) ** 2 + (y - 58) ** 2 <= 58 ** 2)
-        c.set(43 + x, 32 + y, avatar.subarray(offset, offset + 3), avatar[offset + 3]);
+  c.rect(0, 0, WIDTH, HEIGHT, '#f8e7c5');
+  const frame = (x,y,w,h,r,stroke,fill,weight=2) => {
+    c.rect(x,y,w,h,stroke,r);
+    c.rect(x+weight,y+weight,w-2*weight,h-2*weight,fill,r-weight);
+  };
+  frame(20,20,1232,760,40,'#b87b40','#fffbf2',3);
+  frame(32,32,1208,736,31,'#e4c494','#fffbf2');
+  c.rect(82,177,1108,2,'#dbb782');
+  // A small egg seal and paired engraving lines use only static brand art.
+  c.circle(118,108,38,'#e9a64b');
+  c.circle(118,108,34,'#fff3d6');
+  c.circle(118,113,21,'#f7bc55');
+  c.circle(118,103,18,'#f7bc55');
+  for (const x of [110,126]) c.circle(x,111,3,'#5a361e');
+  frame(82,222,422,442,30,'#dfb36c','#fff4da');
+  frame(94,234,398,418,22,'#ebc98e','#ffebbe');
+  for (let y = 0; y < 384; y++) {
+    for (let x = 0; x < 384; x++) {
+      const offset = (y * 384 + x) * 4;
+      c.set(101+x,251+y,avatar.subarray(offset,offset+3),avatar[offset+3]);
     }
   }
-  c.rect(44, 170, 672, 1, '#d6bc94');
+  c.rect(568,419,620,2,'#e7cdab');
+  c.rect(568,596,620,2,'#e7cdab');
+  for (let x=0;x<1108;x++) {
+    const wave = Math.sin(x/39)*Math.sin(x/352.4);
+    for(let i=-6;i<=6;i++){
+      const y=714+Math.round(i*2.6+wave*19*Math.cos(i/3));
+      c.set(82+x,y,[199,136,53],125);
+    }
+  }
+  for(let i=0;i<3;i++) c.circle(1140+20*i,642,5,'#d49d54');
   for (const [text, x, y, size, hex] of lines) {
     const glyphs = [...text].map((char) => {
       const cp = char.codePointAt(0);
@@ -231,7 +262,7 @@ export async function buildCardPng(env, { nickname, issued, serial, portrait }) 
       return pages.get(cp >> 11).subarray(start, start + 449);
     });
     const width = glyphs.reduce((total, g) => total + g[0], 0);
-    const scale = Math.min(size / 26, 470 / width);
+    const scale = Math.min(size / 26, (x === 568 ? 620 : WIDTH - x - 80) / width);
     let cursor = x;
     const top = Math.round(y + (size / 26 - scale) * 16);
     const color = parseHex(hex);

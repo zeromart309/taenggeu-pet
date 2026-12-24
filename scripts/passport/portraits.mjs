@@ -7,7 +7,7 @@ for (const file of readdirSync('site/public/passport-portraits').filter((f) => f
   const pixels = execFileSync('magick', [
     'site/public/passport-portraits/' + file,
     '-resize',
-    '152x152!',
+    '384x384!',
     '-depth',
     '8',
     'rgba:-',

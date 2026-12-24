@@ -28,7 +28,6 @@ export function integrate(source, id) {
 
       edit("'./passportSettings'", "'/scripts/passport/settings.js'");
       edit('bindPortablePreferences(key=>translate(key));', '');
-      edit('void appVersion.then((ver) => sendDailyTelemetryIfEnabled(saved, ver));', '');
       edit(
         '    const revision = settingsRevision;\n    try {\n      const next = await applyBuiltinPreset(preset);',
         `    if (!member()) { skin.disabled=false; skinPreview.setBusy(false); return; }

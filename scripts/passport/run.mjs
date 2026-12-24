@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import fs from 'node:fs';
 import { createLab } from './service.mjs';
 import { integrate } from './plugin.mjs';
-import { configuration, testSender, selectProvider } from './mail.mjs';
+import { configuration, selectProvider } from './mail.mjs';
 const real = process.argv.includes('--real');
 const legacy = process.argv.includes('--legacy');
 if (real && (legacy || process.argv.includes('--qa'))) throw Error('Real mail requires a dedicated instance');
@@ -35,13 +35,9 @@ const server = await createServer({
       enforce: 'pre',
       transformIndexHtml(html) {
         if (real && html.includes('id="passport-dialog"')) {
-          const notice =
-            auth.from === testSender
-              ? 'Resend 真实发送 · 仅限 Resend 账号注册邮箱'
-              : (provider === 'brevo' ? 'Brevo' : 'Resend') + ' · 真实发送';
           return html.replace(
             '<!-- passport-lab-inbox -->',
-            `<small id="real-mail">${notice}</small><script type="module">if (!location.hash) location.hash = 'passport';</script>`,
+            `<script type="module">if (!location.hash) location.hash = 'passport';</script>`,
           );
         }
         if (simulation && html.includes('id="passport-dialog"')) {

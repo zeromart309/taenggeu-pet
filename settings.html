@@ -98,12 +98,6 @@
               <div class="pass-line"><h2 id="passport-heading"></h2><button id="passport-close" data-cloud="close"></button></div>
               <div id="passport-account">
               <form class="pass-box" id="passport-edit" hidden><input required maxlength="24" id="passport-edit-name" data-field="nicknameHint" /><button class="pass-primary" data-cloud="saveName"></button></form>
-              <div class="pass-box" id="passport-scope" hidden>
-                <details><summary data-cloud="scopeLabel"></summary><p data-cloud="scope"></p></details>
-                <button class="pass-primary" id="passport-once" data-cloud="once"></button>
-                <button id="passport-automatic" data-cloud="automatic"></button>
-                <button id="passport-later" data-cloud="later"></button>
-              </div>
               <p id="passport-status" role="status" hidden></p>
               <div id="passport-guest" class="pass-box">
                 <form id="passport-form">
@@ -145,7 +139,7 @@
               </div>
               <div id="passport-member" hidden>
                 <div class="pass-box pass-sync">
-                  <details><summary data-cloud="cloudSync"></summary><div id="passport-sync-state"></div><small id="passport-last"></small><p data-cloud="scope"></p></details>
+                  <small id="passport-last"></small>
                   <label class="pass-line settings-toggle" id="passport-auto-row"><span data-cloud="auto"></span><input type="checkbox" role="switch" id="passport-auto" /></label>
                 </div>
                 <details class="pass-box" id="passport-security">
@@ -162,7 +156,7 @@
                     <button type="button" id="passport-correct-send" data-cloud="sendOtp" disabled></button>
                     </div>
                     <label><b data-cloud="otp"></b><input id="passport-correct-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required /></label>
-                    <button type="submit" id="passport-correct-submit" class="pass-primary" data-cloud="recoverSubmit" disabled></button>
+                    <button type="submit" id="passport-correct-submit" class="pass-primary" data-cloud="correctCard" disabled></button>
                   </form>
                 </details>
                 <details class="pass-box" id="passport-management">
@@ -189,15 +183,6 @@
               </div>
                 </details>
               </div>
-              <details class="pass-box" id="passport-privacy">
-                <summary><span data-cloud="privacy"></span></summary>
-                <div class="pass-actions">
-                  <label><b data-cloud="server"></b><input id="passport-api-base" readonly type="url" data-field="server" /></label>
-                  <p data-cloud="privacyInfo"></p>
-
-                </div>
-                <label class="pass-line settings-toggle"><span data-cloud="telemetry"></span><input id="passport-telemetry-toggle" type="checkbox" role="switch" /></label>
-              </details>
               <button id="passport-logout" hidden><span data-cloud="logout"></span></button>
               </div>
             <!-- passport-lab-inbox -->

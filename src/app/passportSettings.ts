@@ -46,7 +46,6 @@ export function bindPassportSettings(
     editing = false,
     refreshing = false;
   const modal = el('dialog') as HTMLDialogElement;
-  const needsChoice = () => !!state?.passport && !state.choices[state.owner];
   function changed() {
     window.dispatchEvent(new Event('taenggeu:collection-changed'));
     window.dispatchEvent(new Event('taenggeu:account-change'));
@@ -90,17 +89,17 @@ export function bindPassportSettings(
     if (state.queue?.pending.length) message = 'pending';
     changed();
   }
-  for (const [id, choice] of [
-    ['once', 'once'],
-    ['automatic', 'auto'],
-    ['later', 'later'],
-  ] as const) {
-    el(id).onclick = () =>
-      run(async () => {
-        state = await setSyncPreferences({ owner: state!.owner, choice });
-        modal.close();
-        if (choice !== 'later') await sync();
-      });
+  async function syncAfterLogin() {
+    if (!state?.passport) return;
+    try {
+      // Keep prior per-account opt-outs. Only a new owner needs a default.
+      if (!state.choices[state.owner])
+        state = await setSyncPreferences({ owner: state.owner, choice: 'auto' });
+      if (state.automatic) await sync();
+    } catch {
+      // Session persistence succeeded. Never discard the newly issued code.
+      message = 'syncFailed';
+    }
   }
   for (const action of ['undo', 'wear', 'keep']) {
     el(action).onclick = () =>
@@ -123,7 +122,9 @@ export function bindPassportSettings(
     } catch {
       unsavedSession = true;
       message = 'locked';
+      return;
     }
+    await syncAfterLogin();
   }
   function maskCode() {
     const login = input('redeem-code');
@@ -138,9 +139,7 @@ export function bindPassportSettings(
   });
   let busy = false;
   let message: CloudKey | undefined;
-  let savedBase = '';
   let recoverNotice: CloudKey | undefined;
-  const address = input('api-base');
   const confirm = input('confirm');
   const verify = input('verify');
   let existing = false, recovering = false;
@@ -260,7 +259,7 @@ export function bindPassportSettings(
       input('recover-email').value = input('recover-code').value = '';
       recoverNotice = undefined;
       await persistIssued(result.passportCode, result.session);
-      if (!unsavedSession) message = 'recoverDone';
+      if (!unsavedSession) message ??= 'recoverDone';
     });
   };
   input('correct-email').oninput = () => {
@@ -278,8 +277,8 @@ export function bindPassportSettings(
     event.preventDefault();
     if (input('correct-submit').disabled) return;
     void run(async () => {
-      await manage('correctVerify', input('correct-email').value.trim(), input('correct-code').value);
-      if (!unsavedSession) message = 'recoverDone';
+      await manage('correctVerifyCard', input('correct-email').value.trim(), input('correct-code').value);
+      if (!unsavedSession) message ??= 'recoverDone';
     });
   };
   el('to-create').onclick = () => { selectMode(false); input('nickname').focus(); };
@@ -296,7 +295,6 @@ export function bindPassportSettings(
     setExpanded('account', true);
     input('redeem-code').focus();
   };
-  el('auto-row').hidden = !isTauriRuntime;
 
   function render() {
     section.querySelectorAll<HTMLElement>('[data-cloud]').forEach((node) => {
@@ -308,15 +306,12 @@ export function bindPassportSettings(
     });
     // Rotation invalidates the previous session before Keychain persistence.
     const user = unsavedSession ? undefined : state?.passport;
-    const scope = needsChoice() && !fresh && !editing && !unsavedSession;
-    const member = !!user && !fresh && !scope && !editing;
+    const member = !!user && !fresh && !editing;
     el('account-toggle').textContent = t(user ? 'account' : 'create');
     el('existing').hidden = !!user;
     el('show').textContent = t(input('redeem-code').type === 'password' ? 'show' : 'mask');
     el('sync-now').hidden = !user;
-    el('scope').hidden = !scope;
     el('edit').hidden = !editing;
-    el('privacy').hidden = !!fresh || editing || scope;
     el('danger').hidden = !member;
     el('draft').hidden = !user || !state?.pendingOutfit;
     el('changed').hidden = !user || !state?.undo;
@@ -325,9 +320,7 @@ export function bindPassportSettings(
         ? 'edit'
         : fresh
           ? 'code'
-          : scope
-            ? 'cloudSync'
-            : member
+          : member
               ? 'account'
               : recovering ? 'recover' : existing ? 'login' : 'passportTitle',
     );
@@ -338,13 +331,10 @@ export function bindPassportSettings(
     }
     el('notice').hidden = !offline && (!message || message === 'done');
     el('notice').textContent = offline ? t('offline') : message ? t(message) : '';
-    if (state && savedBase !== state.apiBase) {
-      address.value = savedBase = state.apiBase;
-    }
+
     el('guest').hidden = !!user || !!fresh;
     el('member').hidden = !member;
     input('auto').checked = !!state?.automatic;
-    input('telemetry-toggle').checked = !!state?.telemetryEnabled;
     el('logout').hidden = !member;
 
     el('member-name').hidden = !user;
@@ -361,7 +351,6 @@ export function bindPassportSettings(
           : state?.automatic
             ? t('enabled')
             : t(state && state.choices[state.owner] === 'later' ? 'profileOnly' : 'manual');
-    el('sync-state').textContent = el('summary').textContent;
     if (unsavedSession) el('summary').textContent = t('locked');
     el('last').textContent = user?.lastSyncAt
       ? t('last') + ' · ' + new Date(user.lastSyncAt).toLocaleString(document.documentElement.lang)
@@ -403,16 +392,23 @@ export function bindPassportSettings(
     input('picker-toggle').disabled = input('account-toggle').disabled = busy;
     input('member-name').disabled = input('picker-toggle').disabled = busy || offline || !user;
     portraits.render(busy || offline || !user, user?.portrait ?? '');
-    input('telemetry-toggle').disabled = busy || !state || address.value !== savedBase;
-    address.readOnly = true;
+    for (const id of ['email', 'correct-email', 'recover-email']) {
+      const field = input(id);
+      const typo = /@163\.cin$/i.test(field.value.trim());
+      field.setCustomValidity(typo ? t('emailTypo') : '');
+      if (typo && !field.closest('[hidden],details:not([open])')) {
+        el('status').textContent = t('emailTypo');
+        el('status').hidden = false;
+      }
+    }
     input('create').disabled = input('login').disabled =
-      busy || address.value !== savedBase || !state;
+      busy || !state;
     input('create').disabled ||= recovering || existing || !input('nickname').value.trim() ||
       !input('email').validity.valid || !input('email').value.trim();
     input('login').disabled ||= !input('redeem-code').value.trim();
-    input('recover-send').disabled = busy || address.value !== savedBase || !state ||
+    input('recover-send').disabled = busy || !state ||
       !input('recover-email').validity.valid || !input('recover-email').value.trim();
-    input('recover-submit').disabled = busy || address.value !== savedBase || !state ||
+    input('recover-submit').disabled = busy || !state ||
       !input('recover-email').validity.valid || !input('recover-email').value.trim() ||
       !input('recover-code').validity.valid || !input('recover-code').value.trim();
     input('correct-send').disabled = busy || !member || !verify.value.trim() ||
@@ -481,6 +477,7 @@ export function bindPassportSettings(
       changed();
     }
     if (data.passportCode && data.accessToken && data.refreshToken) {
+      if (data.cardSent === false) message = 'cardFailed';
       await persistIssued(data.passportCode, {
         ...result.state.passport!,
         accessToken: data.accessToken,
@@ -522,7 +519,6 @@ export function bindPassportSettings(
     management.open = false;
     revealed = false;
     recoverNotice = undefined;
-    (el('privacy') as HTMLDetailsElement).open = false;
     render();
   }
   new MutationObserver(() => {
@@ -542,7 +538,8 @@ export function bindPassportSettings(
         } catch {
           offline = true;
         }
-        if (!needsChoice()) modal.close();
+        modal.close();
+        await syncAfterLogin();
         input('redeem-code').value = '';
         return;
       }
@@ -556,8 +553,7 @@ export function bindPassportSettings(
     });
   };
   el('sync-now').onclick = () => {
-    if (needsChoice()) setExpanded('account', true);
-    else void run(sync);
+    void run(sync);
   };
   el('logout').onclick = () =>
     run(async () => {
@@ -608,8 +604,7 @@ export function bindPassportSettings(
       input('redeem-code').focus();
     } else {
       render();
-      if (!needsChoice()) modal.close();
-      else input('once').focus();
+      modal.close();
     }
   };
   for (const action of ['rotate', 'devices', 'logoutAll', 'export']) {
@@ -626,21 +621,13 @@ export function bindPassportSettings(
     render();
   };
   el('destroy').onclick = () => run(() => manage('delete', confirm.value));
-  for (const [id, key] of [
-    ['auto', 'automatic'],
-    ['telemetry-toggle', 'telemetryEnabled'],
-  ] as const) {
-    input(id).onchange = () => {
-      const enabled = input(id).checked;
-      void run(async () => {
-        state = await setSyncPreferences(
-          key === 'automatic'
-            ? { owner: state!.owner, choice: enabled ? 'auto' : 'once' }
-            : { telemetryEnabled: enabled },
-        );
-      });
-    };
-  }
+  input('auto').onchange = () => {
+    const enabled = input('auto').checked;
+    void run(async () => {
+      state = await setSyncPreferences({ owner: state!.owner, choice: enabled ? 'auto' : 'once' });
+      if (enabled) await sync();
+    });
+  };
   async function reload() {
     try {
       state = await getSyncState();

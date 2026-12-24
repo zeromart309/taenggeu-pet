@@ -175,8 +175,8 @@ test('d) Brevo carries a standalone PNG without login details', async () => {
     assert.equal(body.attachment[0].name, 'taenggeu-passport-card.png');
     const png = Buffer.from(body.attachment[0].content, 'base64');
     assert.equal(png.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
-    assert.equal(png.readUInt32BE(16), 760);
-    assert.equal(png.readUInt32BE(20), 280);
+    assert.equal(png.readUInt32BE(16), 1272);
+    assert.equal(png.readUInt32BE(20), 800);
     assert.doesNotMatch(body.htmlContent, /cid:|<img/);
     assert.match(body.htmlContent, /TaeyeonFan/);
     assert.match(body.htmlContent, /领证日/);
@@ -584,10 +584,14 @@ test('correction needs session, current private code and owner-bound new OTP, th
     (await correct(first, 'correctVerify', { otp: value === '123456' ? '654321' : '123456' })).status,
     422,
   );
-  const result = await correct(first, 'correctVerify', { otp: value });
+  const result = await correct(first, 'correctVerifyCard', { otp: value });
   assert.equal(result.status, 200);
   const fixed = await result.json();
   assert.equal(fixed.userId, first.userId);
+  assert.equal(fixed.cardSent, true);
+  assert.equal(mail.at(-1).body.to[0],target);
+  assert.equal(mail.at(-1).body.attachments[0].filename,'taenggeu-passport-card.png');
+  assert.ok(!JSON.stringify(mail).includes(fixed.passportCode));
   assert.notEqual(fixed.passportCode, first.passportCode);
   assert.equal((await correct(first, 'correctVerify', { otp: value })).status, 401);
   assert.equal((await correct(fixed, 'devices')).status, 200);
@@ -651,4 +655,13 @@ test('missing assets degrade to escaped HTML and text without broken image refer
   assert.doesNotMatch(body.htmlContent, /cid:|<img|<b>|附件/);
   assert.match(body.htmlContent, /&lt;b&gt;安安/);
   assert.match(body.textContent, /纪念编号/);
+});
+
+test('reject mistyped 163 domain before persisting or sending', async t => {
+  const db = freshDb();
+  const {mail,restore} = captureMail();
+  t.after(restore);
+  assert.equal((await createPassport(makeEnv(db),{email:'test@163.CIN'})).status,400);
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM users').get().n,0);
+  assert.equal(mail.length,0);
 });

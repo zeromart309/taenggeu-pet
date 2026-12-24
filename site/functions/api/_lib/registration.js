@@ -25,6 +25,7 @@ function mailConfig(env) {
  */
 export function normalizeEmail(email) {
   const address = sanitizeEmail(email);
+  if (address.endsWith('@163.cin')) throw Object.assign(new Error('Invalid email'), {status: 400});
   if (!/^[a-z0-9._%+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(address))
     throw Object.assign(new Error('Invalid email'), { status: 400 });
   return address;

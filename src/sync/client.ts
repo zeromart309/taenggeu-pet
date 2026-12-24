@@ -68,6 +68,7 @@ export async function getSyncState(): Promise<SyncStateFile> {
   return invoke<SyncStateFile>('get_sync_state');
 }
 
+const syncChoiceKey = (base: string, owner: string) => 'taenggeu.sync.choice.' + base + '/' + owner;
 const previewPins = new Map<string, string[]>();
 export async function saveSyncSession(
   session: PassportSession,
@@ -77,6 +78,12 @@ export async function saveSyncSession(
     const current = previewDefaultState();
     if ((current.passport?.refreshToken ?? null) !== expected) throw new Error('Session changed');
     const owner = session.userId;
+    // Preview sessions stay in memory. Persist only the account sync switch.
+    const choices = { ...current.choices };
+    try {
+      const saved = localStorage.getItem(syncChoiceKey(current.apiBase, owner));
+      if (saved === 'auto' || saved === 'once') choices[owner] = saved;
+    } catch { /* memory-only preview */ }
     let pins = current.pins;
     if (current.owner && current.owner !== owner) {
       previewPins.set(current.owner, pins);
@@ -86,7 +93,8 @@ export async function saveSyncSession(
       ...current,
       owner,
       pins,
-      automatic: current.choices[owner] === 'auto',
+      choices,
+      automatic: choices[owner] === 'auto',
       passport: session,
     });
   }
@@ -136,6 +144,10 @@ export async function setSyncPreferences(patch: {
     const current = previewDefaultState();
     if (current.passport && patch.apiBase !== undefined) throw new Error('请先退出当前通行证');
     if (patch.owner !== undefined && patch.owner !== current.owner) throw new Error('Session changed');
+    if (patch.choice) {
+      try { localStorage.setItem(syncChoiceKey(current.apiBase, current.owner), patch.choice); }
+      catch { /* memory-only preview */ }
+    }
     const next: SyncStateFile = {
       ...current,
       apiBase:
@@ -393,6 +405,7 @@ export interface ManagedDevice {
 
 export async function managePassport(action: string, passportCode: string, target?: string, otp?: string) {
   const { state, data } = await authedApiJson<{
+    cardSent?: boolean;
     devices?: ManagedDevice[];
     signedOut?: boolean;
     passportCode?: string;

@@ -15,32 +15,58 @@ export async function renderPassportCardCanvas(
   const { portrait } = options;
   await portrait.decode();
   const canvas = document.createElement('canvas');
-  canvas.width = 1520;
-  canvas.height = 560;
+  canvas.width = 1272;
+  canvas.height = 800;
   const ctx = canvas.getContext('2d')!;
-  ctx.scale(2, 2);
   const sans = '-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-  ctx.fillStyle = '#fffaf0';
-  ctx.fillRect(0, 0, 760, 280);
-  ctx.beginPath();
-  ctx.arc(101, 90, 58, 0, Math.PI * 2);
-  ctx.fillStyle = '#ffe6af';
+  const frame = (x: number, y: number, w: number, h: number, radius: number, color: string) => {
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, radius);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  };
+  ctx.fillStyle = '#fffbf2';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  frame(20, 20, 1232, 760, 40, '#b87b40');
+  frame(32, 32, 1208, 736, 31, '#e4c494');
+  ctx.fillStyle = '#462e21';
+  ctx.font = 'bold 54px ' + sans;
+  ctx.fillText(t('idTitle'), 82, 130, 650);
+  ctx.fillStyle = '#94613b';
+  ctx.font = '500 23px ' + sans;
+  ctx.fillText('T A E N G G E U    /    P A S S P O R T', 780, 120, 410);
+  ctx.fillStyle = '#dbb782';
+  ctx.fillRect(82, 177, 1108, 2);
+  frame(82, 222, 422, 442, 30, '#dfb36c');
+  frame(94, 234, 398, 418, 22, '#ebc98e');
+  ctx.fillStyle = '#ffebbe';
   ctx.fill();
-  ctx.save();
-  ctx.clip();
-  ctx.drawImage(portrait, 43, 32, 116, 116);
-  ctx.restore();
-  ctx.fillStyle = '#402c22';
-  ctx.font = 'bold 34px ' + sans;
-  ctx.fillText(options.nickname, 186, 88, 530);
-  ctx.font = '500 19px ' + sans;
-  ctx.fillStyle = '#805332';
-  ctx.fillText(options.issuedDate || new Date().toISOString().slice(0, 10), 186, 122);
-  ctx.fillRect(44, 170, 672, 1);
-  ctx.fillText(t('confidential'), 44, 204, 670);
-  ctx.fillStyle = '#402c22';
-  ctx.font = '700 36px ui-monospace, SFMono-Regular, Menlo, monospace';
-  ctx.fillText(options.passportCode, 44, 248, 670);
+  ctx.drawImage(portrait, 101, 251, 384, 384);
+  ctx.fillStyle = '#97613a';
+  ctx.font = '500 27px ' + sans;
+  ctx.fillText(t('name'), 568, 260);
+  ctx.fillText(t('issued'), 568, 475);
+  ctx.fillText(t('confidential'), 568, 608, 610);
+  ctx.fillStyle = '#382821';
+  const name = [...options.nickname];
+  const lines = name.length > 14 ? [name.slice(0, 12), name.slice(12)] : [name];
+  ctx.font = (lines.length === 1 ? 'bold 64px ' : 'bold 46px ') + sans;
+  lines.forEach((line, i) => ctx.fillText(line.join(''), 568, 340 + i * 58, 620));
+  ctx.font = '500 39px ' + sans;
+  ctx.fillText(options.issuedDate || new Date().toISOString().slice(0, 10), 568, 535);
+  ctx.font = '700 46px ui-monospace, SFMono-Regular, Menlo, monospace';
+  ctx.fillText(options.passportCode, 568, 668, 620);
+  ctx.strokeStyle = '#dfb36c';
+  ctx.lineWidth = 1;
+  for (let i = -6; i <= 6; i++) {
+    ctx.beginPath();
+    for (let x = 0; x < 1108; x++) {
+      const wave = Math.sin(x / 39) * Math.sin(x / 352.4);
+      ctx.lineTo(82 + x, 714 + i * 2.6 + wave * 19 * Math.cos(i / 3));
+    }
+    ctx.stroke();
+  }
   return canvas;
 }
 
