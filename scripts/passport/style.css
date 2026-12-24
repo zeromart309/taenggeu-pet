@@ -1,0 +1,235 @@
+.lab {
+  color: var(--desktop-text);
+  font: inherit;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.lab article,
+.lab form,
+.lab #lab-proof,
+.lab #lab-mail {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.lab article,
+dialog.lab,
+.lab details {
+  padding: 16px;
+  border: 1px solid var(--desktop-caramel-border);
+  border-radius: 20px;
+  background: var(--desktop-panel);
+}
+.lab article {
+  background: linear-gradient(125deg, #fabb541c, transparent), var(--desktop-panel);
+}
+.lab details {
+  padding: 10px 14px;
+  font-size: 12px;
+}
+.lab summary {
+  cursor: pointer;
+}
+.lab .line,
+.lab .keepsake {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.lab .keepsake > div {
+  display: grid;
+  gap: 4px;
+  flex: 1;
+  min-width: 110px;
+}
+.lab .keepsake img {
+  width: 68px;
+  border-radius: 50%;
+  background: #fbd78d;
+}
+.lab small,
+.lab .stamps {
+  font-size: 12px;
+  line-height: 1.6;
+}
+.lab strong {
+  font-size: 18px;
+}
+.lab button,
+.lab input:not([type='checkbox']) {
+  border: 1px solid var(--desktop-caramel-border);
+  border-radius: 14px;
+  background: var(--desktop-panel);
+  color: inherit;
+  padding: 8px 12px;
+  font: inherit;
+  cursor: pointer;
+  max-width: 100%;
+  min-width: 0;
+}
+.lab input:not([type='checkbox']) {
+  display: block;
+  width: 100%;
+  cursor: text;
+  margin-top: 4px;
+  user-select: text;
+}
+.lab button:hover,
+.lab button[aria-pressed='true'] {
+  box-shadow: 0 0 0 2px #f2b556;
+}
+.lab button.main,
+.lab .lit {
+  color: var(--desktop-accent-ink);
+  background: var(--desktop-accent);
+  font-weight: 650;
+}
+.lab .stamps,
+.lab .portraits {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.lab .stamps span {
+  padding: 8px;
+  border-radius: 12px;
+  border: 1px dashed var(--desktop-caramel-border);
+}
+.lab .portraits {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.lab .portraits button {
+  padding: 3px;
+}
+.lab .portraits img {
+  width: 100%;
+  display: block;
+}
+dialog.lab {
+  width: min(390px, 92vw);
+  max-height: 90vh;
+  box-sizing: border-box;
+  background: var(--desktop-bg-elevated);
+  box-shadow: 0 20px 80px #301c0f36;
+}
+dialog.lab::backdrop {
+  background: #21170965;
+  backdrop-filter: blur(4px);
+}
+dialog.lab > .line {
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+.lab output,
+.lab code,
+.lab #lab-mail {
+  display: block;
+  user-select: text;
+  -webkit-user-select: text;
+  margin-top: 8px;
+}
+.lab code {
+  font-size: 17px;
+  white-space: normal;
+}
+.lab .award {
+  text-align: center;
+  font-size: 54px;
+  color: #eca63a;
+}
+@media (prefers-reduced-motion: no-preference) {
+  dialog.lab .keepsake,
+  .award {
+    animation: issue 0.65s ease-out both;
+  }
+  @keyframes issue {
+    0% {
+      opacity: 0;
+      transform: translateY(-22px) rotate(-9deg);
+    }
+    70% {
+      transform: rotate(3deg);
+    }
+  }
+}
+.lab-guest :is(#tab-appearance, #tab-cursor)::after {
+  content: '🔒';
+  font-size: 11px;
+}
+.lab-guest
+  :is(#focus-settings, #music-experimental-section, #backup-section, #feedback-controls)
+  > :first-child::after {
+  content: ' 🔒';
+}
+.lab-guest #my-achievements,
+body:not(.lab-guest) .lab-preview {
+  display: none !important;
+}
+.lab-preview {
+  grid-column: 1/-1;
+}
+#passport-section.lab {
+  display: grid;
+  gap: 10px;
+}
+.lab article small {
+  overflow-wrap: anywhere;
+}
+.lab form output,
+.lab output {
+  color: var(--desktop-caramel-ink);
+}
+.lab article + article,
+.lab details .line {
+  margin-top: 10px;
+}
+.lab .line label {
+  line-height: 1.7;
+}
+.lab .keepsake strong {
+  line-height: 1.25;
+}
+.lab form button,
+.lab button {
+  line-height: 1.35;
+}
+.lab .keepsake img {
+  aspect-ratio: 1;
+  object-fit: contain;
+}
+.lab input[type='checkbox'] {
+  accent-color: var(--desktop-accent);
+}
+.lab-guest .settings-camera-row > summary::after,
+.lab-guest #wear-parts::before {
+  content: '🔒';
+  font-size: 11px;
+}
+@media (max-width: 500px) {
+  .lab .stamps {
+    grid-template-columns: 1fr;
+  }
+  .lab article {
+    padding: 12px;
+  }
+}
+@media (max-height: 710px) {
+  dialog.lab form {
+    gap: 6px;
+  }
+  dialog.lab .portraits {
+    max-width: 278px;
+    justify-self: center;
+  }
+  dialog.lab button {
+    padding: 6px 10px;
+  }
+  dialog.lab > .line {
+    margin-bottom: 8px;
+  }
+  dialog.lab output:empty,
+  dialog.lab #lab-mail:empty {
+    display: none;
+  }
+}

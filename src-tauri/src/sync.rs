@@ -276,7 +276,12 @@ const LOCKED: &str = "系统钥匙串不可用，请解锁后重试";
 #[cfg(any(target_os = "macos", windows))]
 impl SystemVault {
     fn entry(id: &str) -> Result<keyring::Entry, String> {
-        keyring::Entry::new("TaenggeuPet.sync", id).map_err(|_| LOCKED.into())
+        let service = if cfg!(feature = "passport-lab") {
+            "dev.taenggeu.passport124"
+        } else {
+            "TaenggeuPet.sync"
+        };
+        keyring::Entry::new(service, id).map_err(|_| LOCKED.into())
     }
 }
 #[cfg(any(target_os = "macos", windows))]

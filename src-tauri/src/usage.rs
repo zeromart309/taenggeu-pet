@@ -94,7 +94,11 @@ struct Recorder {
     celebrations: BTreeSet<String>,
 }
 
+#[cfg(feature = "passport-lab")]
+pub mod lab;
 pub struct Usage {
+    #[cfg(feature = "passport-lab")]
+    owner: Mutex<String>,
     file: PathBuf,
     recorder: Mutex<Recorder>,
 }
@@ -156,6 +160,10 @@ fn combined_days(history: &History) -> BTreeMap<NaiveDate, Totals> {
 // Only local counter changes enqueue celebrations. Loading, importing and
 // merging use reconcile directly and never replay historical unlocks.
 fn record_achievements(recorder: &mut Recorder) {
+    #[cfg(feature = "passport-lab")]
+    if !recorder.history.enabled {
+        return;
+    }
     let previous = recorder.history.unlocked.clone();
     if reconcile(&mut recorder.history) {
         recorder.dirty = true;
@@ -233,15 +241,27 @@ fn complete_outfits(history: &mut History) {
 
 impl Usage {
     pub fn new(file: PathBuf) -> Self {
-        let mut history: History = fs::read(&file)
+        #[cfg(feature = "passport-lab")]
+        let owner = lab::owner(&file);
+        #[cfg(feature = "passport-lab")]
+        let path = lab::path(&file, &owner);
+        #[cfg(not(feature = "passport-lab"))]
+        let path = &file;
+        let mut history: History = fs::read(&path)
             .ok()
             .and_then(|raw| serde_json::from_slice(&raw).ok())
             .unwrap_or_default();
+        #[cfg(feature = "passport-lab")]
+        if !path.exists() {
+            history.enabled = true;
+        }
         let previous = history.collection.len();
         complete_outfits(&mut history);
         let dirty = reconcile(&mut history) || history.collection.len() != previous;
         Self {
             file,
+            #[cfg(feature = "passport-lab")]
+            owner: Mutex::new(owner),
             recorder: Mutex::new(Recorder {
                 history,
                 last_tick: Instant::now(),
@@ -254,6 +274,9 @@ impl Usage {
 
     fn write(&self, history: &History) -> Result<(), String> {
         crate::config::write_atomic(
+            #[cfg(feature = "passport-lab")]
+            &lab::path(&self.file, &self.owner.lock().unwrap()),
+            #[cfg(not(feature = "passport-lab"))]
             &self.file,
             &serde_json::to_vec(history).map_err(|err| err.to_string())?,
         )
@@ -305,6 +328,10 @@ impl Usage {
     }
 
     pub fn count_album(&self, index: usize, elapsed: u64) {
+        #[cfg(feature = "passport-lab")]
+        if self.guest() {
+            return;
+        }
         let mut recorder = self.recorder.lock().unwrap_or_else(|err| err.into_inner());
         if recorder.history.enabled {
             let mut amount = Totals::default();
@@ -652,6 +679,10 @@ impl Usage {
 pub fn complete_focus(window: tauri::WebviewWindow, usage: State<'_, Usage>) -> Result<(), String> {
     if window.label() != "main" {
         return Err("Pet window only".into());
+    }
+    #[cfg(feature = "passport-lab")]
+    if usage.guest() {
+        return Err("Passport required".into());
     }
     usage.finish_focus()
 }

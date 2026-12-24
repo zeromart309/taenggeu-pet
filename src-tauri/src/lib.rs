@@ -16,6 +16,8 @@ mod sync;
 mod tray;
 mod updater;
 mod usage;
+#[cfg(all(feature = "passport-lab", not(debug_assertions)))]
+compile_error!("The passport lab is debug-only");
 #[cfg(any(windows, test))]
 mod windows_instance;
 #[cfg(any(windows, test))]
@@ -138,6 +140,19 @@ fn settings_recovered(window: tauri::WebviewWindow, state: State<'_, AppState>) 
 
 #[tauri::command]
 fn update_preferences(app: AppHandle, patch: PreferencesPatch) -> Result<AppSettings, String> {
+    #[cfg(feature = "passport-lab")]
+    if app.state::<usage::Usage>().guest()
+        && (patch.cursor_enabled.is_some()
+            || patch.cursor_preset_id.is_some()
+            || patch.cursor_skin_mode.is_some()
+            || patch.cursor_size.is_some()
+            || patch.audio_beat.is_some()
+            || patch.music_headphones.is_some()
+            || patch.keyboard_layout.is_some()
+            || patch.keyboard_horizontal.is_some())
+    {
+        return Err("Passport required".into());
+    }
     let edits = [
         ("clickThrough", patch.click_through),
         ("cursorEnabled", patch.cursor_enabled),
@@ -233,6 +248,10 @@ fn update_appearance(
     opacity: Option<f64>,
     fps_cap: Option<u32>,
 ) -> Result<AppSettings, String> {
+    #[cfg(feature = "passport-lab")]
+    if app.state::<usage::Usage>().guest() {
+        return Err("Passport required".into());
+    }
     let mut guard = state
         .settings
         .lock()
@@ -853,6 +872,11 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let handle = app.handle();
+            #[cfg(feature = "passport-lab")]
+            assert!(matches!(
+                handle.config().identifier.as_str(),
+                "dev.taenggeu.passport124" | "dev.taenggeu.passport124.qa"
+            ));
             #[cfg(windows)]
             if let Err(error) = win_autostart::repair_existing() {
                 eprintln!("Could not refresh startup path: {error}");
@@ -879,6 +903,7 @@ pub fn run() {
                 tray_update_requested: AtomicBool::new(false),
             });
 
+            #[cfg(not(feature = "passport-lab"))]
             sync::start(handle.clone());
             app.manage(guards::audio_beat::Monitor::start(handle.clone()));
             guards::music::start(handle.clone());
@@ -939,6 +964,7 @@ pub fn run() {
                 paused_arc,
                 set_fullscreen_hidden,
             );
+            #[cfg(not(feature = "passport-lab"))]
             updater::start_background_update_check(handle.clone());
 
             Ok(())
@@ -951,6 +977,8 @@ pub fn run() {
             visual_state,
             get_settings,
             settings_recovered,
+            #[cfg(feature = "passport-lab")]
+            usage::lab::passport_partition,
             usage::get_usage,
             usage::welcome_usage,
             settings_window_open,

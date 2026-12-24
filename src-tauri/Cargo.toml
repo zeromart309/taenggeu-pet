@@ -55,3 +55,6 @@ codegen-units = 8
 lto = false
 opt-level = "z"
 strip = true
+
+[features]
+passport-lab = []
