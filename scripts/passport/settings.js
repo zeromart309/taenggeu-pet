@@ -1,4 +1,6 @@
 import {
+  real,
+  ready,
   member,
   request,
   opt,
@@ -28,7 +30,11 @@ const button = (action, label = t(action), primary = false) =>
 const input = (key, type = 'text', label = t(key)) =>
   `<label>${label}<input name="${key}" type="${type}" required maxlength="${key === 'name' ? 24 : 254}" autocomplete="off"></label>`;
 const field = (key, kind) =>
-  input(key) + '<div class="line">' + button('send-' + kind, t('send')) + button('inbox') + '</div>';
+  input(key) +
+  '<div class="line">' +
+  button('send-' + kind, t('send')) +
+  (real ? '' : button('inbox')) +
+  '</div>';
 const card = (p) =>
   `<div class="keepsake"><img alt="" src="${avatar(p.avatar)}"><div><small>TAENGGEU · ${t('card')}</small><strong>${esc(p.name)}</strong><small>#${esc(p.id)} · ${p.issued}</small></div></div>`;
 const timeline = [1, 3, 7, 30];
@@ -64,6 +70,7 @@ export function bindPassportSettings() {
       option('prefs'),
       disconnected(),
       pendingDays(),
+      ready(),
       Math.floor(now() / 60000),
     ]);
     if (sign === previous) return;
@@ -72,7 +79,7 @@ export function bindPassportSettings() {
     const check = (k) =>
       `<label><input type="checkbox" data-pref="${k}" ${option(k) ? 'checked' : ''}> ${t(k)}</label>`;
     const expanded = host.querySelector('details')?.open;
-    host.innerHTML = `<article><small>✦ &nbsp; ${t('title')} · DEV</small>${p ? card(p) : `<div class="keepsake"><img src="${avatar(portrait)}" alt=""><div><strong>${t('guest')}</strong>${t('local')}</div></div>`}
+    host.innerHTML = `<article><small>✦ &nbsp; ${t('title')} · DEV</small>${p ? card(p) : `<div class="keepsake"><img src="${avatar(portrait)}" alt=""><div><strong>${t('guest')}</strong>${t(real ? 'real' : 'local')}</div></div>`}
  <div class="line">${p ? button('change') + button('recover') + button('logout') : button('join', t('join'), true) + button('login') + button('recover')}</div>
  ${
    p
@@ -80,8 +87,12 @@ export function bindPassportSettings() {
  <div class="line">${check('stats')}${check('prefs')}</div>`
      : ''
  }</article>
- <details ${expanded || disconnected() ? 'open' : ''}><summary>DEV · ${t(disconnected() ? 'offline' : 'online')} · ${new Date(now()).toLocaleString(lang)} ${pendingDays() ? '(+' + pendingDays() + ')' : ''}</summary>
- <div class="line">${button('inbox')}${button('offline', t(offline() ? 'online' : 'offline'))}${button('visit')}${button('1', '+1h')}${button('24', '+24h')}${button('48', '+48h')}</div></details>`;
+ ${
+   real
+     ? ''
+     : `<details ${expanded || disconnected() ? 'open' : ''}><summary>DEV · ${t(disconnected() ? 'offline' : 'online')} · ${new Date(now()).toLocaleString(lang)} ${pendingDays() ? '(+' + pendingDays() + ')' : ''}</summary>
+ <div class="line">${button('inbox')}${button('offline', t(offline() ? 'online' : 'offline'))}${button('visit')}${button('1', '+1h')}${button('24', '+24h')}${button('48', '+48h')}</div></details>`
+ }`;
     gifts.innerHTML = p
       ? `<article><b>${t('day')} · ${p.dates.length}</b><div class="stamps">${timeline.map((n) => `<span class="${p.unlocks.includes(n) ? 'lit' : ''}">${p.unlocks.includes(n) ? '✓' : '○'} ${n} · ${t(n)}</span>`).join('')}</div>
  <div class="line"><span>✦ ${t('pin')}</span>${button('pin', t(option('pin') ? 'remove' : 'wear'), true)}${p.unlocks
@@ -140,6 +151,12 @@ export function bindPassportSettings() {
       body += `<button class="main">${t(mode)}</button>${mode === 'login' ? '<div class="line">' + button('join') + button('recover') + '</div>' : ''}`;
     }
     dialog.innerHTML = `<div class="line"><b id="lab-title">${t(issue ? 'title' : mode)}</b>${button('close', t(issue || mode === 'newGifts' ? 'done' : 'close'))}</div><form>${body}</form><output role="status"></output><div id="lab-mail"></div>`;
+    if (real && ['join', 'change', 'recover'].includes(mode)) {
+      const info = document.createElement('small');
+      info.id = 'mail-state';
+      info.textContent = t(ready() ? 'real' : 'unconfigured');
+      dialog.querySelector('form').prepend(info);
+    }
     if (dialog.querySelector('[name=email]')) dialog.querySelector('[name=email]').value = email;
     if (!dialog.open) dialog.showModal();
     dialog.scrollTop = 0;
@@ -172,7 +189,7 @@ export function bindPassportSettings() {
         el('lab-mail').firstElementChild?.scrollIntoView({ block: 'nearest' });
       } else if (action.startsWith('send-')) {
         await request('send', { kind: action.slice(5), email: values.email });
-        message().textContent = t('sent');
+        message().textContent = t(real ? 'accepted' : 'sent');
         message().scrollIntoView({ block: 'nearest' });
       } else if (action === 'submit') {
         const res = await request(mode, {
@@ -183,7 +200,15 @@ export function bindPassportSettings() {
         if (res.code) {
           secret = res.code;
           open('issued');
-        } else finish();
+          if (res.notificationFailed) message().textContent = t('notificationFailed');
+        } else {
+          finish();
+          if (res.notificationFailed) {
+            const out = document.createElement('output');
+            out.textContent = t('notificationFailed');
+            host.prepend(out);
+          }
+        }
       } else if (['join', 'login', 'recover', 'change'].includes(action)) {
         lost = false;
         open(
@@ -213,6 +238,7 @@ export function bindPassportSettings() {
   for (const root of [host, dialog, gifts])
     root.onclick = (e) => {
       const b = e.target.closest('button');
+      if (real && b?.dataset.act?.startsWith('send-') && !e.isTrusted) return;
       if (b?.dataset.photo) {
         portrait = b.dataset.photo;
         dialog
@@ -270,6 +296,20 @@ export function bindPassportSettings() {
     el('panel-' + page).prepend(banner);
   }
   window.addEventListener('passport-render', render);
+  if (real) {
+    const update = () => {
+      const hint = el('mail-state');
+      if (hint) hint.textContent = t(ready() ? 'real' : 'unconfigured');
+    };
+    window.addEventListener('passport-render', update);
+    if (!member())
+      setTimeout(() => {
+        if (!dialog.open && !member()) {
+          el('tab-myTaenggeu').click();
+          open(location.hash === '#lab-recover' ? 'recover' : 'join');
+        }
+      }, 500);
+  }
   watch();
   return {
     render() {
@@ -279,6 +319,11 @@ export function bindPassportSettings() {
         .forEach((b) => (b.textContent = '🔒 ' + t('preview') + ' · ' + t('unlock')));
     },
     navigate(dest) {
+      if (real && dest === 'lab-recover') {
+        el('tab-myTaenggeu').click();
+        open('recover');
+        return true;
+      }
       if (!dest.startsWith('lab-') && (!['music', 'focus'].includes(dest) || member())) return false;
       const key = dest.replace(/^lab-/, '');
       const tab =

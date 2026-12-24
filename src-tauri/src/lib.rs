@@ -875,7 +875,7 @@ pub fn run() {
             #[cfg(feature = "passport-lab")]
             assert!(matches!(
                 handle.config().identifier.as_str(),
-                "dev.taenggeu.passport124" | "dev.taenggeu.passport124.qa"
+                "dev.taenggeu.passport124" | "dev.taenggeu.passport124.qa" | "dev.taenggeu.passport124.mail"
             ));
             #[cfg(windows)]
             if let Err(error) = win_autostart::repair_existing() {

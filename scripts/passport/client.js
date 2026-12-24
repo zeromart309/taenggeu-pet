@@ -1,17 +1,20 @@
 import { invoke } from '@tauri-apps/api/core';
 import { isTauriRuntime, openSettings } from '../../src/platform/bridge';
-if (!import.meta.env.DEV || location.origin !== 'http://127.0.0.1:15124') throw Error('Isolated DEV only');
-const key = 'dev.taenggeu.passport124.';
+export const real = location.origin === 'http://127.0.0.1:15125';
+if (!import.meta.env.DEV || (!real && location.origin !== 'http://127.0.0.1:15124'))
+  throw Error('Isolated DEV only');
+const key = 'dev.taenggeu.passport124.' + (real ? 'mail.' : '');
 const read = (k, d = null) => JSON.parse(localStorage.getItem(key + k) ?? 'null') ?? d;
 const write = (k, v) => localStorage.setItem(key + k, JSON.stringify(v));
 const device = read('device', crypto.randomUUID());
 write('device', device);
+export const ready = () => read('ready', false);
 export const member = () => read('profile');
 export const owner = () => member()?.id ?? 'guest';
 export const option = (k) => read(owner() + k, false);
 export const opt = (k, v) => write(owner() + k, v);
-export const offline = () => read('offline', false);
-export const now = () => Date.now() + read('offset', 0);
+export const offline = () => !real && read('offline', false);
+export const now = () => Date.now() + (real ? 0 : read('offset', 0));
 export function refresh() {
   window.dispatchEvent(new Event('passport-render'));
 }
@@ -33,10 +36,11 @@ async function post(op, body = {}) {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ op, body: { ...body, device } }),
-    signal: AbortSignal.timeout(6000),
+    signal: AbortSignal.timeout(real ? 25000 : 6000),
   });
   const result = await res.json();
   if (result.error) throw Error(result.error);
+  if (real && typeof result.configured === 'boolean') write('ready', result.configured);
   write('offset', result.offset);
   return result;
 }
@@ -113,6 +117,7 @@ function queueVisit() {
 export function request(op, body = {}) {
   return navigator.locks.request(key + 'identity', async () => {
     try {
+      if (real && ['offline', 'mail', 'clock'].includes(op)) throw Error('invalid');
       if (op === 'offline') {
         write('offline', !offline());
         if (offline()) {

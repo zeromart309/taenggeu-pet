@@ -1,4 +1,16 @@
 const labels = {
+  real: '真实邮件验证 · 点击发送后将向所填邮箱发信。|Real email verification. Send emails the address you enter.|실제 이메일 인증입니다. 입력한 주소로 발송합니다.|実際のメール認証です。入力した宛先に送信します。',
+  unconfigured:
+    '邮件服务未配置，无法发送。请在本机终端运行 node scripts/passport/configure.mjs|Email unavailable. Run node scripts/passport/configure.mjs locally.|메일 설정 필요 · node scripts/passport/configure.mjs|メール設定が必要です · node scripts/passport/configure.mjs',
+  accepted:
+    '邮件服务已受理，请查收验证码，10 分钟有效。|Accepted by provider. Check your inbox within 10 minutes.|발송 접수 완료 · 10분 이내 확인하세요.|送信受付済み。10分以内に確認してください。',
+  rate: '请求过于频繁，至少间隔 60 秒，每小时最多 5 次。|Wait 60 seconds. Limit 5 per hour.|60초 후 재시도 · 시간당 5회|60秒後に再試行 · 1時間5回まで',
+  attempts:
+    '错误次数过多，验证码已失效。|Too many attempts. Request another code.|인증번호 만료 · 다시 요청하세요.|試行回数超過。再発行してください。',
+  sendFailed:
+    '邮件服务未确认发送，请检查发件域、凭据或网络。|Send unconfirmed. Check domain, credentials and network.|발송 확인 실패. 설정을 확인하세요.|送信を確認できません。設定を確認してください。',
+  notificationFailed:
+    '账户操作已完成，但纪念卡或通知邮件未确认发送。|Account updated. Notification delivery unconfirmed.|계정 변경 완료 · 메일 전송 미확인|アカウント更新済み。通知メール送信未確認。',
   album: '成就册|Achievement album|업적 앨범|実績アルバム',
   clear:
     '清空当前身份的统计和成就进度？|Clear stats and achievement progress for this profile?|현재 프로필의 통계와 업적 진행도를 지울까요?|現在のプロフィールの統計と実績の進捗を消去しますか？',

@@ -5,13 +5,23 @@ import { join } from 'node:path';
 import fs from 'node:fs';
 import { createLab } from './service.mjs';
 import { integrate } from './plugin.mjs';
+import { mailTransport } from './resend.mjs';
+const real = process.argv.includes('--real');
+const transport = real ? mailTransport() : null;
+const cookie = real ? 'passport124mail' : 'passport124';
 const host = '127.0.0.1',
-  port = 15124;
+  port = real ? 15125 : 15124;
 const origin = 'http://' + host + ':' + port;
-const identifier = 'dev.taenggeu.passport124';
+const identifier = 'dev.taenggeu.passport124' + (real ? '.mail' : '');
 const folder = join(homedir(), '.local', 'share', identifier);
 fs.mkdirSync(folder, { recursive: true, mode: 0o700 });
-const run = createLab(join(folder, 'playground.json'));
+const run = createLab(join(folder, real ? 'real.json' : 'playground.json'), Date.now, transport);
+if (real)
+  console.log(
+    transport.configured()
+      ? 'Resend configured, delivery untested'
+      : 'Resend not configured. Run node scripts/passport/configure.mjs',
+  );
 const server = await createServer({
   cacheDir: join(folder, 'vite'),
   server: { host, port, strictPort: true, cors: false, hmr: false, watch: null },
@@ -19,6 +29,17 @@ const server = await createServer({
     {
       name: 'local-passport',
       enforce: 'pre',
+      transformIndexHtml(html) {
+        if (!real) return html;
+        return html.replace(
+          '</body>',
+          `<script type="module">
+        if(window.__TAURI_INTERNALS__ && location.pathname==='/'){
+        setTimeout(()=>window.__TAURI_INTERNALS__.invoke('open_settings'),1100)
+        }
+        </script></body>`,
+        );
+      },
       transform(src, id) {
         if (id.includes('/src/') && id.endsWith('.ts')) return integrate(src, id);
       },
@@ -44,15 +65,16 @@ const server = await createServer({
             raw += chunk;
             if (raw.length > 1000000) req.destroy();
           });
-          req.on('end', () => {
+          req.on('end', async () => {
             try {
               const { op, body } = JSON.parse(raw);
-              const token = req.headers.cookie?.match(/(?:^|; *)passport124=([a-f0-9]+)/)?.[1];
-              const result = run(op, body, token);
+              const token = req.headers.cookie?.match(new RegExp('(?:^|; *)' + cookie + '=([a-f0-9]+)'))?.[1];
+              const result = await run(op, body, token);
               if (result.token || op === 'logout') {
                 res.setHeader(
                   'Set-Cookie',
-                  'passport124=' +
+                  cookie +
+                    '=' +
                     (result.token ?? '') +
                     '; Path=/__passport/; HttpOnly; SameSite=Strict; Max-Age=' +
                     (result.token ? 2592000 : 0),
@@ -63,7 +85,18 @@ const server = await createServer({
             } catch (e) {
               res.end(
                 JSON.stringify({
-                  error: ['expired', 'email', 'otp', 'badCode'].includes(e.message) ? e.message : 'invalid',
+                  error: [
+                    'expired',
+                    'email',
+                    'otp',
+                    'badCode',
+                    'attempts',
+                    'unconfigured',
+                    'sendFailed',
+                    'rate',
+                  ].includes(e.message)
+                    ? e.message
+                    : 'invalid',
                 }),
               );
             }

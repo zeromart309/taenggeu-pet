@@ -9,8 +9,9 @@ const check = (condition, reason = 'invalid') => {
 };
 export const dateAt = (time, timeZone) => new Intl.DateTimeFormat('sv-SE', { timeZone }).format(time);
 const address = (s) => {
-  const email = String(s).trim().toLowerCase();
-  check(email.length <= 254 && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email));
+  check(typeof s === 'string');
+  const email = s.trim().toLowerCase();
+  check(email.length <= 254 && /^[a-z0-9._%+'-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(email));
   return email;
 };
 function peers(devices, device) {
@@ -26,21 +27,40 @@ function peers(devices, device) {
       }
   return totals;
 }
-export function createLab(file, clock = Date.now) {
+export function createLab(file, clock = Date.now, real = null) {
   let db =
     file && fs.existsSync(file)
       ? JSON.parse(fs.readFileSync(file))
       : { offset: 0, users: [], mail: [], challenges: [], sessions: {} };
-  return (op, body = {}, token = '') => {
+  function save(data) {
+    if (file) {
+      fs.writeFileSync(file + '.new', JSON.stringify(data), { mode: 0o600 });
+      fs.renameSync(file + '.new', file);
+    }
+    db = data;
+  }
+  function execute(op, body = {}, token = '') {
     const data = structuredClone(db);
-    const now = clock() + data.offset;
+    const now = clock() + (real ? 0 : data.offset);
+    const outgoing = [];
+    if (real) {
+      check(!['mail', 'clock'].includes(op));
+      check(typeof body.device === 'string');
+      check(data.channel === 'real' || !file || !fs.existsSync(file));
+      data.channel = 'real';
+    }
     const find = (email) => data.users.find((u) => u.email === email);
-    const mail = (to, kind, extra = {}) => data.mail.unshift({ to, kind, time: now, ...extra });
+    const mail = (to, kind, extra = {}) => {
+      const message = { to, kind, time: now, ...extra };
+      if (!real) data.mail.unshift(message);
+      else if (['send', 'join', 'change'].includes(op) && kind !== 'changed') outgoing.push(message);
+      else if (real && op === 'change' && kind === 'changed' && to === user?.email) outgoing.push(message);
+    };
     for (const u of data.users)
       if (u.pending && u.pending.at <= now) {
         if (!find(u.pending.email)) {
           u.email = u.pending.email;
-          mail(u.email, 'changed');
+          if (!real) mail(u.email, 'changed');
         }
         delete u.pending;
       }
@@ -68,15 +88,25 @@ export function createLab(file, clock = Date.now) {
           c.to === to &&
           c.device === body.device &&
           c.until > now &&
-          c.code === value &&
+          (!real ? c.code === value : c.session === (['old', 'new'].includes(kind) ? digest(token) : null)) &&
           c.owner === (find(to)?.secret ?? null),
       );
       check(i >= 0, 'otp');
+      if (real) {
+        const challenge = data.challenges[i];
+        if (!real.matches(challenge, value)) {
+          const failed = structuredClone(db);
+          const current = failed.challenges.find((c) => c.nonce === challenge.nonce);
+          if (++current.attempts >= 5) failed.challenges = failed.challenges.filter((c) => c !== current);
+          save(failed);
+          throw Error(current.attempts >= 5 ? 'attempts' : 'otp');
+        }
+      }
       data.challenges.splice(i, 1);
     };
     const { device } = body;
     check(/^[a-f0-9-]{36}$/.test(device));
-    if (op === 'status') return { offset: data.offset };
+    if (op === 'status') return { offset: real ? 0 : data.offset, configured: real?.configured() };
     if (op === 'clock') {
       check([1, 24, 48].includes(body.hours));
       data.offset += body.hours * hour;
@@ -88,11 +118,26 @@ export function createLab(file, clock = Date.now) {
       if (['old', 'new'].includes(kind)) requireSession();
       const to = kind === 'old' ? user.email : address(body.email);
       check(Boolean(find(to)) === ['old', 'recover'].includes(kind), 'email');
+      if (real) {
+        check(real.configured(), 'unconfigured');
+        const recent = (db.sends ?? []).filter((r) => now - r.time < hour);
+        const same = recent.filter((r) => r.to === to);
+        check(recent.length < 30 && same.length < 5 && !same.some((r) => now - r.time < 60000), 'rate');
+        data.sends = [...recent, { to, time: now }];
+        save({ ...db, channel: 'real', sends: data.sends });
+      }
       const code = String(randomInt(100000, 1000000));
       data.challenges = data.challenges.filter(
         (c) => c.until > now && !(c.kind === kind && c.to === to && c.device === device),
       );
-      data.challenges.push({ kind, to, device, code, until: now + 600000, owner: find(to)?.secret ?? null });
+      data.challenges.push({
+        kind,
+        to,
+        device,
+        ...(real ? real.seal(code, ['old', 'new'].includes(kind) ? digest(token) : null) : { code }),
+        until: now + 600000,
+        owner: find(to)?.secret ?? null,
+      });
       mail(to, kind, { otp: code });
     } else if (op === 'logout') {
       delete data.sessions[digest(token)];
@@ -103,7 +148,10 @@ export function createLab(file, clock = Date.now) {
         check(!find(email) && name.length && name.length <= 24 && typeof body.zone === 'string');
         verify(op, email, body.otp);
         const issued = dateAt(now, body.zone);
-        const avatar = /^[a-z0-9-]+$/.test(body.avatar) ? body.avatar : 'classic-fresh-taenggeu';
+        const avatar =
+          typeof body.avatar === 'string' && /^[a-z0-9-]+$/.test(body.avatar)
+            ? body.avatar
+            : 'classic-fresh-taenggeu';
         const card = { issued, avatar, name, id: hex(6) };
         user = { ...card, email, zone: body.zone, dates: [], unlocks: [], rewards: {}, devices: {} };
         data.users.push(user);
@@ -150,7 +198,7 @@ export function createLab(file, clock = Date.now) {
       const today = dateAt(now, user.zone);
       const days = new Set(user.dates);
       days.add(today);
-      if (op === 'visit')
+      if (!real && op === 'visit')
         for (const t of body.visits ?? []) {
           if (Number.isSafeInteger(t) && t <= now && dateAt(t, user.zone) >= user.issued)
             days.add(dateAt(t, user.zone));
@@ -161,11 +209,30 @@ export function createLab(file, clock = Date.now) {
       const { secret, devices, preferences, ...profile } = user;
       result.profile = profile;
     }
-    if (file) {
-      fs.writeFileSync(file + '.new', JSON.stringify(data), { mode: 0o600 });
-      fs.renameSync(file + '.new', file);
+    const response = { ...result, offset: real ? 0 : data.offset };
+    if (!real) {
+      save(data);
+      return response;
     }
-    db = data;
-    return { ...result, offset: data.offset };
+    // A failed OTP delivery must never install an active challenge.
+    if (op === 'send')
+      return real.send(outgoing[0]).then(() => {
+        save(data);
+        return response;
+      });
+    save(data);
+    if (outgoing.length)
+      return real.send(outgoing[0]).then(
+        () => response,
+        () => ({ ...response, notificationFailed: true }),
+      );
+    return response;
+  }
+  if (!real) return execute;
+  let pending = Promise.resolve();
+  return (...args) => {
+    const result = pending.then(() => execute(...args));
+    pending = result.catch(() => {});
+    return result;
   };
 }

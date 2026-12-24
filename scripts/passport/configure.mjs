@@ -1,0 +1,33 @@
+import { configPath, valid } from './resend.mjs';
+import fs from 'node:fs';
+import { dirname } from 'node:path';
+import { Writable } from 'node:stream';
+import { createInterface } from 'node:readline/promises';
+const { stdin, stdout } = process;
+if (!stdin.isTTY || !stdout.isTTY) throw Error('请在本机交互终端运行');
+const silent = new Writable({
+  write(_chunk, _encoding, done) {
+    done();
+  },
+});
+const prompt = createInterface({ input: stdin, output: silent, terminal: true, historySize: 0 });
+prompt.on('SIGINT', () => {
+  prompt.close();
+  process.exit(1);
+});
+let from, key;
+try {
+  stdout.write('Resend 已验证域名下的发件地址（隐藏输入）：');
+  from = (await prompt.question('')).trim();
+  stdout.write('\nResend API Key（隐藏输入）：');
+  key = (await prompt.question('')).trim();
+} finally {
+  prompt.close();
+  stdout.write('\n');
+}
+if (!valid({ key, from })) throw Error('请检查发件地址和 API Key 格式');
+fs.mkdirSync(dirname(configPath), { recursive: true, mode: 0o700 });
+const temp = configPath + '.' + process.pid;
+fs.writeFileSync(temp, JSON.stringify({ key, from }), { flag: 'wx', mode: 0o600 });
+fs.renameSync(temp, configPath);
+console.log('配置已保存，未发送邮件。应用可直接读取。');
