@@ -1,8 +1,29 @@
 // Shared by Pages and PassportDEV. A request always targets exactly one provider.
 export const brevoSender = 'passport@mail.zeromart.cc.cd';
 
+// Optional attachment fields accepted on `message`:
+//   attachments: [{ filename, content, contentType?, contentId? }]  (content is base64)
+// Brevo maps them onto the documented `attachment` / `inlineImage` arrays;
+// Resend maps them onto its documented `attachments` array (`content_id` = contentId).
+// When `html` is supplied but `text` is missing, a plain-text version is derived
+// so transactional mails are never HTML-only (Brevo requires textContent or htmlContent).
+function plainText(html) {
+  return String(html)
+    .replace(/<style[\s\S]*?<\/style>/gi, '')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(p|div|h[1-6]|tr|li)>/gi, '\n')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
 export async function sendTransactional({ provider, key, from }, to, message, request = fetch) {
-  const { subject, text, html } = message;
+  const { subject, html, attachments } = message;
+  const text = message.text ?? (html ? plainText(html) : undefined);
   const headers = { 'Content-Type': 'application/json', Accept: 'application/json' };
   let url, body, receipt;
   if (provider === 'brevo' && from === brevoSender) {
@@ -16,11 +37,36 @@ export async function sendTransactional({ provider, key, from }, to, message, re
       textContent: text,
       htmlContent: html && '<html><body>' + html + '</body></html>',
     };
+    if (attachments?.length) {
+      const inline = attachments.filter((a) => a.contentId);
+      const files = attachments.filter((a) => !a.contentId);
+      if (inline.length)
+        body.inlineImage = inline.map((a) => ({
+          name: a.filename,
+          content: a.content,
+          ...(a.contentType ? { type: a.contentType } : {}),
+        }));
+      if (files.length)
+        body.attachment = files.map((a) => ({
+          name: a.filename,
+          content: a.content,
+          ...(a.contentType ? { type: a.contentType } : {}),
+        }));
+    }
   } else if (provider === 'resend') {
     url = 'https://api.resend.com/emails';
     headers.Authorization = 'Bearer ' + key;
     receipt = 'id';
     body = { from: 'TaenggeuPet <' + from + '>', to: [to], ...message };
+    // Resend expects `content_id` (and an explicit `text`, never `html` alone).
+    if (body.text === undefined && text !== undefined) body.text = text;
+    if (attachments?.length)
+      body.attachments = attachments.map((a) => ({
+        filename: a.filename,
+        content: a.content,
+        ...(a.contentType ? { contentType: a.contentType } : {}),
+        ...(a.contentId ? { content_id: a.contentId } : {}),
+      }));
   } else {
     throw Error('Mail unavailable');
   }

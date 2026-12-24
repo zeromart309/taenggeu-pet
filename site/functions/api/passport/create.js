@@ -1,4 +1,4 @@
-import { registrationProof, sendCard } from '../_lib/registration.js';
+import { normalizeEmail, sendCard } from '../_lib/registration.js';
 import {
   configureCors,
   limit,
@@ -42,7 +42,19 @@ export async function onRequestPost({ request, env }) {
       .trim()
       .slice(0, 24);
 
-    const { address, email, hash } = await registrationProof(body, env);
+    // Registration is nickname + optional email; the email is NOT verified (no code required).
+    // Backwards compatibility with the v0.8.0 client, which only sends nickname/deviceId:
+    // a missing email is allowed and creates an account with a NULL email. When an email
+    // IS provided it is format-validated and must not already be in use.
+    let address = null;
+    let email = null;
+    if (body.email !== undefined && body.email !== null && String(body.email).trim() !== '') {
+      address = normalizeEmail(body.email);
+      email = await passportLookupHex('email:' + address, env);
+      if (await db.prepare('SELECT id FROM users WHERE email=?1').bind(email).first())
+        return json({ error: 'Email already registered' }, 409, request);
+    }
+
     const now = Date.now();
     const userId = randomId('usr_');
     const passportCode = generatePassportCode();
@@ -53,39 +65,53 @@ export async function onRequestPost({ request, env }) {
     const refreshHash = await sha256Hex(refreshToken);
 
     const accessToken = await signAccessToken({ sub: userId, did: deviceId, sid: refreshHash }, env);
-    // Claim the OTP and issue both records in one D1 transaction.
-    const [, issuance] = await db.batch([
-      db
+    // Issue user + device in one D1 transaction. A supplied recovery code (if any) is
+    // consumed for bookkeeping only; absence never blocks creation.
+    const code = typeof body.code === 'string' && /^\d{6}$/.test(body.code) ? body.code : null;
+    const codeHash = code && email ? await passportLookupHex('join:' + email + ':' + code, env) : '';
+    let inserted, device;
+    try {
+      [inserted, device] = await db.batch([
+        db
+          .prepare(
+            `INSERT INTO users
+              (id, nickname, passport_lookup, passport_hash, passport_salt, profile_json, profile_updated_at, created_at, updated_at, email, email_verified_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, '{}', 0, ?6, ?6, ?7, NULL)`,
+          )
+          .bind(userId, nickname, passportLookup, passportHash, passportSalt, now, email),
+        db
+          .prepare(
+            `INSERT INTO devices
+              (id, user_id, device_name, platform, refresh_token_hash, last_sync_at, created_at, refreshed_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, 0, ?6, ?6)`,
+          )
+          .bind(deviceId, userId, deviceName, platform, refreshHash, now),
+      ]);
+    } catch (error) {
+      // A concurrent registration with the same email loses on users.email UNIQUE.
+      if (/UNIQUE|constraint/i.test(String(error?.message || '')))
+        return json({ error: 'Email already registered' }, 409, request);
+      throw error;
+    }
+    if (!inserted.meta.changes || !device.meta.changes) return json({ error: 'Registration failed' }, 422, request);
+    if (codeHash) {
+      await db
         .prepare(
           `UPDATE email_codes SET attempts=attempts+1,
-        consumed_at=CASE WHEN code_hash=?1 OR attempts>=4 THEN ?2 END,
-        user_id=CASE WHEN code_hash=?1 THEN ?3 END
-        WHERE email=?4 AND purpose='join' AND consumed_at IS NULL AND expires_at>?2
-          AND attempts<5 AND NOT EXISTS (SELECT 1 FROM users WHERE email=?4)`,
+             consumed_at=CASE WHEN code_hash=?1 THEN ?2 ELSE consumed_at END,
+             user_id=CASE WHEN code_hash=?1 THEN ?3 ELSE user_id END
+           WHERE email=?4 AND purpose='join' AND consumed_at IS NULL AND expires_at>?2
+             AND attempts<5 AND code_hash=?1`,
         )
-        .bind(hash, now, userId, email),
-      db
-        .prepare(
-          `INSERT INTO users
-            (id, nickname, passport_lookup, passport_hash, passport_salt, profile_json, profile_updated_at, created_at, updated_at, email, email_verified_at)
-           SELECT ?1, ?2, ?3, ?4, ?5, '{}', 0, ?6, ?6, ?7, ?6
-           WHERE EXISTS (SELECT 1 FROM email_codes WHERE email=?7 AND purpose='join' AND user_id=?1)`,
+        .bind(codeHash, now, userId, email ?? '')
+        .run();
+    }
+    const cardSent = address
+      ? await sendCard(env, address, nickname, userId, now, 'classic-fresh-taenggeu').then(
+          () => true,
+          () => false,
         )
-        .bind(userId, nickname, passportLookup, passportHash, passportSalt, now, email),
-      db
-        .prepare(
-          `INSERT INTO devices
-            (id, user_id, device_name, platform, refresh_token_hash, last_sync_at, created_at, refreshed_at)
-           SELECT ?1, ?2, ?3, ?4, ?5, 0, ?6, ?6 WHERE EXISTS (SELECT 1 FROM users WHERE id=?2)`,
-        )
-        .bind(deviceId, userId, deviceName, platform, refreshHash, now),
-    ]);
-
-    if (!issuance.meta.changes) return json({ error: 'Verification failed' }, 422, request);
-    const cardSent = await sendCard(env, address, nickname, userId, now).then(
-      () => true,
-      () => false,
-    );
+      : false;
     return json(
       {
         userId,

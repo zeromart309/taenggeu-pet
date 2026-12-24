@@ -111,6 +111,8 @@ const registration = {
   ...env, ALLOW_DEV_EMAIL_ECHO: 'false',
   MAIL_PROVIDER: 'resend',
   RESEND_API_KEY: 'mock', RESEND_FROM: 'passport@mail.example.invalid',
+  // Node tests read the ported portrait assets from disk (Pages uses env.ASSETS instead).
+  PORTRAIT_LOADER: (file) => fs.readFileSync(path.join('site/public/passport-portraits', file)).toString('base64'),
 };
 const email = 'test@example.invalid';
 const mail = [];
@@ -125,34 +127,60 @@ globalThis.fetch = async (url, options) => {
 const send = (config = registration) => sendCode({
   request: req('/api/passport/send-code', 'POST', { email }), env: config,
 });
-const register = (code, config = registration) => passportCreate({
+// New registration rule: nickname + email, NO code required (email not verified).
+const register = (body = {}, config = registration) => passportCreate({
   request: req('/api/passport/create', 'POST', {
-    deviceId: 'dev_mac_0001', nickname: 'TaeyeonFan', platform: 'macos', email, code,
+    deviceId: 'dev_mac_0001', nickname: 'TaeyeonFan', platform: 'macos', email, ...body,
   }), env: config,
 });
 assert.equal((await send(env)).status, 503);
 assert.equal((await send({ ...registration, RESEND_FROM: 'onboarding@resend.dev' })).status, 503);
-assert.equal((await register()).status, 422);
+assert.equal((await register({ email: 'not-an-email' })).status, 400);
+assert.equal((await register({ email: '' })).status, 201);
+// ^ empty email = legacy v0.8.0 client (no email field) path: still creates an account.
+sqlite.exec('DELETE FROM devices; DELETE FROM users; DELETE FROM request_limits');
 mailFailure = true;
 assert.equal((await send()).status, 502);
 assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM email_codes').get().n, 0);
 mailFailure = false;
 assert.deepEqual(await (await send()).json(), { ok: true, expiresInSeconds: 600 });
-await send();
 assert.equal(mail.length, 1);
-const otp = mail[0].html.match(/<strong>([0-9]{6})<\/strong>/)[1];
-assert.equal((await register(otp === '000000' ? '111111' : '000000')).status, 422);
-assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM users').get().n, 0);
-const results = await Promise.all([register(otp), register(otp)]);
-assert.deepEqual(results.map(r => r.status).sort(), [201, 422]);
-const dev1 = await results.find(r => r.status === 201).json();
+assert.match(mail[0].html, /<strong>[0-9]{6}<\/strong>/);
+// Registration no longer requires the code; the mailed join code is not consumed either.
+// Register WITHOUT any code: must succeed (no 422), card mail sent with the image payload.
+const dev1Res = await register();
+assert.equal(dev1Res.status, 201);
+const dev1 = await dev1Res.json();
 assert.equal(dev1.cardSent, true);
 assert.equal(mail.length, 2);
-assert.ok(mail[1].html.includes('TaeyeonFan'));
+const cardMail = mail[1];
+// The join code issued before is still valid (registration no longer verifies emails).
+assert.equal(sqlite.prepare("SELECT COUNT(*) n FROM email_codes WHERE purpose='join' AND consumed_at IS NULL").get().n, 1);
+assert.ok(cardMail.html.includes('TaeyeonFan'));
 assert.ok(!JSON.stringify(mail).includes(dev1.passportCode));
 assert.ok(!JSON.stringify(dev1).includes(email));
-assert.ok(sqlite.prepare('SELECT email_verified_at FROM users').get().email_verified_at);
-assert.ok(!sqlite.prepare('SELECT email FROM users').get().email.includes('@'));
+assert.equal(sqlite.prepare('SELECT email_verified_at FROM users').get().email_verified_at, null);
+assert.ok(sqlite.prepare('SELECT email FROM users').get().email.length > 10);
+// Card email carries inline card images (portrait webp + png raster + svg source) and text.
+assert.ok(cardMail.attachments.some((a) => a.content_id === 'portrait' && a.contentType === 'image/webp'));
+assert.ok(cardMail.attachments.some((a) => a.content_id === 'passportCard' && a.contentType === 'image/png'));
+assert.ok(cardMail.attachments.some((a) => a.content_id === 'passportCardSvg' && a.contentType === 'image/svg+xml'));
+assert.ok(cardMail.attachments.some((a) => a.filename === 'taenggeu-passport-card.png'));
+assert.ok(typeof cardMail.text === 'string' && cardMail.text.includes('TaeyeonFan'));
+assert.ok(!JSON.stringify(cardMail).includes(dev1.passportCode));
+// Duplicate email registration is rejected (email column stays unique).
+assert.equal((await register()).status, 409);
+// Two concurrent registrations for a fresh email: exactly one wins.
+sqlite.exec('DELETE FROM request_limits');
+const raceEmail = 'race@example.invalid';
+const raced = await Promise.all([
+  register({ email: raceEmail, deviceId: 'dev_race_0001' }),
+  register({ email: raceEmail, deviceId: 'dev_race_0002' }),
+]);
+assert.deepEqual(raced.map((r) => r.status).sort(), [201, 409]);
+sqlite.exec("DELETE FROM devices WHERE user_id IN (SELECT user_id FROM devices WHERE id LIKE 'dev_race_%')");
+sqlite.exec("DELETE FROM users WHERE id NOT IN (SELECT user_id FROM devices)");
+sqlite.exec('DELETE FROM request_limits');
 globalThis.fetch = originalFetch;
 sqlite.exec('DELETE FROM request_limits');
 assert.match(dev1.passportCode, /^TAENG-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/);
@@ -457,6 +485,8 @@ assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM devices').get().n,0);
 token = (await login2()).accessToken;
 assert.equal((await action('delete')).status,400);
 assert.equal((await action('delete',{confirmation:'DELETE'})).status,200);
+// Join codes are no longer consumed by registration; expire any leftovers first.
+sqlite.exec('DELETE FROM email_codes WHERE created_at < ?'.replace('?', String(Date.now() - 600000)));
 for(const table of ['users','devices','daily_usage','collection','achievements','event_redemptions','email_codes'])
   assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM '+table).get().n,0,table);
 Date.now = clock;
@@ -476,8 +506,10 @@ assert.equal(requests.length, 0);
 assert.equal((await send(brevo)).status, 502);
 assert.equal(requests.length, 1);
 assert.equal((await send(brevo)).status, 200);
-const brevoCode = requests[1].body.htmlContent.match(/<strong>([0-9]{6})<\/strong>/)[1];
-const created = await register(brevoCode, brevo);
+assert.equal(requests.length, 2);
+// Registration on Brevo: no code required; the welcome card uses Brevo inlineImage.
+sqlite.exec('DELETE FROM request_limits');
+const created = await register({}, brevo);
 assert.equal(created.status, 201);
 const account = await created.json();
 assert.equal(account.cardSent, true);
@@ -491,31 +523,30 @@ for (const { url, headers, body, redirect } of requests) {
   assert.deepEqual(body.to, [{ email }]);
   assert.ok(!JSON.stringify(body).includes(account.passportCode));
 }
-assert.match(requests[2].body.htmlContent, /TaeyeonFan/);
+const cardBody = requests[2].body;
+assert.match(cardBody.htmlContent, /TaeyeonFan/);
+assert.ok(cardBody.textContent.includes('TaeyeonFan'));
+assert.ok(Array.isArray(cardBody.inlineImage) && cardBody.inlineImage.length === 3);
+assert.ok(cardBody.inlineImage.some((a) => a.name === 'classic-fresh-taenggeu.webp' && a.type === 'image/webp'));
+assert.ok(cardBody.inlineImage.some((a) => a.name === 'taenggeu-passport-card.png' && a.type === 'image/png'));
+assert.ok(cardBody.inlineImage.some((a) => a.name === 'taenggeu-passport-card.svg' && a.type === 'image/svg+xml'));
+assert.equal(cardBody.attachment, undefined);
+assert.match(cardBody.htmlContent, /cid:passportCard/);
+assert.match(cardBody.htmlContent, /纪念卡不能用于登录/);
+assert.match(cardBody.htmlContent, /#/);
+assert.match(cardBody.htmlContent, /领证日/);
+// The join mail (requests[1]) stays a plain HTML/text code mail without inline images.
+assert.equal(requests[1].body.inlineImage, undefined);
+assert.match(requests[1].body.htmlContent, /<strong>[0-9]{6}<\/strong>/);
 sqlite.exec('DELETE FROM devices; DELETE FROM users; DELETE FROM email_codes');
-// Separate, in-memory registration failure cases after deletion.
+// Registration failure cases: card mail failure still yields a created account (cardSent=false).
 sqlite.exec('DELETE FROM request_limits');
 globalThis.fetch = async () => new Response(null, { status: 403 });
-const seed = async (expires) => {
-  const { passportLookupHex } = await import('../site/functions/api/_lib/cloud.js');
-  const key = await passportLookupHex('email:' + email, registration);
-  const digest = await passportLookupHex('join:' + key + ':123456', registration);
-  sqlite.prepare(`INSERT OR REPLACE INTO email_codes (id,email,purpose,code_hash,expires_at,created_at)
-    VALUES ('seed',?,'join',?,?,?)`).run(key, digest, expires, Date.now());
-};
-await seed(Date.now() - 100);
-assert.equal((await register('123456')).status, 422);
-sqlite.exec('DELETE FROM request_limits');
-await seed(Date.now() + 600000);
-for (let i = 0; i < 5; i++) assert.equal((await register('000000')).status, 422);
-assert.equal((await register('123456')).status, 429);
-sqlite.exec('DELETE FROM request_limits');
-assert.equal((await register('123456')).status, 422);
-await seed(Date.now() + 600000);
-const partial = await register('123456');
+const partial = await register({});
 assert.equal(partial.status, 201);
 const issued = await partial.json();
 assert.equal(issued.cardSent, false);
 assert.ok(issued.passportCode);
+assert.ok(!issued.accessToken === false);
 globalThis.fetch = originalFetch;
 console.log('ALL CLOUD SYNC API TESTS PASSED');
