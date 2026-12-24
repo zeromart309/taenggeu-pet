@@ -93,6 +93,8 @@ footer nav > * { margin: 0 10px; padding: 8px 0; text-decoration: none; }
 footer select { appearance: none; text-align: center; }
 footer nav > *:hover { text-decoration: underline; }
 footer img { display: block; }
+.zm-badge { margin-top: 4px; opacity: .92; transition: opacity .2s ease, transform .2s ease; border-radius: 6px; }
+.zm-badge:hover { opacity: 1; transform: translateY(-1px); }
 .paused *, .paused *::after { animation-play-state: paused !important; }
 @media (prefers-reduced-motion: no-preference) {
   html { scroll-behavior: smooth; }
