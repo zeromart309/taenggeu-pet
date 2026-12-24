@@ -39,11 +39,11 @@ const server = await createServer({
       transformIndexHtml(html) {
         if (simulation && html.includes('id="passport-dialog"')) {
           return html.replace(
-            '<div id="passport-account">',
+            '<!-- passport-lab-inbox -->',
             `<details class="pass-box" id="mock-mail">
-            <summary>DEV · 模拟收件箱（不外发）</summary>
+            <summary>模拟收件箱</summary>
             <button type="button">刷新邮件</button><div style="max-height:240px;overflow:auto;user-select:text"></div>
-          </details><script type="module" src="/scripts/passport/inbox.js"></script><div id="passport-account">`,
+          </details><script type="module" src="/scripts/passport/inbox.js"></script>`,
           );
         }
         if (!real && !simulation) return html;

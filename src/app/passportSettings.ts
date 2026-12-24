@@ -1,7 +1,4 @@
 import { invoke } from '@tauri-apps/api/core';
-import { badgeIds } from './badges';
-import { fullSets } from './rewardState';
-import rewards from '../workshop/rewards.json';
 import './passport.css';
 import { bindPortrait } from './passportPortrait';
 import { listen } from '@tauri-apps/api/event';
@@ -146,7 +143,7 @@ export function bindPassportSettings(
   const address = input('api-base');
   const confirm = input('confirm');
   const verify = input('verify');
-  let existing = false;
+  let existing = false, recovering = false;
   const management = el('management') as HTMLDetailsElement;
   const tab = document.getElementById('tab-myTaenggeu')!;
   function setExpanded(id: 'account' | 'picker', expanded: boolean) {
@@ -197,11 +194,12 @@ export function bindPassportSettings(
       target === 'passport-portrait' || target === 'passport-picker-toggle' || el('picker').contains(anchor);
     setExpanded(picker ? 'picker' : 'account', true);
     if (anchor) {
-      const details = anchor.closest('details');
-      if (details && !details.closest('[hidden]')) details.open = true;
+      if (anchor.closest('#passport-recover')) selectMode(false, true);
+      for (let details = anchor.closest('details'); details; details = details.parentElement?.closest('details') ?? null)
+        if (!details.closest('[hidden]')) details.open = true;
       if (['passport-redeem-code', 'passport-login', 'passport-existing'].includes(target) && !existing)
         selectMode(true);
-      if (['passport-nickname', 'passport-create', 'passport-new'].includes(target) && existing)
+      if (['passport-nickname', 'passport-create', 'passport-new'].includes(target) && (existing || recovering))
         selectMode(false);
     }
     if (anchor && !anchor.closest('[hidden]') && anchor !== section) {
@@ -212,8 +210,18 @@ export function bindPassportSettings(
     return true;
   }
 
-  function selectMode(login: boolean) {
+  function selectMode(login: boolean, recover = false) {
+    recovering = recover;
+    el('form').hidden = recover;
+    el('recover').hidden = !recover;
+    el('to-create').hidden = !login && !recover;
+    el('to-login').hidden = login;
+    el('to-recover').hidden = recover;
+    recoverNotice = undefined;
+    input('recover-email').value = input('recover-code').value = '';
     existing = login;
+    input('create').type = login ? 'button' : 'submit';
+    input('login').type = login ? 'submit' : 'button';
     el('email-field').hidden = login;
     input('email').value = '';
     input('email').required = !login;
@@ -221,7 +229,7 @@ export function bindPassportSettings(
     el('existing-field').hidden = el('login').hidden = !login;
     input('nickname').required = !login;
     el('code-tools').hidden = !login;
-    el('existing').setAttribute('aria-pressed', String(login));
+    input('redeem-code').type = 'password';
     input('redeem-code').value = '';
     message = undefined;
     render();
@@ -274,6 +282,15 @@ export function bindPassportSettings(
       if (!unsavedSession) message = 'recoverDone';
     });
   };
+  el('to-create').onclick = () => { selectMode(false); input('nickname').focus(); };
+  el('to-login').onclick = () => { selectMode(true); input('redeem-code').focus(); };
+  el('to-recover').onclick = () => {
+    const email = input('email').value;
+    selectMode(false, true);
+    input('recover-email').value = email;
+    render();
+    input('recover-email').focus();
+  };
   el('existing').onclick = () => {
     selectMode(true);
     setExpanded('account', true);
@@ -296,7 +313,7 @@ export function bindPassportSettings(
     el('account-toggle').textContent = t(user ? 'account' : 'create');
     el('existing').hidden = !!user;
     el('show').textContent = t(input('redeem-code').type === 'password' ? 'show' : 'mask');
-    el('last').hidden = el('sync-now').hidden = !user;
+    el('sync-now').hidden = !user;
     el('scope').hidden = !scope;
     el('edit').hidden = !editing;
     el('privacy').hidden = !!fresh || editing || scope;
@@ -307,14 +324,12 @@ export function bindPassportSettings(
       editing
         ? 'edit'
         : fresh
-          ? 'card'
+          ? 'code'
           : scope
             ? 'cloudSync'
             : member
               ? 'account'
-              : existing
-                ? 'existing'
-                : 'create',
+              : recovering ? 'recover' : existing ? 'login' : 'passportTitle',
     );
     el('picker-toggle').setAttribute('aria-label', t('changePortrait'));
     if (!user) {
@@ -332,10 +347,13 @@ export function bindPassportSettings(
     input('telemetry-toggle').checked = !!state?.telemetryEnabled;
     el('logout').hidden = !member;
 
-    el('member-name').textContent = user?.nickname || issuedName || t('welcome');
+    el('member-name').hidden = !user;
+    el('member-name').textContent = user?.nickname ?? '';
+    el('summary').hidden = !unsavedSession && (!user || !state?.queue?.pending.length);
+    el('last').hidden = !user?.lastSyncAt;
     const queue = state?.queue;
     el('summary').textContent = !user
-      ? t('hint')
+      ? ''
       : state?.automatic && (queue?.retry ?? 0) * 1000 > Date.now()
         ? t('retry')
         : queue?.pending.length
@@ -343,7 +361,8 @@ export function bindPassportSettings(
           : state?.automatic
             ? t('enabled')
             : t(state && state.choices[state.owner] === 'later' ? 'profileOnly' : 'manual');
-    if (unsavedSession && message !== 'locked') el('summary').textContent = t('locked');
+    el('sync-state').textContent = el('summary').textContent;
+    if (unsavedSession) el('summary').textContent = t('locked');
     el('last').textContent = user?.lastSyncAt
       ? t('last') + ' · ' + new Date(user.lastSyncAt).toLocaleString(document.documentElement.lang)
       : t('never');
@@ -357,7 +376,7 @@ export function bindPassportSettings(
       !!message && ['error', 'copyError', 'saveError', 'locked'].includes(message),
     );
     el('status').textContent = message ? t(message) : '';
-    el('status').hidden = !message;
+    el('status').hidden = !message || message === 'done';
     el('list').replaceChildren(
       ...devices.map((device) => {
         const row = document.createElement('div');
@@ -388,7 +407,7 @@ export function bindPassportSettings(
     address.readOnly = true;
     input('create').disabled = input('login').disabled =
       busy || address.value !== savedBase || !state;
-    input('create').disabled ||= existing || !input('nickname').value.trim() ||
+    input('create').disabled ||= recovering || existing || !input('nickname').value.trim() ||
       !input('email').validity.valid || !input('email').value.trim();
     input('login').disabled ||= !input('redeem-code').value.trim();
     input('recover-send').disabled = busy || address.value !== savedBase || !state ||
@@ -476,6 +495,16 @@ export function bindPassportSettings(
     devices = [];
     el('confirm-box').hidden = true;
   }
+  const security = el('security') as HTMLDetailsElement;
+  security.ontoggle = () => {
+    if (!security.open) {
+      clearManagement();
+      input('correct-email').value = input('correct-code').value = '';
+      (el('correct') as HTMLDetailsElement).open = false;
+      management.open = false;
+      render();
+    }
+  };
   management.ontoggle = () => {
     if (!management.open) {
       devices = [];
@@ -493,7 +522,7 @@ export function bindPassportSettings(
     management.open = false;
     revealed = false;
     recoverNotice = undefined;
-    (el('recover') as HTMLDetailsElement).open = false;
+    (el('privacy') as HTMLDetailsElement).open = false;
     render();
   }
   new MutationObserver(() => {
@@ -501,7 +530,7 @@ export function bindPassportSettings(
   }).observe(tab, { attributes: true, attributeFilter: ['aria-selected'] });
   el('form').onsubmit = (event) => {
     event.preventDefault();
-    if (input(existing ? 'login' : 'create').disabled) return;
+    if (recovering || input(existing ? 'login' : 'create').disabled) return;
     void run(async () => {
       if (existing) {
         state = await redeemPassport(input('redeem-code').value);
@@ -558,25 +587,7 @@ export function bindPassportSettings(
       revealed = false;
       render();
       try {
-        const [ids, parts] = isTauriRuntime
-          ? await invoke<[string[], string[]]>('reward_state')
-          : [[], [...collected()]];
-        const count = badgeIds.filter((id) => ids.includes(id)).length;
-        const sets = fullSets(rewards, new Set(parts)).length;
-        const total = new Set(Object.values(rewards)).size;
         const canvas = await renderPassportCardCanvas({
-          progress:
-            translate('myAchievements') +
-            ' ' +
-            count +
-            '/' +
-            badgeIds.length +
-            '   ·   ' +
-            translate('albumSets') +
-            ' ' +
-            sets +
-            '/' +
-            total,
           nickname: issuedName,
           passportCode: fresh,
           issuedDate,

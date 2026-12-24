@@ -176,7 +176,7 @@ test('d) Brevo carries a standalone PNG without login details', async () => {
     const png = Buffer.from(body.attachment[0].content, 'base64');
     assert.equal(png.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
     assert.equal(png.readUInt32BE(16), 760);
-    assert.equal(png.readUInt32BE(20), 440);
+    assert.equal(png.readUInt32BE(20), 280);
     assert.doesNotMatch(body.htmlContent, /cid:|<img/);
     assert.match(body.htmlContent, /TaeyeonFan/);
     assert.match(body.htmlContent, /领证日/);
@@ -643,12 +643,12 @@ test('missing assets degrade to escaped HTML and text without broken image refer
   t.after(restore);
   const response = await createPassport(env, {
     email: 'fallback@example.invalid',
-    nickname: '<b>小泰蛋</b>',
+    nickname: '<b>安安</b>',
   });
   assert.equal(response.status, 201);
   const body = mail[0].body;
   assert.equal(body.attachment, undefined);
   assert.doesNotMatch(body.htmlContent, /cid:|<img|<b>|附件/);
-  assert.match(body.htmlContent, /&lt;b&gt;小泰蛋/);
+  assert.match(body.htmlContent, /&lt;b&gt;安安/);
   assert.match(body.textContent, /纪念编号/);
 });

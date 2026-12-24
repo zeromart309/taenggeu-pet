@@ -1,7 +1,7 @@
 // Worker-safe keepsake renderer. Receives only public card fields.
 export const CARD_SUBJECT = '泰蛋通行证 · 领证纪念卡';
 const WIDTH = 760;
-const HEIGHT = 440;
+const HEIGHT = 280;
 const DEFAULT_PORTRAIT = 'classic-fresh-taenggeu';
 const PORTRAITS = [
   'baked-egg-official',
@@ -198,12 +198,10 @@ export async function buildCardPng(env, { nickname, issued, serial, portrait }) 
     })
     .join('');
   const lines = [
-    ['TAENGGEU   /   PASSPORT', 230, 56, 18, '#905229'],
-    [display, 230, 95, 36, '#402c22'],
-    ['领证日   ' + issued, 230, 157, 19, '#80441f'],
-    ['纪念编号', 380, 235, 19, '#975523', true],
-    ['# ' + serial, 380, 276, 40, '#402c22', true],
-    ['泰蛋通行证   ·   纪念卡不能用于登录', 380, 367, 21, '#905229', true],
+    [display, 186, 51, 34, '#402c22'],
+    [issued, 186, 100, 19, '#805332'],
+    ['泰蛋通行证 · 纪念卡', 44, 205, 24, '#805332'],
+    ['#' + serial, 507, 205, 24, '#805332'],
   ];
   const pages = new Map();
   const portraitData = asset(env, portraitName(portrait), 152 * 152 * 4);
@@ -216,21 +214,17 @@ export async function buildCardPng(env, { nickname, issued, serial, portrait }) 
   const [avatar, ...fonts] = await Promise.all([portraitData, ...pages.values()]);
   [...pages.keys()].forEach((key, i) => pages.set(key, fonts[i]));
   const c = makeCanvas(WIDTH, HEIGHT);
-  c.rect(0, 0, WIDTH, HEIGHT, '#fff4d9');
-  c.rect(13, 13, 734, 414, '#e3b874', 28);
-  c.rect(15, 15, 730, 410, '#fffdf7', 26);
-  c.rect(30, 30, 700, 185, '#ffedbd', 19);
-  c.circle(125, 122, 80, '#fffdf7');
-  c.circle(125, 122, 76, '#ffd886');
-  for (let y = 0; y < 152; y++)
-    for (let x = 0; x < 152; x++) {
-      const offset = (y * 152 + x) * 4;
-      if ((x - 76) ** 2 + (y - 76) ** 2 <= 76 ** 2)
-        c.set(49 + x, 46 + y, avatar.subarray(offset, offset + 3), avatar[offset + 3]);
+  c.rect(0, 0, WIDTH, HEIGHT, '#fffaf0');
+  c.circle(101, 90, 58, '#ffe6af');
+  for (let y = 0; y < 116; y++) {
+    for (let x = 0; x < 116; x++) {
+      const offset = (Math.floor(y * 152 / 116) * 152 + Math.floor(x * 152 / 116)) * 4;
+      if ((x - 58) ** 2 + (y - 58) ** 2 <= 58 ** 2)
+        c.set(43 + x, 32 + y, avatar.subarray(offset, offset + 3), avatar[offset + 3]);
     }
-  c.rect(74, 268, 612, 70, '#fff5da', 16);
-  for (let x = 54; x < 710; x += 13) c.rect(x, 351, 7, 2, '#edc991');
-  for (const [text, x, y, size, hex, center] of lines) {
+  }
+  c.rect(44, 170, 672, 1, '#d6bc94');
+  for (const [text, x, y, size, hex] of lines) {
     const glyphs = [...text].map((char) => {
       const cp = char.codePointAt(0);
       const start = (cp % 2048) * 449;
@@ -238,7 +232,7 @@ export async function buildCardPng(env, { nickname, issued, serial, portrait }) 
     });
     const width = glyphs.reduce((total, g) => total + g[0], 0);
     const scale = Math.min(size / 26, 470 / width);
-    let cursor = center ? x - (width * scale) / 2 : x;
+    let cursor = x;
     const top = Math.round(y + (size / 26 - scale) * 16);
     const color = parseHex(hex);
     for (const glyph of glyphs) {
