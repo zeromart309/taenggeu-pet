@@ -20,7 +20,6 @@ const messages = {
     "macOS와 Windows용 탱그를 다운로드하세요.",
     "macOS・Windows 版の TaenggeuPet をダウンロード。",
   ],
-  headline: ["泰蛋，陪你敲键盘", "A little typing companion", "타이핑을 함께하는 탱그", "タイピングのおとも、テング"],
   options: ["其他下载与安装帮助", "More downloads & install help", "다른 다운로드 및 설치 도움말", "その他のダウンロードとインストール方法"],
   privacy: ["隐私政策", "Privacy", "개인정보 처리방침", "プライバシー"],
   downloadTitle: [
