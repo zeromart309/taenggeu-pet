@@ -2,50 +2,14 @@ import './site.css';
 import { initSiteLanguage, language, t } from './i18n';
 import { desktopPlatform } from './platform';
 
-interface Mirror {
-  name?: string;
-  label?: string;
-  url?: string;
-}
-interface Asset {
-  name: string;
-  browser_download_url?: string;
-  size?: number;
-  sha256?: string;
-  digest?: string;
-  mirrors?: (Mirror | string)[];
-}
-interface Release {
-  tag_name?: string;
-  version?: string;
-  assets?: Asset[];
-  mirrors?: (Mirror | string)[];
-}
+import { downloadUrl, installerAsset, installers, latestRelease, type Asset, type Release } from './release';
 
-const installers = [
-  { id: 'macos-dmg', suffix: '-macos-universal.dmg', label: 'dmg', pending: 'dmgPending' },
-  { id: 'macos-tar', suffix: '-macos-universal.app.tar.gz', label: 'tar', pending: 'tarPending' },
-  { id: 'windows-exe', suffix: '-windows-x64.exe', label: 'singleExe', pending: 'exePending' },
-];
 const platform = desktopPlatform();
 if (platform === 'windows') element('platforms').prepend(element('windows'));
 let loadedRelease: { release: Release; unavailable: boolean } | undefined;
 
 function element(id: string) {
   return document.getElementById(id)!;
-}
-
-function downloadUrl(value: unknown): string | undefined {
-  if (typeof value !== 'string') return;
-  try {
-    const url = new URL(value.trim(), location.origin);
-    if (url.origin === location.origin && url.pathname === '/api/download' &&
-      url.searchParams.get('file')) return url.href;
-    if (/^https:\/\//i.test(value.trim()) && url.protocol === 'https:' &&
-      !url.username && !url.password) return url.href;
-  } catch {
-    // Unusable or unpublished link.
-  }
 }
 
 function copyFromSelection(value: string): boolean {
@@ -165,16 +129,13 @@ function renderRelease(release: Release, unavailable = false) {
     : t(unavailable ? 'releaseUnavailable' : 'loadingRelease');
   element('checksums').replaceChildren();
   for (const installer of installers) {
-    const asset = assets.find(({ name }) => name.toLowerCase().endsWith(installer.suffix));
+    const asset = installerAsset(installer, assets);
     if (installer.id === 'windows-exe') {
-      element('windows-help').hidden = !asset;
-      if (!asset) {
-        const legacy = assets.find(({ name }) => /-x64-setup\.exe$/i.test(name));
-        const zip = assets.find(({ name }) => /-windows-x64-portable\.zip$/i.test(name));
-        if (legacy || zip) {
-          renderAsset({ ...installer, label: legacy ? 'exe' : 'portable' }, legacy ?? zip);
-          continue;
-        }
+      const current = asset?.name.toLowerCase().endsWith(installer.suffix);
+      element('windows-help').hidden = !current;
+      if (asset && !current) {
+        renderAsset({ ...installer, label: /zip$/i.test(asset.name) ? 'portable' : 'exe' }, asset);
+        continue;
       }
     }
     renderAsset(installer, asset);
@@ -183,19 +144,8 @@ function renderRelease(release: Release, unavailable = false) {
 
 }
 
-async function getRelease(path: string): Promise<Release> {
-  const response = await fetch(path);
-  if (!response.ok) throw new Error('Release unavailable');
-  const release: Release = await response.json();
-  if (typeof (release?.tag_name ?? release?.version) !== 'string') {
-    throw new Error('Invalid release metadata');
-  }
-  return release;
-}
-
 async function loadRelease() {
-  const bundled = await getRelease('/releases/latest.json').catch(() => undefined);
-  const release = bundled ?? await getRelease('/api/latest').catch(() => undefined);
+  const release = await latestRelease();
   loadedRelease = { release: release ?? {}, unavailable: !release };
   renderRelease(loadedRelease.release, loadedRelease.unavailable);
 }

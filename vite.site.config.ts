@@ -27,7 +27,6 @@ export default defineConfig({
       input: {
         index: path.resolve(__dirname, 'site/index.html'),
         download: path.resolve(__dirname, 'site/download.html'),
-        workshop: path.resolve(__dirname, 'site/workshop.html'),
         privacy: path.resolve(__dirname, 'site/privacy.html'),
       },
     },
