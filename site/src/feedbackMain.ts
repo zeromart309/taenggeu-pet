@@ -110,7 +110,7 @@ async function verify() {
     widget = turnstile.render(challenge, {
       sitekey: siteKey,
       action: "feedback",
-      language,
+      language: language === "zh-CN" ? "zh-cn" : language,
       size: "flexible",
       theme: document.documentElement.dataset.theme === "night" ? "dark" : "light",
       retry: "never",
