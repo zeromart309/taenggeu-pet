@@ -14,3 +14,35 @@
     grid-template-rows: auto 420px auto auto;
   }
 }
+
+[data-site-portal='true'] .workshop-layout {
+  height: calc(100vh - 54px);
+}
+
+.workshop-site-footer {
+  border-top: 1px solid var(--ws-border, #f0e2cc);
+  background: var(--ws-panel, #fdf2df);
+  color: var(--ws-text-muted, #7c6655);
+  font-size: .82rem;
+}
+
+.workshop-site-footer-inner {
+  width: min(calc(100% - 32px), 1160px);
+  margin-inline: auto;
+  padding-block: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+}
+
+.workshop-site-footer-inner nav { display: flex; flex-wrap: wrap; gap: 12px 24px; }
+.workshop-site-footer-inner a { color: inherit; text-underline-offset: .22em; }
+.workshop-site-footer .zeromart-credit { display: inline-flex; align-items: center; flex-shrink: 0; line-height: 0; text-decoration: none; }
+.workshop-site-footer .zeromart-credit img { display: block; width: auto; height: 28px; }
+
+@media (max-width: 780px) {
+  .workshop-body[data-site-portal='true'] { overflow: auto; }
+  [data-site-portal='true'] .workshop-layout { height: auto; min-height: calc(100vh - 54px); }
+}

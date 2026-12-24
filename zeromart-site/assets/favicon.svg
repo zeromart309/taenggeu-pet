@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0044AB"/>
+      <stop offset="100%" stop-color="#00317D"/>
+    </linearGradient>
+    <clipPath id="fruit-clip">
+      <circle cx="30" cy="36" r="16.5"/>
+    </clipPath>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="url(#bg)"/>
+  <!-- Split twin horizon stripes (zero seam) -->
+  <rect x="0" y="30" width="9" height="2.4" fill="#74A6DE" opacity="0.82"/>
+  <rect x="0" y="35.6" width="9" height="2.4" fill="#74A6DE" opacity="0.82"/>
+  <rect x="51" y="30" width="13" height="2.4" fill="#74A6DE" opacity="0.82"/>
+  <rect x="51" y="35.6" width="13" height="2.4" fill="#74A6DE" opacity="0.82"/>
+
+  <!-- Leaf -->
+  <path d="M34.5 18.2 C35.5 12.2, 41.8 9.0, 46.8 10.6 C45.8 16.0, 40.4 19.6, 34.5 18.2 Z" fill="#FFFFFF"/>
+  <!-- Fruit circle with angled sweeping mart wave cuts -->
+  <g clip-path="url(#fruit-clip)">
+    <circle cx="30" cy="36" r="16.5" fill="#FFFFFF"/>
+    <path d="M12 46 C20 35, 33 29.5, 48.5 31.5 L48.5 56 L12 56 Z" fill="#003990"/>
+    <path d="M14 49.5 C22 38.8, 34.5 33.4, 48.5 35 L48.5 40.2 C35.5 38.6, 24 43.2, 17 53 Z" fill="#7CAEE6"/>
+    <path d="M19 54.5 C26.5 45.2, 36.8 41.6, 48.5 43 L48.5 55 L19 55 Z" fill="#7CAEE6"/>
+  </g>
+</svg>

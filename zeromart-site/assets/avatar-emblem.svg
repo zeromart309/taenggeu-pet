@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="cobalt" x1="0.15" y1="0" x2="0.85" y2="1">
+      <stop offset="0%" stop-color="#0047B3"/>
+      <stop offset="55%" stop-color="#003B95"/>
+      <stop offset="100%" stop-color="#002D73"/>
+    </linearGradient>
+    <linearGradient id="gloss" x1="0" y1="0" x2="0.7" y2="0.85">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.22"/>
+      <stop offset="38%" stop-color="#FFFFFF" stop-opacity="0.06"/>
+      <stop offset="52%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <clipPath id="fruit-clip">
+      <circle cx="494" cy="542" r="218"/>
+    </clipPath>
+  </defs>
+
+  <!-- Full-bleed royal cobalt mart background -->
+  <rect width="1024" height="1024" fill="url(#cobalt)"/>
+
+  <!-- Signature twin ice-blue stripes split cleanly left/right (no halo seam) -->
+  <rect x="0" y="472" width="220" height="28" fill="#74A6DE" opacity="0.9"/>
+  <rect x="0" y="534" width="220" height="28" fill="#74A6DE" opacity="0.9"/>
+  <rect x="768" y="472" width="256" height="28" fill="#74A6DE" opacity="0.9"/>
+  <rect x="768" y="534" width="256" height="28" fill="#74A6DE" opacity="0.9"/>
+
+  <!-- Leaf (top-right, detached slightly) -->
+  <path d="M558 308 C570 232, 650 192, 714 212 C700 284, 632 328, 558 308 Z" fill="#FFFFFF"/>
+
+  <!-- Fruit Emblem with sweeping upward-right wave ribbons -->
+  <g clip-path="url(#fruit-clip)">
+    <circle cx="494" cy="542" r="218" fill="#FFFFFF"/>
+    <path d="M256 672 C356 524, 530 452, 730 482 L730 790 L256 790 Z" fill="#003990"/>
+    <path d="M282 714 C382 570, 548 502, 730 526 L730 594 C558 568, 404 624, 314 756 Z" fill="#7CAEE6"/>
+    <path d="M344 772 C436 654, 574 608, 730 628 L730 790 L344 790 Z" fill="#7CAEE6"/>
+  </g>
+
+  <!-- Micro label inside circle-safe lower zone -->
+  <text x="512" y="848" text-anchor="middle"
+        font-family="'SF Pro Display', 'Apple SD Gothic Neo', 'Helvetica Neue', Arial, sans-serif"
+        font-size="38" font-weight="700" letter-spacing="11" fill="#FFFFFF" opacity="0.92">ZERO MART</text>
+
+  <!-- Diagonal acrylic specular gloss -->
+  <polygon points="0,0 740,0 260,1024 0,1024" fill="url(#gloss)"/>
+
+  <!-- Subtle inner acrylic rim -->
+  <rect x="8" y="8" width="1008" height="1008" rx="44" fill="none" stroke="#FFFFFF" stroke-opacity="0.18" stroke-width="6"/>
+</svg>

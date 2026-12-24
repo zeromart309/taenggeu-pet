@@ -1,0 +1,105 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1500 500" width="1500" height="500">
+  <defs>
+    <!-- Photoreal organic speckled black-gray granite countertop -->
+    <filter id="granite-noise" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.16" numOctaves="3" seed="9" result="noise"/>
+      <feColorMatrix type="matrix" in="noise" values="
+        0.22 0 0 0 0.05
+        0 0.22 0 0 0.055
+        0 0 0.24 0 0.065
+        0 0 0 1 0" result="stone"/>
+    </filter>
+    <radialGradient id="counter-sheen" cx="0.34" cy="0.35" r="0.72">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.14"/>
+      <stop offset="55%" stop-color="#FFFFFF" stop-opacity="0.03"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.48"/>
+    </radialGradient>
+
+    <linearGradient id="badge-blue" x1="0" y1="0" x2="1" y2="0.6">
+      <stop offset="0%" stop-color="#0045B0"/>
+      <stop offset="100%" stop-color="#003587"/>
+    </linearGradient>
+    <linearGradient id="badge-gloss" x1="0" y1="0" x2="0.6" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.38"/>
+      <stop offset="34%" stop-color="#FFFFFF" stop-opacity="0.09"/>
+      <stop offset="48%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="badge-shadow" x="-12%" y="-20%" width="124%" height="150%">
+      <feDropShadow dx="0" dy="20" stdDeviation="20" flood-color="#000000" flood-opacity="0.62"/>
+    </filter>
+    <clipPath id="inner-badge-clip">
+      <rect x="0" y="0" width="840" height="270" rx="18"/>
+    </clipPath>
+    <clipPath id="fruit-clip">
+      <circle cx="198" cy="53" r="26"/>
+    </clipPath>
+  </defs>
+
+  <!-- Countertop base + organic granite texture -->
+  <rect width="1500" height="500" fill="#17191C"/>
+  <rect width="1500" height="500" filter="url(#granite-noise)" opacity="0.92"/>
+  <rect width="1500" height="500" fill="url(#counter-sheen)"/>
+
+  <!-- Subtle warm-cream paper corner at bottom-right (homage to original photo) -->
+  <polygon points="1040,500 1500,326 1500,500" fill="#F6F2E9" opacity="0.96"/>
+
+  <!-- Centered Acrylic Zero Mart Nameplate with slight natural tilt -->
+  <g transform="translate(330, 112) rotate(-2.5 420 135)" filter="url(#badge-shadow)">
+    <!-- Outer clear acrylic shell -->
+    <rect x="-10" y="-10" width="860" height="290" rx="24" fill="#EBF3FF" fill-opacity="0.22" stroke="#FFFFFF" stroke-opacity="0.58" stroke-width="2.5"/>
+
+    <!-- Inner printed card -->
+    <g clip-path="url(#inner-badge-clip)">
+      <rect x="0" y="0" width="840" height="106" fill="url(#badge-blue)"/>
+      <rect x="0" y="106" width="840" height="164" fill="#FFFFFF"/>
+
+      <!-- Twin ice-blue header stripes split cleanly left/right (zero seam) -->
+      <rect x="0" y="42" width="146" height="7" fill="#74A6DE"/>
+      <rect x="0" y="58" width="146" height="7" fill="#74A6DE"/>
+      <rect x="694" y="42" width="146" height="7" fill="#74A6DE"/>
+      <rect x="694" y="58" width="146" height="7" fill="#74A6DE"/>
+
+      <!-- Emblem -->
+      <path d="M206 25 C208 16, 217 11, 225 13 C223 22, 214 27, 206 25 Z" fill="#FFFFFF"/>
+      <g clip-path="url(#fruit-clip)">
+        <circle cx="198" cy="53" r="26" fill="#FFFFFF"/>
+        <path d="M169 68 C181 51, 202 42, 226 46 L226 82 L169 82 Z" fill="#003990"/>
+        <path d="M172 74 C185 57, 204 48, 226 51 L226 59 C205 56, 187 63, 176 79 Z" fill="#7CAEE6"/>
+        <path d="M180 80 C191 66, 208 61, 226 63 L226 82 L180 82 Z" fill="#7CAEE6"/>
+      </g>
+
+      <!-- Header text: 제로마트 + ZERO MART -->
+      <text x="240" y="68"
+            font-family="'Apple SD Gothic Neo', 'Nanum Gothic', 'Noto Sans KR', sans-serif"
+            font-size="46" font-weight="800" letter-spacing="1" fill="#FFFFFF">제로마트</text>
+      <text x="424" y="65"
+            font-family="'SF Pro Display', 'Apple SD Gothic Neo', 'Helvetica Neue', Arial, sans-serif"
+            font-size="25" font-weight="700" letter-spacing="5" fill="#E8F1FC">ZERO MART</text>
+
+      <!-- Bottom employee ID text -->
+      <text x="72" y="210"
+            font-family="'Apple SD Gothic Neo', 'Nanum Gothic', sans-serif"
+            font-size="40" font-weight="700" letter-spacing="2" fill="#1B1D21">사원</text>
+      <text x="164" y="207"
+            font-family="'SF Pro Display', 'Helvetica Neue', Arial, sans-serif"
+            font-size="24" font-weight="700" letter-spacing="3" fill="#6B7280">/ DEV</text>
+
+      <text x="356" y="216"
+            font-family="'SF Pro Display', 'Apple SD Gothic Neo', 'Helvetica Neue', Arial, sans-serif"
+            font-size="68" font-weight="800" letter-spacing="24" fill="#111214">SIMON</text>
+
+      <!-- Subtle header divider shadow -->
+      <rect x="0" y="106" width="840" height="2.5" fill="#00235C" opacity="0.12"/>
+    </g>
+
+    <!-- Acrylic diagonal gloss -->
+    <polygon points="0,0 440,0 120,270 0,270" fill="url(#badge-gloss)"/>
+    <!-- Crisp inner highlight edge -->
+    <rect x="1" y="1" width="838" height="268" rx="17" fill="none" stroke="#FFFFFF" stroke-opacity="0.45" stroke-width="2"/>
+  </g>
+
+  <!-- Minimal corner caption -->
+  <text x="48" y="462"
+        font-family="'SF Mono', 'Menlo', monospace"
+        font-size="14" font-weight="600" letter-spacing="2.5" fill="#CBD5E1" opacity="0.72">ZERO MART · TAENGGEUPET MAKER ATTRIBUTION</text>
+</svg>

@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="ZERO MART · 사원 / DEV · SIMON — TaenggeuPet 开发归属与金泰妍《Unspecial》彩蛋主页">
+  <meta property="og:title" content="ZERO MART · SIMON">
+  <meta property="og:description" content="TaenggeuPet Maker Attribution · Inspired by TAEYEON Unspecial">
+  <meta property="og:url" content="https://zeromart.cc.cd">
+  <meta property="og:image" content="https://zeromart.cc.cd/assets/banner-1500x500.png">
+  <link rel="canonical" href="https://zeromart.cc.cd/">
+  <link rel="icon" href="./assets/favicon.svg" type="image/svg+xml">
+  <title>ZERO MART · SIMON</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div class="mart-page">
+    <header class="topbar">
+      <a class="topbar-brand" href="#top" aria-label="ZERO MART Home">
+        <img src="./assets/favicon.svg" width="24" height="24" alt="" class="topbar-icon">
+        <span class="topbar-title"><strong>제로마트</strong> <span>ZERO MART</span></span>
+      </a>
+      <div class="topbar-right">
+        <span class="branch-tag">BRANCH · 0309</span>
+        <div class="lang-switch" role="group" aria-label="Language">
+          <button type="button" data-lang="zh-CN" aria-pressed="true">简</button>
+          <button type="button" data-lang="en" aria-pressed="false">EN</button>
+          <button type="button" data-lang="ko" aria-pressed="false">한</button>
+        </div>
+      </div>
+    </header>
+
+    <main id="top" class="container">
+      <!-- Centerpiece: Interactive 3D Acrylic Employee Badge -->
+      <section class="hero" aria-labelledby="hero-caption">
+        <div class="badge-stage">
+          <button id="acrylic-badge" class="acrylic-badge" type="button" aria-pressed="false" aria-label="翻转查看 Zero Mart 工牌背面">
+            <span class="badge-face badge-front">
+              <span class="badge-header">
+                <span class="stripe-group" aria-hidden="true"><span></span><span></span></span>
+                <span class="header-lockup">
+                  <svg class="fruit-svg" viewBox="0 0 64 64" width="28" height="28" aria-hidden="true">
+                    <defs>
+                      <clipPath id="front-fruit-clip"><circle cx="30" cy="36" r="16.5"/></clipPath>
+                    </defs>
+                    <path d="M34.5 18.2 C35.5 12.2, 41.8 9.0, 46.8 10.6 C45.8 16.0, 40.4 19.6, 34.5 18.2 Z" fill="#FFFFFF"/>
+                    <g clip-path="url(#front-fruit-clip)">
+                      <circle cx="30" cy="36" r="16.5" fill="#FFFFFF"/>
+                      <path d="M12 46 C20 35, 33 29.5, 48.5 31.5 L48.5 56 L12 56 Z" fill="#003990"/>
+                      <path d="M14 49.5 C22 38.8, 34.5 33.4, 48.5 35 L48.5 40.2 C35.5 38.6, 24 43.2, 17 53 Z" fill="#7CAEE6"/>
+                      <path d="M19 54.5 C26.5 45.2, 36.8 41.6, 48.5 43 L48.5 55 L19 55 Z" fill="#7CAEE6"/>
+                    </g>
+                  </svg>
+                  <span class="ko-mark">제로마트</span>
+                  <span class="en-mark">ZERO MART</span>
+                </span>
+                <span class="stripe-group" aria-hidden="true"><span></span><span></span></span>
+              </span>
+              <span class="badge-body">
+                <span class="role-wrap">
+                  <span class="role-ko" data-config="roleKo">사원</span>
+                  <span class="role-en" data-config="roleEn">/ DEV</span>
+                </span>
+                <span class="staff-name" data-config="nameSpaced">SIMON</span>
+              </span>
+              <span class="badge-gloss" aria-hidden="true"></span>
+            </span>
+
+            <span class="badge-face badge-back" aria-hidden="true">
+              <span class="back-top">
+                <span>ZERO MART · STAFF PASS</span>
+                <span>NO. 0309</span>
+              </span>
+              <span class="back-middle">
+                <span class="barcode" aria-hidden="true">
+                  <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+                  <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+                  <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+                </span>
+                <span class="barcode-code">880-0309-TAENGGEU-UNSPECIAL</span>
+              </span>
+              <span class="back-bottom">
+                <span>DEPT. TAENGGEUPET</span>
+                <span>TAEYEON · UNSPECIAL EASTER EGG</span>
+              </span>
+            </span>
+          </button>
+        </div>
+
+        <div class="badge-hint-row">
+          <p id="hero-caption" class="hero-caption" data-i18n="heroCaption">
+            TaenggeuPet 开发归属署名 · 灵感来自金泰妍《Unspecial》Zero Mart 预告彩蛋
+          </p>
+          <button id="flip-trigger" class="mini-pill" type="button" data-i18n="flipBadge">翻面查看条码</button>
+        </div>
+      </section>
+
+      <!-- Minimal Receipt-Style Attribution Card -->
+      <section class="receipt" aria-label="归属与作品清单">
+        <div class="receipt-head">
+          <span class="receipt-title" data-i18n="receiptTitle">归属小票 · ATTRIBUTION RECEIPT</span>
+          <span class="receipt-serial">#ZM-0309</span>
+        </div>
+
+        <dl class="receipt-rows">
+          <div class="receipt-row">
+            <dt data-i18n="labelMaker">归属作者</dt>
+            <dd><strong data-config="fullName">Simon Luo</strong> <span class="muted">· 사원 / DEV</span></dd>
+          </div>
+          <div class="receipt-row">
+            <dt data-i18n="labelProduct">出品项目</dt>
+            <dd>
+              <a id="link-taenggeupet" href="https://taenggeu.zeromart.cc.cd" target="_blank" rel="noopener noreferrer">
+                <strong>TaenggeuPet</strong> <span class="muted" data-i18n="productSub">泰蛋 3D 桌面打字伴侣</span> ↗
+              </a>
+            </dd>
+          </div>
+          <div class="receipt-row">
+            <dt data-i18n="labelEasterEgg">视觉彩蛋</dt>
+            <dd data-i18n="easterEggValue">致敬 TAEYEON 4th Album《Unspecial》Zero Mart 员工牌</dd>
+          </div>
+          <div class="receipt-row">
+            <dt data-i18n="labelAccounts">关联账号</dt>
+            <dd class="link-chips" id="account-links"></dd>
+          </div>
+        </dl>
+
+        <div class="receipt-total">
+          <span data-i18n="statusText">营业状态 · STOCKED &amp; MAINTAINED</span>
+          <span>2026</span>
+        </div>
+      </section>
+
+      <!-- Collapsible Brand Kit & Footer Copyright Snippet -->
+      <details class="kit-drawer">
+        <summary>
+          <span class="summary-left">
+            <span class="summary-dot" aria-hidden="true"></span>
+            <span data-i18n="kitSummary">品牌头像套件 &amp; 泰蛋官网页脚版权代码</span>
+          </span>
+          <span class="summary-meta" data-i18n="kitExpand">展开查看 / 下载</span>
+        </summary>
+
+        <div class="kit-content">
+          <div class="kit-toolbar">
+            <span class="kit-note" data-i18n="kitNote">所有图形均提供无损矢量 SVG 与高清 PNG，头像已针对主流平台圆形裁切做安全居中。</span>
+            <label class="crop-toggle">
+              <input id="circle-preview-toggle" type="checkbox">
+              <span data-i18n="circlePreview">模拟圆形头像裁切</span>
+            </label>
+          </div>
+
+          <div class="asset-grid">
+            <article class="asset-card">
+              <div class="asset-thumb square" data-circle-target>
+                <img src="./assets/avatar-badge-1024.png" alt="Zero Mart 迷你工牌 1:1 头像">
+              </div>
+              <div class="asset-meta">
+                <h3 data-i18n="assetBadgeTitle">迷你工牌头像 (1:1)</h3>
+                <p>1024 × 1024 · PNG / SVG</p>
+                <div class="asset-links">
+                  <a href="./assets/avatar-badge-1024.png" download="zeromart-avatar-badge-1024.png">PNG</a>
+                  <a href="./assets/avatar-badge.svg" download="zeromart-avatar-badge.svg">SVG</a>
+                </div>
+              </div>
+            </article>
+
+            <article class="asset-card">
+              <div class="asset-thumb square" data-circle-target>
+                <img src="./assets/avatar-emblem-1024.png" alt="Zero Mart 纯标志 1:1 头像">
+              </div>
+              <div class="asset-meta">
+                <h3 data-i18n="assetEmblemTitle">纯徽标头像 (1:1)</h3>
+                <p>1024 × 1024 · PNG / SVG</p>
+                <div class="asset-links">
+                  <a href="./assets/avatar-emblem-1024.png" download="zeromart-avatar-emblem-1024.png">PNG</a>
+                  <a href="./assets/avatar-emblem.svg" download="zeromart-avatar-emblem.svg">SVG</a>
+                </div>
+              </div>
+            </article>
+
+            <article class="asset-card asset-card-wide">
+              <div class="asset-thumb wide">
+                <img src="./assets/banner-1500x500.png" alt="Zero Mart 社交平台横幅">
+              </div>
+              <div class="asset-meta">
+                <h3 data-i18n="assetBannerTitle">主页 / 社交横幅 (3:1)</h3>
+                <p>1500 × 500 · PNG / SVG</p>
+                <div class="asset-links">
+                  <a href="./assets/banner-1500x500.png" download="zeromart-banner-1500x500.png">PNG</a>
+                  <a href="./assets/banner.svg" download="zeromart-banner.svg">SVG</a>
+                </div>
+              </div>
+            </article>
+          </div>
+
+          <!-- Ready-to-use Footer Attribution Snippet for TaenggeuPet -->
+          <div class="snippet-box">
+            <div class="snippet-head">
+              <div>
+                <h3 data-i18n="snippetTitle">泰蛋官网版权信息处 · 挂件预览与代码</h3>
+                <p data-i18n="snippetDesc">后续可直接放进 TaenggeuPet 官网 &lt;footer&gt; 版权区，点击即跳转至本页。</p>
+              </div>
+              <button id="copy-snippet-btn" class="mini-pill primary" type="button" data-i18n="copyHtml">复制 HTML</button>
+            </div>
+
+            <div class="footer-preview-bar">
+              <span class="fp-copy">© 2026 TaenggeuPet</span>
+              <a class="zm-footer-pill" href="#top" title="Made by ZERO MART · 사원 / DEV · SIMON">
+                <img src="./assets/badge-footer.svg" width="180" height="30" alt="ZERO MART · 사원 SIMON">
+              </a>
+            </div>
+
+            <pre class="snippet-code"><code id="footer-snippet-code"></code></pre>
+          </div>
+        </div>
+      </details>
+    </main>
+
+    <footer class="mart-footer">
+      <p>© 2026 ZERO MART · 사원 / DEV · SIMON</p>
+      <p class="disclaimer" data-i18n="disclaimer">
+        TaenggeuPet 原创开源作者归属站 · Zero Mart 视觉风格致敬金泰妍《Unspecial》，非 SM Entertainment 官方站点
+      </p>
+    </footer>
+  </div>
+
+  <script src="./main.js"></script>
+</body>
+</html>
