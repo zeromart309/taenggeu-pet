@@ -1,5 +1,6 @@
 import { language, t } from './i18n';
 import { desktopPlatform } from './platform';
+import { burstAtElement, emojiSpan } from './emojiFx';
 
 import { downloadUrl, installerAsset, installers, latestRelease, type Asset, type Release } from './release';
 
@@ -31,8 +32,15 @@ function copyFromSelection(value: string): boolean {
   }
 }
 
+const copyButtons: { button: HTMLElement; label: string }[] = [];
+
 function copyOnClick(button: HTMLElement, value: string, label: string) {
   let reset: number | undefined;
+  const setLabel = (icon: string, key: string) => {
+    button.textContent = `${icon} ${t(key)}`;
+  };
+  setLabel('📋', label);
+  copyButtons.push({ button, label });
   button.addEventListener('click', async () => {
     window.clearTimeout(reset);
     let copied = false;
@@ -43,8 +51,16 @@ function copyOnClick(button: HTMLElement, value: string, label: string) {
       copied = copyFromSelection(value);
     }
     window.clearTimeout(reset);
-    button.textContent = t(copied ? 'copied' : 'copyFailed');
-    reset = window.setTimeout(() => { button.textContent = t(label); }, 2200);
+    button.dataset.copied = copied ? '1' : '';
+    setLabel(copied ? '✅' : '⚠️', copied ? 'copied' : 'copyFailed');
+    button.classList.remove('copied-pop');
+    void (button as HTMLElement).offsetWidth;
+    button.classList.add('copied-pop');
+    if (copied) burstAtElement(button, ['✨', '📋', '💛'], 7);
+    reset = window.setTimeout(() => {
+      delete button.dataset.copied;
+      setLabel('📋', label);
+    }, 2200);
   });
 }
 
@@ -65,11 +81,12 @@ function renderAsset(installer: typeof installers[number], asset?: Asset) {
     const link = document.createElement('a');
     link.className = primary ? 'pill primary' : 'pill';
     link.href = href;
-    link.textContent = t('download');
+    link.append(emojiSpan(primary ? '⬇️' : '↗️'), document.createTextNode(t('download')));
     link.setAttribute('aria-label', t('downloadAsset', { asset: label }));
     details.append(link);
     if (typeof asset?.size === 'number' && Number.isFinite(asset.size) && asset.size > 0) {
       const size = document.createElement('span');
+      size.className = 'asset-size';
       size.textContent = new Intl.NumberFormat(language, {
         style: 'unit', unit: 'megabyte', minimumFractionDigits: 1, maximumFractionDigits: 1,
       }).format(asset.size / 1_000_000);
@@ -129,7 +146,13 @@ function renderMirrors(release: Release, assets: Asset[]) {
 export function renderDownloads() {
   for (const link of links) {
     const platform = link.dataset.platform === 'macos' ? 'macOS' : 'Windows';
-    link.textContent = t('downloadPlatform', { platform });
+    const icon = link.dataset.platform === 'macos' ? '🍎' : '🪟';
+    const text = document.createElement('span');
+    text.textContent = t('downloadPlatform', { platform });
+    link.replaceChildren(emojiSpan(icon, 'emoji dl-emoji'), text);
+  }
+  for (const { button, label } of copyButtons) {
+    if (!button.dataset.copied) button.textContent = `📋 ${t(label)}`;
   }
   const release = loadedRelease ?? {};
   const assets = Array.isArray(release.assets)
@@ -155,7 +178,7 @@ export function renderDownloads() {
   const info = element('quick-info');
   const sizes = Array.from(links).filter(link => !link.hidden).map(link => {
     const os = link.dataset.platform!;
-    const size = element(os).querySelector('.asset-details span:not(.pending)')?.textContent;
+    const size = element(os).querySelector('.asset-size')?.textContent;
     if (!size) return '';
     return platform ? size : (os === 'macos' ? 'macOS ' : 'Windows ') + size;
   });
@@ -172,6 +195,10 @@ void latestRelease().then(release => {
   }
 });
 copyOnClick(element('copy-command'), element('xattr-command').textContent!, 'copyCommand');
+document.querySelector('#downloads')?.addEventListener('click', event => {
+  const link = (event.target as Element).closest('a');
+  if (link) burstAtElement(link, ['🎉', '✨', '💛'], 10);
+});
 
 const openChecksum = () => {
   if (location.hash === '#verify') document.querySelector<HTMLDetailsElement>('#verify')!.open = true;

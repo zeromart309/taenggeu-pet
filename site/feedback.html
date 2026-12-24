@@ -27,7 +27,7 @@
   <div class="sky" aria-hidden="true"><div class="orb"></div></div>
   <main class="policy feedback">
     <header>
-      <a href="/">← TaenggeuPet</a>
+      <a href="/" class="back-home"><span class="emoji" aria-hidden="true">🏠</span><span data-i18n="home">首页</span></a>
       <h1 data-copy="title"></h1>
       <p data-copy="intro"></p>
       <p id="preview" hidden data-copy="preview"></p>
@@ -36,32 +36,33 @@
       <fieldset>
         <legend data-copy="category"></legend>
         <div class="choices">
-          <label><input type="radio" name="category" value="issue" checked><span data-copy="issue"></span></label>
-          <label><input type="radio" name="category" value="suggestion"><span data-copy="suggestion"></span></label>
-          <label><input type="radio" name="category" value="other"><span data-copy="other"></span></label>
+          <label><input type="radio" name="category" value="issue" checked><span class="cat-emoji" aria-hidden="true">🐛</span><span data-copy="issue"></span></label>
+          <label><input type="radio" name="category" value="suggestion"><span class="cat-emoji" aria-hidden="true">💡</span><span data-copy="suggestion"></span></label>
+          <label><input type="radio" name="category" value="other"><span class="cat-emoji" aria-hidden="true">💬</span><span data-copy="other"></span></label>
         </div>
         <div class="message-label">
-          <label for="message" data-copy="message"></label>
+          <label for="message"><span class="lbl-emoji" aria-hidden="true">✍️</span><span data-copy="message"></span></label>
           <span id="count"></span>
         </div>
         <textarea id="message" required maxlength="2000" rows="6" aria-describedby="warning count"></textarea>
         <small id="warning" data-copy="warning"></small>
-        <label for="email" data-copy="email"></label>
+        <label for="email" class="email-label"><span class="lbl-emoji" aria-hidden="true">📮</span><span data-copy="email"></span></label>
         <input id="email" type="email" maxlength="254" placeholder="name@example.com">
       </fieldset>
       <p class="notice"><span data-copy="notice"></span> <a href="/privacy.html" data-i18n="privacy"></a></p>
       <div id="challenge"></div>
       <div class="actions">
-        <button type="submit" disabled></button>
+        <button type="submit" disabled><span class="submit-emoji" aria-hidden="true">💌</span><span class="submit-label"></span></button>
         <button type="button" id="retry" hidden data-copy="reload"></button>
         <span role="status"></span>
       </div>
     </form>
     <section hidden tabindex="-1" aria-labelledby="thanks">
+      <div class="success-emoji" aria-hidden="true">🎉</div>
       <h2 id="thanks"></h2>
       <p id="receipt"></p>
-      <code></code>
-      <a href="/" data-i18n="home"></a>
+      <div class="receipt-row"><code></code><button type="button" id="copy-id" hidden></button></div>
+      <a href="/" class="home-cta"><span aria-hidden="true">🏠</span><span data-i18n="home">首页</span></a>
     </section>
   </main>
   <footer>
@@ -69,9 +70,9 @@
       <img src="/assets/badge-footer.svg" width="156" height="26" alt="ZERO MART">
     </a>
     <nav data-i18n-aria-label="nav">
-      <a href="/" data-i18n="home">首页</a>
-      <select id="site-language"></select>
-      <a href="/privacy.html" data-i18n="privacy">隐私政策</a>
+      <a href="/"><span class="f-emoji" aria-hidden="true">🏠</span><span data-i18n="home">首页</span></a>
+      <label class="lang-picker"><span aria-hidden="true">🌐</span><select id="site-language" aria-label="语言"></select></label>
+      <a href="/privacy.html"><span class="f-emoji" aria-hidden="true">🔒</span><span data-i18n="privacy">隐私政策</span></a>
     </nav>
   </footer>
   <script type="module" src="/src/feedbackMain.ts"></script>

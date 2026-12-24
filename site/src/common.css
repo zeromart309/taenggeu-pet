@@ -107,3 +107,74 @@ footer img { display: block; }
   [data-theme=dusk] .orb { top: 12%; }
   footer { font-size: 13px; }
 }
+
+/* Shared emoji accents and motion details. */
+.fx-emoji { position: fixed; z-index: 60; pointer-events: none; line-height: 1; will-change: transform, opacity; }
+.emoji { display: inline-block; line-height: 1; }
+footer nav > * { display: inline-flex; align-items: center; gap: .38rem; border-radius: 999px; }
+footer nav a { transition: background-color .2s ease, transform .2s ease; padding-inline: .65rem !important; }
+footer nav a:hover { text-decoration: none; background: color-mix(in srgb, var(--ink) 7%, transparent); }
+footer nav a:hover .f-emoji { animation: emojiHop .55s ease; }
+.lang-picker {
+  display: inline-flex; align-items: center; gap: .3rem; margin: 0 10px; padding: 0 .65rem;
+  border-radius: 999px; transition: background-color .2s ease;
+}
+.lang-picker:hover { background: color-mix(in srgb, var(--ink) 7%, transparent); }
+.lang-picker select { margin: 0; padding: 8px 0; }
+.lang-picker select { color: inherit; background: transparent; }
+.lang-picker option { color: #163f39; background: #fffcf5; }
+@keyframes emojiHop {
+  0%, 100% { transform: translateY(0) rotate(0); }
+  35% { transform: translateY(-4px) rotate(-12deg); }
+  70% { transform: translateY(0) rotate(8deg); }
+}
+.back-home {
+  display: inline-flex; align-items: center; gap: .45rem;
+  padding: .38rem .95rem .38rem .8rem; border-radius: 999px;
+  border: 1px solid var(--line); text-decoration: none;
+  background: color-mix(in srgb, var(--paper) 62%, transparent);
+  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  box-shadow: 0 4px 18px color-mix(in srgb, var(--ink) 6%, transparent);
+  transition: transform .2s ease, box-shadow .2s ease, background-color .2s ease;
+}
+.back-home:hover {
+  text-decoration: none; transform: translateY(-2px);
+  background: color-mix(in srgb, var(--paper) 88%, transparent);
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--ink) 12%, transparent);
+}
+.back-home:hover .emoji { animation: emojiWiggle .6s ease; }
+@keyframes emojiWiggle {
+  0%, 100% { transform: rotate(0); } 25% { transform: rotate(-14deg); } 75% { transform: rotate(12deg); }
+}
+.to-top {
+  position: fixed; right: 20px; bottom: 22px; z-index: 20;
+  width: 46px; height: 46px; border-radius: 50%;
+  display: grid; place-items: center;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--paper) 82%, transparent);
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--ink) 14%, transparent);
+  transition: transform .2s ease, opacity .25s ease;
+}
+.to-top:hover { transform: translateY(-4px); }
+.to-top:hover .to-top-icon { animation: balloonFloat .9s ease-in-out infinite alternate; }
+.to-top[hidden] { display: none; }
+.to-top-icon { font-size: 22px; line-height: 1; display: block; }
+@keyframes balloonFloat { from { transform: translateY(1px); } to { transform: translateY(-5px); } }
+@keyframes orbBreathe {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.06); }
+}
+@keyframes starTwinkle {
+  0%, 100% { opacity: .55; } 50% { opacity: 1; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .orb { animation: orbBreathe 7s ease-in-out infinite; }
+  [data-theme=night] .sky::before { animation: starTwinkle 4.5s ease-in-out infinite; }
+  footer nav a, .back-home, .to-top { transition-timing-function: cubic-bezier(.2,.8,.3,1); }
+}
+.paused *, .paused *::before, .paused *::after { animation-play-state: paused !important; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+  .fx-emoji { display: none; }
+}

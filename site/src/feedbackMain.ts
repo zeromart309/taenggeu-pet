@@ -2,8 +2,9 @@ import "./common.css";
 import "./privacy.css";
 import "./feedback.css";
 import { startSky } from "./sky";
-import { initSiteLanguage, language } from "./i18n";
+import { initSiteLanguage, language, t } from "./i18n";
 import { feedbackText, type FeedbackKey } from "./i18n/feedback";
+import { burstAtElement, burstEmojis, mountBackToTop } from "./emojiFx";
 
 type Turnstile = {
   render(container: HTMLElement, options: {
@@ -33,7 +34,12 @@ const retry = form.querySelector<HTMLButtonElement>("#retry")!;
 const status = form.querySelector('[role="status"]')!;
 const challenge = document.querySelector<HTMLElement>("#challenge")!;
 const success = document.querySelector("section")!;
+const submitEmoji = submit.querySelector<HTMLElement>(".submit-emoji")!;
+const submitLabel = submit.querySelector<HTMLElement>(".submit-label")!;
+const countNode = document.querySelector<HTMLElement>("#count")!;
+const copyIdButton = document.querySelector<HTMLButtonElement>("#copy-id")!;
 const copy = (key: FeedbackKey) => feedbackText(language, key);
+const updateTopLabel = mountBackToTop(() => t("backTop"));
 
 let token = "";
 let widget: string | undefined;
@@ -47,12 +53,15 @@ let verificationFailed = false;
 function updateState() {
   const waiting = !preview && !token;
   submit.disabled = sending || waiting;
-  submit.textContent = copy(sending ? "sending" : preview ? "simulate" : "send");
+  submitEmoji.textContent = sending ? "⏳" : preview ? "🧪" : "💌";
+  submitLabel.textContent = copy(sending ? "sending" : preview ? "simulate" : "send");
+  submit.classList.toggle("sending", sending);
   retry.hidden = !verificationFailed || sending;
   status.textContent = sending ? "" : verificationFailed ? copy("verifyError")
     : problem ? copy(problem) : waiting ? copy("verifying") : "";
   status.classList.toggle("error", verificationFailed || !!problem);
-  document.querySelector("#count")!.textContent = message.value.length + " / " + message.maxLength;
+  countNode.textContent = message.value.length + " / " + message.maxLength;
+  countNode.classList.toggle("near-limit", message.value.length >= 1800);
 }
 
 function loadTurnstile(): Promise<Turnstile> {
@@ -128,6 +137,33 @@ fields.addEventListener("input", () => {
 });
 retry.addEventListener("click", verify);
 
+fields.addEventListener("change", event => {
+  const input = (event.target as Element).closest<HTMLInputElement>('input[type="radio"]:checked');
+  if (!input) return;
+  const label = input.closest("label")!;
+  burstAtElement(label, ["✨", label.querySelector(".cat-emoji")!.textContent!], 6);
+});
+
+copyIdButton.addEventListener("click", async () => {
+  const id = success.querySelector("code")!.textContent!;
+  if (!id) return;
+  try {
+    await navigator.clipboard.writeText(id);
+  } catch {
+    const field = document.createElement("textarea");
+    field.value = id;
+    field.style.position = "fixed";
+    field.style.opacity = "0";
+    document.body.append(field);
+    field.select();
+    document.execCommand("copy");
+    field.remove();
+  }
+  copyIdButton.textContent = "✅ " + copy("copied");
+  burstAtElement(copyIdButton, ["✨", "💛"], 7);
+  window.setTimeout(() => { copyIdButton.textContent = "📋 " + copy("copyId"); }, 2200);
+});
+
 form.addEventListener("submit", async event => {
   event.preventDefault();
   if (sending || (!preview && !token)) return;
@@ -173,8 +209,15 @@ form.addEventListener("submit", async event => {
     }
     form.hidden = true;
     form.reset();
+    copyIdButton.hidden = preview;
+    copyIdButton.textContent = "📋 " + copy("copyId");
     success.hidden = false;
     success.focus();
+    const badge = success.querySelector(".success-emoji")!;
+    badge.classList.remove("pop");
+    void (badge as HTMLElement).offsetWidth;
+    badge.classList.add("pop");
+    burstEmojis(window.innerWidth / 2, Math.min(window.innerHeight * .4, 260), ["🎉", "✨", "💛", "⭐", "🥚"], 22);
   } catch {
     problem = "unavailable";
   } finally {
@@ -194,6 +237,7 @@ initSiteLanguage(() => {
     element.textContent = copy(element.dataset.copy as FeedbackKey);
   });
   message.placeholder = copy("hint");
+  updateTopLabel();
   success.querySelector("h2")!.textContent = copy(preview ? "simulated" : "thanks");
   success.querySelector("p")!.textContent = copy(preview ? "preview" : "receipt");
   updateState();

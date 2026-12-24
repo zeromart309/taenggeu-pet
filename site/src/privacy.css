@@ -66,3 +66,33 @@ body > .sky { position: fixed; }
 .policy a { color: inherit; text-underline-offset: .25em; }
 .policy article a, .policy a:hover { text-decoration: underline; }
 .policy code { font-size: .95em; }
+
+/* Emoji badges, TOC active state and gentle reveal. */
+.policy header .back-home { color: var(--ink); font-size: .88rem; padding: .34rem .85rem .34rem .7rem; }
+.policy ol { list-style: none; padding-inline-start: 0; display: grid; gap: .3rem; }
+.policy ol a {
+  display: flex; align-items: center; gap: .65rem;
+  padding: .45rem .7rem; border-radius: .75rem; text-decoration: none !important;
+  transition: background-color .2s ease, transform .2s ease, color .2s ease;
+}
+.policy ol a:hover { background: color-mix(in srgb, var(--ink) 7%, transparent); transform: translateX(4px); }
+.policy ol a.active {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--accent); font-weight: 650;
+}
+.sec-emoji {
+  flex: none; width: 1.85em; height: 1.85em; border-radius: .55em;
+  display: inline-grid; place-items: center;
+  font-size: .85em; line-height: 1;
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+}
+.policy ol a .sec-emoji { background: transparent; font-size: 1.05em; width: 1.4em; height: 1.4em; }
+.policy h2 { display: flex; align-items: center; gap: .55rem; }
+.policy h2 .sec-emoji { font-size: 1.02em; }
+.sec-num { font-size: .75em; color: var(--muted); font-variant-numeric: tabular-nums; letter-spacing: 0; margin-right: -.15rem; }
+.reading-progress::-webkit-progress-value { box-shadow: 0 0 10px var(--accent); transition: width .12s linear; }
+@media (prefers-reduced-motion: no-preference) {
+  .policy section.reveal { opacity: 0; transform: translateY(16px); transition: opacity .55s ease, transform .55s cubic-bezier(.2,.8,.3,1); }
+  .policy section.reveal.in-view { opacity: 1; transform: none; }
+  .policy section { scroll-margin-top: 4rem; }
+}

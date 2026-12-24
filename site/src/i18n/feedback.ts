@@ -76,6 +76,8 @@ const rows = {
     "我们已收到反馈，请保留这个反馈编号。", "We received your message. Keep this feedback ID for your records.",
     "의견이 접수되었습니다. 아래 접수 번호를 보관해 주세요.", "受け付けました。以下の受付番号を保管してください。",
   ],
+  copyId: ["复制编号", "Copy ID", "번호 복사", "受付番号をコピー"],
+  copied: ["已复制", "Copied", "복사됨", "コピーしました"],
 } satisfies Record<string, [string, string, string, string]>;
 
 const column = { "zh-CN": 0, en: 1, ko: 2, ja: 3 } satisfies Record<Language, number>;

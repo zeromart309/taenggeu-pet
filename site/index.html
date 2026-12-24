@@ -52,11 +52,11 @@
       <p id="release-version" aria-live="polite"></p>
       <section id="platforms" class="platform-grid" aria-label="各平台安装包" data-i18n-aria-label="platforms">
         <article class="platform-card" id="macos">
-          <h2>macOS</h2><p data-i18n="macCard">13+ · Apple Silicon 和 Intel Universal</p>
+          <h2><span aria-hidden="true">🍎</span> macOS</h2><p data-i18n="macCard">13+ · Apple Silicon 和 Intel Universal</p>
           <div id="macos-dmg" class="asset-row"></div>
         </article>
         <article class="platform-card" id="windows">
-          <h2>Windows</h2><p>Windows 10 / 11 · x64</p>
+          <h2><span aria-hidden="true">🪟</span> Windows</h2><p>Windows 10 / 11 · x64</p>
           <div id="windows-exe" class="asset-row"></div>
           <p id="windows-help" data-i18n="windowsHelp" hidden></p>
         </article>
@@ -66,9 +66,9 @@
         <summary data-i18n="installHelp">安装帮助</summary>
         <h2 id="launch-title" data-i18n="launchHeading">macOS 首次启动</h2>
         <ol>
-          <li><strong data-i18n="installHeading">安装到「应用程序」</strong><p data-i18n="installBody">打开 .dmg，把 TaenggeuPet 拖入 Applications 文件夹。</p></li>
+          <li><strong><span class="step-emoji" aria-hidden="true">📦</span><span data-i18n="installHeading">安装到「应用程序」</span></strong><p data-i18n="installBody">打开 .dmg，把 TaenggeuPet 拖入 Applications 文件夹。</p></li>
           <li>
-            <strong data-i18n="openHeading">在「隐私与安全性」中选择「仍要打开」</strong>
+            <strong><span class="step-emoji" aria-hidden="true">🛡️</span><span data-i18n="openHeading">在「隐私与安全性」中选择「仍要打开」</span></strong>
             <p data-i18n="openBody">此应用未经 Apple 公证。若启动被拦截，请核对安装包来源，再前往「系统设置 → 隐私与安全性 → 仍要打开」。</p>
             <p data-i18n="openAlternative">也可以在 Finder 中右键应用并选择「打开」（若系统提供此选项），或在终端运行以下命令移除该应用的隔离属性。</p>
             <div class="command-row">
@@ -77,7 +77,7 @@
             </div>
           </li>
           <li>
-            <strong data-i18n="permissionHeading">按需授权桌面联动</strong>
+            <strong><span class="step-emoji" aria-hidden="true">⌨️</span><span data-i18n="permissionHeading">按需授权桌面联动</span></strong>
             <p data-i18n="permissionBody">在「系统设置 → 隐私与安全性」中，为全局键鼠联动开启「输入监控」，为识别密码框并自动捂眼开启「辅助功能」。从 v0.1.0 升级后可能需要重新授权。</p>
           </li>
         </ol>
@@ -100,10 +100,10 @@
       <img src="/assets/badge-footer.svg" width="156" height="26" alt="ZERO MART">
     </a>
     <nav>
-      <a href="/feedback.html" data-i18n="feedbackLink">意见反馈</a>
-      <a href="/privacy.html" data-i18n="privacy">隐私政策</a>
-      <select id="site-language" aria-label="语言"></select>
-      <a href="#top" data-i18n="backTop">回到顶部</a>
+      <a href="/feedback.html"><span class="f-emoji" aria-hidden="true">💬</span><span data-i18n="feedbackLink">意见反馈</span></a>
+      <a href="/privacy.html"><span class="f-emoji" aria-hidden="true">🔒</span><span data-i18n="privacy">隐私政策</span></a>
+      <label class="lang-picker"><span aria-hidden="true">🌐</span><select id="site-language" aria-label="语言"></select></label>
+      <a href="#top"><span class="f-emoji" aria-hidden="true">🎈</span><span data-i18n="backTop">回到顶部</span></a>
     </nav>
   </footer>
   <script type="module" src="/src/homeMain.ts"></script>
