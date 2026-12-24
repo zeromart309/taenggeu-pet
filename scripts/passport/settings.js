@@ -1,6 +1,6 @@
 import {
   real,
-  ready,
+  mailHint,
   member,
   request,
   opt,
@@ -70,7 +70,7 @@ export function bindPassportSettings() {
       option('prefs'),
       disconnected(),
       pendingDays(),
-      ready(),
+      mailHint(),
       Math.floor(now() / 60000),
     ]);
     if (sign === previous) return;
@@ -79,7 +79,7 @@ export function bindPassportSettings() {
     const check = (k) =>
       `<label><input type="checkbox" data-pref="${k}" ${option(k) ? 'checked' : ''}> ${t(k)}</label>`;
     const expanded = host.querySelector('details')?.open;
-    host.innerHTML = `<article><small>✦ &nbsp; ${t('title')} · DEV</small>${p ? card(p) : `<div class="keepsake"><img src="${avatar(portrait)}" alt=""><div><strong>${t('guest')}</strong>${t(real ? 'real' : 'local')}</div></div>`}
+    host.innerHTML = `<article><small>✦ &nbsp; ${t('title')} · DEV</small>${p ? card(p) : `<div class="keepsake"><img src="${avatar(portrait)}" alt=""><div><strong>${t('guest')}</strong>${t(real ? mailHint() : 'local')}</div></div>`}
  <div class="line">${p ? button('change') + button('recover') + button('logout') : button('join', t('join'), true) + button('login') + button('recover')}</div>
  ${
    p
@@ -154,7 +154,7 @@ export function bindPassportSettings() {
     if (real && ['join', 'change', 'recover'].includes(mode)) {
       const info = document.createElement('small');
       info.id = 'mail-state';
-      info.textContent = t(ready() ? 'real' : 'unconfigured');
+      info.textContent = t(mailHint());
       dialog.querySelector('form').prepend(info);
     }
     if (dialog.querySelector('[name=email]')) dialog.querySelector('[name=email]').value = email;
@@ -299,7 +299,7 @@ export function bindPassportSettings() {
   if (real) {
     const update = () => {
       const hint = el('mail-state');
-      if (hint) hint.textContent = t(ready() ? 'real' : 'unconfigured');
+      if (hint) hint.textContent = t(mailHint());
     };
     window.addEventListener('passport-render', update);
     if (!member())

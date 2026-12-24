@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createLab } from './service.mjs';
-import { mailTransport } from './resend.mjs';
+import { mailTransport, valid } from './resend.mjs';
 
 function fixture(t) {
   let now = Date.now(),
@@ -136,4 +136,35 @@ test('real rebind verifies both addresses, lost mailbox requires current code an
   f.advance(3600000);
   assert.equal((await f.call('visit')).profile.email, email);
   assert.equal(f.messages.length, count);
+});
+
+test('only the official test sender is allowed under resend.dev', () => {
+  const check = (from) => valid({ from, key: 're_fake_test_key' });
+  assert(check('onboarding@resend.dev'));
+  assert(check('sender@example.test'));
+  for (const from of ['other@resend.dev', 'other@RESEND.DEV', 'onboarding@x.resend.dev'])
+    assert.equal(check(from), false);
+});
+
+test('hot reload exposes only mail mode and uses test sender via stub', async () => {
+  let auth = null;
+  let calls = 0;
+  const transport = mailTransport(
+    () => auth,
+    async (_, options) => {
+      calls++;
+      assert.equal(JSON.parse(options.body).from, 'TaenggeuPet <onboarding@resend.dev>');
+      return { ok: true, json: async () => ({ id: 'stub' }) };
+    },
+  );
+  const run = createLab(null, Date.now, transport);
+  const device = randomUUID();
+  const status = () => run('status', { device });
+  assert.deepEqual(await status(), { offset: 0, configured: false, testMode: false });
+  auth = { from: 'onboarding@resend.dev', key: 're_fake_test_key' };
+  assert.deepEqual(await status(), { offset: 0, configured: true, testMode: true });
+  await run('send', { device, kind: 'join', email: 'example@example.test' });
+  auth.from = 'sender@example.test';
+  assert.deepEqual(await status(), { offset: 0, configured: true, testMode: false });
+  assert.equal(calls, 1);
 });

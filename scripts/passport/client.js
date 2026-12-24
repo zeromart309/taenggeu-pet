@@ -8,7 +8,7 @@ const read = (k, d = null) => JSON.parse(localStorage.getItem(key + k) ?? 'null'
 const write = (k, v) => localStorage.setItem(key + k, JSON.stringify(v));
 const device = read('device', crypto.randomUUID());
 write('device', device);
-export const ready = () => read('ready', false);
+export const mailHint = () => read('mailHint', 'unconfigured');
 export const member = () => read('profile');
 export const owner = () => member()?.id ?? 'guest';
 export const option = (k) => read(owner() + k, false);
@@ -40,7 +40,8 @@ async function post(op, body = {}) {
   });
   const result = await res.json();
   if (result.error) throw Error(result.error);
-  if (real && typeof result.configured === 'boolean') write('ready', result.configured);
+  if (real && typeof result.configured === 'boolean')
+    write('mailHint', !result.configured ? 'unconfigured' : result.testMode ? 'testSender' : 'real');
   write('offset', result.offset);
   return result;
 }

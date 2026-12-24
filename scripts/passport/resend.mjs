@@ -4,13 +4,14 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 
 export const configPath = join(homedir(), '.config', 'taenggeu-pet', 'passport-mail.json');
+export const testSender = 'onboarding@resend.dev';
 export function valid({ key, from }) {
   return (
     typeof key === 'string' &&
     /^re_[\w-]{12,}$/.test(key) &&
     typeof from === 'string' &&
     /^[a-z\d.+_-]+@[a-z\d.-]+\.[a-z]{2,}$/i.test(from) &&
-    !from.toLowerCase().endsWith('@resend.dev')
+    (from === testSender || !/[@.]resend\.dev$/i.test(from))
   );
 }
 export function configuration() {
@@ -80,7 +81,10 @@ export function mailTransport(config = configuration, sendRequest = fetch) {
       .update(nonce + code)
       .digest();
   return {
-    configured: () => !!config(),
+    status() {
+      const auth = config();
+      return { configured: !!auth, testMode: auth?.from === testSender };
+    },
     seal(code, session) {
       const nonce = randomBytes(16).toString('hex');
       return { nonce, proof: mac(nonce, code).toString('hex'), session, attempts: 0 };

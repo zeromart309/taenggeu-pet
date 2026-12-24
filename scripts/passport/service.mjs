@@ -106,7 +106,7 @@ export function createLab(file, clock = Date.now, real = null) {
     };
     const { device } = body;
     check(/^[a-f0-9-]{36}$/.test(device));
-    if (op === 'status') return { offset: real ? 0 : data.offset, configured: real?.configured() };
+    if (op === 'status') return { offset: real ? 0 : data.offset, ...real?.status() };
     if (op === 'clock') {
       check([1, 24, 48].includes(body.hours));
       data.offset += body.hours * hour;
@@ -119,7 +119,7 @@ export function createLab(file, clock = Date.now, real = null) {
       const to = kind === 'old' ? user.email : address(body.email);
       check(Boolean(find(to)) === ['old', 'recover'].includes(kind), 'email');
       if (real) {
-        check(real.configured(), 'unconfigured');
+        check(real.status().configured, 'unconfigured');
         const recent = (db.sends ?? []).filter((r) => now - r.time < hour);
         const same = recent.filter((r) => r.to === to);
         check(recent.length < 30 && same.length < 5 && !same.some((r) => now - r.time < 60000), 'rate');
@@ -209,7 +209,7 @@ export function createLab(file, clock = Date.now, real = null) {
       const { secret, devices, preferences, ...profile } = user;
       result.profile = profile;
     }
-    const response = { ...result, offset: real ? 0 : data.offset };
+    const response = { ...result, ...real?.status(), offset: real ? 0 : data.offset };
     if (!real) {
       save(data);
       return response;

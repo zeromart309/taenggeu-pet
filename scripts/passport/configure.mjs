@@ -1,4 +1,4 @@
-import { configPath, valid } from './resend.mjs';
+import { configPath, testSender, valid } from './resend.mjs';
 import fs from 'node:fs';
 import { dirname } from 'node:path';
 import { Writable } from 'node:stream';
@@ -17,7 +17,8 @@ prompt.on('SIGINT', () => {
 });
 let from, key;
 try {
-  stdout.write('Resend 已验证域名下的发件地址（隐藏输入）：');
+  stdout.write(`没有自有域名可使用 ${testSender}，只能发给 Resend 注册邮箱。\n`);
+  stdout.write('测试发件地址或已验证域名下的发件地址（隐藏输入）：');
   from = (await prompt.question('')).trim();
   stdout.write('\nResend API Key（隐藏输入）：');
   key = (await prompt.question('')).trim();
@@ -30,4 +31,5 @@ fs.mkdirSync(dirname(configPath), { recursive: true, mode: 0o700 });
 const temp = configPath + '.' + process.pid;
 fs.writeFileSync(temp, JSON.stringify({ key, from }), { flag: 'wx', mode: 0o600 });
 fs.renameSync(temp, configPath);
+if (from === testSender) console.log('测试模式仅可发给 Resend 注册邮箱。');
 console.log('配置已保存，未发送邮件。应用可直接读取。');

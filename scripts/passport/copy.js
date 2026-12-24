@@ -1,5 +1,7 @@
 const labels = {
   real: '真实邮件验证 · 点击发送后将向所填邮箱发信。|Real email verification. Send emails the address you enter.|실제 이메일 인증입니다. 입력한 주소로 발송합니다.|実際のメール認証です。入力した宛先に送信します。',
+  testSender:
+    '测试发件地址会发送真实邮件。收件人只能填写 Resend 注册邮箱。|Test sender sends real email only to your Resend account email address.|테스트 발신자는 Resend 가입 이메일로만 실제 메일을 보냅니다.|テスト送信元から実際のメールを送れるのは Resend の登録アドレスのみです。',
   unconfigured:
     '邮件服务未配置，无法发送。请在本机终端运行 node scripts/passport/configure.mjs|Email unavailable. Run node scripts/passport/configure.mjs locally.|메일 설정 필요 · node scripts/passport/configure.mjs|メール設定が必要です · node scripts/passport/configure.mjs',
   accepted:

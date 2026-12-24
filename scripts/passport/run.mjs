@@ -18,7 +18,7 @@ fs.mkdirSync(folder, { recursive: true, mode: 0o700 });
 const run = createLab(join(folder, real ? 'real.json' : 'playground.json'), Date.now, transport);
 if (real)
   console.log(
-    transport.configured()
+    transport.status().configured
       ? 'Resend configured, delivery untested'
       : 'Resend not configured. Run node scripts/passport/configure.mjs',
   );
