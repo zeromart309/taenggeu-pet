@@ -1,34 +1,37 @@
+import { brevoSender, sendTransactional } from './mail.js';
 import { passportLookupHex, sanitizeEmail } from './cloud.js';
+
+function mailConfig(env) {
+  const provider = env.MAIL_PROVIDER;
+  if (env.ALLOW_DEV_EMAIL_ECHO !== 'true') {
+    if (provider === 'brevo' && env.BREVO_API_KEY?.trim())
+      return { provider, key: env.BREVO_API_KEY, from: brevoSender };
+    if (
+      provider === 'resend' &&
+      env.RESEND_API_KEY?.trim() &&
+      /^[\w.+-]+@[\w-]+(?:\.[\w-]+)+$/i.test(env.RESEND_FROM || '') &&
+      !/[@.]resend\.dev$/i.test(env.RESEND_FROM)
+    )
+      return { provider, key: env.RESEND_API_KEY, from: env.RESEND_FROM };
+  }
+  throw Object.assign(new Error('Mail unavailable'), { status: 503 });
+}
 
 export function registrationEmail(body, env) {
   const address = sanitizeEmail(body.email);
   if (!/^[a-z0-9._%+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(address))
     throw Object.assign(new Error('Invalid email'), { status: 400 });
-  const from = env.RESEND_FROM;
-  if (
-    !env.RESEND_API_KEY ||
-    !/^[\w.+-]+@[\w-]+(?:\.[\w-]+)+$/i.test(from || '') ||
-    /[@.]resend\.dev$/i.test(from) ||
-    env.ALLOW_DEV_EMAIL_ECHO === 'true'
-  )
-    throw Object.assign(new Error('Mail unavailable'), { status: 503 });
+  mailConfig(env);
   return address;
 }
 
 export async function deliver(env, address, subject, html) {
+  const auth = mailConfig(env);
   try {
-    const response = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      redirect: 'error',
-      signal: AbortSignal.timeout(8000),
-      headers: { Authorization: 'Bearer ' + env.RESEND_API_KEY, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ from: 'TaenggeuPet <' + env.RESEND_FROM + '>', to: [address], subject, html }),
-    });
-    if (response.ok && (await response.json()).id) return;
+    await sendTransactional(auth, address, { subject, html });
   } catch {
-    // Never forward provider details or request contents.
+    throw Object.assign(new Error('Mail unavailable'), { status: 502 });
   }
-  throw Object.assign(new Error('Mail unavailable'), { status: 502 });
 }
 
 export function sendCard(env, address, nickname, userId, now) {

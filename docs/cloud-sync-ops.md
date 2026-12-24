@@ -51,9 +51,11 @@ wrangler d1 execute DB --env preview --remote --command 'PRAGMA foreign_key_chec
 ## 通行证注册发信（本地实现，尚未上线）
 
 - 桌面端经用户同意调用 `POST /api/passport/send-code`。验证码 10 分钟有效，60 秒冷却，五次错误失效。每 15 分钟按 IP、邮箱和全站分别限制 5、3、15 次请求或发信。结合实际套餐验收每日额度、告警和滥用防护，再决定放量。
-- `POST /api/passport/create` 必须提交邮箱、验证码、昵称和设备标识。D1 使用现有 users、email_codes、devices 与 request_limits 表，邮箱和验证码只存带密钥的摘要。无需新增迁移，禁止重跑清空邮箱的 0002。成功后私密口令仅返回客户端，纪念卡经 Resend 发送，含昵称、纪念编号和日期。纪念邮件失败仍须保存口令。
-- 先确认项目拥有的独立发信子域及 DNS 托管，在 [Resend Domains](https://resend.com/docs/dashboard/domains/introduction) 仅启用发送。逐条比对供应商给出的主机名、记录类型、优先级和值，遇到冲突先停下。保留根域 MX、SPF 和收信配置。等待域名验证通过。
-- 仅在授权的 Pages 服务端环境通过 Secrets 设置 `RESEND_FROM`（纯邮箱地址）和 `RESEND_API_KEY`（限定已验证域的发送权限）。生产、预览分别隔离，未授权环境留空，禁止测试发件地址、验证码回显、Vite 注入和复用 PassportDEV 配置。核实注册接口日志脱敏及 Resend 数据处理。只向本人控制的地址试投。
+- `POST /api/passport/create` 必须提交邮箱、验证码、昵称和设备标识。D1 使用现有 users、email_codes、devices 与 request_limits 表，邮箱和验证码只存带密钥的摘要。无需新增迁移，禁止重跑清空邮箱的 0002。成功后私密口令仅返回客户端，纪念卡由选定渠道发送，含昵称、纪念编号和日期。纪念邮件失败仍须保存口令。
+- 在授权的 Pages 服务端环境通过 Secrets 明确设置 `MAIL_PROVIDER`，仅支持以下两种值。缺失、未知或选中渠道未配置时拒绝发送。一次请求只使用一个渠道，失败不自动重试或切换。
+  - `brevo` 需要 `BREVO_API_KEY`。使用 [Brevo 事务邮件 API](https://developers.brevo.com/reference/send-transac-email)，固定发件人为「泰蛋通行证 <passport@mail.zeromart.cc.cd>」，收取 `messageId` 仅表示服务已接受请求。
+  - `resend` 需要 `RESEND_FROM`（已验证域下的纯邮箱地址）和 `RESEND_API_KEY`（限定域的发送权限）。参见 [Resend Domains](https://resend.com/docs/dashboard/domains/introduction)。
+- 生产和预览独立配置，未授权环境留空，禁止测试发件地址、验证码回显、Vite 注入及复用 PassportDEV 配置。核实注册接口日志脱敏和所选渠道的数据处理。只向本人控制的地址试投。无外发回归运行 `node scripts/test-cloud-sync-api.mjs` 和 `node --test scripts/passport/*.test.mjs`。本机配置见 [PassportDEV](../scripts/passport/README.md)。
 - 旧版仅昵称注册在新服务上会失败。验收后需协调 Functions 与桌面版本的发布时间及回退方案。不要提前发布 main 的 Pages Functions。旧口令登录路径保持不变。
 
 ## 本地交互回归

@@ -5,9 +5,9 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createLab } from './service.mjs';
-import { mailTransport, valid } from './resend.mjs';
+import { mailTransport, valid } from './mail.mjs';
 
-function fixture(t) {
+function fixture(t, provider = 'resend') {
   let now = Date.now(),
     token,
     otp,
@@ -19,12 +19,17 @@ function fixture(t) {
     device = randomUUID();
   const messages = [];
   const transport = mailTransport(
-    () => ({ key: 'stub', from: 'sender@example.test' }),
+    () => ({
+      provider,
+      key: 'stub',
+      from: provider === 'brevo' ? 'passport@mail.zeromart.cc.cd' : 'sender@example.test',
+    }),
     async (_url, options) => {
       const data = JSON.parse(options.body);
-      if (data.text?.includes('验证码为')) otp = data.text.match(/\d{6}/)[0];
+      const text = data.textContent ?? data.text;
+      if (text?.includes('验证码为')) otp = text.match(/\d{6}/)[0];
       messages.push(data);
-      return { ok: !fail, json: async () => ({ id: 'stub' }) };
+      return { ok: !fail, json: async () => (provider === 'brevo' ? { messageId: 'stub' } : { id: 'stub' }) };
     },
   );
   const run = createLab(path, () => now, transport);
@@ -139,7 +144,7 @@ test('real rebind verifies both addresses, lost mailbox requires current code an
 });
 
 test('only the official test sender is allowed under resend.dev', () => {
-  const check = (from) => valid({ from, key: 're_fake_test_key' });
+  const check = (from) => valid({ provider: 'resend', from, key: 're_fake_test_key' });
   assert(check('onboarding@resend.dev'));
   assert(check('sender@example.test'));
   for (const from of ['other@resend.dev', 'other@RESEND.DEV', 'onboarding@x.resend.dev'])
@@ -161,10 +166,38 @@ test('hot reload exposes only mail mode and uses test sender via stub', async ()
   const device = randomUUID();
   const status = () => run('status', { device });
   assert.deepEqual(await status(), { offset: 0, configured: false, testMode: false });
-  auth = { from: 'onboarding@resend.dev', key: 're_fake_test_key' };
+  auth = { provider: 'resend', from: 'onboarding@resend.dev', key: 're_fake_test_key' };
   assert.deepEqual(await status(), { offset: 0, configured: true, testMode: true });
   await run('send', { device, kind: 'join', email: 'example@example.test' });
   auth.from = 'sender@example.test';
   assert.deepEqual(await status(), { offset: 0, configured: true, testMode: false });
   assert.equal(calls, 1);
+});
+
+test('Brevo registration and card use the verified sender and separate OTP from private code', async (t) => {
+  const f = fixture(t, 'brevo');
+  await f.send();
+  const first = await f.register();
+  assert.equal(f.messages.length, 2);
+  const [otp, card] = f.messages;
+  assert.match(otp.textContent, /验证码为 [0-9]{6}/);
+  assert.deepEqual(card.sender, { name: '泰蛋通行证', email: 'passport@mail.zeromart.cc.cd' });
+  assert.match(card.htmlContent, /&lt;Nori&gt;/);
+  assert.doesNotMatch(card.htmlContent, /cid:/);
+  assert.ok(!JSON.stringify(card).includes(first.code));
+});
+test('Brevo refuses Resend receipts and never retries another provider', async () => {
+  const calls = [];
+  const transport = mailTransport(
+    () => ({ provider: 'brevo', key: 'stub', from: 'passport@mail.zeromart.cc.cd' }),
+    async (url) => {
+      calls.push(url);
+      return Response.json({ id: 'wrong' });
+    },
+  );
+  await assert.rejects(
+    transport.send({ to: 'test@example.invalid', kind: 'join', otp: '123456' }),
+    /sendFailed/,
+  );
+  assert.deepEqual(calls, ['https://api.brevo.com/v3/smtp/email']);
 });

@@ -32,7 +32,7 @@ export async function onRequestPost({ request, env }) {
   configureCors(request, env);
   try {
     const local = ['localhost', '127.0.0.1'].includes(new URL(request.url).hostname);
-    if (!local || env.ALLOW_DEV_EMAIL_ECHO !== 'true' || env.RESEND_API_KEY)
+    if (!local || env.ALLOW_DEV_EMAIL_ECHO !== 'true' || env.RESEND_API_KEY || env.BREVO_API_KEY || env.MAIL_PROVIDER)
       return json({ error: 'Prototype unavailable' }, 503, request);
     const db = requireDb(env);
     const body = await readJson(request, 8 * 1024);

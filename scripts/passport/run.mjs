@@ -5,9 +5,10 @@ import { join } from 'node:path';
 import fs from 'node:fs';
 import { createLab } from './service.mjs';
 import { integrate } from './plugin.mjs';
-import { mailTransport } from './resend.mjs';
+import { configuration, mailTransport, selectProvider } from './mail.mjs';
 const real = process.argv.includes('--real');
-const transport = real ? mailTransport() : null;
+const provider = real ? selectProvider(process.argv.slice(2)) : null;
+const transport = real ? mailTransport(() => configuration(provider)) : null;
 const cookie = real ? 'passport124mail' : 'passport124';
 const host = '127.0.0.1',
   port = real ? 15125 : 15124;
@@ -19,8 +20,8 @@ const run = createLab(join(folder, real ? 'real.json' : 'playground.json'), Date
 if (real)
   console.log(
     transport.status().configured
-      ? 'Resend configured, delivery untested'
-      : 'Resend not configured. Run node scripts/passport/configure.mjs',
+      ? provider + ' configured, delivery untested'
+      : provider + ' not configured. Run node scripts/passport/configure.mjs --' + provider,
   );
 const server = await createServer({
   cacheDir: join(folder, 'vite'),

@@ -109,6 +109,7 @@ const env = {
 // 2. Passport Create + Redeem on Device 2 + Refresh (M2)
 const registration = {
   ...env, ALLOW_DEV_EMAIL_ECHO: 'false',
+  MAIL_PROVIDER: 'resend',
   RESEND_API_KEY: 'mock', RESEND_FROM: 'passport@mail.example.invalid',
 };
 const email = 'test@example.invalid';
@@ -124,10 +125,10 @@ globalThis.fetch = async (url, options) => {
 const send = (config = registration) => sendCode({
   request: req('/api/passport/send-code', 'POST', { email }), env: config,
 });
-const register = code => passportCreate({
+const register = (code, config = registration) => passportCreate({
   request: req('/api/passport/create', 'POST', {
     deviceId: 'dev_mac_0001', nickname: 'TaeyeonFan', platform: 'macos', email, code,
-  }), env: registration,
+  }), env: config,
 });
 assert.equal((await send(env)).status, 503);
 assert.equal((await send({ ...registration, RESEND_FROM: 'onboarding@resend.dev' })).status, 503);
@@ -459,6 +460,39 @@ assert.equal((await action('delete',{confirmation:'DELETE'})).status,200);
 for(const table of ['users','devices','daily_usage','collection','achievements','event_redemptions','email_codes'])
   assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM '+table).get().n,0,table);
 Date.now = clock;
+// Both sets of credentials present. Only the explicitly selected provider may receive requests.
+sqlite.exec('DELETE FROM request_limits');
+const brevo = { ...registration, MAIL_PROVIDER: 'brevo', BREVO_API_KEY: 'mock-brevo' };
+const requests = [];
+globalThis.fetch = async (url, options) => {
+  requests.push({ url, ...options, body: JSON.parse(options.body) });
+  if (requests.length === 1) return new Response(null, { status: 403 });
+  return Response.json({ messageId: 'mock-id' }, { status: 201 });
+};
+for (const provider of [undefined, 'other'])
+  assert.equal((await send({ ...brevo, MAIL_PROVIDER: provider })).status, 503);
+assert.equal((await send({ ...brevo, BREVO_API_KEY: '' })).status, 503);
+assert.equal(requests.length, 0);
+assert.equal((await send(brevo)).status, 502);
+assert.equal(requests.length, 1);
+assert.equal((await send(brevo)).status, 200);
+const brevoCode = requests[1].body.htmlContent.match(/<strong>([0-9]{6})<\/strong>/)[1];
+const created = await register(brevoCode, brevo);
+assert.equal(created.status, 201);
+const account = await created.json();
+assert.equal(account.cardSent, true);
+assert.equal(requests.length, 3);
+for (const { url, headers, body, redirect } of requests) {
+  assert.equal(url, 'https://api.brevo.com/v3/smtp/email');
+  assert.equal(headers['api-key'], 'mock-brevo');
+  assert.equal(headers.Authorization, undefined);
+  assert.equal(redirect, 'error');
+  assert.deepEqual(body.sender, { name: '泰蛋通行证', email: 'passport@mail.zeromart.cc.cd' });
+  assert.deepEqual(body.to, [{ email }]);
+  assert.ok(!JSON.stringify(body).includes(account.passportCode));
+}
+assert.match(requests[2].body.htmlContent, /TaeyeonFan/);
+sqlite.exec('DELETE FROM devices; DELETE FROM users; DELETE FROM email_codes');
 // Separate, in-memory registration failure cases after deletion.
 sqlite.exec('DELETE FROM request_limits');
 globalThis.fetch = async () => new Response(null, { status: 403 });

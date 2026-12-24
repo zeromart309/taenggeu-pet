@@ -3,7 +3,7 @@ const labels = {
   testSender:
     '测试发件地址会发送真实邮件。收件人只能填写 Resend 注册邮箱。|Test sender sends real email only to your Resend account email address.|테스트 발신자는 Resend 가입 이메일로만 실제 메일을 보냅니다.|テスト送信元から実際のメールを送れるのは Resend の登録アドレスのみです。',
   unconfigured:
-    '邮件服务未配置，无法发送。请在本机终端运行 node scripts/passport/configure.mjs|Email unavailable. Run node scripts/passport/configure.mjs locally.|메일 설정 필요 · node scripts/passport/configure.mjs|メール設定が必要です · node scripts/passport/configure.mjs',
+    '邮件服务未配置。请按 PassportDEV 说明配置当前渠道。|Mail unavailable. Configure the selected provider as described in the PassportDEV guide.|PassportDEV 안내에 따라 선택한 메일 서비스를 설정하세요.|PassportDEV の手順で選択したメールサービスを設定してください。',
   accepted:
     '邮件服务已受理，请查收验证码，10 分钟有效。|Accepted by provider. Check your inbox within 10 minutes.|발송 접수 완료 · 10분 이내 확인하세요.|送信受付済み。10分以内に確認してください。',
   rate: '请求过于频繁，至少间隔 60 秒，每小时最多 5 次。|Wait 60 seconds. Limit 5 per hour.|60초 후 재시도 · 시간당 5회|60秒後に再試行 · 1時間5回まで',

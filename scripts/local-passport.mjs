@@ -62,6 +62,7 @@ globalThis.fetch = async (url, options) => {
   return Response.json({ id: 'mock' });
 };
 const env = {
+  MAIL_PROVIDER: 'resend',
   RESEND_API_KEY: 'local-mock',
   RESEND_FROM: 'passport@mail.example.invalid',
   DB: createD1Adapter(sqlite),

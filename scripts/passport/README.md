@@ -2,7 +2,20 @@
 
 ## 真实邮件模式
 
-在仓库根目录使用本机交互终端。先登录 Resend，在 [API Keys](https://resend.com/api-keys) 创建具有发送权限的密钥。执行下方第一条命令，依次输入发件地址和密钥。
+在仓库根目录用本机交互终端选择一个服务。配置命令只写本机文件，不发信。真实模式必须明确指定唯一渠道，切换渠道需重启。发送失败不会改用另一家。
+
+### Brevo
+
+```sh
+node scripts/passport/configure.mjs --brevo
+node scripts/passport/run.mjs --real --brevo
+```
+
+在隐藏提示中填写 Brevo API 密钥，勿填 SMTP 密码。发件人固定为「泰蛋通行证 <passport@mail.zeromart.cc.cd>」。配置保存在 `~/.config/taenggeu-pet/passport-brevo.json`，权限 0600。验证码和通知使用纯文本，纪念卡使用 HTML，无内嵌头像。参见 [Brevo 事务邮件接口](https://developers.brevo.com/reference/send-transac-email)。
+
+### Resend
+
+先登录 Resend，在 [API Keys](https://resend.com/api-keys) 创建具有发送权限的密钥。执行下方第一条命令，依次输入发件地址和密钥。
 
 - 没有自有域名时，发件地址只填 `onboarding@resend.dev`。仅本机 PassportDEV 支持此测试地址。[Resend 只允许发给自己的注册邮箱](https://resend.com/docs/guides/neon-integration)，注册、恢复和通知都会发送真实邮件，无法用它换绑至其他邮箱。收件限制由 Resend 执行，本机不会查询你的 Resend 账号。
 - 要发给其他人，请在 [Resend Domains](https://resend.com/domains) 验证自有域名，使用该域下的发件地址和限定该域发送权限的密钥。
@@ -10,11 +23,15 @@
 不要在聊天、命令参数或前端环境变量中填写密钥。
 
 ```sh
-node scripts/passport/configure.mjs
-node scripts/passport/run.mjs --real
+node scripts/passport/configure.mjs --resend
+node scripts/passport/run.mjs --real --resend
 ```
 
-两个配置项均隐藏输入，保存在仓库外的 `~/.config/taenggeu-pet/passport-mail.json`，权限 0600。15125 已运行时在另一终端只执行第一行，服务每次请求重新读取。切回注册页或等待约 30 秒可刷新提示。配置检查只确认文件、权限及格式，未验证 Resend 权限、域名状态或实际送达。未配置时无法发送，也不能获取模拟验证码。
+两个配置项均隐藏输入，保存在仓库外的 `~/.config/taenggeu-pet/passport-mail.json`，权限 0600。原配置文件继续有效。
+
+### 共同注意事项
+
+同一渠道的 15125 已运行时在另一终端只执行对应的配置命令，服务每次请求重新读取。切回注册页或等待约 30 秒可刷新提示。配置检查只确认文件、权限及格式，未验证 Resend 权限、域名状态或实际送达。未配置时无法发送，也不能获取模拟验证码。
 
 真实模式独立标识为 `dev.taenggeu.passport124.mail`，只监听 `127.0.0.1:15125`。在[我的注册页](http://127.0.0.1:15125/settings.html)自行输入邮箱并主动发送。验证码有效期 10 分钟，错误 5 次即作废，重启会失效。每个邮箱至少间隔 60 秒，每小时最多 5 次，服务每小时最多 30 次。验证码和口令均不写入明文日志。注册后发送纪念卡，邮件的恢复入口需在运行真实模式的电脑上打开。已注册但纪念邮件发送失败时请先保存口令。此服务仅供受信本机开发，账户资料保存在本机开发目录。
 
