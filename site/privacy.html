@@ -3,97 +3,51 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="泰蛋 TaenggeuPet 隐私政策：默认本机处理、按需授权、可关闭与删除。">
-  <link rel="icon" href="../src-tauri/icons/32x32.png" type="image/png" sizes="32x32">
-  <title>隐私政策 - 泰蛋 TaenggeuPet</title>
-  <style>
-    .privacy-main { max-width: 860px; padding-block: clamp(32px, 6vw, 64px); }
-    .privacy-main h1 { font-size: clamp(2rem, 5vw, 3rem); line-height: 1.2; }
-    .privacy-date { color: var(--muted); margin-top: 10px; font-size: .9rem; }
-    .privacy-lead { margin-top: 20px; font-size: 1.05rem; }
-    .privacy-section { margin-top: 32px; padding: 24px 28px; background: var(--card); border: var(--border); border-radius: 20px; }
-    .privacy-section h2 { font-size: 1.25rem; margin-bottom: 12px; }
-    .privacy-section p, .privacy-section li { color: #3d3531; }
-    .privacy-section ul { margin: 0; padding-left: 1.3em; display: grid; gap: 10px; }
-    .privacy-section p + p { margin-top: 10px; }
-    .privacy-main code { font-size: .92em; }
-    @media (max-width: 720px) { .privacy-section { padding: 20px; } }
-  </style>
+  <meta name="description" content="了解泰蛋桌面版和官网如何处理信息，以及如何管理权限、导出和删除数据。">
+  <title>隐私政策 · TaenggeuPet</title>
+  <link rel="canonical" href="https://taenggeu.zeromart.cc.cd/privacy">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
+  <link rel="manifest" href="/site.webmanifest">
+  <meta name="theme-color" content="#fffcf5">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="TaenggeuPet">
+  <meta property="og:url" content="https://taenggeu.zeromart.cc.cd/privacy">
+  <meta property="og:title" content="隐私政策 · TaenggeuPet">
+  <meta property="og:description" content="了解泰蛋如何处理信息，以及如何管理权限、导出和删除数据。">
+  <meta property="og:image" content="https://taenggeu.zeromart.cc.cd/assets/share.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="TaenggeuPet · 圣诞蛋壳和姜饼屋">
+  <meta name="twitter:card" content="summary_large_image">
 </head>
-<body>
-  <header class="site-header">
-    <div class="shell header-inner">
-      <a class="brand" href="/index.html">
-        <img src="../src-tauri/icons/128x128.png" width="36" height="36" alt="">
-        <strong>TaenggeuPet</strong>
-      </a>
-      <nav class="site-nav" aria-label="网站导航">
-        <a href="/index.html">首页</a>
-        <a href="/#release">下载</a>
-        <a href="/privacy" aria-current="page">隐私政策</a>
-      </nav>
-    </div>
-  </header>
-  <main class="shell privacy-main">
-    <h1>泰蛋隐私政策</h1>
-    <p class="privacy-date">生效日期：2026 年 12 月 24 日</p>
-    <p class="privacy-lead">泰蛋的设计理念是默认本机处理、按需授权、可关闭也可删除。本政策说明桌面版与官网收集和处理信息的范围。</p>
-
-    <section class="privacy-section">
-      <h2>1. 不登录也能使用</h2>
-      <p>基础陪伴功能无需账号。设置、皮肤、工坊内容和引导进度保存在你的设备上。新安装时，使用统计、自动同步和每日使用情况报告默认关闭；应用启动后会联网检查版本更新。</p>
-    </section>
-
-    <section class="privacy-section">
-      <h2>2. 键鼠与听歌联动（本机处理）</h2>
-      <ul>
-        <li>为让泰蛋响应键鼠操作，桌面版在本机处理按键、鼠标位置、点击和滚动事件。macOS 可按需授予「输入监控」「辅助功能」权限，你也可以在应用设置或系统设置中随时关闭。</li>
-        <li>密码保护会识别系统安全输入状态或焦点控件属性，在识别期间隐藏具体键位并跳过计数，但仍可能显示打字动画；部分自定义输入框可能无法识别。输入敏感内容前建议暂停互动或退出应用，仅隐藏窗口不会停止计数。</li>
-        <li>全屏检测在本机判断。音乐信息与音频节拍默认关闭，开启后读取的播放状态、曲名、歌手或音频分析仅用于本机联动；同步的听歌统计只包含指定专辑的累计时长。原始音频不会上传。</li>
-      </ul>
-    </section>
-
-    <section class="privacy-section">
-      <h2>3. 使用统计、通行证与云同步</h2>
-      <ul>
-        <li>主动开启「记录使用统计」后，应用按天汇总陪伴时长、按键与点击次数、专注与互动次数、指定专辑播放时长等，用于展示进度和解锁成就，不保存输入的文字、逐键顺序或鼠标轨迹。关闭统计停止新增计数；「清空历史」清除本机历史和成就进度，若已开启云同步，已有云端记录可能在重新同步时恢复。</li>
-        <li>使用通行证与云同步时，服务会处理昵称、头像选项、账号与设备标识、登录凭据校验信息以及创建和同步时间。口令仅保存校验信息，会话由系统凭据存储保护。含私密口令的通行证卡片可用于登录，请勿分享。</li>
-        <li>同步仅传输每日汇总、成就与收藏、外观方案及部分偏好，不通过这些记录上传逐键输入、鼠标轨迹或原始音频。服务默认托管于 Cloudflare Pages 与 D1；若你自行修改服务地址，相关数据将发往你指定的服务。</li>
-      </ul>
-    </section>
-
-    <section class="privacy-section">
-      <h2>4. 邮箱验证与邮件发送</h2>
-      <p>使用邮箱验证功能时，我们会收集你的邮箱地址，用于发送一次性验证码（有效期 10 分钟）、核实邮箱归属和限制重复注册。服务器仅保存邮箱与验证码的加密校验值、验证时间、尝试次数和使用状态，不保存明文验证码。</p>
-      <p>注册成功后，我们可能发送一封数字纪念卡邮件，内容包括昵称、领取日期和账号编号末几位，不含登录口令。邮件通过第三方邮件投递服务商（如 Brevo、Mailjet 或 Resend，以实际启用为准）代为发送；每次发送仅使用单一渠道，服务商仅接收投递所需的收件邮箱和邮件内容，我们不会将邮箱用于营销推送。已送达的邮件由你的邮箱服务商保存，删除通行证不会清除收件箱内的邮件。</p>
-    </section>
-
-    <section class="privacy-section">
-      <h2>5. 官网、更新与每日报告</h2>
-      <p>官网试玩在浏览器本地运行，语言与外观等偏好保存在浏览器中，可随时清除。访问官网、检查更新、下载安装包或请求云服务时，提供服务的基础设施方（Cloudflare，以及可选下载线路 GitHub、ghfast.top）会接收 IP 地址、请求时间、路径和客户端类型等网络数据，用于响应请求与防止滥用。</p>
-      <p>「每日报告」默认关闭，开启后仅上报日期、版本、系统、语言及少数功能开关状态并做汇总，报告正文不含账号、设备编号或键鼠次数。光标诊断日志仅写入本机，由你决定是否导出，分享前请检查内容。</p>
-    </section>
-
-    <section class="privacy-section">
-      <h2>6. 导出与删除</h2>
-      <p>桌面端可按范围导出本机备份（ZIP 未加密，请妥善保存）。在通行证管理中可查看或移除设备、导出云端数据，或输入 <code>DELETE</code> 删除云端账号。删除云端账号会删除在线账号及关联的设备、同步记录、成就与收藏，但不会清除本机存档、其他设备、已导出的文件或收件箱邮件；服务端备份副本按运维保留周期清理。</p>
-    </section>
-
-    <section class="privacy-section">
-      <h2>7. 联系我们</h2>
-      <p>如对本政策有疑问，或需要申请查阅、更正、删除个人信息，可通过 <a class="text-link" href="https://github.com/zeromart309/taenggeu-pet/issues">GitHub Issues</a> 联系我们（请勿在公开 Issue 中提交口令、验证码或敏感个人信息）。本政策更新时，会在本页面公布并更新生效日期。</p>
-    </section>
+<body id="top">
+  <div class="sky" aria-hidden="true"><div class="orb"></div></div>
+  <progress class="reading-progress" max="1" value="0"></progress>
+  <main class="policy">
+    <header>
+      <a href="/">TaenggeuPet</a>
+      <h1></h1>
+      <time datetime="2026-12-24"></time>
+      <p></p>
+    </header>
+    <nav aria-labelledby="contents">
+      <h2 id="contents"></h2>
+      <ol></ol>
+    </nav>
+    <article></article>
   </main>
-  <footer class="site-footer">
-    <div class="shell footer-inner">
-      <strong>TaenggeuPet</strong>
-      <nav aria-label="页脚导航">
-        <a href="/privacy" aria-current="page">隐私政策</a>
-      </nav>
-      <a class="zeromart-credit" href="https://www.zeromart.cc.cd" target="_blank" rel="noopener noreferrer" aria-label="ZERO MART">
-        <img src="/assets/badge-footer.svg" width="180" height="30" alt="ZERO MART">
-      </a>
-    </div>
+  <footer>
+    <a href="https://www.zeromart.cc.cd" target="_blank" rel="noopener noreferrer">
+      <img src="/assets/badge-footer.svg" width="156" height="26" alt="ZERO MART">
+    </a>
+    <nav data-i18n-aria-label="nav">
+      <a href="/" data-i18n="home">首页</a>
+      <select id="site-language"></select>
+      <a href="#top" data-i18n="backTop">回到顶部</a>
+    </nav>
   </footer>
   <script type="module" src="/src/privacyMain.ts"></script>
 </body>

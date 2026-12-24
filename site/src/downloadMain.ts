@@ -152,12 +152,24 @@ export function renderDownloads() {
     renderAsset(installer, asset);
   }
   renderMirrors(release, assets);
-
+  const info = element('quick-info');
+  const sizes = Array.from(links).filter(link => !link.hidden).map(link => {
+    const os = link.dataset.platform!;
+    const size = element(os).querySelector('.asset-details span:not(.pending)')?.textContent;
+    if (!size) return '';
+    return platform ? size : (os === 'macos' ? 'macOS ' : 'Windows ') + size;
+  });
+  info.textContent = [element('release-version').textContent, ...sizes].filter(Boolean).join(' · ');
 }
 
+const initialAnchor = location.hash;
 void latestRelease().then(release => {
   loadedRelease = release ?? {};
   renderDownloads();
+  // The installer sizes and mirrors change the layout after native fragment scrolling.
+  if (initialAnchor === location.hash && ['#release', '#verify', '#macos', '#windows'].includes(initialAnchor)) {
+    element(initialAnchor.slice(1)).scrollIntoView({ behavior: 'instant' });
+  }
 });
 copyOnClick(element('copy-command'), element('xattr-command').textContent!, 'copyCommand');
 

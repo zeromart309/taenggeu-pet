@@ -1,0 +1,12 @@
+{
+  "name": "TaenggeuPet",
+  "short_name": "TaenggeuPet",
+  "start_url": "/",
+  "display": "browser",
+  "theme_color": "#fffcf5",
+  "background_color": "#fffcf5",
+  "icons": [
+    { "src": "/icons/icon-192.png", "type": "image/png", "sizes": "192x192" },
+    { "src": "/icons/icon-512.png", "type": "image/png", "sizes": "512x512" }
+  ]
+}

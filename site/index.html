@@ -5,15 +5,28 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="下载泰蛋桌面打字伴侣，支持 macOS 和 Windows。" data-i18n-content="homeDescription">
   <title data-i18n="homeTitle">泰蛋桌面打字伴侣</title>
+  <link rel="canonical" href="https://taenggeu.zeromart.cc.cd/">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
+  <link rel="manifest" href="/site.webmanifest">
+  <meta name="theme-color" content="#fffcf5">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="TaenggeuPet">
+  <meta property="og:url" content="https://taenggeu.zeromart.cc.cd/">
+  <meta property="og:title" content="泰蛋 TaenggeuPet · 桌面打字伴侣">
+  <meta property="og:description" content="每次敲键，泰蛋都陪着你。下载 macOS 或 Windows 版。">
+  <meta property="og:image" content="https://taenggeu.zeromart.cc.cd/assets/share.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="TaenggeuPet · 圣诞蛋壳和姜饼屋">
+  <meta name="twitter:card" content="summary_large_image">
 </head>
 <body>
   <main>
     <section class="winter" id="top">
       <div class="sky" aria-hidden="true"><div class="orb"></div></div>
-      <header>
-        <button id="theme" type="button"></button>
-        <select id="site-language" aria-label="语言"></select>
-      </header>
       <div class="hero">
         <button id="gift" type="button" data-i18n-aria-label="playGift" aria-label="点亮圣诞蛋壳">
           <img class="scene" src="/assets/christmas-shell.webp" alt="" width="1920" height="1200">
@@ -26,6 +39,7 @@
             <span>下载 Windows</span>
           </a>
         </div>
+        <p id="quick-info"></p>
         <a class="options" href="#release" data-i18n="options">其他下载与安装帮助</a>
       </div>
       <svg class="drifts" aria-hidden="true" viewBox="0 0 1440 240" preserveAspectRatio="none">
@@ -82,11 +96,14 @@
     </section>
   </main>
   <footer>
-    <a href="/privacy.html" data-i18n="privacy">隐私政策</a>
     <a href="https://www.zeromart.cc.cd" target="_blank" rel="noopener noreferrer">
       <img src="/assets/badge-footer.svg" width="156" height="26" alt="ZERO MART">
     </a>
-    <a href="#top" data-i18n="backTop">回到顶部</a>
+    <nav>
+      <a href="/privacy.html" data-i18n="privacy">隐私政策</a>
+      <select id="site-language" aria-label="语言"></select>
+      <a href="#top" data-i18n="backTop">回到顶部</a>
+    </nav>
   </footer>
   <script type="module" src="/src/homeMain.ts"></script>
 </body>

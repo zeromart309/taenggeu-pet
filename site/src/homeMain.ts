@@ -1,37 +1,30 @@
+import './common.css';
+import { startSky } from './sky';
 import './home.css';
 import { initSiteLanguage, t } from './i18n';
 import { renderDownloads } from './downloadMain';
 
 const root = document.documentElement;
-const theme = document.querySelector<HTMLButtonElement>('#theme')!;
 const gift = document.querySelector<HTMLButtonElement>('#gift')!;
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-let manual = false;
 let repaint: (() => void) | undefined;
 
-function setNight(night: boolean) {
-  root.dataset.theme = night ? 'night' : 'day';
-  theme.textContent = t(night ? 'day' : 'night');
+const poster = gift.querySelector('img')!;
+function updateGift() {
+  const festive = root.dataset.season === 'christmas';
+  gift.setAttribute('aria-label', t(festive ? 'playGift' : 'playShell'));
+  const src = festive ? '/assets/christmas-shell.webp' : '/assets/classic-shell.webp';
+  if (poster.getAttribute('src') !== src) poster.src = src;
   repaint?.();
 }
-
-function followClock() {
-  const hour = new Date().getHours();
-  if (!manual) setNight(hour < 6 || hour >= 18);
-}
-
-followClock();
-window.setInterval(followClock, 60000);
-theme.onclick = () => {
-  manual = true;
-  setNight(root.dataset.theme !== 'night');
-};
+startSky(updateGift);
 initSiteLanguage(() => {
-  theme.textContent = t(root.dataset.theme === 'night' ? 'day' : 'night');
+  updateGift();
   renderDownloads();
 });
 
-gift.addEventListener('click', () => {
+gift.addEventListener('click', event => {
+  if (event.detail && Math.abs(event.offsetX / gift.clientWidth - .5) > .2) return;
   if (reduced.matches) return;
   if (!repaint) gift.animate([
     { transform: 'rotate(0)' }, { transform: 'rotate(-3deg)' },

@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="2048" height="2048">
+<defs>
+  <linearGradient id="velvet" x2=".3" y2="1">
+    <stop stop-color="#ff6252"/><stop offset=".65" stop-color="#ed3543"/><stop offset="1" stop-color="#bf1d39"/>
+  </linearGradient>
+  <g id="pom">
+    <circle r="31" fill="#eab999"/>
+    <circle cy="-3" r="30" fill="#fff"/>
+    <path fill="#fff0e3" d="M-26 5Q1 23 26 -9A26 26 0 0 1 -26 5"/>
+  </g>
+  <g id="holly">
+    <path fill="#13816a" d="M0 0Q-12 -17 -5 -32Q-23 -30 -36 -49Q-33 -27 -47 -19Q-30 -16 -30 -3Q-13 -9 0 0"/>
+    <path fill="#095b50" d="M0 0L-31 -41Q-10 -22 0 0"/>
+    <path fill="#20a572" d="M0 0Q4 -19 19 -22Q18 -6 52 -8Q34 5 39 20Q24 13 19 27Q14 11 0 0"/>
+    <path fill="#106553" d="M0 0L40 -4Q18 5 0 0"/>
+    <circle cx="-11" cy="6" r="11" fill="#c11938"/>
+    <circle cx="8" cy="5" r="10" fill="#ef3445"/>
+    <circle cy="-9" r="10" fill="#ff604a"/>
+    <circle cx="-3" cy="-12" r="3" fill="#ffe3ab"/>
+  </g>
+</defs>
+<rect x="36" y="36" width="440" height="440" rx="102" fill="#fff5cf"/>
+<path fill="white" d="M256 84C179 84 130 185 130 275C130 378 182 426 256 426S382 378 382 275C382 185 333 84 256 84"/>
+<path fill="#ffd45c" d="M139 350L195 374L256 342L317 374L373 350C356 399 313 426 256 426S156 399 139 350"/>
+<path fill="none" stroke="#ffd45c" stroke-width="16" stroke-linecap="round" d="M314 142Q341 168 353 207"/>
+<g transform="translate(0 26) rotate(-29 213 122)">
+<path fill="url(#velvet)" d="M135 119C156 62 217 2 285 58L316 96Q276 73 263 83L291 119Z"/>
+<path fill="#c9213b" d="M233 58Q278 65 301 86L265 82L281 107Z"/>
+<use href="#pom" transform="translate(315 97) scale(.77)"/>
+<path transform="translate(0 8)" fill="#f2c4a1" opacity=".55" d="M139 101Q208 85 288 101C320 107 313 149 288 146Q215 132 138 146C109 149 109 109 139 101Z"/>
+<path stroke="#f8dfc9" stroke-width="3" fill="white" d="M139 101Q208 85 288 101C320 107 313 149 288 146Q215 132 138 146C109 149 109 109 139 101Z"/>
+</g>
+<use href="#holly" transform="translate(307 363) rotate(-44) scale(1.13)"/>
+</svg>

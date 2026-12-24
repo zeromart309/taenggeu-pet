@@ -4,12 +4,19 @@ import {
   SITE_LANGUAGE_KEY,
   applyTranslations,
   createTranslator,
-  getSiteLanguagePreference,
+  normalizeLanguagePreference,
+  resolveLanguage,
   normalizeSiteLanguage,
   setSiteLanguagePreference,
   type Translate,
 } from '../../../src/i18n';
 import { dictionaries } from './messages';
+
+function getSiteLanguagePreference() {
+  let saved: string | null = null;
+  try { saved = localStorage.getItem(SITE_LANGUAGE_KEY); } catch { /* Private browsing. */ }
+  return resolveLanguage(normalizeLanguagePreference(saved));
+}
 
 export let language = getSiteLanguagePreference();
 let translate = createTranslator(language, dictionaries);
