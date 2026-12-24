@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="向泰蛋反馈使用中遇到的问题，或分享你的改进建议。">
+  <title>意见反馈 · TaenggeuPet</title>
+  <link rel="canonical" href="https://taenggeu.zeromart.cc.cd/feedback">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
+  <link rel="manifest" href="/site.webmanifest">
+  <meta name="theme-color" content="#fffcf5">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="TaenggeuPet">
+  <meta property="og:url" content="https://taenggeu.zeromart.cc.cd/feedback">
+  <meta property="og:title" content="意见反馈 · TaenggeuPet">
+  <meta property="og:description" content="向泰蛋反馈使用中遇到的问题，或分享你的改进建议。">
+  <meta property="og:image" content="https://taenggeu.zeromart.cc.cd/assets/share.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="TaenggeuPet · 圣诞蛋壳和姜饼屋">
+  <meta name="twitter:card" content="summary_large_image">
+</head>
+<body id="top">
+  <div class="sky" aria-hidden="true"><div class="orb"></div></div>
+  <main class="policy feedback">
+    <header>
+      <a href="/">← TaenggeuPet</a>
+      <h1 data-copy="title"></h1>
+      <p data-copy="intro"></p>
+      <p id="preview" hidden data-copy="preview"></p>
+    </header>
+    <form novalidate autocomplete="off">
+      <fieldset>
+        <legend data-copy="category"></legend>
+        <div class="choices">
+          <label><input type="radio" name="category" value="issue" checked><span data-copy="issue"></span></label>
+          <label><input type="radio" name="category" value="suggestion"><span data-copy="suggestion"></span></label>
+          <label><input type="radio" name="category" value="other"><span data-copy="other"></span></label>
+        </div>
+        <div class="message-label">
+          <label for="message" data-copy="message"></label>
+          <span id="count"></span>
+        </div>
+        <textarea id="message" required maxlength="2000" rows="6" aria-describedby="warning count"></textarea>
+        <small id="warning" data-copy="warning"></small>
+        <label for="email" data-copy="email"></label>
+        <input id="email" type="email" maxlength="254" placeholder="name@example.com">
+      </fieldset>
+      <p class="notice"><span data-copy="notice"></span> <a href="/privacy.html" data-i18n="privacy"></a></p>
+      <div id="challenge"></div>
+      <div class="actions">
+        <button type="submit" disabled></button>
+        <button type="button" id="retry" hidden data-copy="reload"></button>
+        <span role="status"></span>
+      </div>
+    </form>
+    <section hidden tabindex="-1" aria-labelledby="thanks">
+      <h2 id="thanks"></h2>
+      <p id="receipt"></p>
+      <code></code>
+      <a href="/" data-i18n="home"></a>
+    </section>
+  </main>
+  <footer>
+    <a href="https://www.zeromart.cc.cd" target="_blank" rel="noopener noreferrer">
+      <img src="/assets/badge-footer.svg" width="156" height="26" alt="ZERO MART">
+    </a>
+    <nav data-i18n-aria-label="nav">
+      <a href="/" data-i18n="home">首页</a>
+      <select id="site-language"></select>
+      <a href="/privacy.html" data-i18n="privacy">隐私政策</a>
+    </nav>
+  </footer>
+  <script type="module" src="/src/feedbackMain.ts"></script>
+</body>
+</html>

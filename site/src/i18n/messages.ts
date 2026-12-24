@@ -24,6 +24,7 @@ const messages = {
   playShell: ["轻摇蛋壳", "Rock the egg", "알 흔들기", "たまごを揺らす"],
   playGift: ["轻摇圣诞蛋壳，点亮灯串", "Rock the egg and light the garland", "알을 흔들어 전구 켜기", "たまごを揺らしてライトを点灯"],
   options: ["其他下载与安装帮助", "More downloads & install help", "다른 다운로드 및 설치 도움말", "その他のダウンロードとインストール方法"],
+  feedbackLink: ["意见反馈", "Feedback", "의견 보내기", "フィードバック"],
   privacy: ["隐私政策", "Privacy", "개인정보 처리방침", "プライバシー"],
   nav: [
     "网站导航",

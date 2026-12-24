@@ -1,6 +1,6 @@
 import type { Language } from "../../../src/i18n";
 
-export const sectionIds = ["guest", "input", "sync", "email", "website", "deletion", "updates"] as const;
+export const sectionIds = ["guest", "input", "sync", "email", "website", "feedback", "deletion", "updates"] as const;
 type Policy = {
   title: string;
   date: string;
@@ -45,6 +45,11 @@ export const policies = {
         "官网、更新与每日报告",
         "官网会在浏览器中保存你的语言偏好，清除网站数据即可移除。访问官网、检查更新、下载安装包或请求云服务时，Cloudflare 以及你选择的下载服务会接收 IP 地址、请求时间、路径和客户端类型等网络数据，用于响应请求和防止滥用。",
         "每日报告默认关闭。开启后，仅发送日期、应用版本、系统、客户端类型、语言以及通行证登录、音乐联动和全局输入状态，供服务端汇总。报告正文不含账号、设备编号或键鼠次数。光标诊断日志仅写入本机，由你决定是否导出，分享前请检查内容。",
+      ],
+      feedback: [
+        "意见反馈",
+        "你可以不登录、不留邮箱提交文字反馈。我们在 Cloudflare D1 中保存反馈编号、分类、正文、页面语言、提交时间、处理与通知状态，以及你自愿提供的回复邮箱，用于查看问题和回复。反馈不绑定通行证，删除通行证不会删除反馈。",
+        "反馈页使用 Cloudflare Turnstile 防止滥用。我们使用按时间段生成的 IP 校验值限制提交频率，反馈表不保存原始 IP。启用邮件通知后，我们只向站长发送反馈编号和分类，不在通知中附上正文或你的邮箱。请妥善保留反馈编号。",
       ],
       deletion: [
         "导出与删除",
@@ -92,6 +97,11 @@ export const policies = {
         "The website saves your language preference in your browser. Clear site data to remove it. When you visit the site, check for updates, download installers or use cloud services, Cloudflare and any download provider you choose receive network data such as your IP address, request time, path and client type to serve requests and prevent abuse.",
         "Daily reports are off by default. If enabled, they send only the date, app version, operating system, client type, language and the status of Passport sign-in, music reactions and global input for aggregation. The report body excludes account and device IDs and keyboard and mouse counts. Cursor diagnostic logs stay on your device unless you choose to export them. Review them before sharing.",
       ],
+      feedback: [
+        "Feedback",
+        "You can send text feedback without signing in or providing an email address. We store the feedback ID, category, message, page language, submission time, review and notification status, and any reply email you provide in Cloudflare D1 to review and respond to feedback. Feedback is separate from your Passport and remains when you delete your Passport.",
+        "The feedback page uses Cloudflare Turnstile to prevent abuse. We limit submissions using a time-windowed hash of your IP address. The feedback table does not store raw IP addresses. When enabled, email notifications to the site owner contain only the feedback ID and category, without your message or email address. Keep your feedback ID for reference.",
+      ],
       deletion: [
         "Exporting and deleting data",
         "Choose what to include in a local backup in the desktop app. Keep the unencrypted ZIP file safe. In Passport management, you can view or remove devices, export cloud data or enter <code>DELETE</code> to delete your cloud account.",
@@ -138,6 +148,11 @@ export const policies = {
         "公式サイトは言語設定をブラウザに保存します。サイトデータを消去すると設定も削除されます。サイトの閲覧、更新確認、インストーラーのダウンロード、クラウドの利用時に、Cloudflare や選択した配布先は応答と不正利用防止のため、IP アドレス、リクエスト日時、パス、クライアントの種類などを受け取ります。",
         "日次レポートは初期設定でオフです。オンにすると、集計用に日付、アプリのバージョン、OS、クライアントの種類、言語、パスポートのログイン状態、音楽連動とグローバル入力の設定状態だけを送ります。本文にはアカウントや端末の識別子、キー入力やクリックの回数を含めません。カーソルの診断ログは端末内だけに記録し、書き出すかはご自身で選べます。共有前に内容をご確認ください。",
       ],
+      feedback: [
+        "フィードバック",
+        "ログインやメールアドレスの入力なしで、テキストの意見を送信できます。内容の確認と返信のため、受付番号、種類、本文、ページの言語、送信日時、対応と通知の状況、任意の返信先メールアドレスを Cloudflare D1 に保存します。フィードバックはパスポートとは別に管理され、パスポートを削除しても残ります。",
+        "不正利用対策に Cloudflare Turnstile を使用し、時間帯ごとに IP アドレスから生成したハッシュ値で送信回数を制限します。フィードバックのテーブルに IP アドレス自体は保存しません。管理者へのメール通知を有効にした場合も、受付番号と種類のみを通知し、本文やメールアドレスは含めません。受付番号は保管してください。",
+      ],
       deletion: [
         "データの書き出しと削除",
         "デスクトップアプリでは範囲を選んで端末のバックアップを書き出せます。ZIP ファイルは暗号化されていないため、大切に保管してください。パスポート管理では端末の確認や登録解除、クラウドデータの書き出しができます。<code>DELETE</code> と入力するとクラウドアカウントを削除できます。",
@@ -183,6 +198,11 @@ export const policies = {
         "공식 웹사이트, 업데이트 및 일일 보고서",
         "공식 웹사이트는 언어 설정을 브라우저에 저장합니다. 사이트 데이터를 지우면 이 설정도 삭제됩니다. 사이트 방문, 업데이트 확인, 설치 파일 다운로드 또는 클라우드 이용 시 Cloudflare와 선택한 다운로드 서비스는 요청 처리와 악용 방지를 위해 IP 주소, 요청 시각, 경로와 클라이언트 유형 등의 네트워크 정보를 받습니다.",
         "일일 보고서는 기본적으로 꺼져 있습니다. 켜면 집계를 위해 날짜, 앱 버전, 운영체제, 클라이언트 유형, 언어, 여권 로그인 상태, 음악 연동 및 전역 입력 설정 상태만 전송합니다. 보고서 본문에는 계정과 기기 식별자, 키 입력 및 클릭 횟수가 포함되지 않습니다. 커서 진단 로그는 기기에만 기록하며 직접 내보낼 수 있습니다. 공유하기 전에 내용을 확인하세요.",
+      ],
+      feedback: [
+        "의견 보내기",
+        "로그인하거나 이메일 주소를 입력하지 않아도 글로 의견을 보낼 수 있습니다. 검토와 답변을 위해 접수 번호, 유형, 내용, 페이지 언어, 제출 시각, 처리 및 알림 상태와 선택적으로 입력한 답변용 이메일 주소를 Cloudflare D1에 저장합니다. 의견은 여권과 별도로 관리하므로 여권을 삭제해도 남습니다.",
+        "악용을 방지하기 위해 Cloudflare Turnstile을 사용하며, 시간대별로 IP 주소에서 생성한 해시값으로 제출 횟수를 제한합니다. 의견 테이블에는 원본 IP 주소를 저장하지 않습니다. 관리자 이메일 알림은 활성화한 경우에도 접수 번호와 유형만 포함하며, 내용이나 이메일 주소는 포함하지 않습니다. 접수 번호를 보관해 주세요.",
       ],
       deletion: [
         "데이터 내보내기 및 삭제",

@@ -1,6 +1,22 @@
 // Shared by Pages and PassportDEV. A request always targets exactly one provider.
 export const brevoSender = 'passport@mail.zeromart.cc.cd';
 
+export function mailConfig(env) {
+  const provider = env.MAIL_PROVIDER;
+  if (env.ALLOW_DEV_EMAIL_ECHO !== 'true') {
+    if (provider === 'brevo' && env.BREVO_API_KEY?.trim())
+      return { provider, key: env.BREVO_API_KEY, from: brevoSender };
+    if (
+      provider === 'resend' &&
+      env.RESEND_API_KEY?.trim() &&
+      /^[\w.+-]+@[\w-]+(?:\.[\w-]+)+$/i.test(env.RESEND_FROM || '') &&
+      !/[@.]resend\.dev$/i.test(env.RESEND_FROM)
+    )
+      return { provider, key: env.RESEND_API_KEY, from: env.RESEND_FROM };
+  }
+  throw Object.assign(new Error('Mail unavailable'), { status: 503 });
+}
+
 // Optional attachment fields accepted on `message`:
 //   attachments: [{ filename, content, contentType?, contentId? }]  (content is base64)
 // Brevo maps them onto the documented `attachment` array;

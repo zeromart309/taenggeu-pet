@@ -1,23 +1,7 @@
-import { brevoSender, sendTransactional } from './mail.js';
+import { mailConfig, sendTransactional } from './mail.js';
 import { sanitizeEmail } from './cloud.js';
 import { CARD_SUBJECT, buildCardPng } from './card.js';
 import { issueEmailCode } from './otp.js';
-
-function mailConfig(env) {
-  const provider = env.MAIL_PROVIDER;
-  if (env.ALLOW_DEV_EMAIL_ECHO !== 'true') {
-    if (provider === 'brevo' && env.BREVO_API_KEY?.trim())
-      return { provider, key: env.BREVO_API_KEY, from: brevoSender };
-    if (
-      provider === 'resend' &&
-      env.RESEND_API_KEY?.trim() &&
-      /^[\w.+-]+@[\w-]+(?:\.[\w-]+)+$/i.test(env.RESEND_FROM || '') &&
-      !/[@.]resend\.dev$/i.test(env.RESEND_FROM)
-    )
-      return { provider, key: env.RESEND_API_KEY, from: env.RESEND_FROM };
-  }
-  throw Object.assign(new Error('Mail unavailable'), { status: 503 });
-}
 
 /**
  * Validate an email address (format only; no mail channel needed).

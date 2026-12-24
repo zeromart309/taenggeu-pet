@@ -1,0 +1,72 @@
+.feedback { padding-block: clamp(2.5rem, 6vw, 5rem); }
+.feedback #preview { color: var(--accent); font-size: .95rem; font-weight: 650; }
+.feedback form {
+  margin-top: 2rem;
+  padding-top: 1.75rem;
+  border-top: 1px solid var(--line);
+}
+.feedback fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+.feedback legend, .feedback label { padding: 0; font-weight: 650; font-size: 1rem; }
+.choices, .message-label, .actions { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
+.choices { margin: .5rem 0 1.4rem; }
+.choices label {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  padding: .4rem .9rem;
+  border: 1px solid var(--line);
+  border-radius: 2rem;
+  cursor: pointer;
+  font-size: .95rem;
+  font-weight: 500;
+}
+.choices label:hover, .choices label:has(:checked) { border-color: var(--ink); }
+.choices label:has(:checked) { background: var(--paper); }
+.choices input { margin: 0; width: 1rem; height: 1rem; accent-color: var(--accent); }
+.message-label { justify-content: space-between; }
+#count { font-variant-numeric: tabular-nums; }
+.feedback textarea, #email {
+  display: block;
+  width: 100%;
+  margin-top: .4rem;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border: 1px solid color-mix(in srgb, var(--ink) 38%, transparent);
+  border-radius: .8rem;
+  background: color-mix(in srgb, var(--paper) 84%, transparent);
+  color: inherit;
+  font: 1rem/1.6 system-ui, sans-serif;
+  padding: .75rem 1rem;
+  resize: vertical;
+}
+.feedback textarea { min-height: 8rem; }
+.feedback ::placeholder { color: var(--muted); opacity: 1; }
+.feedback small, .feedback .notice, #count, .actions [role=status] {
+  font-size: .9rem;
+  line-height: 1.65;
+  color: var(--muted);
+}
+.feedback small { display: block; margin: .45rem 0 1.3rem; }
+.feedback .notice { margin: 1rem 0 1.4rem; }
+.feedback .notice a { white-space: nowrap; }
+.actions { margin-top: 1rem; gap: 1rem; }
+.actions button { font-size: 1rem; font-weight: 650; }
+.actions button[type=submit] {
+  background: var(--ink);
+  color: var(--paper);
+  border-radius: 2rem;
+  padding: .55rem 1.5rem;
+}
+.actions button:disabled { opacity: .55; cursor: default; }
+.actions button:enabled:hover, #retry { text-decoration: underline; text-underline-offset: .22em; }
+.actions .error[role=status] { color: var(--accent); }
+.feedback code:not(:empty) {
+  display: block;
+  width: fit-content;
+  padding: .5rem .8rem;
+  margin-top: .65rem;
+  border-radius: .5rem;
+  background: var(--paper);
+  user-select: all;
+}
+.feedback section a { display: inline-block; margin-top: 2rem; }
