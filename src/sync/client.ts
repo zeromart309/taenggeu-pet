@@ -288,16 +288,16 @@ export async function createPassport(nickname: string, email: string): Promise<{
 /**
  * Request a recovery code for an existing email.
  *
- * Contract: POST /api/passport/send-code
- *   body: { email, purpose: 'recover' }
+ * Contract: POST /api/passport/recover
+ *   body: { email }
  *   -> 2xx once the code has been mailed to the address (or silently when the
  *      address is unknown, to avoid account enumeration).
  */
 export async function requestRecoverCode(email: string) {
   const current = await getSyncState();
-  await apiJson(current.apiBase, '/api/passport/send-code', {
+  await apiJson(current.apiBase, '/api/passport/recover', {
     method: 'POST',
-    body: { email, purpose: 'recover' },
+    body: { email },
   });
 }
 
@@ -306,7 +306,7 @@ export async function requestRecoverCode(email: string) {
  * server invalidates the old private code and every older session; the caller
  * must persist the returned session and show the new passportCode once.
  *
- * Contract: POST /api/passport/recover
+ * Contract: POST /api/passport/recover/verify
  *   body: { email, code, deviceId, platform }
  *   -> { userId, nickname, passportCode, accessToken, refreshToken }
  */
@@ -321,7 +321,7 @@ export async function recoverPassport(email: string, code: string): Promise<{
     passportCode: string;
     accessToken: string;
     refreshToken: string;
-  }>(current.apiBase, '/api/passport/recover', {
+  }>(current.apiBase, '/api/passport/recover/verify', {
     method: 'POST',
     body: {
       email: email.trim(),
