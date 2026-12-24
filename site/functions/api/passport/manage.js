@@ -45,7 +45,23 @@ export async function onRequestPost({ request, env }) {
     )
       return reply({ error: 'Invalid code' }, 403);
 
-    if (action === 'correctSend' || action === 'correctVerify' || action === 'correctVerifyCard') {
+    if (action === 'resendCard') {
+      const address = normalizeEmail(target);
+      const email = await passportLookupHex('email:' + address, env);
+      await limit(request, env, 'resend-card', 3, userId);
+      const verified = await query(
+        `SELECT 1 FROM users u JOIN devices d ON u.id=d.user_id
+         WHERE u.id=?1 AND d.id=?2 AND d.refresh_token_hash=?3 AND u.passport_lookup=?4
+           AND u.email=?5 AND u.email_verified_at IS NOT NULL`,
+        deviceId, sid, user.passport_lookup, email,
+      ).first();
+      if (!verified) return reply({ error: 'Invalid address' }, 403);
+      const cardSent = await sendCard(env, address, user.nickname, user.id, user.created_at, user.portrait)
+        .catch(() => false);
+      return reply({ cardSent });
+    }
+
+    if (action === 'correctSend' || action === 'correctVerify') {
       const address = normalizeEmail(target);
       const email = await passportLookupHex('email:' + address, env);
       if (await env.DB.prepare('SELECT id FROM users WHERE email=?1').bind(email).first())
@@ -73,9 +89,6 @@ export async function onRequestPost({ request, env }) {
         deviceId,
       ).first();
       const result = device && (await reissue(env, user, email, otp, device, sid));
-      if (result && action === 'correctVerifyCard') {
-        result.cardSent = await sendCard(env, address, user.nickname, user.id, user.created_at, user.portrait).catch(() => false);
-      }
       return result ? reply(result) : reply({ error: 'Invalid or expired code' }, 422);
     }
 

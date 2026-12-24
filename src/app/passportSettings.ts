@@ -38,6 +38,7 @@ export function bindPassportSettings(
   let state: SyncStateFile | undefined;
   let devices: ManagedDevice[] = [];
   let fresh = '';
+  let correctedAddress = '';
   let revealed = false;
   let issuedDate = '';
   let issuedName = '';
@@ -277,7 +278,9 @@ export function bindPassportSettings(
     event.preventDefault();
     if (input('correct-submit').disabled) return;
     void run(async () => {
-      await manage('correctVerifyCard', input('correct-email').value.trim(), input('correct-code').value);
+      const address = input('correct-email').value.trim();
+      await manage('correctVerify', address, input('correct-code').value);
+      if (!unsavedSession) correctedAddress = address;
       if (!unsavedSession) message ??= 'recoverDone';
     });
   };
@@ -355,6 +358,7 @@ export function bindPassportSettings(
     el('last').textContent = user?.lastSyncAt
       ? t('last') + ' · ' + new Date(user.lastSyncAt).toLocaleString(document.documentElement.lang)
       : t('never');
+    el('resend').hidden = !fresh || !correctedAddress;
     el('fresh-code-box').hidden = !fresh;
     el('reveal').textContent = t(revealed ? 'mask' : 'show');
     el('reveal').setAttribute('aria-pressed', String(revealed));
@@ -455,7 +459,7 @@ export function bindPassportSettings(
   function reset() {
     revealed = false;
     unsavedSession = false;
-    fresh = issuedName = verify.value = confirm.value = '';
+    correctedAddress = fresh = issuedName = verify.value = confirm.value = '';
     devices = [];
     el('confirm-box').hidden = true;
     input('correct-email').value = input('correct-code').value = '';
@@ -477,7 +481,6 @@ export function bindPassportSettings(
       changed();
     }
     if (data.passportCode && data.accessToken && data.refreshToken) {
-      if (data.cardSent === false) message = 'cardFailed';
       await persistIssued(data.passportCode, {
         ...result.state.passport!,
         accessToken: data.accessToken,
@@ -568,6 +571,13 @@ export function bindPassportSettings(
     message = undefined;
     render();
   };
+  el('resend').onclick = () =>
+    run(async () => {
+      if (!fresh || !correctedAddress) return;
+      const { data } = await managePassport('resendCard', fresh, correctedAddress);
+      message = data.cardSent ? 'cardAccepted' : 'cardFailed';
+      if (data.cardSent) correctedAddress = '';
+    });
   el('copy-code').onclick = () =>
     run(async () => {
       try {
@@ -596,7 +606,7 @@ export function bindPassportSettings(
       }
     });
   el('hide').onclick = () => {
-    fresh = issuedName = '';
+    correctedAddress = fresh = issuedName = '';
     revealed = false;
     message = undefined;
     if (unsavedSession) {

@@ -134,6 +134,7 @@
                 <div class="pass-actions">
                   <button id="passport-save-card" class="pass-primary"><span data-cloud="card"></span></button>
                   <button id="passport-copy-code"><span data-cloud="copy"></span></button>
+                  <button id="passport-resend" data-cloud="resendCard" hidden></button>
                   <button id="passport-hide" data-cloud="hide"></button>
                 </div>
               </div>
@@ -156,7 +157,7 @@
                     <button type="button" id="passport-correct-send" data-cloud="sendOtp" disabled></button>
                     </div>
                     <label><b data-cloud="otp"></b><input id="passport-correct-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required /></label>
-                    <button type="submit" id="passport-correct-submit" class="pass-primary" data-cloud="correctCard" disabled></button>
+                    <button type="submit" id="passport-correct-submit" class="pass-primary" data-cloud="recoverSubmit" disabled></button>
                   </form>
                 </details>
                 <details class="pass-box" id="passport-management">

@@ -584,11 +584,17 @@ test('correction needs session, current private code and owner-bound new OTP, th
     (await correct(first, 'correctVerify', { otp: value === '123456' ? '654321' : '123456' })).status,
     422,
   );
-  const result = await correct(first, 'correctVerifyCard', { otp: value });
+  const before = mail.length;
+  const result = await correct(first, 'correctVerify', { otp: value });
   assert.equal(result.status, 200);
   const fixed = await result.json();
   assert.equal(fixed.userId, first.userId);
-  assert.equal(fixed.cardSent, true);
+  assert.equal(mail.length, before);
+  assert.equal((await correct(first, 'resendCard')).status, 401);
+  assert.equal((await correct(fixed, 'resendCard', { target: old })).status, 403);
+  assert.equal(mail.length, before);
+  assert.equal((await (await correct(fixed, 'resendCard')).json()).cardSent, true);
+  assert.equal(mail.length, before + 1);
   assert.equal(mail.at(-1).body.to[0],target);
   assert.equal(mail.at(-1).body.attachments[0].filename,'taenggeu-passport-card.png');
   assert.ok(!JSON.stringify(mail).includes(fixed.passportCode));

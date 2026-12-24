@@ -1,43 +1,115 @@
 // Run in a fresh --qa --web settings page via agent-browser eval. Uses only disposable data.
-(async()=>{
- if(location.origin!=='http://127.0.0.1:15126'||!document.querySelector('#mock-mail')) throw Error('QA only');
- const get=id=>document.getElementById('passport-'+id);
- const wait=async predicate=>{for(let i=0;i<100;i++){if(predicate())return;await new Promise(r=>setTimeout(r,40))}throw Error('Timed out: '+String(predicate))};
- const input=(id,value)=>{const field=get(id);field.value=value;field.dispatchEvent(new Event('input',{bubbles:true}))};
- const click=async id=>{if(get(id).disabled||get(id).closest('[hidden]'))throw Error('disabled '+id);get(id).click();await wait(()=>get('section').getAttribute('aria-busy')==='false');await new Promise(r=>setTimeout(r,50))};
- const count=()=>performance.getEntriesByType('resource').filter(e=>new URL(e.name).pathname==='/api/sync'&&e.responseStatus===200).length;
- const synced=n=>{if(count()!==n||!get('auto').checked||get('last').hidden)throw Error('sync failed at '+n)};
- if(get('scope')||get('privacy')||document.querySelector('#passport-scope,#passport-privacy,#passport-telemetry-toggle,#real-mail'))throw Error('retired controls');
- if(/Brevo|Resend|真实发送|服务地址与隐私/.test(get('section').textContent))throw Error('technical copy leaked');
- const box=document.querySelector('#mock-mail');
- const read=async(n)=>{box.open=true;await wait(()=>box.querySelectorAll('article').length===n);return box.querySelector('article p').textContent.match(/\d{6}/)?.[0]};
- if(!get('create').disabled)throw Error('required');
- input('nickname','安安');if(!get('create').disabled)throw Error('email required');
- input('email','test@163.cin');if(!get('create').disabled||get('status').hidden)throw Error('typo');
- input('email','simulator@example.invalid');await click('create');await read(1);
- await wait(()=>box.querySelector('img')?.naturalWidth===1272);
- await click('reveal');const first=get('fresh-code').textContent;
- if(!first.startsWith('TAENG-')||box.textContent.includes(first))throw Error('private');
- synced(1);box.open=false;await click('hide');await click('account-toggle');
- get('security').open=true;get('correct').open=true;input('correct-email','correct@example.invalid');
- if(!get('correct-send').disabled)throw Error('private code required');
- input('verify',first);await click('correct-send');input('correct-code',await read(2));box.open=false;await click('correct-submit');
- await click('reveal');const second=get('fresh-code').textContent;
- synced(2);if(first===second)throw Error('rotation');
- await click('hide');await click('account-toggle');await click('logout');await click('account-toggle');
- await click('to-recover');input('recover-email','correct@example.invalid');await click('recover-send');
- input('recover-code',await read(4));box.open=false;await click('recover-submit');await click('reveal');
- const next=get('fresh-code').textContent;
- if(next===second||next===first||!next.startsWith('TAENG-'))throw Error('recovery');
- window.__qaPrivateCode=next;
- await click('reveal');
- synced(3);
- await click('hide');
- const logout=async()=>{await click('account-toggle');await click('logout')};
- const login=async()=>{await click('existing');input('redeem-code',next);await click('login')};
- await logout();await login();synced(4);
- await click('account-toggle');await click('auto');await click('logout');await login();
- if(count()!==4||get('auto').checked)throw Error('opt-out lost');
- await click('account-toggle');
- return {successfulSyncs:count(),closedPreference:!get('auto').checked};
-})()
+(async () => {
+  if (location.origin !== 'http://127.0.0.1:15126' || !document.querySelector('#mock-mail'))
+    throw Error('QA only');
+  const get = (id) => document.getElementById('passport-' + id);
+  const wait = async (predicate) => {
+    for (let i = 0; i < 100; i++) {
+      if (predicate()) return;
+      await new Promise((r) => setTimeout(r, 40));
+    }
+    throw Error('Timed out: ' + String(predicate));
+  };
+  const input = (id, value) => {
+    const field = get(id);
+    field.value = value;
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  const click = async (id) => {
+    if (get(id).disabled || get(id).closest('[hidden]')) throw Error('disabled ' + id);
+    get(id).click();
+    await wait(() => get('section').getAttribute('aria-busy') === 'false');
+    await new Promise((r) => setTimeout(r, 50));
+  };
+  const count = () =>
+    performance
+      .getEntriesByType('resource')
+      .filter((e) => new URL(e.name).pathname === '/api/sync' && e.responseStatus === 200).length;
+  const synced = (n) => {
+    if (count() !== n || !get('auto').checked || get('last').hidden) throw Error('sync failed at ' + n);
+  };
+  if (
+    get('scope') ||
+    get('privacy') ||
+    document.querySelector('#passport-scope,#passport-privacy,#passport-telemetry-toggle,#real-mail')
+  )
+    throw Error('retired controls');
+  if (/Brevo|Resend|真实发送|服务地址与隐私/.test(get('section').textContent))
+    throw Error('technical copy leaked');
+  const box = document.querySelector('#mock-mail');
+  const read = async (n) => {
+    box.open = true;
+    await wait(() => box.querySelectorAll('article').length === n);
+    return box.querySelector('article p').textContent.match(/\d{6}/)?.[0];
+  };
+  if (!get('create').disabled) throw Error('required');
+  input('nickname', '安安');
+  if (!get('create').disabled) throw Error('email required');
+  input('email', 'test@163.cin');
+  if (!get('create').disabled || get('status').hidden) throw Error('typo');
+  input('email', 'simulator@example.invalid');
+  await click('create');
+  await read(1);
+  await wait(() => box.querySelector('img')?.naturalWidth === 1272);
+  await click('reveal');
+  const first = get('fresh-code').textContent;
+  if (!first.startsWith('TAENG-') || box.textContent.includes(first)) throw Error('private');
+  synced(1);
+  box.open = false;
+  await click('hide');
+  await click('account-toggle');
+  get('security').open = true;
+  get('correct').open = true;
+  input('correct-email', 'correct@example.invalid');
+  if (!get('correct-send').disabled) throw Error('private code required');
+  input('verify', first);
+  await click('correct-send');
+  input('correct-code', await read(2));
+  box.open = false;
+  await click('correct-submit');
+  if (get('resend').hidden) throw Error('missing resend');
+  await click('resend');
+  await read(3);
+  box.open = false;
+  if (!get('resend').hidden) throw Error('resend still enabled');
+  await click('reveal');
+  const second = get('fresh-code').textContent;
+  synced(2);
+  if (first === second) throw Error('rotation');
+  await click('hide');
+  await click('account-toggle');
+  await click('logout');
+  await click('account-toggle');
+  await click('to-recover');
+  input('recover-email', 'correct@example.invalid');
+  await click('recover-send');
+  input('recover-code', await read(4));
+  box.open = false;
+  await click('recover-submit');
+  await click('reveal');
+  const next = get('fresh-code').textContent;
+  if (next === second || next === first || !next.startsWith('TAENG-')) throw Error('recovery');
+
+  await click('reveal');
+  synced(3);
+  await click('hide');
+  const logout = async () => {
+    await click('account-toggle');
+    await click('logout');
+  };
+  const login = async () => {
+    await click('existing');
+    input('redeem-code', next);
+    await click('login');
+  };
+  await logout();
+  await login();
+  synced(4);
+  await click('account-toggle');
+  await click('auto');
+  await click('logout');
+  await login();
+  if (count() !== 4 || get('auto').checked) throw Error('opt-out lost');
+  await click('account-toggle');
+  return { successfulSyncs: count(), closedPreference: !get('auto').checked };
+})();
