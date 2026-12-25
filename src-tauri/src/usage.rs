@@ -97,6 +97,7 @@ struct Recorder {
 #[cfg(feature = "passport-lab")]
 pub mod lab;
 pub struct Usage {
+    pub(crate) signed_in: std::sync::atomic::AtomicBool,
     #[cfg(feature = "passport-lab")]
     owner: Mutex<String>,
     file: PathBuf,
@@ -179,11 +180,7 @@ fn record_achievements(recorder: &mut Recorder) {
 }
 
 fn collect(history: &mut History, now: i64) -> bool {
-    static CATALOG: std::sync::OnceLock<BTreeMap<String, String>> = std::sync::OnceLock::new();
-    let catalog = CATALOG.get_or_init(|| {
-        serde_json::from_str(include_str!("../../src/workshop/rewards.json"))
-            .expect("bundled reward catalog")
-    });
+    let catalog = crate::appearance::rewards();
     let before = history.collection.len();
     for (part, goal) in catalog {
         if history.unlocked.contains_key(goal) && !history.collection.contains_key(part) {
@@ -262,6 +259,7 @@ impl Usage {
             file,
             #[cfg(feature = "passport-lab")]
             owner: Mutex::new(owner),
+            signed_in: Default::default(),
             recorder: Mutex::new(Recorder {
                 history,
                 last_tick: Instant::now(),
@@ -756,13 +754,30 @@ pub fn clear_usage(
     Ok(usage.summary())
 }
 
+impl Usage {
+    pub fn member(&self) -> bool {
+        #[cfg(feature = "passport-lab")]
+        return !self.guest();
+        #[cfg(not(feature = "passport-lab"))]
+        self.signed_in.load(std::sync::atomic::Ordering::Acquire)
+    }
+
+    pub fn visible(&self, settings: &crate::config::AppSettings) -> crate::config::AppSettings {
+        let mut view = settings.clone();
+        let recorder = self.recorder.lock().ok();
+        crate::appearance::project(&mut view, self.member(), |id| recorder.as_ref().is_some_and(|r| r.history.collection.contains_key(id)));
+        view
+    }
+}
+
 #[tauri::command]
-pub fn reward_state(usage: State<'_, Usage>) -> Result<(Vec<String>, Vec<String>), String> {
+pub fn reward_state(usage: State<'_, Usage>) -> Result<(Vec<String>, Vec<String>, bool), String> {
     let mut recorder = usage.recorder.lock().map_err(|e| e.to_string())?;
     record_achievements(&mut recorder);
     Ok((
         recorder.history.unlocked.keys().cloned().collect(),
         recorder.history.collection.keys().cloned().collect(),
+        usage.member(),
     ))
 }
 

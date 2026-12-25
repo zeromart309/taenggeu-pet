@@ -177,7 +177,7 @@ export function bindTickets(
     const earned = !!a.unlockedOn;
     const badge = badgeView(a.id, earned);
     const p = badge.secret ? undefined : outfit(a.id);
-    const canWear = earned && p && parts(a.id).every((k) => Object.hasOwn(data.collection, k));
+    const canWear = (signedIn || (import.meta.env.DEV && new URLSearchParams(location.search).has("rewardDemo"))) && earned && p && parts(a.id).every((k) => Object.hasOwn(data.collection, k));
     const n = badgeIds.indexOf(a.id);
     lastCard = n + 1;
     title.textContent = badge.secret ? '???' : t(badge.label);

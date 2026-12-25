@@ -447,18 +447,24 @@ pub fn save_sync_session(
 
 #[tauri::command]
 pub fn clear_sync_session(
+    app: AppHandle,
     window: WebviewWindow,
     store: State<'_, SyncStore>,
 ) -> Result<SyncStateFile, String> {
     ensure_trusted_window(&window)?;
     let mut guard = store.state.lock().map_err(|_| "sync state lock poisoned")?;
     let mut next = guard.clone();
+    let state = app.state::<AppState>();
+    let settings = state.settings.lock().map_err(|e| e.to_string())?;
     next.passport = None;
     next.automatic = false;
     next.queue.clear_account();
     store.persist(&next)?;
     *guard = next.clone();
+    app.state::<Usage>().signed_in.store(false, std::sync::atomic::Ordering::Release);
     drop(guard);
+    emit_settings(&app, &settings);
+    let _ = tauri::Emitter::emit(&app, "wear-access-changed", ());
     Ok(next)
 }
 

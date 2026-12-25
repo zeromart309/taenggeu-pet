@@ -301,6 +301,8 @@ const copy = {
   skinPreview: ["实时预览", "Live preview", "실시간 미리보기", "ライブプレビュー"],
   skinPreviewDragHint: ["拖拽旋转视角", "Drag to rotate", "드래그하여 회전", "ドラッグで回転"],
   skinPreviewResetView: ["重置视角", "Reset view", "시점 초기화", "視点をリセット"],
+  guestWearHint: ['游客使用水煮蛋和奶油白键鼠。登录可选基础配饰，奖励配饰需完成对应成就。', 'Guests use the original egg and cream keyboard and mouse. Sign in for basic accessories and earn achievements for reward items.', '게스트는 기본 달걀과 크림색 키보드와 마우스를 사용해요. 로그인하면 기본 액세서리를, 업적을 달성하면 보상 아이템을 사용할 수 있어요.', 'ゲストはゆで卵とクリーム色のキーボード・マウスを使えます。ログインで基本のアクセサリー、実績の達成で報酬アイテムが使えます。'],
+  wearLogin: ['需登录', 'Sign in required', '로그인 필요', 'ログインが必要'],
   skinLocked: ['未解锁', 'Locked', '잠김', '未解放'],
   skinActiveBadge: ["使用中", "Active", "사용 중", "使用中"],
   'sauna-yangmeori.tag': ['桑拿', 'Sauna', '사우나', 'サウナ'],

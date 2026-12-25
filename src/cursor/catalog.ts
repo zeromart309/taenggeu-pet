@@ -4,6 +4,8 @@ import type {
   WorkshopSlotSelection,
 } from '../state/types';
 
+export const CURSOR_AVAILABLE = false;
+
 export interface CursorSkinPreset {
   id: CursorPresetId;
   i18nKey: string;

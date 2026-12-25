@@ -1,3 +1,4 @@
+import { CURSOR_AVAILABLE } from '../cursor/catalog';
 import { rememberSkin } from './recentSkins';
 import { mountPetHit } from './petHit';
 import { mountAchievementFx } from './achievementFx';
@@ -36,7 +37,7 @@ import {
   updatePreferences,
   type PreferencesPatch,
 } from '../platform/bridge';
-import { BUILTIN_PARTS, BUILTIN_PRESETS, lockedPresetPart } from '../workshop/catalog';
+import { BUILTIN_PARTS, BUILTIN_PRESETS, lockedPresetPart, wearAccess, type RewardState } from '../workshop/catalog';
 import type {
   AppSettings,
   CameraPresetId,
@@ -283,7 +284,7 @@ async function bootstrap(): Promise<void> {
   let cursorRevision = 0;
   const syncCursor = async (next: AppSettings) => {
     if (!isTauriRuntime) return;
-    if (!next.cursorEnabled) {
+    if (!CURSOR_AVAILABLE || !next.cursorEnabled) {
       cursorSignature = '';
       cursorRevision++;
       return;
@@ -339,7 +340,7 @@ async function bootstrap(): Promise<void> {
   let forcedPreview: PetAnimationState | null = null;
   let refreshNativeMenu = () => {};
   let manuallyHidden = false;
-  let collected = new Set<string>();
+  let collected = wearAccess([]);
   let nativeHidden = isTauriRuntime;
   let privacyRevision = 0, powerRevision = 0;
   const hidden = () => nativeHidden || document.hidden;
@@ -382,9 +383,9 @@ async function bootstrap(): Promise<void> {
       if (pending) return;
       pending = true;
       try {
-        const [, collectedIds] = await invoke<[string[], string[]]>('reward_state');
-        if (collected.size !== collectedIds.length || collectedIds.some(id => !collected.has(id))) {
-          collected = new Set(collectedIds);
+        const [, collectedIds, member] = await invoke<RewardState>('reward_state');
+        if (collected.signedIn !== member || collected.size !== collectedIds.length || collectedIds.some(id => !collected.has(id))) {
+          collected = wearAccess(collectedIds, member);
           refreshNativeMenu();
           localStorage.setItem('taenggeu.collectionChanged', String(Date.now()));
         }
@@ -398,6 +399,7 @@ async function bootstrap(): Promise<void> {
         pending = false;
       }
     };
+    void listen('wear-access-changed', () => void checkAchievements());
     syncRewards = () => {
       clearInterval(rewardsTimer);
       if (hidden()) return;
@@ -550,6 +552,7 @@ async function bootstrap(): Promise<void> {
 
   const applyPresetById = async (presetId: string) => {
     const preset = BUILTIN_PRESETS.find((p) => p.presetId === presetId) ?? BUILTIN_PRESETS[0];
+    if (lockedPresetPart(preset, collected, isTauriRuntime)) return;
     const revision = eventRevision;
     const next = await applyBuiltinPreset(preset);
     if (revision === eventRevision) await applySettings(next);
@@ -1184,6 +1187,10 @@ async function bootstrap(): Promise<void> {
   const showMenu = (x: number, y: number) => {
     menuAnchor = { x, y };
     for (const button of menuItems) {
+      if (button.dataset.presetId) {
+        const preset = BUILTIN_PRESETS.find(p => p.presetId === button.dataset.presetId);
+        button.disabled = !preset || !!lockedPresetPart(preset, collected, isTauriRuntime);
+      }
       if (button.dataset.cameraPreset) {
         button.setAttribute('aria-checked', String(button.dataset.cameraPreset === settings.cameraPreset));
       }
@@ -1209,7 +1216,7 @@ async function bootstrap(): Promise<void> {
     collectionKey: string;
     menu: Menu;
     clickThrough: CheckMenuItem;
-    cursor: CheckMenuItem;
+    cursor?: CheckMenuItem;
     visibility: MenuItem;
     positionLock: MenuItem;
     free: MenuItem;
@@ -1277,11 +1284,11 @@ async function bootstrap(): Promise<void> {
       }));
       const positionLock = await item('lockPosition', () => applyPreferences({ positionLocked: !settings.positionLocked }));
       const visibility = await systemItem(manuallyHidden ? 'showPet' : 'hidePet', 'tray_show_hide');
-      const cursor = track(await CheckMenuItem.new({
+      const cursor = CURSOR_AVAILABLE ? track(await CheckMenuItem.new({
         text: label('cursorEnabled'),
         enabled: currentPerms.platform === 'macos' || currentPerms.platform === 'windows',
         action: () => void runAction(() => applyPreferences({ cursorEnabled: !settings.cursorEnabled })).finally(refreshNativeMenu),
-      }));
+      })) : undefined;
       const sizes: NativeMenu['sizes'] = [];
       for (const percent of sizePresets) {
         sizes.push([percent, track(await CheckMenuItem.new({
@@ -1306,7 +1313,7 @@ async function bootstrap(): Promise<void> {
       }
       const menu = track(await Menu.new({
         items: [settingsItem, free, sizeMenu, focusMenu, skins, cameraMenu,
-          { item: 'Separator' }, clickThrough, cursor, positionLock, visibility,
+          { item: 'Separator' }, clickThrough, ...(cursor ? [cursor] : []), positionLock, visibility,
           { item: 'Separator' }, updates, restart, ...elevation, quit],
       }));
       return { language: locale, collectionKey, menu, clickThrough, cursor, visibility, positionLock, cameras, free, sizes, resources };
@@ -1318,7 +1325,7 @@ async function bootstrap(): Promise<void> {
 
   async function syncNativeMenu() {
     const locale = language;
-    const collectionKey = [...collected].sort().join(',');
+    const collectionKey = String(collected.signedIn) + [...collected].sort().join(',');
     const previous = nativeMenu;
     const replace = !previous || previous.language !== locale || previous.collectionKey !== collectionKey;
     const next = replace ? await createNativeMenu(locale, collectionKey) : previous;
@@ -1327,7 +1334,7 @@ async function bootstrap(): Promise<void> {
       await Promise.all([
         next.free.setEnabled(!nativeHidden && !!resize?.available),
         next.clickThrough.setChecked(settings.clickThrough),
-        next.cursor.setChecked(settings.cursorEnabled),
+        next.cursor?.setChecked(settings.cursorEnabled),
         next.positionLock.setText(label(settings.positionLocked ? 'unlockPosition' : 'lockPosition')),
         next.visibility.setText(label(manuallyHidden ? 'showPet' : 'hidePet')),
         ...next.sizes.map(([percent, entry]) => entry.setChecked(percent === Math.round(settings.scale * 100))),

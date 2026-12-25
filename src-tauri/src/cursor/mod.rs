@@ -76,11 +76,13 @@ fn last_signature_store() -> &'static Mutex<String> {
     STORE.get_or_init(|| Mutex::new(String::new()))
 }
 
+pub const AVAILABLE: bool = false;
+
 pub fn init(app: &AppHandle, initial_settings: &AppSettings) {
-    CURSOR_ENABLED.store(initial_settings.cursor_enabled, Ordering::SeqCst);
+    CURSOR_ENABLED.store(AVAILABLE && initial_settings.cursor_enabled, Ordering::SeqCst);
 
     #[cfg(target_os = "macos")]
-    macos_overlay::start(app.clone());
+    if AVAILABLE { macos_overlay::start(app.clone()); }
 
     #[cfg(windows)]
     diagnostics::record(app, "cursor.startup");
@@ -94,7 +96,7 @@ pub fn init(app: &AppHandle, initial_settings: &AppSettings) {
 }
 
 pub fn set_enabled(app: &AppHandle, enabled: bool) -> Result<(), String> {
-    CURSOR_ENABLED.store(enabled, Ordering::SeqCst);
+    CURSOR_ENABLED.store(AVAILABLE && enabled, Ordering::SeqCst);
     #[cfg(target_os = "macos")]
     macos_overlay::sync_visibility(app);
     if !enabled {
@@ -188,7 +190,7 @@ pub fn apply_cursor_pack(app: AppHandle, pack: BakedCursorPack) -> Result<(), St
         .settings
         .lock()
         .map_err(|_| "settings lock poisoned")?;
-    if !settings.cursor_enabled {
+    if !AVAILABLE || !settings.cursor_enabled {
         return Ok(());
     }
 

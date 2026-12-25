@@ -278,6 +278,9 @@ pub(super) fn sign_in(
         return Err(e);
     }
     *guard = next.clone();
+    usage.signed_in.store(true, std::sync::atomic::Ordering::Release);
+    emit_settings(app, &settings);
+    let _ = tauri::Emitter::emit(app, "wear-access-changed", ());
     let _ = fs::remove_file(&journal);
     Ok(next)
 }
