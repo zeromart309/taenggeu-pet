@@ -19,6 +19,8 @@ def install(dmg):
     finally:run('hdiutil','detach',mount)
     run('codesign','--verify','--deep','--strict',app)
 def launch():
+    run('lipo','-verify_arch','arm64','x86_64',app/'Contents/MacOS/TaenggeuPet')
+    print('Launching Universal app on', os.uname().machine, flush=True)
     p=sp.Popen([app/'Contents/MacOS/TaenggeuPet'],stdout=sp.DEVNULL,stderr=sp.DEVNULL)
     for _ in range(60):
         assert p.poll() is None
@@ -50,7 +52,7 @@ backup=root/'rollback.app'
 app.rename(backup)
 install(next(Path('release-assets').glob('*.dmg')))
 req=sp.check_output(['scripts/macos-codesign.sh','requirement',backup],text=True).strip()
-run('codesign','--verify','-R',req,app)
+run('codesign','--verify','--strict','--all-architectures','-R','='+req,app)
 launch()
 a=json.loads(sync.read_text())
 v=json.loads(settings.read_text())
