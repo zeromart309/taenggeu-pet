@@ -37,7 +37,7 @@ import {
   BUILTIN_PRESETS,
   SLOT_LABELS,
   isPartLocked,
-  lockedPresetPart,
+  lockedPresetPart, wearAccess, type RewardState,
 } from '../workshop/catalog';
 import type {
   AppSettings,
@@ -409,7 +409,7 @@ async function bootstrapWorkshop(): Promise<void> {
   presetList.after(wall);
   let earned = new Set<string>();
   const goals = new Map(Object.entries(rewards));
-  let collected = new Set<string>();
+  let collected = wearAccess([]);
   const locked = (id: string) => isPartLocked(id, collected, isTauriRuntime);
   const condition = (id: string) => {
     const label = createDesktopTranslator(language);
@@ -546,9 +546,9 @@ async function bootstrapWorkshop(): Promise<void> {
 
   const syncCollection = async () => {
     if (!isTauriRuntime) return;
-    const [unlocked, ids] = await invoke<[string[], string[]]>('reward_state');
+    const [unlocked, ids, member] = await invoke<RewardState>('reward_state');
     earned = new Set(unlocked);
-    collected = new Set(ids);
+    collected = wearAccess(ids, member);
     renderPresets();
     renderSlotPanel();
   };

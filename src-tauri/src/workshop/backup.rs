@@ -460,7 +460,7 @@ pub async fn preview_user_backup(
         fs::create_dir_all(&config).map_err(|e| e.to_string())?;
         let temp = TemporaryDirectory::create(&config)?;
         unpack(&bytes, temp.path())?;
-        let root = skin_directory_path(&app, &crate::get_settings(app.state()));
+        let root = skin_directory_path(&app, &crate::get_settings(app.state(), app.state()));
         let (packs, conflicts) = inspect_packs(&temp.path().join("packs"), &root, false)?;
         let preview = Preview {
             packs,

@@ -1,4 +1,5 @@
 mod achievements;
+mod appearance;
 mod config;
 mod cursor;
 mod drag_debug;
@@ -120,15 +121,15 @@ fn sync_native_language(app: &AppHandle) {
 }
 
 fn emit_settings(app: &AppHandle, settings: &AppSettings) {
-    let _ = app.emit("taeng-settings", settings);
+    let _ = app.emit("taeng-settings", app.state::<usage::Usage>().visible(settings));
 }
 
 #[tauri::command]
-fn get_settings(state: State<'_, AppState>) -> AppSettings {
+fn get_settings(usage: State<'_, usage::Usage>, state: State<'_, AppState>) -> AppSettings {
     state
         .settings
         .lock()
-        .map(|s| s.clone())
+        .map(|s| usage.visible(&s))
         .unwrap_or_else(|_| AppSettings::default())
 }
 
@@ -161,7 +162,7 @@ fn update_preferences(app: AppHandle, patch: PreferencesPatch) -> Result<AppSett
     ];
     let saved = apply_preferences(&app, patch)?;
     sync::record_intents(&app, &edits)?;
-    Ok(saved)
+    Ok(app.state::<usage::Usage>().visible(&saved))
 }
 
 fn apply_preferences(app: &AppHandle, patch: PreferencesPatch) -> Result<AppSettings, String> {
@@ -171,6 +172,9 @@ fn apply_preferences(app: &AppHandle, patch: PreferencesPatch) -> Result<AppSett
         .lock()
         .map_err(|_| "settings lock poisoned")?;
     let mut snapshot = guard.clone();
+    if !cursor::AVAILABLE && patch.cursor_enabled == Some(true) {
+        return Err("Cursor feature unavailable".into());
+    }
     let retry_cursor_restore = patch.cursor_enabled == Some(false);
     patch.apply(&mut snapshot);
     if snapshot == *guard {
@@ -257,6 +261,9 @@ fn update_appearance(
         .lock()
         .map_err(|_| "settings lock poisoned")?;
     let mut snapshot = guard.clone();
+    let usage = app.state::<usage::Usage>();
+    let current = usage.visible(&snapshot);
+    snapshot = current.clone();
     // Merge only the requested part while holding the settings lock.
     match wear_slot.as_deref() {
         Some("body") => {
@@ -295,6 +302,13 @@ fn update_appearance(
         ..PreferencesPatch::default()
     }
     .apply(&mut snapshot);
+    if usage.visible(&snapshot) != snapshot {
+        return Err("Reward not unlocked".into());
+    }
+    // Re-selecting a guest default must never overwrite a signed-out owner's saved look.
+    if !usage.member() {
+        return Ok(current);
+    }
     save_settings(&app, &snapshot)?;
     let previous = std::mem::replace(&mut *guard, snapshot.clone());
     drop(guard);
@@ -889,6 +903,8 @@ pub fn run() {
             app.manage(guards::music::MusicPlayback::default());
             app.manage(usage::Usage::new(config::config_dir(handle).join("usage.json")));
             app.manage(sync::SyncStore::new(config::config_dir(handle).join("sync.json")));
+            let member = handle.state::<sync::SyncStore>().snapshot().is_ok_and(|s| s.passport.is_some());
+            handle.state::<usage::Usage>().signed_in.store(member, Ordering::Release);
             usage::Usage::start(handle.clone());
             app.manage(workshop::user_data::WorkshopData::default());
             app.manage(workshop::backup::BackupSelection::default());

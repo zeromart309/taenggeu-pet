@@ -39,7 +39,7 @@
             </svg>
             <span data-i18n="appearance">外观</span>
           </button>
-          <button id="tab-cursor" type="button" role="tab" aria-controls="panel-cursor" aria-selected="false" tabindex="-1">
+          <button id="tab-cursor" hidden type="button" role="tab" aria-controls="panel-cursor" aria-selected="false" tabindex="-1">
             <svg class="tab-icon" viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M4.5 3.5L15.5 9.2L10.4 10.9L8.7 16L4.5 3.5Z" />
               <path d="M13.5 13.5L16.5 16.5" />
@@ -292,6 +292,7 @@
           </section>
           <section class="settings-section">
             <h2 data-i18n="wearParts">配饰与键鼠</h2>
+            <p id="guest-wear-hint" class="settings-help" hidden data-i18n="guestWearHint"></p>
             <div class="settings-panel" id="wear-parts"></div>
           </section>
           <section class="settings-section" aria-labelledby="section-style">
@@ -383,11 +384,11 @@
               </div>
               <div class="settings-row">
                 <span data-i18n="officialWebsite">官网</span>
-                <a id="official-website" class="settings-link" href="https://taenggeu-pet.pages.dev/" target="_blank" rel="noopener noreferrer">taenggeu-pet.pages.dev</a>
+                <a id="official-website" class="settings-link" href="https://taenggeu.zeromart.cc.cd/" target="_blank" rel="noopener noreferrer">taenggeu.zeromart.cc.cd</a>
               </div>
               <div class="settings-row">
                 <span data-i18n="releases">发布与下载</span>
-                <a id="release-website" class="settings-link" href="https://taenggeu-pet.pages.dev/download.html" target="_blank" rel="noopener noreferrer" data-i18n="openReleasePage">打开下载页</a>
+                <a id="release-website" class="settings-link" href="https://taenggeu.zeromart.cc.cd/download.html" target="_blank" rel="noopener noreferrer" data-i18n="openReleasePage">打开下载页</a>
               </div>
             </div>
           </section>

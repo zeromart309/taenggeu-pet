@@ -44,8 +44,8 @@ import {
 import { permissionView } from './macPermissions';
 import type { AppSettings, PermissionStatus } from '../state/types';
 import { bakeCursorPack, CURSOR_FRAME_MS, CURSOR_ROLES, drawCursorPreviewCanvas, type CursorRole } from '../cursor/baker';
-import { BUILTIN_CURSOR_PRESETS } from '../cursor/catalog';
-import { BUILTIN_PRESETS, withSkinBody, lockedPresetPart } from '../workshop/catalog';
+import { CURSOR_AVAILABLE, BUILTIN_CURSOR_PRESETS } from '../cursor/catalog';
+import { BUILTIN_PRESETS, withSkinBody, lockedPresetPart, wearAccess, type RewardState } from '../workshop/catalog';
 import { bindSkinDirectory } from './skinDirectorySettings';
 import { createCameraSelector } from './cameraSelector';
 import { createSkinPreview } from './skinPreview';
@@ -85,7 +85,8 @@ let permissions: PermissionStatus | undefined;
 let renderUpdates = () => {};
 
 function bindTabs(onSelect?: (tabId: string) => void): void {
-  const tabs = [...controls.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+  document.getElementById('tab-cursor')!.hidden = !CURSOR_AVAILABLE;
+  const tabs = [...controls.querySelectorAll<HTMLButtonElement>('[role="tab"]:not([hidden])')];
   const pageTitle = document.getElementById('settings-page-title');
   const syncPageTitle = (selected: HTMLButtonElement) => {
     if (!pageTitle) return;
@@ -811,14 +812,14 @@ async function bootstrap(): Promise<void> {
   void bindAbout().catch(console.error);
   let onAppearanceVisibility = (_visible: boolean) => {};
   bindTabs((tabId) => onAppearanceVisibility(tabId === 'tab-appearance'));
-  let collected = new Set<string>();
+  let collected = wearAccess([]);
   const passport = bindPassportSettings((key) => translate(key), () => collected);
   renderControls.push(passport.render);
   bindPortablePreferences(key=>translate(key));
   if (isTauriRuntime) {
     renderControls.push(bindUsageSettings(key => translate(key), () => saved, async preset => {
-      const [, ids] = await invoke<[string[], string[]]>('reward_state');
-      if (lockedPresetPart(preset, new Set(ids), isTauriRuntime)) throw new Error('Reward is no longer available');
+      const [, ids, member] = await invoke<RewardState>('reward_state');
+      if (lockedPresetPart(preset, wearAccess(ids, member), isTauriRuntime)) throw new Error('Reward is no longer available');
       const revision = settingsRevision;
       const next = await applyBuiltinPreset(preset);
       if (revision === settingsRevision) saved = next;
@@ -862,11 +863,14 @@ async function bootstrap(): Promise<void> {
   addSelect('layout-controls', 'keyboardLayout', [['65', 'layout65'], ['75', 'layout75'], ['108', 'layout108']]);
   addToggle('layout-controls', 'keyboardHorizontal', 'keyboardHorizontal', 'keyboardHorizontalHint');
 
+  let accessRevision = 0;
   const syncCollection = async () => {
-    if (!isTauriRuntime || import.meta.env.DEV) return;
+    if (!isTauriRuntime) return;
+    const revision = ++accessRevision;
     try {
-      const [, ids] = await invoke<[string[], string[]]>('reward_state');
-      collected = new Set(ids);
+      const [, ids, member] = await invoke<RewardState>('reward_state');
+      if (revision !== accessRevision) return;
+      collected = wearAccess(ids, member);
       render();
     } catch (error) {
       console.error(error);
@@ -946,7 +950,8 @@ async function bootstrap(): Promise<void> {
     const preset = BUILTIN_PRESETS.find(({ presetId }) => presetId === skin.value);
     if (preset) void applySkinPreset(preset);
   });
-  if (isTauriRuntime && !import.meta.env.DEV) {
+  if (isTauriRuntime) {
+    void listen('wear-access-changed', () => void syncCollection());
     window.addEventListener('taenggeu:collection-changed', () => void syncCollection());
     window.addEventListener('focus', () => void syncCollection());
     void syncCollection();
@@ -961,7 +966,7 @@ async function bootstrap(): Promise<void> {
   if (windowsRendering) renderControls.push(bindRenderSettings(key => translate(key)));
   if (isTauriRuntime) {
     bindMaintenance();
-    bindCursorControls();
+    if (CURSOR_AVAILABLE) bindCursorControls();
     document.getElementById('skin-directory-details')!.hidden = false;
     renderControls.push(bindSkinDirectory(document.getElementById('skin-advanced-directory')!, translate, showError));
     addToggle('display-controls', 'alwaysOnTop', 'alwaysOnTop', 'alwaysOnTopHint');

@@ -108,8 +108,19 @@ function presetFromPack(raw: PackPresetJson): BuiltinPreset {
 
 const REWARD_GOALS = new Map(Object.entries(rewards));
 
+export type RewardState = [string[], string[], boolean];
+export function wearAccess(ids: string[], signedIn = false) {
+  return Object.assign(new Set(ids), { signedIn });
+}
+
+export function guestWear(access: ReadonlySet<string> & { signedIn?: boolean }, native: boolean) {
+  return native && !access.signedIn;
+}
+
 export function isPartLocked(partId: string, collected: ReadonlySet<string>, isTauri: boolean): boolean {
-  return !import.meta.env.DEV && isTauri && REWARD_GOALS.has(partId) && !collected.has(partId);
+  if (!isTauri || !partId) return false;
+  if (guestWear(collected, isTauri)) return !Object.values(BUILTIN_PRESETS[0].slots).includes(partId);
+  return REWARD_GOALS.has(partId) && !collected.has(partId);
 }
 
 export function lockedPresetPart(
@@ -117,6 +128,7 @@ export function lockedPresetPart(
   collected: ReadonlySet<string>,
   isTauri: boolean,
 ): string | undefined {
+  if (guestWear(collected, isTauri) && preset.presetId !== BUILTIN_PRESETS[0].presetId) return preset.presetId;
   return Object.values(preset.slots).find((part) => part && isPartLocked(part, collected, isTauri)) ?? undefined;
 }
 

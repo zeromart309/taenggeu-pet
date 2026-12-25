@@ -3,7 +3,7 @@ import { createWorkshopTranslator } from '../i18n/workshop';
 import type { Language } from '../i18n';
 import { isTauriRuntime, listWorkshopPacks, wearPart } from '../platform/bridge';
 import type { AppSettings, InstalledWorkshopPack } from '../state/types';
-import { BUILTIN_PARTS, BUILTIN_PRESETS, isPartLocked, lockedPresetPart, type BuiltinPreset } from '../workshop/catalog';
+import { BUILTIN_PARTS, BUILTIN_PRESETS, guestWear, isPartLocked, lockedPresetPart, type BuiltinPreset } from '../workshop/catalog';
 
 const portraits = import.meta.glob<string>('../sync/portraits/*.webp', { eager: true, query: '?url', import: 'default' });
 
@@ -84,7 +84,10 @@ export function bindMyTaenggeu(
     current = settings;
     const { activePreset, slots, mouseTheme } = settings;
     const lang = document.documentElement.lang as Language;
-    const key = JSON.stringify([activePreset, slots, mouseTheme, lang, expanded, busy, installed, [...collected()]]);
+    const guest = guestWear(collected(), isTauriRuntime);
+    document.getElementById('guest-wear-hint')!.hidden = !guest;
+    const lockLabel = translate(guest ? 'wearLogin' : 'skinLocked');
+    const key = JSON.stringify([guest, activePreset, slots, mouseTheme, lang, expanded, busy, installed, [...collected()]]);
     if (lastKey === key) return;
     lastKey = key;
     const t = createWorkshopTranslator(lang);
@@ -97,7 +100,7 @@ export function bindMyTaenggeu(
           ? translate('wear.' + option.value)
           : option.value ? t('part.' + option.value) : translate('wearNone');
         option.text = name
-          + (option.disabled ? ' · ' + translate('skinLocked') : '');
+          + (option.disabled ? ' · ' + lockLabel : '');
       }
       select.value = (slot === 'mouse' ? mouseTheme ?? slots.keyboard : slots[slot]) ?? '';
     }
@@ -108,7 +111,7 @@ export function bindMyTaenggeu(
     });
     const name = (p: BuiltinPreset) => BUILTIN_PRESETS.includes(p) ? translate(p.presetId) : p.name;
     title.textContent = name(skins.get(activePreset)!);
-    const recent = rememberSkin(activePreset);
+    const recent = guest ? [activePreset] : rememberSkin(activePreset);
     const focus = host.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.skin : null;
     host.replaceChildren();
     host.classList.toggle('expanded', expanded);
@@ -121,7 +124,7 @@ export function bindMyTaenggeu(
       button.setAttribute('aria-pressed', String(id === activePreset));
       const locked = !!lockedPresetPart(p, collected(), isTauriRuntime);
       button.disabled = busy || locked;
-      button.title = name(p) + (locked ? ' · ' + translate('skinLocked') : '');
+      button.title = name(p) + (locked ? ' · ' + lockLabel : '');
       button.setAttribute('aria-label', button.title);
       const portrait = BUILTIN_PRESETS.includes(p) ? p :
         BUILTIN_PRESETS.find(item => item.slots.shell === p.slots.shell) ?? BUILTIN_PRESETS[0];
@@ -133,7 +136,7 @@ export function bindMyTaenggeu(
       button.append(img, caption);
       if (locked) button.classList.add('locked');
       button.onclick = () => {
-        if (id !== current.activePreset) void change(() => apply(p));
+        if (!locked && id !== current.activePreset) void change(() => apply(p));
       };
       host.append(button);
     }
