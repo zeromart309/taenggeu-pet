@@ -120,6 +120,7 @@ let mailFailure = false;
 const originalFetch = globalThis.fetch;
 globalThis.fetch = async (url, options) => {
   assert.equal(url, 'https://api.resend.com/emails');
+  assert.equal(options.redirect, 'manual');
   if (mailFailure) return new Response(null, { status: 403 });
   mail.push(JSON.parse(options.body));
   return Response.json({ id: 'mock' });
@@ -491,6 +492,14 @@ Date.now = clock;
 // Both sets of credentials present. Only the explicitly selected provider may receive requests.
 sqlite.exec('DELETE FROM request_limits');
 const brevo = { ...registration, MAIL_PROVIDER: 'brevo', BREVO_API_KEY: 'mock-brevo' };
+// Never forward a provider credential or code to a Location target.
+const redirects = [];
+assert.equal((await send({ ...brevo, MAIL_REQUEST: async (url, options) => {
+  redirects.push([url, options.redirect]);
+  return Response.redirect('https://other.invalid/mail', 307);
+} })).status, 502);
+assert.deepEqual(redirects, [['https://api.brevo.com/v3/smtp/email', 'manual']]);
+sqlite.exec('DELETE FROM request_limits');
 const requests = [];
 globalThis.fetch = async (url, options) => {
   requests.push({ url, ...options, body: JSON.parse(options.body) });
@@ -516,10 +525,45 @@ for (const { url, headers, body, redirect } of requests) {
   assert.equal(url, 'https://api.brevo.com/v3/smtp/email');
   assert.equal(headers['api-key'], 'mock-brevo');
   assert.equal(headers.Authorization, undefined);
-  assert.equal(redirect, 'error');
+  assert.equal(redirect, 'manual');
   assert.deepEqual(body.sender, { name: '泰蛋通行证', email: 'passport@mail.zeromart.cc.cd' });
   assert.deepEqual(body.to, [{ email }]);
   assert.ok(!JSON.stringify(body).includes(account.passportCode));
+}
+// Retired flags and even orphaned clocks remain invalid on the server.
+{
+  const retired = ['cursorKeepTextBeam', 'cursorRestoreOnQuit', 'albumMotion', 'albumSound'];
+  for (const key of [...retired, 'unknown']) {
+    for (const field of [{ extra: { [key]: true } }, { clocks: { [key]: 123 } }]) {
+      const cloudProfile = { ...profile(0, []).cloudProfile, ...field };
+      const response = await post(syncPost, { cloudProfile }, account.accessToken);
+      assert.equal(response.status, 400);
+      assert.equal((await response.json()).error, 'Invalid profile');
+    }
+  }
+  sqlite.exec('DELETE FROM request_limits');
+  // A stale upload receives the old snapshot. The upgraded client drops the
+  // retired fields and writes back the remaining preferences at that revision.
+  const extra = { albumNotice: false, cursorEnabled: true };
+  const clocks = { albumNotice: 101, cursorEnabled: 102 };
+  const old = { settings, deskProfiles: [], extra: { ...extra }, clocks: { ...clocks } };
+  for (const key of retired) {
+    old.extra[key] = true;
+    old.clocks[key] = 100;
+  }
+  sqlite.prepare('UPDATE users SET profile_json=?,profile_updated_at=42 WHERE id=?')
+    .run(JSON.stringify(old), account.userId);
+  const upload = (updatedAt) => sync({ cloudProfile: {
+    ...profile(updatedAt, []).cloudProfile, extra, clocks,
+  } }, account.accessToken);
+  const stale = await upload(0);
+  assert.equal(stale.cloudProfile.updatedAt, 42);
+  const clean = await upload(stale.cloudProfile.updatedAt);
+  assert.ok(clean.cloudProfile.updatedAt > 42);
+  const again = await upload(clean.cloudProfile.updatedAt);
+  assert.deepEqual(again.cloudProfile.extra, extra);
+  assert.deepEqual(again.cloudProfile.clocks, clocks);
+  assert.equal(again.cloudProfile.updatedAt, clean.cloudProfile.updatedAt);
 }
 const cardBody = requests[2].body;
 assert.match(cardBody.htmlContent, /TaeyeonFan/);

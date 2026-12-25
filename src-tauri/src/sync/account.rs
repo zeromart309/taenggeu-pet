@@ -124,6 +124,7 @@ struct Archive {
     #[serde(default)]
     position: (Option<i32>, Option<i32>),
     history: Vec<u8>,
+    #[serde(deserialize_with = "current_preferences")]
     values: BTreeMap<String, Value>,
     #[serde(default)]
     baseline: Option<CloudProfilePayload>,
@@ -131,7 +132,7 @@ struct Archive {
     looks: Vec<Value>,
     #[serde(default)]
     pins_at: i64,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "current_preferences")]
     edits: BTreeMap<String, i64>,
 }
 fn archive_file(path: &Path, key: &str) -> PathBuf {

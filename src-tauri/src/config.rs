@@ -413,8 +413,37 @@ pub fn config_path(app: &AppHandle) -> PathBuf {
     config_dir(app).join("settings.json")
 }
 
+pub(crate) const RETIRED_PREFERENCES: [&str; 4] = [
+    "cursorKeepTextBeam",
+    "cursorRestoreOnQuit",
+    "albumMotion",
+    "albumSound",
+];
+
+// Keep unrelated fields intact, including those unknown to this version.
+pub(crate) fn clean_preference_file(path: &std::path::Path) {
+    let Ok(bytes) = fs::read(path) else { return };
+    let Ok(mut map) = serde_json::from_slice::<serde_json::Map<String, serde_json::Value>>(&bytes)
+    else {
+        return;
+    };
+    let size = map.len();
+    for key in RETIRED_PREFERENCES {
+        map.remove(key);
+    }
+    if size != map.len() {
+        if let Ok(bytes) = serde_json::to_vec_pretty(&map) {
+            if let Err(error) = write_atomic(path, &bytes) {
+                eprintln!("Unable to remove retired preferences: {error}");
+            }
+        }
+    }
+}
+
 pub fn load_settings(app: &AppHandle) -> (AppSettings, bool) {
     let path = config_path(app);
+    clean_preference_file(&path);
+    clean_preference_file(&path.with_file_name("preference-times.json"));
     if let Some(settings) = read_settings_file(&path) {
         return (normalize_loaded_settings(settings), false);
     }

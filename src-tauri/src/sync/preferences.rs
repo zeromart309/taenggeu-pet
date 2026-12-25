@@ -37,7 +37,9 @@ pub(super) fn allowed(key: &str, value: &Value) -> bool {
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Preferences {
+    #[serde(deserialize_with = "current_preferences")]
     pub values: BTreeMap<String, Value>,
+    #[serde(deserialize_with = "current_preferences")]
     pub modified: BTreeMap<String, i64>,
     pub initialized: bool,
     // Preserve source intent across fitting and pixel rounding. Local only.

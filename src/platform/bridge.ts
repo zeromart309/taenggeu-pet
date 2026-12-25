@@ -146,6 +146,11 @@ function loadBrowserSettings(): AppSettings {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     const stored = raw ? JSON.parse(raw) : {};
+    const retired = ['cursorKeepTextBeam', 'cursorRestoreOnQuit', 'albumMotion', 'albumSound'];
+    if (retired.some(key => Object.hasOwn(stored, key))) {
+      for (const key of retired) delete stored[key];
+      saveBrowserSettings(stored);
+    }
     delete stored.deskProfiles;
     delete stored.renderMode; // Legacy renderer selection.
     const parsed = { ...defaultSettings(), ...stored };
@@ -170,6 +175,14 @@ function saveBrowserSettings(settings: AppSettings): void {
   } catch {
     // ignore quota issues in preview
   }
+}
+
+// The WebView stored these switches independently of the native settings.
+try {
+  localStorage.removeItem('taenggeu.albumMotion');
+  localStorage.removeItem('taenggeu.albumSound');
+} catch {
+  // Storage may be disabled in preview.
 }
 
 export async function getSettings(): Promise<AppSettings> {

@@ -5,7 +5,7 @@ pub mod scheduler;
 use crate::{
     config::{
         normalize_loaded_settings, save_settings, write_atomic, AppSettings, CameraOrbit,
-        WorkshopSlotSelection,
+        WorkshopSlotSelection, RETIRED_PREFERENCES,
     },
     emit_settings,
     usage::{SyncUsageSnapshot, Totals, Usage},
@@ -38,6 +38,19 @@ pub struct PassportSession {
     pub refresh_token: String,
     pub last_sync_at: i64,
     pub profile_updated_at: i64,
+}
+
+// Apply the same migration to local state, archived accounts and server replies.
+fn current_preferences<'de, D, V>(deserializer: D) -> Result<BTreeMap<String, V>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    V: Deserialize<'de>,
+{
+    let mut values = BTreeMap::<String, V>::deserialize(deserializer)?;
+    for key in RETIRED_PREFERENCES {
+        values.remove(key);
+    }
+    Ok(values)
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -145,11 +158,11 @@ pub struct CloudProfilePayload {
     // Required empty array in the v1 wire format. Never restore saved outfits.
     #[serde(skip_deserializing)]
     pub desk_profiles: [(); 0],
-    #[serde(default)]
+    #[serde(default, deserialize_with = "current_preferences")]
     pub extra: BTreeMap<String, serde_json::Value>,
     #[serde(default)]
     pub looks: Vec<serde_json::Value>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "current_preferences")]
     pub clocks: BTreeMap<String, i64>,
 }
 
@@ -334,6 +347,14 @@ impl SyncStore {
             .ok()
             .and_then(|raw| serde_json::from_slice(&raw).ok())
             .unwrap_or_default();
+        if let Some(undo) = &mut state.undo {
+            for key in RETIRED_PREFERENCES {
+                undo.remove(key);
+            }
+            if undo.is_empty() {
+                state.undo = None;
+            }
+        }
         if state.device_id.len() < 8 {
             state.device_id = generate_device_id();
         }
@@ -637,6 +658,74 @@ mod tests {
             *self.0.lock().unwrap() = value.map(String::from);
             Ok(())
         }
+    }
+
+    #[test]
+    fn upgrade_removes_retired_preferences_and_clocks_across_restarts() {
+        use serde_json::json;
+        let dir = std::env::temp_dir().join(generate_device_id());
+        fs::create_dir(&dir).unwrap();
+        let file = dir.join("sync.json");
+        let vault = Memory::default();
+        let session = PassportSession {
+            user_id: "example".into(),
+            refresh_token: "private".into(),
+            ..Default::default()
+        };
+        vault.store("", Some(&json!(session).to_string())).unwrap();
+        let mut state = SyncStateFile {
+            api_base: "https://taenggeu-pet.pages.dev".into(),
+            automatic: true,
+            pins: vec!["first-day".into()],
+            ..Default::default()
+        };
+        state.owner = owner_key(&state, &session);
+        let mut values = json!({"albumNotice":false, "cursorEnabled":true});
+        let mut clocks = json!({"albumNotice":101, "cursorEnabled":102});
+        for key in RETIRED_PREFERENCES {
+            values[key] = json!(true);
+            clocks[key] = json!(100);
+        }
+        let mut old = json!(state);
+        old["preferences"] = json!({"initialized":true, "values":values, "modified":clocks});
+        old["undo"] = values.clone();
+        old["baseline"] = json!({"updatedAt":42,"extra":values,"clocks":clocks});
+        old["pendingOutfit"] = old["baseline"].clone();
+        fs::write(&file, old.to_string()).unwrap();
+        for (name, data) in [("settings.json", values), ("preference-times.json", clocks)] {
+            let path = dir.join(name);
+            fs::write(&path, data.to_string()).unwrap();
+            crate::config::clean_preference_file(&path);
+            let clean: serde_json::Value =
+                serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+            assert_eq!(clean.as_object().unwrap().len(), 2);
+            assert_eq!(clean["albumNotice"], data["albumNotice"]);
+        }
+        for _ in 0..2 {
+            let store = SyncStore::open(file.clone(), Box::new(vault.clone()));
+            let mut loaded = store.snapshot().unwrap();
+            assert_eq!(loaded.owner, state.owner);
+            assert_eq!(loaded.device_id, state.device_id);
+            assert_eq!(loaded.api_base, state.api_base);
+            assert!(loaded.automatic);
+            assert_eq!(loaded.pins, state.pins);
+            assert_eq!(loaded.passport.as_ref().unwrap().refresh_token, "private");
+            let public = fs::read_to_string(&file).unwrap();
+            assert!(!public.contains("private"));
+            // Old cloud data may reappear on the first stale revision response.
+            loaded.baseline = serde_json::from_value(old["baseline"].clone()).unwrap();
+            let wire = portable(&AppSettings::default(), &loaded, 42, &file, None);
+            assert_eq!(wire.extra["albumNotice"], false);
+            assert_eq!(wire.clocks["albumNotice"], 101);
+            assert_eq!(wire.extra["cursorEnabled"], true);
+            assert_eq!(wire.clocks["cursorEnabled"], 102);
+            for key in RETIRED_PREFERENCES {
+                assert!(!public.contains(key));
+                assert!(!wire.extra.contains_key(key));
+                assert!(!wire.clocks.contains_key(key));
+            }
+        }
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

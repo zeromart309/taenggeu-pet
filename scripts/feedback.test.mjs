@@ -19,7 +19,7 @@ function setup(t) {
     TURNSTILE_SITE_KEY: 'public-key', TURNSTILE_SECRET_KEY: 'private-key',
     TURNSTILE_REQUEST: async (url, options) => {
       assert.equal(url, 'https://challenges.cloudflare.com/turnstile/v0/siteverify');
-      assert.notEqual(options.redirect, 'error', 'Pages Functions rejects redirect: error');
+      assert.equal(options.redirect, 'manual');
       assert.equal(options.body.get('secret'), 'private-key');
       assert.equal(options.body.get('response'), 'test-token');
       return Response.json({ success: true, hostname: 'example.test', action: 'feedback' });
@@ -27,7 +27,7 @@ function setup(t) {
     FEEDBACK_NOTIFY_TO: 'owner@example.test',
     MAIL_PROVIDER: 'resend', RESEND_FROM: 'site@example.test', RESEND_API_KEY: 'mock',
     MAIL_REQUEST: async (_, options) => {
-      assert.notEqual(options.redirect, 'error', 'Pages Functions rejects redirect: error');
+      assert.equal(options.redirect, 'manual');
       mails.push(JSON.parse(options.body));
       return Response.json({ id: 'mock' });
     },
@@ -134,4 +134,24 @@ test('no notification or false receipt without the feedback migration', async t 
   db.exec('DROP TABLE feedback');
   assert.equal((await post()).status, 503);
   assert.equal(mails.length, 0);
+});
+
+test('Turnstile and notification redirects fail without a second request', async t => {
+  const { env, post, rows } = setup(t);
+  const calls = [];
+  const redirect = async (url, options) => {
+    calls.push([url, options.redirect]);
+    return Response.redirect('https://other.invalid/', 302);
+  };
+  const verify = env.TURNSTILE_REQUEST;
+  env.TURNSTILE_REQUEST = env.MAIL_REQUEST = redirect;
+  assert.equal((await post()).status, 503);
+  assert.equal(rows().length, 0);
+  env.TURNSTILE_REQUEST = verify;
+  assert.equal((await post()).status, 201);
+  assert.equal(rows()[0].notification, 'failed');
+  assert.deepEqual(calls, [
+    ['https://challenges.cloudflare.com/turnstile/v0/siteverify', 'manual'],
+    ['https://api.resend.com/emails', 'manual'],
+  ]);
 });
