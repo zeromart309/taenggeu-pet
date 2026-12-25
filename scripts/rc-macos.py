@@ -20,8 +20,16 @@ def install(dmg):
     run('codesign','--verify','--deep','--strict',app)
 def launch():
     p=sp.Popen([app/'Contents/MacOS/TaenggeuPet'],stdout=sp.DEVNULL,stderr=sp.DEVNULL)
-    time.sleep(15)
-    assert p.poll() is None
+    for _ in range(60):
+        assert p.poll() is None
+        time.sleep(1)
+        if (base/'sync.json').is_file() and not json.loads((base/'sync.json').read_text()).get('fixturePending'):
+            time.sleep(4)
+            assert p.poll() is None
+            break
+    else:
+        p.kill()
+        raise RuntimeError('Sync store did not initialize')
     p.terminate()
     try:p.wait(8)
     except sp.TimeoutExpired:p.kill();p.wait()
@@ -30,7 +38,7 @@ launch()
 print('Old official DMG launched',flush=True)
 sync=base/'sync.json'
 s=json.loads(sync.read_text())
-s.update(automatic=False,choices={'fixture':'later'},pins=['first-day'])
+s.update(fixturePending=True,automatic=False,choices={'fixture':'later'},pins=['first-day'])
 sync.write_text(json.dumps(s))
 settings=base/'settings.json'
 v=json.loads(settings.read_text()) if settings.exists() else {}

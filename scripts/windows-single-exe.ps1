@@ -45,15 +45,42 @@ Invoke-WebRequest 'https://github.com/zeromart309/taenggeu-pet-releases/releases
 if ((Get-FileHash $old).Hash -ne '293632131b439f042d7c054f600098b95534914bced6608544867b39e4fd7f1a') { throw 'Unexpected old package' }
 $target = Join-Path $folder $exe[0].Name
 Copy-Item $old $target -Force
-$previous = Start-Process -FilePath $target -WorkingDirectory $folder -PassThru
-if ($previous.WaitForExit(15000)) { throw 'Old app failed' }
-$previous.Kill($true)
-if (!$previous.WaitForExit(10000)) { throw 'Old exit timeout' }
+# A live process alone is not evidence that Tauri setup has persisted a profile.
 $syncFile = Join-Path $profileDir 'sync.json'
+function Wait-PetReady($process, $phase) {
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    $webview = $false
+    while ($clock.Elapsed.TotalSeconds -lt 90) {
+        if ($process.WaitForExit(1000)) { throw "$phase exited ($($process.ExitCode))" }
+        if (!$webview) {
+            $webview = [bool](Get-CimInstance Win32_Process -Filter "ParentProcessId=$($process.Id) AND Name='msedgewebview2.exe'")
+        }
+        if ($webview -and (Test-Path -LiteralPath $syncFile)) {
+            $record = Get-Content -LiteralPath $syncFile -Raw | ConvertFrom-Json -AsHashtable
+            if ($record.deviceId -and !$record.ContainsKey('fixturePending')) {
+                Write-Host "$phase WebView2 and sync write ready at $($clock.Elapsed.TotalSeconds)s"
+                return
+            }
+        }
+    }
+    $observed = @(Get-ChildItem -Path $env:APPDATA,$env:LOCALAPPDATA -Filter sync.json -File -Recurse -ErrorAction SilentlyContinue)
+    Write-Host "$phase WebView2=$webview, matching profile files=$($observed.Count)"
+    foreach ($entry in $observed) { Write-Host "profile parent: $($entry.Directory.Name)" }
+    throw "$phase failed to reach WebView2 and sync readiness"
+}
+# The old executable must rewrite the synthetic legacy fixture before it is accepted.
+@{deviceId='upgrade_device_080';fixturePending=$true;automatic=$false;choices=@{fixture='later'};pins=@('first-day')} |
+    ConvertTo-Json | Set-Content -LiteralPath $syncFile -Encoding utf8NoBOM
+$previous = Start-Process -FilePath $target -WorkingDirectory $folder -PassThru
+try {
+    Wait-PetReady $previous 'Official v0.8.0'
+} finally {
+    if (!$previous.HasExited) { $previous.Kill($true) }
+    if (!$previous.WaitForExit(10000)) { throw 'Old exit timeout' }
+}
 $state = Get-Content $syncFile -Raw | ConvertFrom-Json -AsHashtable
-$state.automatic = $false
-$state.choices = @{fixture='later'}
-$state.pins = @('first-day')
+if ($state.deviceId -ne 'upgrade_device_080' -or $state.choices.fixture -ne 'later') { throw 'Old app failed to retain fixture' }
+$state.fixturePending = $true
 $state | ConvertTo-Json -Depth 60 | Set-Content $syncFile
 $settingsFile = Join-Path $profileDir 'settings.json'
 @{theme='dark';albumMotion=$true;cursorKeepTextBeam=$true} | ConvertTo-Json | Set-Content $settingsFile
@@ -61,7 +88,7 @@ $settingsFile = Join-Path $profileDir 'settings.json'
 Add-Content 'src-tauri/src/sync.rs' @'
 #[test]
 fn fixture_vault_upgrade() {
-    let Some(file)=std::env::var_os("RC_FIXTURE_FILE") else {return};
+    let file=std::env::var_os("RC_FIXTURE_FILE").expect("fixture");
     let state:SyncStateFile=serde_json::from_slice(&fs::read(file).unwrap()).unwrap();
     let id=vault_id(&state);
     if std::env::var("RC_PHASE").unwrap()=="seed" {
@@ -82,7 +109,8 @@ Write-Host 'Official v0.8.0 launched, synthetic settings staged'
 Copy-Item $env:TAENGGEU_SMOKE_EXE $target -Force
 $app = Start-Process -FilePath (Join-Path $folder $exe[0].Name) -WorkingDirectory $folder -PassThru
 try {
-    if ($app.WaitForExit(10000)) { throw "GUI exited early ($($app.ExitCode))" }
+    Wait-PetReady $app 'Candidate'
+    if ($app.WaitForExit(3000)) { throw "GUI exited early ($($app.ExitCode))" }
     if (!(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($app.Id) AND Name='msedgewebview2.exe'")) {
         throw 'No WebView2 child for the running application'
     }
@@ -115,6 +143,7 @@ $env:TAENG_OLD_FIXTURE = $old
 $code = $code.Substring(0,$from) + 'let old = fs::read(std::env::var_os("TAENG_OLD_FIXTURE").unwrap()).unwrap(); ' + $code.Substring($end)
 $launcher = 'src-tauri/src/updater/windows_launcher.ps1'
 $patched = (Get-Content $launcher -Raw).Replace('$null = Start-Verified $env:TAENG_PREVIOUS $false', '$restored = Start-Verified $env:TAENG_PREVIOUS $false; Start-Sleep -Seconds 4; $restored.Kill(); $restored.WaitForExit()')
+if ($patched -notmatch 'restored.Kill') { throw 'Rollback hook not installed' }
 Set-Content $launcher $patched
 Set-Content $testPath $code
 $output = cargo test --locked --manifest-path src-tauri/Cargo.toml windows_single_exe_smoke -- --nocapture 2>&1 |
