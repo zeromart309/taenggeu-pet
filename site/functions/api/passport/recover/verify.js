@@ -9,7 +9,7 @@ import {
   requireDb,
   sanitizeDeviceId,
 } from '../../_lib/cloud.js';
-import { reissue } from '../../_lib/reissue.js';
+import { reissue, trustedEmail } from '../../_lib/reissue.js';
 import { normalizeEmail } from '../../_lib/registration.js';
 
 export function onRequestOptions({ request, env }) {
@@ -36,7 +36,7 @@ export async function onRequestPost({ request, env }) {
     if (!/^\d{6}$/.test(code)) return json({ error: 'Verification required' }, 422, request);
 
     const user = await db
-      .prepare('SELECT id,nickname,email,passport_lookup FROM users WHERE email=?1')
+      .prepare(`SELECT id,nickname,email,passport_lookup FROM users WHERE email=?1 AND ${trustedEmail}`)
       .bind(email)
       .first();
     const result =

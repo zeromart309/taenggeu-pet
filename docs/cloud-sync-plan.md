@@ -40,8 +40,8 @@ v0.7.1 已发布。本地 main 基于该版本继续开发，云同步功能尚�
 
 ## M4 · 邮箱注册与重签（本地验证）
 
-- 当前 Pages 路由在 `site/functions/api/passport/`。新客户端创建时要求昵称、邮箱，服务端兼容省略邮箱的旧版。注册不验证所有权，填错地址会让收件人收到含昵称的纪念卡并有能力找回账号。首次创建前提示核对地址。无邮箱账号可凭私密口令登录后补填。
-- `POST /api/passport/recover` 请求验证码，`POST /api/passport/recover/verify` 提交邮箱、验证码和设备标识。更正邮箱走 `/api/passport/manage` 的 `correctSend` 和 `correctVerify`，两步都要求有效会话和当前私密口令，后者还要求新邮箱的验证码。用户可在重签后主动选择 `resendCard`，仅向当前已验证的绑定地址发送纪念卡。更正成功后原地址不能再找回该账号。
+- 当前 Pages 路由在 `site/functions/api/passport/`。新客户端创建时要求昵称、邮箱，服务端兼容省略邮箱的旧版。注册不验证所有权，填错地址会让收件人收到含昵称的纪念卡，但不能仅凭收件找回账号。首次创建前提示核对地址。无邮箱账号可凭私密口令登录后补填。
+- `POST /api/passport/recover` 请求验证码，`POST /api/passport/recover/verify` 提交邮箱、验证码和设备标识。仅已可信验证的地址可找回。已登录用户凭当前口令使用 `/api/passport/manage` 的 `confirmSend` 与 `confirmVerify` 验证同一邮箱，不重签。更正邮箱走 `/api/passport/manage` 的 `correctSend` 和 `correctVerify`，两步都要求有效会话和当前私密口令，后者还要求新邮箱的验证码。用户可在重签后主动选择 `resendCard`，仅向当前已验证的绑定地址发送纪念卡。更正成功后原地址不能再找回该账号。
 - 邮箱仅存 HMAC。六位验证码按用途、地址、用户和当前口令版本绑定，有效十分钟，五次错误后作废，同用途同地址冷却六十秒。消费时写入唯一标识，在同一 D1 批次中守卫口令轮换、旧设备撤销和新会话签发。旧版未绑定口令版本的找回码需要重新申请。
 - 邮件仅附可公开的 PNG 纪念卡，客户端保存的私密登录卡另含口令。素材缺失时邮件退回文字。模拟验证见 [PassportDEV](../scripts/passport/README.md)。上线前验证 Pages 静态资源、D1 并发、邮件渠道及收件显示。免验证注册仍允许占用他人邮箱，发布前应评估该风险和申诉流程。
 

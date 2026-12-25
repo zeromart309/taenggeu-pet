@@ -263,27 +263,51 @@ export function bindPassportSettings(
       if (!unsavedSession) message ??= 'recoverDone';
     });
   };
-  input('correct-email').oninput = () => {
-    input('correct-code').value = '';
-    message = undefined;
-    render();
-  };
-  input('correct-code').oninput = render;
-  el('correct-send').onclick = () =>
-    run(async () => {
-      await manage('correctSend', input('correct-email').value.trim());
-      message = 'otpSent';
-    });
-  (el('correct-form') as HTMLFormElement).onsubmit = (event) => {
-    event.preventDefault();
-    if (input('correct-submit').disabled) return;
-    void run(async () => {
-      const address = input('correct-email').value.trim();
-      await manage('correctVerify', address, input('correct-code').value);
-      if (!unsavedSession) correctedAddress = address;
-      if (!unsavedSession) message ??= 'recoverDone';
-    });
-  };
+  const emailForms = ['confirmEmail', 'correct'] as const;
+  function clearEmailForms() {
+    for (const id of emailForms) {
+      input(id + '-email').value = input(id + '-code').value = '';
+      (el(id) as HTMLDetailsElement).open = false;
+    }
+  }
+  for (const id of emailForms) {
+    const confirming = id === 'confirmEmail';
+    const address = input(id + '-email');
+    const otp = input(id + '-code');
+    address.oninput = () => {
+      otp.value = '';
+      message = undefined;
+      render();
+    };
+    otp.oninput = render;
+    el(id + '-send').onclick = () =>
+      run(async () => {
+        await manage(confirming ? 'confirmSend' : 'correctSend', address.value.trim());
+        message = 'emailCodeSent';
+        requestAnimationFrame(() => {
+          if (modal.open && (el(id) as HTMLDetailsElement).open) {
+            otp.focus({ preventScroll: true });
+            el(id + '-submit').scrollIntoView({ block: 'nearest', behavior: 'instant' });
+          }
+        });
+      });
+    (el(id + '-form') as HTMLFormElement).onsubmit = (event) => {
+      event.preventDefault();
+      if (input(id + '-submit').disabled) return;
+      void run(async () => {
+        const target = address.value.trim();
+        await manage(confirming ? 'confirmVerify' : 'correctVerify', target, otp.value);
+        if (confirming) {
+          clearEmailForms();
+          clearManagement();
+          message = 'emailConfirmed';
+        } else if (!unsavedSession) {
+          correctedAddress = target;
+          message ??= 'recoverDone';
+        }
+      });
+    };
+  }
   el('to-create').onclick = () => { selectMode(false); input('nickname').focus(); };
   el('to-login').onclick = () => { selectMode(true); input('redeem-code').focus(); };
   el('to-recover').onclick = () => {
@@ -396,7 +420,7 @@ export function bindPassportSettings(
     input('picker-toggle').disabled = input('account-toggle').disabled = busy;
     input('member-name').disabled = input('picker-toggle').disabled = busy || offline || !user;
     portraits.render(busy || offline || !user, user?.portrait ?? '');
-    for (const id of ['email', 'correct-email', 'recover-email']) {
+    for (const id of ['email', 'correct-email', 'confirmEmail-email', 'recover-email']) {
       const field = input(id);
       const typo = /@163\.cin$/i.test(field.value.trim());
       field.setCustomValidity(typo ? t('emailTypo') : '');
@@ -415,9 +439,11 @@ export function bindPassportSettings(
     input('recover-submit').disabled = busy || !state ||
       !input('recover-email').validity.valid || !input('recover-email').value.trim() ||
       !input('recover-code').validity.valid || !input('recover-code').value.trim();
-    input('correct-send').disabled = busy || !member || !verify.value.trim() ||
-      !input('correct-email').validity.valid;
-    input('correct-submit').disabled = input('correct-send').disabled || !input('correct-code').validity.valid;
+    for (const id of emailForms) {
+      const send = input(id + '-send');
+      send.disabled = busy || !member || !verify.value.trim() || !input(id + '-email').validity.valid;
+      input(id + '-submit').disabled = send.disabled || !input(id + '-code').validity.valid;
+    }
     el('recover-notice').hidden = !recoverNotice;
     el('recover-notice').textContent = recoverNotice ? t(recoverNotice) : '';
     for (const action of ['rotate', 'logoutAll', 'devices', 'export', 'save-current'])
@@ -462,8 +488,7 @@ export function bindPassportSettings(
     correctedAddress = fresh = issuedSerial = issuedName = verify.value = confirm.value = '';
     devices = [];
     el('confirm-box').hidden = true;
-    input('correct-email').value = input('correct-code').value = '';
-    (el('correct') as HTMLDetailsElement).open = false;
+    clearEmailForms();
     (el('security') as HTMLDetailsElement).open = false;
     management.open = false;
   }
@@ -500,8 +525,7 @@ export function bindPassportSettings(
   security.ontoggle = () => {
     if (!security.open) {
       clearManagement();
-      input('correct-email').value = input('correct-code').value = '';
-      (el('correct') as HTMLDetailsElement).open = false;
+      clearEmailForms();
       management.open = false;
       render();
     }
@@ -517,8 +541,7 @@ export function bindPassportSettings(
     input('recover-email').value = input('recover-code').value = '';
     input('redeem-code').type = 'password';
     clearManagement();
-    input('correct-email').value = input('correct-code').value = '';
-    (el('correct') as HTMLDetailsElement).open = false;
+    clearEmailForms();
     (el('security') as HTMLDetailsElement).open = false;
     management.open = false;
     revealed = false;

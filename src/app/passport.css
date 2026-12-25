@@ -555,9 +555,9 @@ details[open] > summary::after {
   gap: 8px;
 }
 .pass-send button { min-height: 42px; }
-#passport-correct[open] ~ :is(#passport-management, .pass-risk, #passport-danger) { display: none; }
-#passport-dialog #passport-security:has(#passport-correct[open]) { margin-top: 0; }
-#passport-member:has(#passport-correct[open]) .pass-sync { display: none; }
+:is(#passport-confirmEmail, #passport-correct)[open] ~ :is(#passport-management, .pass-risk, #passport-danger) { display: none; }
+#passport-dialog #passport-security:has(:is(#passport-confirmEmail, #passport-correct)[open]) { margin-top: 0; }
+#passport-member:has(:is(#passport-confirmEmail, #passport-correct)[open]) .pass-sync { display: none; }
 #passport-member-name { max-width: 100%; overflow-wrap: anywhere; }
 #passport-section .pass-identity:has(#passport-member-name:not([hidden])) #passport-title {
   position: absolute;
@@ -566,6 +566,6 @@ details[open] > summary::after {
   height: 1px;
 }
 
-#passport-account:has(#passport-correct[open]) > #passport-logout {
+#passport-account:has(:is(#passport-confirmEmail, #passport-correct)[open]) > #passport-logout {
   display: none;
 }

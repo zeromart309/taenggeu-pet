@@ -3,6 +3,8 @@
 //   b) legacy v0.8.0 client creation (no email) still works
 //   c) recover: send code -> re-sign; old sessions die; code is single-use
 //   d) standalone keepsake and fallback
+import { codeScope } from '../../site/functions/api/_lib/reissue.js';
+import { emailCodeHash } from '../../site/functions/api/_lib/otp.js';
 import { database } from './pages.mjs';
 import { localAssets } from './assets.mjs';
 import { sendCard } from '../../site/functions/api/_lib/registration.js';
@@ -23,9 +25,10 @@ import { onRequestPost as refresh } from '../../site/functions/api/passport/refr
 import { onRequestPost as syncPost } from '../../site/functions/api/sync/index.js';
 
 const ORIGIN = 'http://localhost';
-function freshDb() {
+function freshDb(beforeUpgrade = false) {
   const sqlite = new DatabaseSync(':memory:');
   for (const file of fs.readdirSync('site/migrations').sort()) {
+    if (beforeUpgrade && file.startsWith('0005')) break;
     if (file.endsWith('.sql')) sqlite.exec(fs.readFileSync(path.join('site/migrations', file), 'utf8'));
   }
   return sqlite;
@@ -193,6 +196,22 @@ test('d) Brevo carries a standalone PNG without login details', async () => {
   }
 });
 
+function confirmRequest(env, session, target, otp) {
+  const action = otp === undefined ? 'confirmSend' : 'confirmVerify';
+  return manage({
+    request: req('/api/passport/manage', 'POST', {
+      action, target, otp, passportCode: session.passportCode,
+    }, session.accessToken),
+    env,
+  });
+}
+
+async function confirmAddress(env, session, target, mail) {
+  assert.equal((await confirmRequest(env, session, target)).status, 200);
+  const otp = mail.at(-1).body.html.match(/<strong>([0-9]{6})/)[1];
+  assert.equal((await confirmRequest(env, session, target, otp)).status, 200);
+}
+
 test('c) recover: code mail, re-sign with a new passport, old sessions die, code is single-use', async () => {
   const sqlite = freshDb();
   const env = makeEnv(sqlite);
@@ -201,6 +220,7 @@ test('c) recover: code mail, re-sign with a new passport, old sessions die, code
     const created = await createPassport(env, { email: 'recover@example.invalid' });
     assert.equal(created.status, 201);
     const original = await created.json();
+    await confirmAddress(env, original, 'recover@example.invalid', mail);
     // Register a second device session via redeem so we have two live sessions.
     const second = await redeem({
       request: req('/api/passport/redeem', 'POST', {
@@ -227,15 +247,15 @@ test('c) recover: code mail, re-sign with a new passport, old sessions die, code
     });
     assert.equal(unknown.status, 200);
     assert.deepEqual(await unknown.json(), { ok: true, expiresInSeconds: 600 });
-    assert.equal(mail.length, 1); // only the registration card so far
+    assert.equal(mail.length, 2); // card and confirmation only
     const sent = await recover({
       request: req('/api/passport/recover', 'POST', { email: 'recover@example.invalid' }),
       env,
     });
     assert.equal(sent.status, 200);
     assert.deepEqual(await sent.json(), { ok: true, expiresInSeconds: 600 });
-    assert.equal(mail.length, 2);
-    const recoverMail = mail[1].body;
+    assert.equal(mail.length, 3);
+    const recoverMail = mail[2].body;
     assert.equal(recoverMail.subject, '泰蛋通行证 · 恢复并重签口令');
     const code = recoverMail.html.match(/<strong>([0-9]{6})<\/strong>/)[1];
     // 60s cooldown: a second immediate request does not send another mail.
@@ -244,7 +264,7 @@ test('c) recover: code mail, re-sign with a new passport, old sessions die, code
       env,
     });
     assert.equal(again.status, 200);
-    assert.equal(mail.length, 2);
+    assert.equal(mail.length, 3);
     // ---- Step 2: verify with the code -> new passport + new tokens.
     const badCode = '000000' === code ? '111111' : '000000';
     const wrong = await recoverVerify({
@@ -411,6 +431,7 @@ test('recover code expires after 10 minutes and after 5 wrong attempts', async (
   try {
     const created = await createPassport(env, { email: 'expiry@example.invalid' });
     assert.equal(created.status, 201);
+    await confirmAddress(env, await created.json(), 'expiry@example.invalid', mail);
     await recover({
       request: req('/api/passport/recover', 'POST', { email: 'expiry@example.invalid' }),
       env,
@@ -508,7 +529,8 @@ test('same millisecond concurrent recovery and replay leave exactly the winning 
   const { mail, restore } = captureMail();
   t.after(restore);
   const email = 'race@example.invalid';
-  await createPassport(env, { email });
+  const original = await (await createPassport(env, { email })).json();
+  await confirmAddress(env, original, email, mail);
   await recover({ request: req('/api/passport/recover', 'POST', { email }), env });
   const code = mail.at(-1).body.html.match(/<strong>(\d{6})/)[1];
   const issue = (deviceId) =>
@@ -573,6 +595,7 @@ test('correction needs session, current private code and owner-bound new OTP, th
       ),
       env,
     });
+  await confirmAddress(env, first, old, mail);
   await send(old);
   const previous = otp();
   assert.equal((await correct({}, 'correctSend')).status, 401);
@@ -688,3 +711,96 @@ test('a pasted address or login code never becomes the display name in mail or P
     assert.ok(body.attachment[0].content === mail[0].body.attachment[0].content);
   }
 });
+
+for (const legacy of [false, true]) {
+  test(`confirmation preserves credentials and rejects legacy recovery (upgrade=${legacy})`, async (t) => {
+    const sqlite = freshDb(legacy);
+    const env = makeEnv(sqlite);
+    const { mail, restore } = captureMail();
+    t.after(restore);
+    const email = 'member@example.invalid';
+    const other = 'unknown@example.invalid';
+    const session = await (await createPassport(env, { email })).json();
+    const user = () => sqlite.prepare('SELECT * FROM users').get();
+    const devices = () => sqlite.prepare('SELECT * FROM devices').all();
+    const before = devices();
+    const oldHash = await emailCodeHash('recover', user().email, '123456', env, codeScope(user()));
+    sqlite.prepare(`INSERT INTO email_codes(id,email,purpose,code_hash,expires_at,created_at)
+      VALUES('legacy',?,'recover',?,?,?)`).run(user().email, oldHash, Date.now() + 300000, Date.now() - 70000);
+    if (legacy) {
+      sqlite.exec("UPDATE users SET email_verified_at=123, profile_json='{\"saved\":true}'");
+      const previous = user();
+      sqlite.exec(fs.readFileSync('site/migrations/0005_email_verification_source.sql', 'utf8'));
+      assert.deepEqual({ ...user() }, { ...previous, email_verification_source: null });
+    }
+    const original = user();
+    const send = (email) => recover({ request: req('/api/passport/recover', 'POST', { email }), env });
+    const verify = (email, code) => recoverVerify({
+      request: req('/api/passport/recover/verify', 'POST', { email, code, deviceId: 'dev_recovery_1' }), env,
+    });
+    for (const target of [email, other]) {
+      const sent = await send(target);
+      assert.equal(sent.status, 200);
+      assert.deepEqual(await sent.json(), { ok: true, expiresInSeconds: 600 });
+      const failed = await verify(target, '123456');
+      assert.equal(failed.status, 401);
+      assert.deepEqual(await failed.json(), { error: 'Invalid or expired code' });
+    }
+    assert.equal((await confirmRequest(env, {}, email)).status, 401);
+    assert.equal((await confirmRequest(env, { ...session, passportCode: '' }, email)).status, 403);
+    assert.equal((await confirmRequest(env, session, other)).status, 422);
+    assert.equal(mail.length, 1);
+    assert.equal((await confirmRequest(env, session, email)).status, 200);
+    const otp = mail.at(-1).body.html.match(/<strong>([0-9]{6})/)[1];
+    assert.equal((await verify(email, otp)).status, 401);
+    const confirm = () => confirmRequest(env, session, email, otp);
+    const results = await Promise.all([confirm(), confirm()]);
+    assert.deepEqual(results.map((r) => r.status).sort(), [200, 422]);
+    assert.equal(user().email_verification_source, 'confirm');
+    assert.equal(user().passport_lookup, original.passport_lookup);
+    assert.equal(user().profile_json, original.profile_json);
+    assert.deepEqual(devices(), before);
+    assert.equal((await verify(email, '123456')).status, 401);
+    assert.equal((await syncPost({ request: req('/api/sync', 'POST', { daily: {} }, session.accessToken), env })).status, 200);
+    sqlite.exec('DELETE FROM request_limits'); // Isolate the next race from the earlier shared IP budget.
+    assert.equal((await send(email)).status, 200);
+    const recovery = mail.at(-1).body.html.match(/<strong>([0-9]{6})/)[1];
+    // Simulate loss of trust after the SELECT but immediately before atomic consumption.
+    const batch = env.DB.batch;
+    env.DB.batch = (statements) => {
+      sqlite.exec('UPDATE users SET email_verification_source=NULL');
+      return batch(statements);
+    };
+    assert.equal((await verify(email, recovery)).status, 401);
+    assert.equal(user().passport_lookup, original.passport_lookup);
+    env.DB.batch = batch;
+    sqlite.exec("UPDATE users SET email_verification_source='confirm'");
+    assert.equal((await verify(email, recovery)).status, 200);
+    assert.equal(user().email_verification_source, 'confirm');
+  });
+}
+
+for (const [change, mutation] of [
+  ['revoked session', 'DELETE FROM devices'],
+  ['changed address', "UPDATE users SET email='changed'"],
+  ['rotated credentials', "UPDATE users SET passport_lookup='changed'"],
+]) {
+  test('confirmation rechecks ownership before consuming the OTP with ' + change, async (t) => {
+    const sqlite = freshDb();
+    const env = makeEnv(sqlite);
+    const { mail, restore } = captureMail();
+    t.after(restore);
+    const email = 'race-confirm@example.invalid';
+    const session = await (await createPassport(env, { email })).json();
+    assert.equal((await confirmRequest(env, session, email)).status, 200);
+    const otp = mail.at(-1).body.html.match(/<strong>([0-9]{6})/)[1];
+    const batch = env.DB.batch;
+    env.DB.batch = (statements) => {
+      sqlite.exec(mutation);
+      return batch(statements);
+    };
+    assert.equal((await confirmRequest(env, session, email, otp)).status, 422);
+    assert.equal(sqlite.prepare('SELECT email_verification_source FROM users').get().email_verification_source, null);
+    assert.equal(sqlite.prepare("SELECT consumed_at FROM email_codes WHERE purpose='confirm'").get().consumed_at, null);
+  });
+}

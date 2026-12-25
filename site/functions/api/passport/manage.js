@@ -1,4 +1,4 @@
-import { codeScope, reissue } from '../_lib/reissue.js';
+import { codeScope, confirmEmail, reissue, trustedEmail } from '../_lib/reissue.js';
 import { normalizeEmail, sendCard } from '../_lib/registration.js';
 import { issueEmailCode } from '../_lib/otp.js';
 import {
@@ -52,7 +52,7 @@ export async function onRequestPost({ request, env }) {
       const verified = await query(
         `SELECT 1 FROM users u JOIN devices d ON u.id=d.user_id
          WHERE u.id=?1 AND d.id=?2 AND d.refresh_token_hash=?3 AND u.passport_lookup=?4
-           AND u.email=?5 AND u.email_verified_at IS NOT NULL`,
+           AND u.email=?5 AND ${trustedEmail}`,
         deviceId, sid, user.passport_lookup, email,
       ).first();
       if (!verified) return reply({ error: 'Invalid address' }, 403);
@@ -61,29 +61,36 @@ export async function onRequestPost({ request, env }) {
       return reply({ cardSent });
     }
 
-    if (action === 'correctSend' || action === 'correctVerify') {
+    const confirming = action === 'confirmSend' || action === 'confirmVerify';
+    if (confirming || action === 'correctSend' || action === 'correctVerify') {
+      const purpose = confirming ? 'confirm' : 'correct';
       const address = normalizeEmail(target);
       const email = await passportLookupHex('email:' + address, env);
-      if (await env.DB.prepare('SELECT id FROM users WHERE email=?1').bind(email).first())
+      if (confirming && user.email !== email) return reply({ error: 'Invalid address' }, 422);
+      if (!confirming && await env.DB.prepare('SELECT id FROM users WHERE email=?1').bind(email).first())
         return reply({ error: 'Email already registered' }, 409);
-      if (action === 'correctSend') {
+      if (action === 'correctSend' || action === 'confirmSend') {
         await limit(request, env, 'correct-address', 3, email);
         await limit(request, env, 'correct-ip', 5);
         await issueEmailCode({
           db: env.DB,
           env,
-          purpose: 'correct',
+          purpose,
           email,
           address,
           scope: codeScope(user),
-          subject: '泰蛋通行证 · 更正邮箱',
+          subject: confirming ? '泰蛋通行证 · 验证当前邮箱' : '泰蛋通行证 · 更正邮箱',
           html: (value) =>
-            `<p>确认更正邮箱并重签的验证码 <strong>${value}</strong>，10 分钟内有效。如非本人操作，请勿转发。</p>`,
+            `<p>${confirming ? '验证当前邮箱以开启找回' : '确认更正邮箱并重签'}的验证码 <strong>${value}</strong>，10 分钟内有效。如非本人操作，请勿转发。</p>`,
           afterReserve: () => limit(request, env, 'correct-total', 15, 'all'),
         });
         return reply({ ok: true });
       }
       if (typeof otp !== 'string' || !/^[0-9]{6}$/.test(otp)) return reply({ error: 'Invalid code' }, 422);
+      if (confirming) {
+        const verified = await confirmEmail(env, user, email, otp, deviceId, sid);
+        return verified ? reply({ ok: true }) : reply({ error: 'Invalid or expired code' }, 422);
+      }
       const device = await query(
         'SELECT id,device_name AS name,platform FROM devices WHERE user_id=?1 AND id=?2',
         deviceId,

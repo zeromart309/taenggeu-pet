@@ -37,7 +37,7 @@ export const policies = {
       ],
       email: [
         "邮箱与验证码",
-        "桌面版注册时会收集邮箱地址，用于限制重复注册、发送纪念卡和找回通行证。注册时无需验证码，请仔细核对地址。找回通行证或更正邮箱时，我们会发送有效期为 10 分钟的一次性验证码，核实邮箱归属。服务器保存邮箱与验证码的带密钥哈希值、验证时间、尝试次数和使用状态，不保存明文验证码。",
+        "桌面版注册时会收集邮箱地址，用于限制重复注册、发送纪念卡和找回通行证。注册时无需验证码，请仔细核对地址。只有验证过的邮箱可用于找回。注册后验证邮箱、找回通行证或更正邮箱时，我们会发送有效期为 10 分钟的一次性验证码，核实邮箱归属。服务器保存邮箱与验证码的带密钥哈希值、验证时间与方式、尝试次数和使用状态，不保存明文验证码。",
         "注册成功后，我们可能发送一封数字纪念卡邮件，包含昵称、领取日期和账号编号末八位。附件可能包含所选头像。纪念卡不含登录口令，不能用于登录。",
         "每封邮件仅通过一个已配置的服务商（Brevo 或 Resend）发送。服务商仅接收投递所需的收件邮箱和邮件内容。我们不会将邮箱用于营销推送。已送达的邮件由你的邮箱服务商保存，删除通行证不会清除这些邮件。",
       ],
@@ -88,7 +88,7 @@ export const policies = {
       ],
       email: [
         "Email and verification codes",
-        "The desktop app collects your email at registration to prevent duplicate registrations, send a keepsake card and support Passport recovery. Check the address carefully because registration requires no verification code. To recover a Passport or correct an address, we send a one-time code valid for 10 minutes to verify ownership. The server stores keyed hashes of the address and code, verification times, attempt counts and usage status. It does not store the code in plain text.",
+        "The desktop app collects your email at registration to prevent duplicate registrations, send a keepsake card and support Passport recovery. Check the address carefully because registration requires no verification code. Only verified addresses can be used for recovery. To verify an address after signup, recover a Passport or correct an address, we send a one-time code valid for 10 minutes to verify ownership. The server stores keyed hashes of the address and code, verification times and methods, attempt counts and usage status. It does not store the code in plain text.",
         "After registration, we may email a digital keepsake with your nickname, issue date and the last eight characters of your account ID. The attachment may include your chosen avatar. The keepsake contains no secret code and cannot be used to sign in.",
         "Each message goes through one configured provider, Brevo or Resend. The provider receives only the recipient address and message content needed for delivery. We do not use your email for marketing. Your email provider stores delivered messages. Deleting your Passport leaves those messages in your inbox.",
       ],
@@ -139,7 +139,7 @@ export const policies = {
       ],
       email: [
         "メールアドレスと認証コード",
-        "デスクトップアプリの登録時に、重複登録の防止、記念カードの送付、パスポートの復旧のためメールアドレスを取得します。登録時に認証コードは不要です。入力したアドレスをよくご確認ください。復旧やアドレスの訂正時には、本人のアドレスであることを確認するため、有効期間が10分の使い切りの認証コードを送ります。サーバーにはアドレスとコードの鍵付きハッシュ値、認証日時、試行回数、使用状況を保存し、コードを平文で保存しません。",
+        "デスクトップアプリの登録時に、重複登録の防止、記念カードの送付、パスポートの復旧のためメールアドレスを取得します。登録時に認証コードは不要です。入力したアドレスをよくご確認ください。復旧には認証済みのアドレスが必要です。登録後の認証、復旧、アドレスの訂正時には、本人のアドレスであることを確認するため、有効期間が10分の使い切りの認証コードを送ります。サーバーにはアドレスとコードの鍵付きハッシュ値、認証日時と方法、試行回数、使用状況を保存し、コードを平文で保存しません。",
         "登録後、ニックネーム、発行日、アカウント ID の末尾8文字を記載したデジタル記念カードをメールで送る場合があります。添付画像には選択したアバターが含まれることがあります。記念カードには秘密コードがなく、ログインには使えません。",
         "メールごとに設定済みの配信事業者1社（Brevo または Resend）を利用します。事業者が受け取るのは配信に必要な宛先とメールの内容だけです。アドレスは広告配信に使いません。届いたメールはご利用のメール事業者が保管し、パスポートを削除しても受信箱に残ります。",
       ],
@@ -190,7 +190,7 @@ export const policies = {
       ],
       email: [
         "이메일과 인증 코드",
-        "데스크톱 앱 가입 시 중복 가입 방지, 기념 카드 발송과 여권 복구를 위해 이메일 주소를 수집합니다. 가입할 때는 인증 코드가 필요 없으므로 주소를 정확히 입력했는지 확인하세요. 여권 복구나 이메일 주소 정정 시에는 주소 소유 여부를 확인하기 위해 10분간 유효한 일회용 인증 코드를 보냅니다. 서버에는 이메일 주소와 코드의 키 기반 해시값, 인증 시각, 시도 횟수와 사용 상태를 저장하며 인증 코드를 평문으로 저장하지 않습니다.",
+        "데스크톱 앱 가입 시 중복 가입 방지, 기념 카드 발송과 여권 복구를 위해 이메일 주소를 수집합니다. 가입할 때는 인증 코드가 필요 없으므로 주소를 정확히 입력했는지 확인하세요. 인증된 이메일로만 복구할 수 있습니다. 가입 후 이메일 인증, 여권 복구나 이메일 주소 정정 시에는 주소 소유 여부를 확인하기 위해 10분간 유효한 일회용 인증 코드를 보냅니다. 서버에는 이메일 주소와 코드의 키 기반 해시값, 인증 시각과 방법, 시도 횟수와 사용 상태를 저장하며 인증 코드를 평문으로 저장하지 않습니다.",
         "가입 후 닉네임, 발급일과 계정 ID 마지막 여덟 자가 담긴 디지털 기념 카드를 이메일로 보낼 수 있습니다. 첨부 이미지에는 선택한 아바타가 포함될 수 있습니다. 기념 카드에는 비밀 코드가 없으며 로그인에 사용할 수 없습니다.",
         "메일 한 통당 설정된 발송 업체 한 곳(Brevo 또는 Resend)을 이용합니다. 업체는 발송에 필요한 수신 주소와 메일 내용만 받습니다. 이메일 주소를 마케팅에 사용하지 않습니다. 받은 메일은 이용 중인 이메일 서비스 업체가 보관하며 여권을 삭제해도 받은편지함에 남습니다.",
       ],

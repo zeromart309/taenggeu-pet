@@ -1,6 +1,6 @@
 # Cloudflare Pages 与 D1 云同步运维手册
 
-本分支只做本地验证。下列远端步骤供获授权人员使用。M2/M3 只依赖 Pages Functions、D1 和系统钥匙串。R2 未开通时仍可同步。邮箱换绑与找回、活动和公开页位于 `site/prototypes`，禁止把该目录复制到 Functions 或静态输出。
+本分支只做本地验证。下列远端步骤供获授权人员使用。M2/M3 只依赖 Pages Functions、D1 和系统钥匙串。R2 未开通时仍可同步。旧版邮箱原型、活动和公开页位于 `site/prototypes`，禁止把该目录复制到 Functions 或静态输出。
 
 ## 环境隔离模板
 
@@ -53,7 +53,9 @@ wrangler d1 execute DB --env preview --remote --command 'PRAGMA foreign_key_chec
 ## 通行证注册与找回发信
 
 - 桌面注册填写昵称和邮箱。服务端 `POST /api/passport/create` 仍允许旧版省略邮箱，注册不要求验证码，也不标记邮箱已验证。`/api/passport/send-code` 的注册验证码不会开启找回保护。禁止重跑清空邮箱的 0002。
-- 找回使用 `POST /api/passport/recover` 和 `/api/passport/recover/verify`。六位码 10 分钟有效，60 秒冷却，五次错误失效。当前未验证的注册邮箱也能重签，误填邮箱的收件人可能取得账号和同步数据。发布前需决定验证要求及存量账号补验证方式。
+- 找回使用 `POST /api/passport/recover` 和 `/api/passport/recover/verify`。六位码 10 分钟有效，60 秒冷却，五次错误失效。仅向有验证时间且来源为 confirm 或 correct 的地址发码。未知地址、未验证地址和来源不明的历史地址统一接受且不发信。旧找回码失效，重新申请。
+- 升级前先核对备份、迁移记录和隔离环境，封停旧找回两个入口并排空旧请求。按顺序仅应用未执行迁移至 0005_email_verification_source.sql，再上线新版 Pages，验证拒绝旧码及补验、找回、更正和同步后开放找回，最后发布桌面端。回滚保留新增列，禁止重新开放旧找回接口。生产需另行授权并确认 Brevo 会话和收件地址。
+- 旧找回也曾写入 email_verified_at，0005 只加可空来源列，不回填。用户凭原口令登录，在「账号与同步 → 安全」验证当前邮箱，不影响口令、会话和同步。无邮箱或地址填错走更正并重签。未可信验证且丢失口令的用户无法自助恢复，既有会话本身不足以补验。
 - 注册邮件和更正后补发的 PNG 仅含展示卡。新版接口的 `cardSent=true` 表示渠道接受了带附件的请求，不能证明到达收件箱。图片降级为文字或发信失败均返回 false。口令卡仅在用户主动保存时由客户端生成，重签后旧卡失效。
 - 在授权的 Pages 服务端环境通过 Secrets 明确设置 `MAIL_PROVIDER`，仅支持以下两种值。缺失、未知或选中渠道未配置时拒绝发送。一次请求只使用一个渠道，失败不自动重试或切换。
   - `brevo` 需要 `BREVO_API_KEY`。使用 [Brevo 事务邮件 API](https://developers.brevo.com/reference/send-transac-email)，固定发件人为「泰蛋通行证 <passport@mail.zeromart.cc.cd>」，收取 `messageId` 仅表示服务已接受请求。

@@ -151,7 +151,19 @@
                   <label><b data-cloud="verify"></b><input id="passport-verify" type="password" autocomplete="off" placeholder="TAENG-XXXX-XXXX-XXXX" /></label>
                 </div>
                 <div class="pass-actions"><button id="passport-save-current" data-cloud="card"></button></div>
-                <details class="pass-box" id="passport-correct">
+                <details class="pass-box" id="passport-confirmEmail" name="passport-email-action">
+                  <summary data-cloud="confirmEmail"></summary>
+                  <form id="passport-confirmEmail-form" class="pass-recover-body">
+                    <p data-cloud="confirmEmailHint"></p>
+                    <div class="pass-send">
+                    <label><b data-cloud="email"></b><input id="passport-confirmEmail-email" type="email" maxlength="120" autocomplete="email" required /></label>
+                    <button type="button" id="passport-confirmEmail-send" data-cloud="sendOtp" disabled></button>
+                    </div>
+                    <label><b data-cloud="otp"></b><input id="passport-confirmEmail-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required /></label>
+                    <button type="submit" id="passport-confirmEmail-submit" class="pass-primary" data-cloud="confirmEmail" disabled></button>
+                  </form>
+                </details>
+                <details class="pass-box" id="passport-correct" name="passport-email-action">
                   <summary data-cloud="correct"></summary>
                   <form id="passport-correct-form" class="pass-recover-body">
                     <p data-cloud="correctHint"></p>
