@@ -1,8 +1,6 @@
 name: Build Cross-Platform Releases
 
 "on":
-  push:
-    tags: ['v*']
   workflow_dispatch:
     inputs:
       macos_only:
@@ -159,23 +157,21 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Windows signing failed" }
           $hash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  $(Split-Path $exe -Leaf)" | Set-Content "$exe.sha256" -Encoding ascii
+      - name: Encrypt private beta before upload
+        shell: bash
+        run: BETA_CERT="$(cat .github/rc-recipient.pem)" bash scripts/encrypt-beta.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: taenggeupet-windows-x64
+          path: encrypted-beta/*.enc
+          if-no-files-found: error
+          compression-level: 0
+
       - name: Smoke Windows single EXE
         run: |
           node scripts/verify-release-artifacts.mjs --windows-only --version $env:VERSION --dir release-assets
           if ($LASTEXITCODE -ne 0) { throw 'Windows verification failed' }
           ./scripts/windows-standard-user.ps1 Smoke
-      - name: Encrypt private beta before upload
-        if: contains(needs.verify.outputs.version, '-beta.')
-        shell: bash
-        env:
-          BETA_CERT: ${{ vars.TAENGGEU_BETA_CERT }}
-        run: bash scripts/encrypt-beta.sh
-      - uses: actions/upload-artifact@v4
-        with:
-          name: taenggeupet-windows-x64
-          path: ${{ contains(needs.verify.outputs.version, '-beta.') && 'encrypted-beta/*.enc' || 'release-assets/' }}
-          if-no-files-found: error
-          compression-level: 0
 
   test-macos:
     needs: verify
@@ -325,57 +321,14 @@ jobs:
             }
           ' "$app/Contents/MacOS/$executable"
       - name: Encrypt private beta before upload
-        if: contains(needs.verify.outputs.version, '-beta.')
         shell: bash
-        env:
-          BETA_CERT: ${{ vars.TAENGGEU_BETA_CERT }}
-        run: bash scripts/encrypt-beta.sh
+        run: BETA_CERT="$(cat .github/rc-recipient.pem)" bash scripts/encrypt-beta.sh
       - uses: actions/upload-artifact@v4
         with:
           compression-level: 0
           name: taenggeupet-macos-universal
-          path: ${{ contains(needs.verify.outputs.version, '-beta.') && 'encrypted-beta/*.enc' || 'release-assets/*' }}
+          path: encrypted-beta/*.enc
           if-no-files-found: error
-
-  validate-release:
-    needs: [verify, build-macos, build-windows, test-macos]
-    if: >-
-      ${{ !cancelled() && !contains(needs.verify.outputs.version, '-beta.') && !inputs.macos_only && !inputs.windows_only &&
-          (github.ref_type == 'tag' || inputs.release_candidate || inputs.release_tag != '') &&
-          needs.verify.result == 'success' && needs.build-macos.result == 'success' &&
-          needs.build-windows.result == 'success' &&
-          ((needs.verify.outputs.macos_runner == 'self-hosted-macos' && needs.test-macos.result == 'skipped') ||
-           (needs.verify.outputs.macos_runner != 'self-hosted-macos' && needs.test-macos.result == 'success')) }}
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: taenggeupet-*
-          path: release-assets
-      - name: Generate and verify the release manifest
-        shell: bash
-        env:
-          VERSION: ${{ needs.verify.outputs.version }}
-          TAENGGEU_UPDATER_PUBLIC_KEY: ${{ vars.TAENGGEU_UPDATER_PUBLIC_KEY }}
-        run: |
-          pages="https://taenggeu.zeromart.cc.cd"
-          github_release="https://github.com/zeromart309/taenggeu-pet-releases/releases/download/v$VERSION/"
-          signature="release-assets/taenggeupet-macos-universal/TaenggeuPet-$VERSION-macos-universal.app.tar.gz.sig"
-          node scripts/generate-release-manifest.mjs --version "$VERSION" --dir release-assets \
-            --out release-assets/latest.json --base-url "$pages/releases/v$VERSION/" \
-            --release-url "$pages/download" --macos-signature-file "$signature" \
-            --notes-zh-file "docs/releases/v$VERSION.zh-CN.md" \
-            --notes-en-file "docs/releases/v$VERSION.en.md" \
-            --mirror-base-url "$github_release" --mirror-base-url "https://ghfast.top/$github_release"
-          node scripts/verify-release-artifacts.mjs --version "$VERSION" --dir release-assets \
-            --manifest release-assets/latest.json
-      - uses: actions/upload-artifact@v4
-        with:
-          compression-level: 0
-          name: taenggeupet-verified-release
-          path: release-assets/
-          if-no-files-found: error
+      - name: Isolated DMG upgrade on hosted Mac
+        timeout-minutes: 6
+        run: python3 scripts/rc-macos.py
