@@ -214,7 +214,7 @@ jobs:
             printf 'fn main() {}' | rustc --target "$target" - -o "$RUNNER_TEMP/$target"
           done
           lipo -create "$RUNNER_TEMP/aarch64-apple-darwin" "$RUNNER_TEMP/x86_64-apple-darwin" -output "$RUNNER_TEMP/probe"
-          lipo -verify_arch arm64 x86_64 "$RUNNER_TEMP/probe"
+          python3 scripts/rc-verify-universal.py "$RUNNER_TEMP/probe"
       # Self-hosted macOS runners retain local Cargo caches and hang on rust-cache's `sudo purge` post-step.
       - if: ${{ needs.verify.outputs.macos_runner != 'self-hosted-macos' }}
         uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3

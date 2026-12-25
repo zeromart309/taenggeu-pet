@@ -19,7 +19,7 @@ def install(dmg):
     finally:run('hdiutil','detach',mount)
     run('codesign','--verify','--deep','--strict',app)
 def launch():
-    run('lipo','-verify_arch','arm64','x86_64',app/'Contents/MacOS/TaenggeuPet')
+    sp.run(['python3','scripts/rc-verify-universal.py',app/'Contents/MacOS/TaenggeuPet'],check=True)
     print('Launching Universal app on', os.uname().machine, flush=True)
     p=sp.Popen([app/'Contents/MacOS/TaenggeuPet'],stdout=sp.DEVNULL,stderr=sp.DEVNULL)
     for _ in range(60):
