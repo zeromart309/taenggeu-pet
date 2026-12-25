@@ -174,9 +174,13 @@ def verify_site(base, bundle, scratch):
     def verify(entry):
         name = entry["name"]  # Already validated by verify-release-artifacts.mjs.
         path = scratch / name
-        fetch(f"{base}/releases/{bundle.name}/{name}", path)
-        if path.stat().st_size != entry["size"] or digest(path) != entry["sha256"]:
-            raise ValueError(f"{base}: download verification failed for {name}.")
+        # An edge cache hit can hide a missing deployment file. Check both
+        # the actual client URL and a fresh cache key against the same artifact.
+        url = f"{base}/releases/{bundle.name}/{name}"
+        for target in (url, f"{url}?verify={time.time_ns()}"):
+            fetch(target, path)
+            if path.stat().st_size != entry["size"] or digest(path) != entry["sha256"]:
+                raise ValueError(f"{base}: download verification failed for {target}.")
 
     with ThreadPoolExecutor(max_workers=6) as pool:
         checks = [pool.submit(verify_manifest), pool.submit(verify_page)]

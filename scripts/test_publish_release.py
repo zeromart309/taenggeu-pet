@@ -242,6 +242,22 @@ class ParallelPublicationTests(unittest.TestCase):
                     publish_release.verify_site("https://example.org", self.bundle, self.project)
             sidecar.unlink()
 
+    def test_cached_installer_cannot_mask_missing_deployment_asset(self):
+        (self.bundle / "asset").write_bytes(b"ok")
+        manifest = json.dumps({"assets": [{"name": "asset", "size": 2,
+                                          "sha256": publish_release.digest(self.bundle / "asset")}]})
+        (self.bundle / "latest.json").write_text(manifest)
+        for stale in (False, True):
+            def fetch(url, path):
+                # A missing Pages asset can return the homepage with HTTP 200.
+                data = "<html>home</html>" if ("?verify=" in url) == stale else "ok"
+                path.write_text({"download.html": f">{self.tag}<", "latest.json": manifest,
+                                 "asset": data}[path.name])
+
+            with self.subTest(stale=stale), mock.patch.object(publish_release, "fetch", side_effect=fetch):
+                with self.assertRaisesRegex(ValueError, "download verification failed"):
+                    publish_release.verify_site("https://example.org", self.bundle, self.project)
+
     def test_parallel_site_checks_propagate_bad_checksum(self):
         manifest = {"assets": [{"name": "asset", "size": 1, "sha256": "bad"}]}
         (self.bundle / "latest.json").write_text(json.dumps(manifest))

@@ -200,7 +200,8 @@ v0.2.0 起用 `--notes-zh-file` 和 `--notes-en-file` 提供中英文更新日�
 1. 备齐 macOS DMG、macOS 更新归档和 Windows x64 单文件 EXE。Pages 静态资源单文件上限为 25 MiB。[Pages 限额](https://developers.cloudflare.com/pages/platform/limits/)
 2. 运行 `pnpm build:site`。把三份下载文件、各自的 `.sha256` 和两份 `.sig` 复制到 `dist-site/releases/v<版本>/`，把暂存清单复制到 `dist-site/releases/latest.json`。从 `site/` 用 Wrangler Direct Upload 部署预览分支，按相同路径从预览域名下载文件，核对实际大小和 SHA-256。[部署 Pages Functions](https://developers.cloudflare.com/pages/functions/get-started/)
 3. 从 `site/` 运行 `npx wrangler pages deploy ../dist-site --project-name taenggeu-pet --branch main` 发布。复核正式下载页、更新清单和三个下载链接。在泰蛋设置的「系统」用较低版本验证安装包选择及下载校验，用同版验证已是最新版本的提示。
-4. 保留首发文件和清单。以后每次重建官网，都把这些已发布的静态安装包重新加入 `dist-site/releases/v0.1.0/`，以保留旧版下载地址。清单切换到 GitHub Release 前，每次部署都带上当前已发布清单。
+4. 官网或 Functions 单独更新也必须补齐全部历史正式版附件。`build:site` 会清空输出目录，单独构建只带顶层清单。按照 `scripts/publish-release.py` 的 `prepare_site` 和 `public_files` 从公开发行仓逐版本取回附件，核对文件名、大小和 SHA-256，保留线上顶层清单原字节。发布与回滚前都要核对完整包。双域和部署专属地址均需复核，下载文件同时检查原始链接与带新查询参数的链接。缓存可能仍命中旧包，缺失文件可能返回 HTTP 200 的首页。
+5. 保留首发文件和清单。以后每次重建官网，都把这些已发布的静态安装包重新加入 `dist-site/releases/v0.1.0/`，以保留旧版下载地址。清单切换到 GitHub Release 前，每次部署都带上当前已发布清单。
 
 ## 4. GitHub Releases 与中国大陆镜像
 
