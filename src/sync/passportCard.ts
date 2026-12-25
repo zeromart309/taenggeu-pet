@@ -1,17 +1,17 @@
+import { cardName } from '../../site/functions/api/_lib/cardName.js';
 import { invoke } from '@tauri-apps/api/core';
 import { isTauriRuntime } from '../platform/bridge';
 import { cloudText as t } from './copy';
 
-export interface PassportCardOptions {
+export type PassportCardOptions = {
   portrait: HTMLImageElement;
   nickname: string;
-  passportCode: string;
-  issuedDate?: string;
-}
+} & (
+  | { kind: 'display'; serial: string; passportCode?: never }
+  | { kind: 'private'; passportCode: string }
+);
 
-export async function renderPassportCardCanvas(
-  options: PassportCardOptions,
-): Promise<HTMLCanvasElement> {
+export async function renderPassportCardCanvas(options: PassportCardOptions): Promise<HTMLCanvasElement> {
   const { portrait } = options;
   await portrait.decode();
   const canvas = document.createElement('canvas');
@@ -19,44 +19,63 @@ export async function renderPassportCardCanvas(
   canvas.height = 800;
   const ctx = canvas.getContext('2d')!;
   const sans = '-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-  const frame = (x: number, y: number, w: number, h: number, radius: number, color: string) => {
+  const ink = '#382821';
+  const accent = options.kind === 'private' ? '#993f2c' : '#97613a';
+  function frame(x: number, y: number, w: number, h: number, radius: number, color: string, fill: string) {
     ctx.beginPath();
     ctx.roundRect(x, y, w, h, radius);
+    ctx.fillStyle = fill;
+    ctx.fill();
     ctx.strokeStyle = color;
     ctx.lineWidth = 2;
     ctx.stroke();
-  };
-  ctx.fillStyle = '#fffbf2';
+  }
+  function dot(x: number, y: number, r: number, color: string) {
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fillStyle = color;
+    ctx.fill();
+  }
+  function label(text: string, x: number, y: number, size: number, width: number, color = accent) {
+    ctx.fillStyle = color;
+    ctx.font = (size > 32 ? 'bold ' : '500 ') + size + 'px ' + sans;
+    ctx.fillText(text, x, y, width);
+  }
+  ctx.fillStyle = '#f8e7c5';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
-  frame(20, 20, 1232, 760, 40, '#b87b40');
-  frame(32, 32, 1208, 736, 31, '#e4c494');
-  ctx.fillStyle = '#462e21';
-  ctx.font = 'bold 54px ' + sans;
-  ctx.fillText(t('idTitle'), 82, 130, 650);
-  ctx.fillStyle = '#94613b';
-  ctx.font = '500 23px ' + sans;
-  ctx.fillText('T A E N G G E U    /    P A S S P O R T', 780, 120, 410);
+  frame(20, 20, 1232, 760, 40, '#b87b40', '#fffbf2');
+  frame(32, 32, 1208, 736, 31, '#e4c494', '#fffbf2');
+  dot(118, 108, 38, '#e9a64b');
+  dot(118, 108, 34, '#fff3d6');
+  dot(118, 113, 21, '#f7bc55');
+  dot(118, 103, 18, '#f7bc55');
+  for (const x of [110, 126]) dot(x, 111, 3, '#5a361e');
+  label(t('idTitle'), 180, 127, 54, 560, ink);
+  label('T A E N G G E U    /    P A S S P O R T', 782, 118, 22, 405);
   ctx.fillStyle = '#dbb782';
   ctx.fillRect(82, 177, 1108, 2);
-  frame(82, 222, 422, 442, 30, '#dfb36c');
-  frame(94, 234, 398, 418, 22, '#ebc98e');
-  ctx.fillStyle = '#ffebbe';
-  ctx.fill();
+  for (const y of [419, 596]) ctx.fillRect(568, y, 620, 2);
+  frame(82, 222, 422, 442, 30, '#dfb36c', '#fff4da');
+  frame(94, 234, 398, 418, 22, '#ebc98e', '#ffebbe');
   ctx.drawImage(portrait, 101, 251, 384, 384);
-  ctx.fillStyle = '#97613a';
-  ctx.font = '500 27px ' + sans;
-  ctx.fillText(t('name'), 568, 260);
-  ctx.fillText(t('issued'), 568, 475);
-  ctx.fillText(t('confidential'), 568, 608, 610);
-  ctx.fillStyle = '#382821';
-  const name = [...options.nickname];
+  label(t('name'), 568, 260, 27, 600);
+  const name = [...cardName(options.nickname)];
   const lines = name.length > 14 ? [name.slice(0, 12), name.slice(12)] : [name];
-  ctx.font = (lines.length === 1 ? 'bold 64px ' : 'bold 46px ') + sans;
-  lines.forEach((line, i) => ctx.fillText(line.join(''), 568, 340 + i * 58, 620));
-  ctx.font = '500 39px ' + sans;
-  ctx.fillText(options.issuedDate || new Date().toISOString().slice(0, 10), 568, 535);
-  ctx.font = '700 46px ui-monospace, SFMono-Regular, Menlo, monospace';
-  ctx.fillText(options.passportCode, 568, 668, 620);
+  lines.forEach((line, i) => label(line.join(''), 568, 340 + i * 58, lines.length === 1 ? 64 : 46, 620, ink));
+  if (options.kind === 'private') {
+    label(t('code'), 568, 475, 27, 620);
+    ctx.fillStyle = ink;
+    ctx.font = '700 46px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.fillText(options.passportCode, 568, 548, 620);
+    label(t('confidential'), 568, 654, 26, 610);
+  } else {
+    label(t('serial'), 568, 475, 27, 280);
+    label(options.serial, 568, 545, 42, 280, ink);
+    label(t('cardDate'), 870, 475, 27, 310);
+    label(new Date().toISOString().slice(0, 10), 870, 545, 39, 310, ink);
+    label(t('displayLabel'), 568, 654, 26, 550);
+    for (const x of [1140, 1160, 1180]) dot(x, 642, 5, '#d49d54');
+  }
   ctx.strokeStyle = '#dfb36c';
   ctx.lineWidth = 1;
   for (let i = -6; i <= 6; i++) {
@@ -70,14 +89,14 @@ export async function renderPassportCardCanvas(
   return canvas;
 }
 
-export async function savePrivateFile(format: 'json' | 'png', content: string): Promise<void> {
-  if (isTauriRuntime) return invoke('save_passport_file', { format, content });
+export async function savePassportFile(format: 'json' | 'png', content: string, display = false): Promise<void> {
+  if (isTauriRuntime) return invoke('save_passport_file', { format, content, display });
   const link = document.createElement('a');
-  link.download = 'taenggeu-private.' + format;
-  link.href =
-    format === 'png'
-      ? 'data:image/png;base64,' + content
-      : URL.createObjectURL(new Blob([content], { type: 'application/json' }));
+  link.download = display ? 'taenggeu-display.png' : 'taenggeu-private.' + format;
+  const blob = format === 'png'
+    ? new Blob([Uint8Array.from(atob(content), c => c.charCodeAt(0))], { type: 'image/png' })
+    : new Blob([content], { type: 'application/json' });
+  link.href = URL.createObjectURL(blob);
   link.click();
-  if (format === 'json') setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }

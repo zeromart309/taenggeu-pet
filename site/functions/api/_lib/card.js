@@ -1,5 +1,5 @@
 // Worker-safe keepsake renderer. Receives only public card fields.
-export const CARD_SUBJECT = '泰蛋通行证 · 领证纪念卡';
+export const CARD_SUBJECT = '泰蛋通行证 · 展示卡';
 const WIDTH = 1272;
 const HEIGHT = 800;
 const DEFAULT_PORTRAIT = 'classic-fresh-taenggeu';
@@ -210,7 +210,7 @@ export async function buildCardPng(env, { nickname, issued, serial, portrait }) 
     [serial,568,498,42,'#382821'],
     ['签发日期',870,452,26,'#97613a'],
     [issued,870,498,39,'#382821'],
-    ['纪 念 卡',568,627,24,'#97613a'],
+    ['展示卡 · 可分享',568,627,24,'#97613a'],
   ];
   const pages = new Map();
   const portraitData = asset(env, portraitName(portrait), 384 * 384 * 4);

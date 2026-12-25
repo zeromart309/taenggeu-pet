@@ -5,6 +5,7 @@
 //   d) standalone keepsake and fallback
 import { database } from './pages.mjs';
 import { localAssets } from './assets.mjs';
+import { sendCard } from '../../site/functions/api/_lib/registration.js';
 import { buildCardPng } from '../../site/functions/api/_lib/card.js';
 import { onRequestPost as manage } from '../../site/functions/api/passport/manage.js';
 import test from 'node:test';
@@ -168,7 +169,7 @@ test('d) Brevo carries a standalone PNG without login details', async () => {
     assert.equal(url, 'https://api.brevo.com/v3/smtp/email');
     assert.equal(headers['api-key'], 'brevo-mock-key');
     assert.equal(body.sender.email, 'passport@mail.zeromart.cc.cd');
-    assert.equal(body.subject, '泰蛋通行证 · 领证纪念卡');
+    assert.equal(body.subject, '泰蛋通行证 · 展示卡');
     assert.equal(body.inlineImage, undefined);
     assert.equal(body.attachment.length, 1);
     assert.deepEqual(Object.keys(body.attachment[0]).sort(), ['content', 'name']);
@@ -180,7 +181,7 @@ test('d) Brevo carries a standalone PNG without login details', async () => {
     assert.doesNotMatch(body.htmlContent, /cid:|<img/);
     assert.match(body.htmlContent, /TaeyeonFan/);
     assert.match(body.htmlContent, /领证日/);
-    assert.match(body.htmlContent, /纪念卡不能用于登录/);
+    assert.match(body.htmlContent, /展示卡不能用于登录/);
     assert.match(body.htmlContent, /请妥善保存私密口令/);
     assert.ok(body.textContent.includes('TaeyeonFan'));
     // The card must never leak the passport code / password.
@@ -656,11 +657,13 @@ test('missing assets degrade to escaped HTML and text without broken image refer
     nickname: '<b>安安</b>',
   });
   assert.equal(response.status, 201);
+  assert.equal((await response.json()).cardSent, false);
   const body = mail[0].body;
+  assert.match(body.htmlContent, /图片未生成/);
   assert.equal(body.attachment, undefined);
   assert.doesNotMatch(body.htmlContent, /cid:|<img|<b>|附件/);
   assert.match(body.htmlContent, /&lt;b&gt;安安/);
-  assert.match(body.textContent, /纪念编号/);
+  assert.match(body.textContent, /公开编号/);
 });
 
 test('reject mistyped 163 domain before persisting or sending', async t => {
@@ -670,4 +673,18 @@ test('reject mistyped 163 domain before persisting or sending', async t => {
   assert.equal((await createPassport(makeEnv(db),{email:'test@163.CIN'})).status,400);
   assert.equal(db.prepare('SELECT COUNT(*) n FROM users').get().n,0);
   assert.equal(mail.length,0);
+});
+
+test('a pasted address or login code never becomes the display name in mail or PNG', async t => {
+  const env = makeEnv(freshDb(), { MAIL_PROVIDER: 'brevo', BREVO_API_KEY: 'mock' });
+  const { mail, restore } = captureMail();
+  t.after(restore);
+  for (const nickname of ['Taenggeu', 'wrong@example.invalid', 'TAENG-ABCD-EFGH-JKLM']) {
+    await sendCard(env, 'recipient@example.invalid', nickname, 'usr_DEMO2026', 0);
+  }
+  for (const { body } of mail.slice(1)) {
+    assert.equal(body.htmlContent, mail[0].body.htmlContent);
+    assert.equal(body.textContent, mail[0].body.textContent);
+    assert.ok(body.attachment[0].content === mail[0].body.attachment[0].content);
+  }
 });

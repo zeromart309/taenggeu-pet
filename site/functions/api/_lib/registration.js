@@ -1,3 +1,4 @@
+import { cardName } from './cardName.js';
 import { mailConfig, sendTransactional } from './mail.js';
 import { sanitizeEmail } from './cloud.js';
 import { CARD_SUBJECT, buildCardPng } from './card.js';
@@ -70,14 +71,15 @@ const escapeHtml = (value) =>
     .replaceAll('"', '&quot;');
 
 export async function sendCard(env, address, nickname, userId, now, portrait) {
+  nickname = cardName(nickname);
   const issued = new Date(now).toISOString().slice(0, 10);
   const serial = userId.slice(-8).toUpperCase();
   const content = await buildCardPng(env, { nickname, issued, serial, portrait }).catch(() => null);
   const html = `<div style="background:#fff8e9;padding:24px;color:#402c22">
     <h2>${escapeHtml(nickname)}，欢迎领证！</h2>
-    <p>领证日 · ${issued} UTC</p><p>纪念编号 · #${escapeHtml(serial)}</p>
-    ${content ? '<p>可将附件中的 PNG 纪念卡保存到本机。</p>' : ''}
-    <p>纪念卡不能用于登录，请妥善保存私密口令，切勿分享。</p></div>`;
+    <p>领证日 · ${issued} UTC</p><p>公开编号 · #${escapeHtml(serial)}</p>
+    ${content ? '<p>附件为展示卡，可分享。</p>' : '<p>展示卡图片未生成。</p>'}
+    <p>展示卡不能用于登录。请妥善保存私密口令，切勿分享。</p></div>`;
   const files = content ? [{ filename: 'taenggeu-passport-card.png', content }] : [];
   await deliver(env, address, CARD_SUBJECT, html, files);
   return Boolean(content);

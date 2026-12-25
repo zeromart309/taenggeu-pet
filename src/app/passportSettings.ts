@@ -20,7 +20,7 @@ import {
   type SyncStateFile,
 } from '../sync/client';
 import { cloudText as t, type CloudKey } from '../sync/copy';
-import { renderPassportCardCanvas, savePrivateFile } from '../sync/passportCard';
+import { renderPassportCardCanvas, savePassportFile } from '../sync/passportCard';
 
 export function bindPassportSettings(
   translate: (key: string) => string,
@@ -40,7 +40,7 @@ export function bindPassportSettings(
   let fresh = '';
   let correctedAddress = '';
   let revealed = false;
-  let issuedDate = '';
+  let issuedSerial = '';
   let issuedName = '';
   let unsavedSession = false;
   let offline = false,
@@ -115,7 +115,7 @@ export function bindPassportSettings(
     reset();
     issuedName = session.nickname;
     fresh = code;
-    issuedDate = new Date().toISOString().slice(0, 10);
+    issuedSerial = session.userId.slice(-8).toUpperCase();
     try {
       state = await saveSyncSession(session, state?.passport?.refreshToken ?? null);
       offline = false;
@@ -366,7 +366,7 @@ export function bindPassportSettings(
     section.setAttribute('aria-busy', String(busy));
     el('status').classList.toggle(
       'pass-error',
-      !!message && ['error', 'copyError', 'saveError', 'locked'].includes(message),
+      !!message && ['error', 'copyError', 'saveError', 'displayError', 'cardFailed', 'locked'].includes(message),
     );
     el('status').textContent = message ? t(message) : '';
     el('status').hidden = !message || message === 'done';
@@ -420,7 +420,7 @@ export function bindPassportSettings(
     input('correct-submit').disabled = input('correct-send').disabled || !input('correct-code').validity.valid;
     el('recover-notice').hidden = !recoverNotice;
     el('recover-notice').textContent = recoverNotice ? t(recoverNotice) : '';
-    for (const action of ['rotate', 'logoutAll', 'devices', 'export'])
+    for (const action of ['rotate', 'logoutAll', 'devices', 'export', 'save-current'])
       input(action).disabled ||= !verify.value.trim();
     for (const button of el('list').querySelectorAll('button')) button.disabled ||= !verify.value.trim();
     input('edit-name').disabled = busy || offline;
@@ -459,7 +459,7 @@ export function bindPassportSettings(
   function reset() {
     revealed = false;
     unsavedSession = false;
-    correctedAddress = fresh = issuedName = verify.value = confirm.value = '';
+    correctedAddress = fresh = issuedSerial = issuedName = verify.value = confirm.value = '';
     devices = [];
     el('confirm-box').hidden = true;
     input('correct-email').value = input('correct-code').value = '';
@@ -471,7 +471,7 @@ export function bindPassportSettings(
     const result = await managePassport(action, verify.value, target, otp);
     const data = result.data;
     if (data.devices && management.open) devices = data.devices;
-    if (action === 'export') await savePrivateFile('json', JSON.stringify(data, null, 2));
+    if (action === 'export') await savePassportFile('json', JSON.stringify(data, null, 2));
     if (action === 'revoke') devices = devices.filter((device) => device.id !== target);
     if (data.signedOut) {
       reset();
@@ -486,6 +486,7 @@ export function bindPassportSettings(
         accessToken: data.accessToken,
         refreshToken: data.refreshToken,
       });
+      if (!unsavedSession) message ??= 'recoverDone';
     }
   }
 
@@ -587,26 +588,39 @@ export function bindPassportSettings(
         message = 'copyError';
       }
     });
-  el('save-card').onclick = () =>
+  async function saveCard(kind: 'display' | 'private', code = '') {
+    const user = state?.passport;
+    if ((!fresh && !user) || (kind === 'private' && !code)) return;
+    message = 'saving';
+    revealed = false;
+    render();
+    const nickname = fresh ? issuedName : user!.nickname;
+    const portrait = portraits.portrait;
+    try {
+      const canvas = await renderPassportCardCanvas(kind === 'display'
+        ? { kind, nickname, portrait, serial: fresh ? issuedSerial : user!.userId.slice(-8).toUpperCase() }
+        : { kind, nickname, portrait, passportCode: code });
+      await savePassportFile('png', canvas.toDataURL().split(',')[1], kind === 'display');
+      message = !isTauriRuntime ? 'download' : kind === 'display' ? 'displaySaved' : 'saved';
+    } catch (error) {
+      message = error === 'Cancelled' ? 'cancelled' : kind === 'display' ? 'displayError' : 'saveError';
+    }
+  }
+  el('display').onclick = el('display-fresh').onclick = () => run(() => saveCard('display'));
+  el('save-card').onclick = () => run(() => saveCard('private', fresh));
+  el('save-current').onclick = () =>
     run(async () => {
-      message = 'saving';
-      revealed = false;
-      render();
-      try {
-        const canvas = await renderPassportCardCanvas({
-          nickname: issuedName,
-          passportCode: fresh,
-          issuedDate,
-          portrait: portraits.portrait,
-        });
-        await savePrivateFile('png', canvas.toDataURL().split(',')[1]);
-        message = isTauriRuntime ? 'saved' : 'download';
-      } catch (error) {
-        message = error === 'Cancelled' ? 'cancelled' : 'saveError';
-      }
+      // Reuse the authenticated read-only check. No stored code or server export.
+      const code = verify.value.trim();
+      verify.value = '';
+      if (!state?.passport || !code || fresh) return;
+      const { state: checked } = await managePassport('devices', code);
+      if (checked.passport?.userId !== state.passport.userId) throw Error('Account changed');
+      await saveCard('private', code.toUpperCase().replace(/[-\s]/g, '').slice(-12)
+        .replace(/(.{4})(.{4})(.{4})/, 'TAENG-$1-$2-$3'));
     });
   el('hide').onclick = () => {
-    correctedAddress = fresh = issuedName = '';
+    correctedAddress = fresh = issuedSerial = issuedName = '';
     revealed = false;
     message = undefined;
     if (unsavedSession) {
@@ -661,6 +675,7 @@ export function bindPassportSettings(
     } catch (e) {
       if (!busy && state?.passport) {
         if ((e as { status?: number }).status === 401) {
+          if (fresh && !unsavedSession) reset();
           message = 'expired';
           render();
         } else offline = true;

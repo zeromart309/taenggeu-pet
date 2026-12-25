@@ -133,6 +133,7 @@
                 <p data-cloud="private"></p>
                 <div class="pass-actions">
                   <button id="passport-save-card" class="pass-primary"><span data-cloud="card"></span></button>
+                  <button id="passport-display-fresh" data-cloud="displayCard"></button>
                   <button id="passport-copy-code"><span data-cloud="copy"></span></button>
                   <button id="passport-resend" data-cloud="resendCard" hidden></button>
                   <button id="passport-hide" data-cloud="hide"></button>
@@ -141,6 +142,7 @@
               <div id="passport-member" hidden>
                 <div class="pass-box pass-sync">
                   <small id="passport-last"></small>
+                  <div class="pass-actions"><button id="passport-display" data-cloud="displayCard"></button></div>
                   <label class="pass-line settings-toggle" id="passport-auto-row"><span data-cloud="auto"></span><input type="checkbox" role="switch" id="passport-auto" /></label>
                 </div>
                 <details class="pass-box" id="passport-security">
@@ -148,6 +150,7 @@
                 <div class="pass-box pass-verification">
                   <label><b data-cloud="verify"></b><input id="passport-verify" type="password" autocomplete="off" placeholder="TAENG-XXXX-XXXX-XXXX" /></label>
                 </div>
+                <div class="pass-actions"><button id="passport-save-current" data-cloud="card"></button></div>
                 <details class="pass-box" id="passport-correct">
                   <summary data-cloud="correct"></summary>
                   <form id="passport-correct-form" class="pass-recover-body">

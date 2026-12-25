@@ -50,15 +50,16 @@ wrangler d1 execute DB --env preview --remote --command 'PRAGMA foreign_key_chec
 
 生产另行审批，重新备份并明确使用 production 和 taenggeu-sync-prod。不得复用预览恢复点或测试数据。
 
-## 通行证注册发信（本地实现，尚未上线）
+## 通行证注册与找回发信
 
-- 桌面端经用户同意调用 `POST /api/passport/send-code`。验证码 10 分钟有效，60 秒冷却，五次错误失效。每 15 分钟按 IP、邮箱和全站分别限制 5、3、15 次请求或发信。结合实际套餐验收每日额度、告警和滥用防护，再决定放量。
-- `POST /api/passport/create` 必须提交邮箱、验证码、昵称和设备标识。D1 使用现有 users、email_codes、devices 与 request_limits 表，邮箱和验证码只存带密钥的摘要。无需新增迁移，禁止重跑清空邮箱的 0002。成功后私密口令仅返回客户端，纪念卡由选定渠道发送，含昵称、纪念编号和日期。纪念邮件失败仍须保存口令。
+- 桌面注册填写昵称和邮箱。服务端 `POST /api/passport/create` 仍允许旧版省略邮箱，注册不要求验证码，也不标记邮箱已验证。`/api/passport/send-code` 的注册验证码不会开启找回保护。禁止重跑清空邮箱的 0002。
+- 找回使用 `POST /api/passport/recover` 和 `/api/passport/recover/verify`。六位码 10 分钟有效，60 秒冷却，五次错误失效。当前未验证的注册邮箱也能重签，误填邮箱的收件人可能取得账号和同步数据。发布前需决定验证要求及存量账号补验证方式。
+- 注册邮件和更正后补发的 PNG 仅含展示卡。新版接口的 `cardSent=true` 表示渠道接受了带附件的请求，不能证明到达收件箱。图片降级为文字或发信失败均返回 false。口令卡仅在用户主动保存时由客户端生成，重签后旧卡失效。
 - 在授权的 Pages 服务端环境通过 Secrets 明确设置 `MAIL_PROVIDER`，仅支持以下两种值。缺失、未知或选中渠道未配置时拒绝发送。一次请求只使用一个渠道，失败不自动重试或切换。
   - `brevo` 需要 `BREVO_API_KEY`。使用 [Brevo 事务邮件 API](https://developers.brevo.com/reference/send-transac-email)，固定发件人为「泰蛋通行证 <passport@mail.zeromart.cc.cd>」，收取 `messageId` 仅表示服务已接受请求。
   - `resend` 需要 `RESEND_FROM`（已验证域下的纯邮箱地址）和 `RESEND_API_KEY`（限定域的发送权限）。参见 [Resend Domains](https://resend.com/docs/dashboard/domains/introduction)。
 - 生产和预览独立配置，未授权环境留空，禁止测试发件地址、验证码回显、Vite 注入及复用 PassportDEV 配置。核实注册接口日志脱敏和所选渠道的数据处理。只向本人控制的地址试投。无外发回归运行 `node scripts/test-cloud-sync-api.mjs` 和 `node --test scripts/passport/*.test.mjs`。本机配置见 [PassportDEV](../scripts/passport/README.md)。
-- 旧版仅昵称注册在新服务上会失败。验收后需协调 Functions 与桌面版本的发布时间及回退方案。不要提前发布 main 的 Pages Functions。旧口令登录路径保持不变。
+- 旧口令登录与刷新仍可用。v0.8.0 上传已废弃设置会收到 400，需升级客户端。新版在读取旧配置、账号归档和云端快照时移除废弃值与对应时钟。保留原 API 地址和查找密钥。
 
 ## 本地交互回归
 

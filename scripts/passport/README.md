@@ -5,13 +5,13 @@
 在仓库根目录运行 `node scripts/passport/run.mjs`。需要 Node 24、前端依赖和离线 Rust 构建缓存。启动独立 PassportDEV 后自动打开设置，也可打开[网页验收入口](http://127.0.0.1:15124/settings.html#passport)。仅网页加 `--web`。退出桌宠会停止对应服务。
 
 1. 用虚构邮箱和昵称创建，例如 `egg@example.test`。无需验证码。请自行保存刚签发的私密口令。
-2. 展开底部「模拟收件箱」可预览最近十二封邮件、查看验证码或点击 PNG。邮件里的纪念卡不能登录。应用「保存卡片 PNG」生成的是含私密口令的登录卡，切勿分享。
-3. 点「我已保存，继续」。创建、口令登录、找回和更正重签后默认开启自动同步并立即同步，主动关闭会按账号保留；回到「我的」打开「账号与同步 → 安全」，输入当前私密口令，在「更正邮箱并重签」填写另一个虚构地址，获取并提交新地址验证码，保存新口令。若需要纪念卡，在继续前点「补发纪念卡」，仅重签不会自动补发。
+2. 展开底部「模拟收件箱」可预览最近十二封邮件、查看验证码或点击 PNG。邮件里的展示卡不能登录。「保存展示卡」可分享。「保存口令卡」只在本机生成包含私密口令的 PNG，切勿分享。已有账号在「安全」内重新输入当前口令并验证后也可保存。重签后请替换旧口令卡。
+3. 点「我已保存，继续」。创建、口令登录、找回和更正重签后默认开启自动同步并立即同步，主动关闭会按账号保留；回到「我的」打开「账号与同步 → 安全」，输入当前私密口令，在「更正邮箱并重签」填写另一个虚构地址，获取并提交新地址验证码，保存新口令。若需要展示卡，在继续前点「补发展示卡」，仅重签不会自动补发。
 4. 退出后打开「找回口令」，输入更正后的邮箱，使用模拟收件箱里的六位码重签。原邮箱和旧口令不再能找回该账号。收件箱展开时可点「刷新邮件」。
 
 默认入口复用正式设置模块、同步客户端和 Pages 路由，以本机 SQLite、静态资源和模拟 Brevo 响应代替线上服务。通行证会话只在当前页面内存中，重新加载后需登录，不写系统钥匙串。账号和本地随机签名材料在 `~/.local/share/dev.taenggeu.passport124/pages.sqlite`，模拟收件箱在进程内，重启清空。仅供受信本机，所有模拟用户共享收件箱和限流。独立临时测试可运行 `node scripts/passport/run.mjs --web --qa`，端口 15126，数据库仅在内存中。旧实验数据不会迁移或清除。
 
-纪念卡使用 [Brevo 事务邮件附件](https://developers.brevo.com/reference/send-transac-email) 的 `attachment[{name,content}]` 和独立 HTML/纯文本。头像以创建时的官方头像为准（默认经典泰蛋），中文字体来自 [Noto Sans CJK SC Medium](https://github.com/notofonts/noto-cjk/blob/main/Sans/OTF/SimplifiedChinese/NotoSansCJKsc-Medium.otf)，授权见 `site/public/passport-art/OFL.txt`。从仓库根目录执行 `python3 scripts/passport/font.py /path/to/NotoSansCJKsc-Medium.otf`（Pillow）和 `node scripts/passport/portraits.mjs`（ImageMagick）重新生成字形和头像。超出字库分片的字符如部分表情用问号代替，正文保留原昵称。素材读取失败时仅发文字。
+展示卡使用 [Brevo 事务邮件附件](https://developers.brevo.com/reference/send-transac-email) 的 `attachment[{name,content}]` 和独立 HTML/纯文本。头像以创建时的官方头像为准（默认经典泰蛋），中文字体来自 [Noto Sans CJK SC Medium](https://github.com/notofonts/noto-cjk/blob/main/Sans/OTF/SimplifiedChinese/NotoSansCJKsc-Medium.otf)，授权见 `site/public/passport-art/OFL.txt`。从仓库根目录执行 `python3 scripts/passport/font.py /path/to/NotoSansCJKsc-Medium.otf`（Pillow）和 `node scripts/passport/portraits.mjs`（ImageMagick）重新生成字形和头像。超出字库分片的字符如部分表情用问号代替，邮箱或口令格式的昵称会替换为 Taenggeu。正式接口在素材读取失败时仅发文字，并返回 cardSent=false。
 
 ## 真实邮件模式（15125）
 
@@ -26,7 +26,7 @@ node scripts/passport/configure.mjs --brevo
 node scripts/passport/run.mjs --real --brevo
 ```
 
-在隐藏提示中填写 Brevo API 密钥，勿填 SMTP 密码。发件人固定为「泰蛋通行证 <passport@mail.zeromart.cc.cd>」。配置保存在 `~/.config/taenggeu-pet/passport-brevo.json`，权限 0600。纪念卡以独立 PNG 附件发送。参见 [Brevo 事务邮件接口](https://developers.brevo.com/reference/send-transac-email)。
+在隐藏提示中填写 Brevo API 密钥，勿填 SMTP 密码。发件人固定为「泰蛋通行证 <passport@mail.zeromart.cc.cd>」。配置保存在 `~/.config/taenggeu-pet/passport-brevo.json`，权限 0600。展示卡以独立 PNG 附件发送。参见 [Brevo 事务邮件接口](https://developers.brevo.com/reference/send-transac-email)。
 
 ### Resend
 

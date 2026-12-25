@@ -110,10 +110,7 @@ export async function onRequestPost({ request, env }) {
         .run();
     }
     const cardSent = address
-      ? await sendCard(env, address, nickname, userId, now, portrait).then(
-          () => true,
-          () => false,
-        )
+      ? await sendCard(env, address, nickname, userId, now, portrait).catch(() => false)
       : false;
     return json(
       {

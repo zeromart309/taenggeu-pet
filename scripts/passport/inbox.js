@@ -16,7 +16,7 @@ async function load() {
     if (png) {
       const image = document.createElement('img');
       image.src = 'data:image/png;base64,' + png;
-      image.alt = '纪念卡预览';
+      image.alt = '展示卡预览';
       image.style.width = '100%';
       const link = document.createElement('a');
       link.download = 'taenggeu-passport-card.png';

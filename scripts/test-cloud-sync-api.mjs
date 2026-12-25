@@ -573,7 +573,7 @@ assert.equal(cardBody.attachment.length, 1);
 assert.equal(cardBody.attachment[0].name, 'taenggeu-passport-card.png');
 assert.match(cardBody.attachment[0].content, /^iVBORw0KGgo/);
 assert.doesNotMatch(cardBody.htmlContent, /cid:/);
-assert.match(cardBody.htmlContent, /纪念卡不能用于登录/);
+assert.match(cardBody.htmlContent, /展示卡不能用于登录/);
 assert.match(cardBody.htmlContent, /#/);
 assert.match(cardBody.htmlContent, /领证日/);
 // The join mail (requests[1]) stays a plain HTML/text code mail without inline images.

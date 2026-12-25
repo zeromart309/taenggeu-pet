@@ -868,6 +868,7 @@ pub async fn save_passport_file(
     window: WebviewWindow,
     format: String,
     content: String,
+    display: Option<bool>,
 ) -> Result<(), String> {
     use base64::Engine;
     use tauri_plugin_dialog::DialogExt;
@@ -879,13 +880,18 @@ pub async fn save_passport_file(
         "json" => content.into_bytes(),
         _ => return Err("Invalid format".into()),
     };
+    let filename = if format == "png" && display == Some(true) {
+        "taenggeu-display.png".to_string()
+    } else {
+        format!("taenggeu-private.{format}")
+    };
     tauri::async_runtime::spawn_blocking(move || {
         let file = window
             .dialog()
             .file()
             .set_parent(&window)
             .add_filter("Taenggeu", &[&format])
-            .set_file_name(format!("taenggeu-private.{format}"))
+            .set_file_name(filename)
             .blocking_save_file()
             .ok_or("Cancelled")?;
         let path = file.into_path().map_err(|e| e.to_string())?;
