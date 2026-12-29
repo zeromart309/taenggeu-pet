@@ -1381,8 +1381,23 @@ details.settings-camera-row { display: block; }
 #quick-skins span { display: none; }
 #quick-skins.expanded { grid-template-columns: repeat(auto-fit, minmax(86px, 1fr)); }
 #quick-skins.expanded span { display: block; font-size: 11px; overflow-wrap: anywhere; }
+#wear-login {
+  padding: 3px 6px;
+  color: var(--desktop-caramel-ink);
+  background: transparent;
+  font: inherit;
+  font-weight: 650;
+  border: none;
+  text-decoration: underline;
+  cursor: pointer;
+}
 #quick-skins button.locked { cursor: default; }
-#quick-skins .locked img { opacity: .52; filter: grayscale(.7); }
+#quick-skins .locked img, .skin-pill.locked img,
+.album-card.unlit .album-reward img, .ticket-dialog.unlit .album-reward img,
+.unlit .album-scene.skin-silhouette img:first-child {
+  filter: brightness(0) invert(.54);
+  opacity: .78;
+}
 #quick-skins .locked::after { content: '🔒'; position: absolute; right: 2px; top: 2px; font-size: 10px; }
 #quick-skins:not(.expanded) button:nth-child(n+7):not(:last-child) { display: none; }
 @media (max-width: 620px) {

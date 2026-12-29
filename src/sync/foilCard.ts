@@ -4,7 +4,6 @@ import { cloudText } from './copy';
 import type { PassportCardOptions } from './passportCard';
 
 const captions = {
-  title: ['陪伴纪念卡', 'Companion Card', '記念カード', '동행 기념 카드'],
   since: ['领证日期', 'Issued on', '発行日', '발급일'],
   together: ['领证至今', 'Days together', '発行から', '발급 후'],
   badges: ['纪念徽章', 'Badges', '記念バッジ', '기념 배지'],
@@ -66,8 +65,7 @@ export async function paintKeepsake(
   star(138, 79, 12, '#edb750');
   label('Taenggeu', 162, 115, 350, '800 48px ' + sans, ink);
   ctx.textAlign = 'right';
-  label(caption('title'), 962, 109, 400, 'bold 30px ' + sans, ink);
-  label('/    P A S S P O R T', 1194, 108, 215, small);
+  label('P A S S P O R T', 1194, 108, 260, small);
   ctx.textAlign = 'left';
 
   ctx.save();
@@ -120,6 +118,6 @@ export async function paintKeepsake(
   ctx.textAlign = 'right';
   label('Our days together', 1192, 719, 355, 'italic 600 40px Georgia, serif');
   ctx.canvas.setAttribute('role', 'img');
-  ctx.canvas.setAttribute('aria-label', [caption('title'), name, cloudText('serial'), options.serial,
+  ctx.canvas.setAttribute('aria-label', [cloudText('passportTitle'), name, cloudText('serial'), options.serial,
     hasDate ? caption('since') : cloudText('cardDate'), date, caption('badges'), earned.length].join(' · '));
 }

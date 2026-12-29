@@ -20,7 +20,17 @@
     get(id).value = value;
     get(id).dispatchEvent(new Event('input', { bubbles: true }));
   };
-  if (!get('dialog').open) await click('account-toggle');
+  if (get('dialog').open) await click('close');
+  check(get('preview').classList.contains('is-locked'), 'guest passport locked');
+  await click('preview');
+  check(get('dialog').open && !get('keepsake').open && !get('canvas').childElementCount, 'no sample passport');
+  check(!get('existing-field').hidden && get('guide').textContent, 'sign-in guide');
+  fill('redeem-code', 'visitor@example.invalid');
+  await click('login');
+  check(get('redeem-code').getAttribute('aria-invalid') === 'true' && !get('status').hidden, 'reject email login');
+  await click('to-recover');
+  check(!get('recover').hidden && get('guide').textContent, 'recovery guide');
+  await click('to-create');
   await click('create');
   check(!get('fresh-code-box').hidden && get('status').hidden, 'no email should be needed');
   const serial = get('id').textContent.slice(4);
@@ -51,5 +61,5 @@
   await click('account-toggle');
   await wait(() => !get('recovery-state').hidden);
   check(get('id').textContent.endsWith(serial) && get('confirmEmail').hidden, 'unchanged id after verification');
-  return { withoutEmail: true, card: true, verified: true, stableId: true };
+  return { guestGuide: true, withoutEmail: true, card: true, verified: true, stableId: true };
 })();

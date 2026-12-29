@@ -186,7 +186,9 @@ export function bindTickets(
   function scene(a: Achievement) {
     const badge = badgeView(a.id, !!a.unlockedOn);
     const frame = el('span', '', 'album-scene');
-    frame.append(badgeIcon(badge.secret ? badge.src : badgeView(a.id, true).src));
+    const lockedSkin = !a.unlockedOn && !badge.secret && outfit(a.id);
+    frame.classList.toggle('skin-silhouette', !!lockedSkin);
+    frame.append(badgeIcon(lockedSkin ? portrait(lockedSkin) : badge.secret ? badge.src : badgeView(a.id, true).src));
     if (!a.unlockedOn && !badge.secret) frame.append(badgeIcon(badge.src));
     return frame;
   }

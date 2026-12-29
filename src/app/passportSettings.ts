@@ -359,6 +359,11 @@ export function bindPassportSettings(
     render();
     input('recover-email').focus();
   };
+  const wearLogin = document.getElementById('wear-login')!;
+  wearLogin.onclick = () => {
+    tab.click();
+    el('existing').click();
+  };
   el('existing').onclick = () => {
     selectMode(true);
     setExpanded('account', true);
@@ -378,6 +383,8 @@ export function bindPassportSettings(
     const member = !!user && !fresh && !editing;
     el('account-toggle').textContent = t(user ? 'account' : 'create');
     el('existing').hidden = !!user;
+    wearLogin.textContent = t('login');
+    wearLogin.hidden = !!user;
     el('show').textContent = t(input('redeem-code').type === 'password' ? 'show' : 'mask');
     el('sync-now').hidden = !user;
     el('edit').hidden = !editing;
@@ -391,7 +398,7 @@ export function bindPassportSettings(
           ? 'code'
           : member
               ? 'account'
-              : recovering ? 'recover' : existing ? 'login' : 'passportTitle',
+              : recovering ? 'recover' : existing ? 'existing' : 'create',
     );
     el('picker-toggle').setAttribute('aria-label', t('changePortrait'));
     if (!user) {
@@ -416,7 +423,11 @@ export function bindPassportSettings(
     el('local').hidden = !!user;
     el('id').hidden = !user;
     el('id').textContent = user ? 'ID  ' + publicPassportId(user.userId) : '';
-    el('preview-label').textContent = t(user ? 'viewCard' : 'sampleCard');
+    el('preview-label').textContent = t(user ? 'passportTitle' : 'pendingPassport');
+    el('preview').classList.toggle('is-locked', !user);
+    el('preview').setAttribute('aria-controls', user ? keepsake.id : modal.id);
+    el('guide').textContent = t(recovering ? 'recoveryGuide' : existing ? 'loginGuide' : 'createGuide');
+    el('code-hint').hidden = !existing;
     el('member-name').hidden = !user;
     el('member-name').textContent = user?.nickname ?? '';
     el('summary').hidden = !unsavedSession && !user;
@@ -443,7 +454,7 @@ export function bindPassportSettings(
     section.setAttribute('aria-busy', String(busy));
     el('status').classList.toggle(
       'pass-error',
-      !!message && ['error', 'copyError', 'saveError', 'displayError', 'cardFailed', 'locked'].includes(message),
+      !!message && ['error', 'wrongCode', 'codeFormat', 'copyError', 'saveError', 'displayError', 'cardFailed', 'locked'].includes(message),
     );
     el('status').textContent = message ? t(message) : '';
     el('status').hidden = !message || message === 'done';
@@ -491,6 +502,7 @@ export function bindPassportSettings(
       busy || !state;
     input('create').disabled ||= recovering || existing || !input('email').validity.valid;
     input('login').disabled ||= !input('redeem-code').value.trim();
+    input('redeem-code').setAttribute('aria-invalid', String(message === 'wrongCode' || message === 'codeFormat'));
     input('recover-send').disabled = busy || !state ||
       !input('recover-email').validity.valid || !input('recover-email').value.trim();
     input('recover-submit').disabled = busy || !state ||
@@ -522,7 +534,8 @@ export function bindPassportSettings(
     } catch (error) {
       const status = (error as { status?: number })?.status;
       message =
-        error instanceof Error && error.message === 'Email already registered' ? 'emailTaken'
+        existing && !state?.passport && status === 401 ? 'wrongCode'
+          : error instanceof Error && error.message === 'Email already registered' ? 'emailTaken'
           : status === 422 || (status === 401 && !state?.passport && error instanceof Error && error.message === 'Invalid or expired code') ? 'otpFailed' : error === 'Cancelled'
           ? 'cancelled'
           : fresh && !state?.passport
@@ -576,7 +589,11 @@ export function bindPassportSettings(
     }
   }
 
-  confirm.oninput = verify.oninput = input('redeem-code').oninput = render;
+  confirm.oninput = verify.oninput = render;
+  input('redeem-code').oninput = () => {
+    message = undefined;
+    render();
+  };
   function clearManagement() {
     verify.value = confirm.value = '';
     devices = [];
@@ -615,6 +632,13 @@ export function bindPassportSettings(
   el('form').onsubmit = (event) => {
     event.preventDefault();
     if (recovering || input(existing ? 'login' : 'create').disabled) return;
+    // Accept the same shorthand, spacing and separators as normalizePassportCode.
+    if (existing && !/^(TAENG)?[A-HJ-NP-Z2-9]{12}$/.test(input('redeem-code').value.toUpperCase().replace(/[-\s]/g, ''))) {
+      message = 'codeFormat';
+      render();
+      input('redeem-code').focus();
+      return;
+    }
     void run(async () => {
       if (existing) {
         state = await redeemPassport(input('redeem-code').value);
@@ -676,14 +700,13 @@ export function bindPassportSettings(
     });
   function displayOptions() {
     const user = unsavedSession ? undefined : state?.passport;
-    const guest = !fresh && !user;
+    if (!fresh && !user) throw new Error('Passport required');
     return {
       kind: 'display' as const, portrait: portraits.portrait,
       nickname: fresh ? issuedName : user?.nickname ?? t('nicknameHint'),
-      serial: fresh ? issuedSerial : user ? publicPassportId(user.userId) : 'SAMPLE',
+      serial: fresh ? issuedSerial : publicPassportId(user!.userId),
       createdAt: details && details.userId === user?.userId ? details.createdAt : undefined,
-      badges: guest ? ['first-day', 'pet-bond-50', 'focus-first']
-        : highlights && highlights.owner === state?.owner ? highlights.ids : [],
+      badges: highlights && highlights.owner === state?.owner ? highlights.ids : [],
     };
   }
   let detach: (() => void) | undefined;
@@ -697,13 +720,19 @@ export function bindPassportSettings(
     if (event.target === keepsake) keepsake.close();
   };
   el('dismiss').onclick = () => keepsake.close();
-  el('preview').onclick = () => run(async () => {
+  el('preview').onclick = () => {
+    if (!state?.passport || unsavedSession) {
+      el('existing').click();
+      return;
+    }
+    void run(openPassport);
+  };
+  async function openPassport() {
     previewOwner = state?.passport?.userId;
     const canvas = await renderPassportCardCanvas(displayOptions());
     if (previewOwner !== state?.passport?.userId) return;
     el('canvas').replaceChildren(canvas);
-    el('caption').textContent = t(previewOwner ? 'displayLabel' : 'sample');
-    el('png').hidden = !previewOwner;
+    el('caption').textContent = t('displayLabel');
     keepsake.showModal();
     requestAnimationFrame(() => {
       if (keepsake.open) el('dismiss').focus({ preventScroll: true });
@@ -718,7 +747,7 @@ export function bindPassportSettings(
         detach = attachFoil(replacement);
       }
     }).catch(() => { /* Keep the offline version. */ });
-  });
+  }
   el('png').onclick = () => run(async () => {
     await saveCard('display');
     el('card-result').textContent = message ? t(message) : '';

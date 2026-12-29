@@ -609,6 +609,20 @@ details[open] > summary::after {
   background: linear-gradient(120deg,#f2dbb4,#fffaf0,#f7e6c6);
   box-shadow: 0 5px 14px #6e461125, inset 0 0 0 2px #fff9;
 }
+#passport-preview.is-locked .foil-mini {
+  background: var(--desktop-surface-inset);
+  border: 1px dashed var(--desktop-border-strong);
+  box-shadow: none;
+}
+#passport-preview.is-locked img { filter: brightness(0) invert(.54); opacity: .6; }
+#passport-preview.is-locked .foil-mini::after { color: var(--desktop-muted); }
+#passport-dialog #passport-guide {
+  margin: 0 0 16px;
+  font-size: 14px;
+  line-height: 1.65;
+  color: var(--desktop-text);
+}
+#passport-code-hint { font-size: 13px; color: var(--desktop-muted); line-height: 1.55; }
 .foil-mini::after { content: '✦'; font: 24px Georgia; color: #a27544; margin: auto; }
 .foil-mini img { width: 58px; height: 58px; }
 @media (prefers-reduced-motion: no-preference) {

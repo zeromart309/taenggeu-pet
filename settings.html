@@ -95,7 +95,7 @@
               </button>
             </header>
             <dialog id="passport-keepsake" aria-labelledby="passport-keepsake-title">
-              <span id="passport-keepsake-title" hidden data-cloud="keepsake"></span>
+              <span id="passport-keepsake-title" hidden data-cloud="passportTitle"></span>
               <div id="passport-canvas"></div>
               <div class="keepsake-tools">
                 <small id="passport-caption"></small>
@@ -121,12 +121,14 @@
               <form class="pass-box" id="passport-edit" hidden><input required maxlength="24" id="passport-edit-name" data-field="nicknameHint" /><button class="pass-primary" data-cloud="saveName"></button></form>
               <p id="passport-status" role="status" hidden></p>
               <div id="passport-guest" class="pass-box">
+                <p id="passport-guide"></p>
                 <form id="passport-form">
                   <label id="passport-new-field"><b data-cloud="name"></b><input id="passport-nickname" data-field="nicknameHint" maxlength="24" autocomplete="off" /></label>
                   <details id="passport-extra"><summary data-cloud="optional"></summary><label id="passport-email-field"><b data-cloud="email"></b><input id="passport-email" aria-describedby="passport-email-hint" type="email" maxlength="120" autocomplete="email" /><small id="passport-email-hint" data-cloud="emailHint"></small></label></details>
                   <small id="passport-join" data-cloud="joinHint"></small>
-                  <label id="passport-existing-field" hidden><b><span data-cloud="code"></span></b><input id="passport-redeem-code" type="password" autocomplete="off" spellcheck="false" placeholder="TAENG-XXXX-XXXX-XXXX" /></label>
+                  <label id="passport-existing-field" hidden><b><span data-cloud="code"></span></b><input id="passport-redeem-code" aria-describedby="passport-code-hint" type="password" autocomplete="off" spellcheck="false" placeholder="TAENG-XXXX-XXXX-XXXX" /></label>
                   <div class="pass-actions" id="passport-code-tools" hidden><button type="button" id="passport-paste" data-cloud="paste"></button><button type="button" id="passport-show"></button></div>
+                  <small id="passport-code-hint" data-cloud="codeHint" hidden></small>
                   <button class="pass-primary" id="passport-create" type="submit" data-cloud="create" disabled></button>
                   <button class="pass-primary" id="passport-login" type="button" data-cloud="login" hidden disabled></button>
                 </form>
@@ -143,7 +145,7 @@
                 </div>
                 <div class="pass-links">
                   <button id="passport-to-create" data-cloud="create" hidden></button>
-                  <button id="passport-to-login" data-cloud="login"></button>
+                  <button id="passport-to-login" data-cloud="existing"></button>
                   <button id="passport-to-recover" data-cloud="recover"></button>
                 </div>
               </div>
@@ -316,7 +318,7 @@
           </section>
           <section class="settings-section">
             <h2 data-i18n="wearParts">配饰与键鼠</h2>
-            <p id="guest-wear-hint" class="settings-help" hidden data-i18n="guestWearHint"></p>
+            <p id="guest-wear-hint" class="settings-help" hidden><span data-i18n="guestWearHint"></span> <button id="wear-login" type="button" aria-haspopup="dialog"></button></p>
             <div class="settings-panel" id="wear-parts"></div>
           </section>
           <section class="settings-section" aria-labelledby="section-style">

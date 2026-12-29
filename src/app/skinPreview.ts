@@ -286,6 +286,7 @@ export function createSkinPreview(options: SkinPreviewOptions): SkinPreviewHandl
     for (const [presetId, btn] of presetPills) {
       const locked = isPresetLocked(presetId);
       btn.disabled = selectElement.disabled || locked;
+      btn.classList.toggle('locked', locked);
       const lockIcon = btn.querySelector<HTMLElement>('.skin-pill-lock');
       if (lockIcon) lockIcon.hidden = !locked;
       const active = presetId === settings.activePreset;
