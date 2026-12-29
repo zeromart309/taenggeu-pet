@@ -603,21 +603,42 @@ details[open] > summary::after {
 }
 .foil-mini {
   width: 114px; aspect-ratio: 1.59;
-  transform: rotate(7deg);
+  transform: rotate(4deg);
   display: flex; align-items: center;
   padding: 6px; border-radius: 9px;
-  background: linear-gradient(120deg,#ffdfa5,#fffbe1,#ffd5e8,#cbe7ff,#daffec,#fff0ba);
+  background: linear-gradient(120deg,#f2dbb4,#fffaf0,#f7e6c6);
   box-shadow: 0 5px 14px #6e461125, inset 0 0 0 2px #fff9;
 }
 .foil-mini::after { content: '✦'; font: 24px Georgia; color: #a27544; margin: auto; }
 .foil-mini img { width: 58px; height: 58px; }
 @media (prefers-reduced-motion: no-preference) {
   .foil-mini { transition: transform .22s ease; }
-  #passport-preview:hover .foil-mini { transform: rotate(-4deg) translateY(-3px); }
+  #passport-preview:hover .foil-mini { transform: rotate(0deg) translateY(-3px); }
 }
-#passport-keepsake { width: min(700px,94vw); padding: clamp(14px,3vw,28px); }
-#passport-keepsake h2 { margin: 0; font-size: 18px; }
-#passport-canvas { margin: 26px auto; width: 95%; }
+#passport-keepsake {
+  width: min(666px, 97vw, 131vh);
+  max-width: none;
+  padding: 14px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: white;
+}
+#passport-keepsake::backdrop { background: rgb(25 19 12 / 65%); backdrop-filter: blur(5px); }
+.keepsake-tools { display: flex; align-items: center; gap: 10px; margin-top: 16px; }
+#passport-keepsake :is(#passport-caption,#passport-card-result) { color: white; }
+#passport-caption { margin-right: auto; }
+#passport-keepsake #passport-dismiss {
+  border-radius: 50%;
+  background: #0003;
+  border-color: #fff6;
+  font: 22px/1 var(--font-sans);
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  flex-shrink: 0;
+}
+#passport-keepsake #passport-dismiss:hover { background: #0006; }
 #passport-canvas canvas { width: 100%; height: auto; display: block; }
 #passport-keepsake button, #passport-section .pass-tools button, #passport-dialog .pass-box button {
   padding: 7px 13px; border-radius: 10px; box-shadow: none; border: 1px solid var(--desktop-border);

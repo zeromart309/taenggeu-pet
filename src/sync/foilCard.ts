@@ -51,23 +51,13 @@ export async function paintKeepsake(
     ctx.fill();
     ctx.restore();
   }
-  const foil = spectrum(0, 0, 1272, 680, [
-    '#ae7135', '#ffeaaa', '#fffce6', '#e8a287', '#fbd8f4', '#b1ceee', '#b0e5ce',
-    '#fff8bc', '#d3994d', '#fff5c9', '#f4aac0', '#d4c5ff', '#acf2e4', '#ffedaa', '#ae7135',
-  ]);
-  ctx.fillStyle = foil;
+  const foil = spectrum(0, 0, 1272, 680, ['#c49b64', '#efdab3', '#c49b64']);
+  ctx.fillStyle = spectrum(0, 0, 1150, 800, ['#fff8e9', '#fffdf8', '#fcf2e3']);
   ctx.fillRect(0, 0, 1272, 800);
   ctx.beginPath();
-  ctx.roundRect(16, 16, 1240, 768, 46);
-  ctx.fillStyle = spectrum(0, 0, 1150, 800, ['#fff3d9', '#fffdf8', '#fff9ee', '#ffefdf']);
-  ctx.fill();
-  ctx.strokeStyle = '#ba8343';
-  ctx.lineWidth = 2;
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.roundRect(28, 28, 1216, 744, 36);
+  ctx.roundRect(18, 18, 1236, 764, 44);
   ctx.strokeStyle = foil;
-  ctx.lineWidth = 4;
+  ctx.lineWidth = 3;
   ctx.stroke();
 
   const small = '600 26px ' + sans;
@@ -83,28 +73,16 @@ export async function paintKeepsake(
   ctx.save();
   ctx.beginPath();
   ctx.roundRect(78, 165, 444, 440, [220, 220, 45, 45]);
-  ctx.fillStyle = spectrum(95, 189, 452, 624, ['#ffc5ae', '#ffedab', '#fff9dc', '#c4ece5', '#e3ccfa', '#ffcba2']);
+  ctx.fillStyle = spectrum(95, 189, 452, 624, ['#f1d6a6', '#fff3d9', '#f6dfbb']);
   ctx.fill();
-  ctx.strokeStyle = foil;
-  ctx.lineWidth = 10;
-  ctx.stroke();
   ctx.clip();
-  ctx.strokeStyle = '#ffffff87';
-  ctx.lineWidth = 1.6;
-  for (let ring = 0; ring < 34; ring++) {
-    ctx.beginPath();
-    ctx.ellipse(300, 394, 155 + ring * 4, 234, ring * .083, 0, Math.PI * 2);
-    ctx.stroke();
-  }
   ctx.shadowColor = '#87522450';
   ctx.shadowBlur = 24;
   ctx.shadowOffsetY = 16;
   ctx.drawImage(options.portrait, 92, 178, 416, 416);
   ctx.restore();
   star(147, 324, 33, '#fff');
-  star(178, 282, 12, '#fff');
   star(447, 487, 29, '#fff');
-  star(472, 449, 11, '#fff');
 
   const name = cardName(options.nickname);
   ctx.font = '800 88px ' + sans;

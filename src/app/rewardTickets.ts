@@ -110,6 +110,24 @@ export function bindTickets(
         ?.focus({ preventScroll: true });
   };
   let lastCard = 0;
+  let visible: Achievement[] = [];
+  function turn(step: number) {
+    if (busy || visible.length < 2) return;
+    const i = visible.findIndex(a => badgeIds.indexOf(a.id) + 1 === lastCard);
+    if (i >= 0) show(visible[(i + step + visible.length) % visible.length], false, step);
+  }
+  dialog.onkeydown = event => {
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      event.preventDefault();
+      turn(event.key === 'ArrowLeft' ? -1 : 1);
+    }
+  };
+  dialog.onclick = event => {
+    if (event.target !== dialog || busy) return;
+    const box = dialog.getBoundingClientRect();
+    if (event.clientX < box.left || event.clientX > box.right ||
+        event.clientY < box.top || event.clientY > box.bottom) dialog.close();
+  };
   function dispose() {
     generation++;
     stage?.dispose();
@@ -172,7 +190,7 @@ export function bindTickets(
     if (!a.unlockedOn && !badge.secret) frame.append(badgeIcon(badge.src));
     return frame;
   }
-  function show(a: Achievement, tryOn = false) {
+  function show(a: Achievement, tryOn = false, direction = 0) {
     dispose();
     const earned = !!a.unlockedOn;
     const badge = badgeView(a.id, earned);
@@ -185,7 +203,27 @@ export function bindTickets(
     const message = el('p');
     message.setAttribute('role', 'status');
     dialog.classList.toggle('unlit', !earned);
-    dialog.replaceChildren(el('small', '№ ' + String(n + 1).padStart(2, '0')), scene(a), title);
+    dialog.style.setProperty('--h', String(badge.secret ? 268 : (tones[n] ?? 36)));
+    const close = button('×', () => dialog.close());
+    close.setAttribute('aria-label', t('ticketClose'));
+    const top = el('div', '', 'ticket-top');
+    top.append(el('small', '№ ' + String(n + 1).padStart(2, '0'), 'ticket-number'),
+      el('strong', t(state(a))), close);
+    const art = el('div', '', 'ticket-art');
+    const prev = button('‹', () => turn(-1));
+    const next = button('›', () => turn(1));
+    prev.setAttribute('aria-label', t('prevTicket'));
+    next.setAttribute('aria-label', t('nextTicket'));
+    prev.hidden = next.hidden = visible.length < 2;
+    art.append(prev, tryOn && canWear ? host : scene(a), next);
+    dialog.replaceChildren(top, art, title);
+    if (!earned && !badge.secret) {
+      const bar = el('progress');
+      bar.max = a.target;
+      bar.value = a.current;
+      bar.setAttribute('aria-label', progress(a));
+      dialog.append(bar);
+    }
     if (badge.secret) dialog.append(el('p', t('hint.' + a.id)));
     else {
       const condition = albums[a.id]
@@ -220,8 +258,7 @@ export function bindTickets(
         );
       }
     }
-    const close = button(t('ticketClose'), () => dialog.close());
-    actions.append(close);
+
     if (earned && (signedIn || new URLSearchParams(location.search).has("rewardDemo"))) {
       const pinned = pins.includes(a.id);
       const pin = button(t(pinned ? 'albumUnpin' : 'albumPin'), () => {
@@ -238,14 +275,14 @@ export function bindTickets(
     }
     if (canWear && p) {
       if (tryOn) {
-        dialog.append(host, el('small', t('ticketReplace')));
+        dialog.append(el('small', t('ticketReplace')));
         actions.append(
           button(
             t('ticketWear'),
             async () => {
               if (busy) return;
               busy = true;
-              for (const b of actions.querySelectorAll('button')) b.disabled = true;
+              for (const b of dialog.querySelectorAll('button')) b.disabled = true;
               try {
                 await wear(p);
                 dialog.close();
@@ -253,7 +290,7 @@ export function bindTickets(
                 message.textContent = t('skinError');
               } finally {
                 busy = false;
-                for (const b of actions.querySelectorAll('button')) b.disabled = false;
+                for (const b of dialog.querySelectorAll('button')) b.disabled = false;
               }
             },
             true,
@@ -263,7 +300,7 @@ export function bindTickets(
     }
     dialog.append(message, actions);
     if (!dialog.open) dialog.showModal();
-    close.focus({ preventScroll: true });
+    (direction < 0 ? prev : direction > 0 ? next : close).focus({ preventScroll: true });
     dialog.scrollTop = 0;
     if (tryOn && canWear && p) void preview(p);
   }
@@ -303,6 +340,7 @@ export function bindTickets(
     const items = expanded
       ? ordered.filter((a) => filter === 'ticketAll' || filter === state(a))
       : highlights(ordered, signedIn ? pins : []);
+    visible = items;
     list.replaceChildren();
     if (!items.length) list.append(el('li', t('ticketEmpty'), 'my-status'));
     for (const a of items) {
@@ -323,7 +361,7 @@ export function bindTickets(
         const mark = el('span', signedIn && pins.includes(a.id) ? '★' : '✓', 'album-mark');
         mark.setAttribute('role', 'img');
         mark.setAttribute('aria-label', t('ticketEarned'));
-        name.prepend(mark);
+        card.append(mark);
       } else if (badge.secret) card.append(el('small', t('hint.' + a.id)));
       else {
         const bar = el('progress');
@@ -337,6 +375,7 @@ export function bindTickets(
         reward.append(badgeIcon(portrait(p)), el('span', t(p.presetId)));
         card.append(reward);
       }
+      if (a.unlockedOn && !p) card.append(el('small', t('ticketEarned'), 'album-earned'));
       row.append(card);
       list.append(row);
       if (focus === card.dataset.ticket) card.focus({ preventScroll: true });

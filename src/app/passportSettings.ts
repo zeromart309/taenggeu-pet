@@ -693,6 +693,9 @@ export function bindPassportSettings(
     el('canvas').replaceChildren();
     el('card-result').textContent = '';
   };
+  keepsake.onclick = event => {
+    if (event.target === keepsake) keepsake.close();
+  };
   el('dismiss').onclick = () => keepsake.close();
   el('preview').onclick = () => run(async () => {
     previewOwner = state?.passport?.userId;

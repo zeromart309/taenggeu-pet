@@ -1,6 +1,8 @@
-dialog.ticket-dialog {
-  width: min(470px, 94vw);
-  padding: 18px;
+.settings-body dialog.ticket-dialog:modal {
+  width: min(356px, 92vw);
+  padding: 12px 20px 20px;
+  border-radius: 25px;
+  box-shadow: inset 0 0 0 5px var(--desktop-panel), inset 0 0 0 6px var(--rim), 0 16px 48px #20150938;
   text-align: center;
   overflow-wrap: anywhere;
 }
@@ -94,42 +96,42 @@ dialog.ticket-dialog {
   align-items: center;
   flex-direction: column;
   gap: 6px;
-  background: linear-gradient(
-    150deg,
-    hsl(var(--h) 85% 96%),
-    hsl(var(--h) 80% 90%) 75%,
-    hsl(var(--h) 95% 93%)
-  );
-  color: hsl(var(--h) 28% 26%);
-  border: 1px solid hsl(var(--h) 48% 79%);
-  border-radius: 19px;
-  box-shadow:
-    inset 0 2px 1px #fffd,
-    0 3px 0 hsl(var(--h) 35% 75% / 0.56);
+  border-radius: 18px;
   font: 600 14px/1.35 var(--font-sans);
-  padding: 15px 9px 12px;
+  padding: 28px 10px 13px;
   cursor: pointer;
   overflow-wrap: anywhere;
+  box-shadow: inset 0 0 0 4px var(--desktop-panel), inset 0 0 0 5px var(--rim), 0 2px 3px #48280012;
 }
-.album-card.foil {
-  background: linear-gradient(125deg, #fff0c9, #fff9ec 18%, #e3f6ff 42%, #ffe5ee 64%, #fff3cc);
-  border-color: #dbb779;
+.album-card, .settings-body dialog.ticket-dialog:modal {
+  --tone: hsl(var(--h) 60% 55%);
+  --rim: color-mix(in srgb, var(--tone) 46%, var(--desktop-panel));
+  --tint: color-mix(in srgb, var(--tone) 19%, var(--desktop-panel));
+  --stamp: color-mix(in srgb, var(--tone) 34%, var(--desktop-text));
+  color: var(--desktop-text);
+  border: 1px solid var(--rim);
+  background: linear-gradient(var(--tint), var(--desktop-panel) 75%);
 }
-.album-card.foil::before {
-  content: '✧  ✦';
-  position: absolute;
-  right: 12px;
-  top: 10px;
-  color: #a7752f;
-  font-size: 16px;
+.album-card.foil .album-id::after { content: ' ✦'; }
+.album-card .album-scene, .ticket-art {
+  background: radial-gradient(ellipse at center, var(--desktop-panel) 15%, transparent 72%);
 }
+.album-card .album-reward, .album-earned {
+  border-top: 1px solid var(--rim);
+  width: 92%;
+  padding-top: 6px;
+  color: var(--stamp);
+}
+.album-card.unlit { --rim: var(--desktop-border-strong); --tint: var(--desktop-surface-inset); }
+.album-earned { margin-top: 5px; }
 .album-card small {
   font-size: 11px;
 }
 .album-id {
   position: absolute;
-  top: 11px;
-  left: 12px;
+  top: 13px;
+  left: 15px;
+  color: var(--stamp);
   letter-spacing: 1px;
   font: 700 11px var(--font-mono);
   opacity: 0.77;
@@ -179,6 +181,10 @@ dialog.ticket-dialog {
   gap: 5px;
 }
 .album-mark {
+  position: absolute;
+  top: 11px;
+  right: 12px;
+  width: 18px;
   display: grid;
   place-items: center;
   flex: 0 0 17px;
@@ -204,14 +210,12 @@ dialog.ticket-dialog {
   filter: brightness(0.32) sepia(0.22);
   opacity: 0.72;
 }
-.album-card:hover {
-  box-shadow:
-    inset 0 0 0 2px #fff,
-    0 3px 0 var(--desktop-accent-lip);
+@media (prefers-reduced-motion: no-preference) {
+  .album-card { transition: transform .18s ease, border-color .18s ease; }
+  .album-card:hover { transform: translateY(-3px); }
+  .album-card:active { transform: translateY(1px); }
 }
-.album-card:active {
-  transform: translateY(2px);
-}
+.album-card:hover { border-color: var(--stamp); }
 #my-achievements :focus-visible,
 .ticket-dialog :focus-visible {
   outline: 3px solid var(--desktop-accent-lip);
@@ -221,15 +225,45 @@ dialog.ticket-dialog {
   max-height: 92vh;
   overflow: auto;
 }
-.ticket-dialog .album-scene {
-  width: min(164px, 23vh);
+.ticket-top, .ticket-art {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 36px minmax(0,1fr) 36px;
 }
+.ticket-top strong, .ticket-top .ticket-number {
+  color: var(--stamp);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.ticket-number { font-family: var(--font-mono); }
+.ticket-dialog :is(.ticket-top,.ticket-art) button {
+  padding: 0;
+  height: 32px;
+  width: 32px;
+  border-radius: 50%;
+  border: 0;
+  background: transparent;
+  font: 22px/1 var(--font-sans);
+  box-shadow: none;
+  color: var(--stamp);
+}
+.ticket-dialog .ticket-art button { background: var(--desktop-panel); }
+.ticket-dialog :is(.ticket-top,.ticket-art) button:hover { background: var(--desktop-surface-inset); }
+.ticket-art :is(.album-scene,.ticket-model) { grid-column: 2; }
+.ticket-art .album-scene { width: min(100%, 190px, 31vh); }
+.ticket-art .ticket-model { margin: 0; background: none; height: clamp(155px,31vh,230px); }
+.ticket-dialog #ticket-title { margin: 8px 0; font-size: 21px; text-wrap: balance; }
+.ticket-dialog progress { width: 62%; height: 6px; accent-color: var(--stamp); }
 .ticket-dialog .album-reward {
-  margin-top: 12px;
+  margin-top: 16px;
+  padding-top: 10px;
+  border-top: 1px solid var(--rim);
+  color: var(--stamp);
+  font-size: 14px;
 }
-.ticket-dialog:has(canvas) .album-scene {
-  width: 72px;
-}
+.ticket-dialog .album-reward img { width: 36px; height: 36px; }
+.ticket-dialog .ticket-line:empty { display: none; }
+.ticket-dialog .ticket-line button { flex: 1; min-height: 36px; border-radius: 12px; }
 .ticket-dialog p:empty {
   display: none;
 }
@@ -287,28 +321,10 @@ dialog.ticket-dialog {
     transform: translateY(-9px) scale(1.3);
   }
 }
-:root[data-theme='dark'] .album-card {
-  background: linear-gradient(140deg, hsl(var(--h) 29% 25%), hsl(var(--h) 26% 18%));
-  border-color: hsl(var(--h) 25% 37%);
-  box-shadow:
-    inset 0 1px #ffffff26,
-    0 3px #130e0955;
-  color: hsl(var(--h) 78% 92%);
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='system'] .unlit .album-reward img { filter: grayscale(1); }
 }
-:root[data-theme='dark'] .album-card.foil {
-  background: linear-gradient(120deg, #503e35, #413952, #264b50, #564032);
-  border-color: #a98658;
-}
-:root[data-theme='dark'] .album-card.foil::before {
-  color: #ffda88;
-}
-:root[data-theme='dark'] .unlit .album-reward img {
-  filter: brightness(1.85) grayscale(1);
-  opacity: 0.5;
-}
-:root[data-theme='dark'] .album-card:hover {
-  border-color: #ffd183;
-}
+:root[data-theme='dark'] .unlit .album-reward img { filter: grayscale(1); }
 @container (max-width:550px) {
   .ticket-filters button {
     padding: 7px 8px;

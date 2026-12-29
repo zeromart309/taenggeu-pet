@@ -169,6 +169,8 @@ const copy = {
   ticketTry: ["试穿", "Try on", "입어 보기", "試着"],
   ticketWear: ["切换本体", "Change skin", "스킨 바꾸기", "スキンを変更"],
   ticketReplace: ["仅切换本体，保留配饰与键鼠。", "Only the body changes. Accessories and devices stay.", "본체만 바뀌며 액세서리와 주변기기는 유지됩니다.", "本体のみ変更し、アクセサリーと周辺機器は維持します。"],
+  prevTicket: ["上一张成就卡", "Previous achievement", "이전 업적", "前の実績"],
+  nextTicket: ["下一张成就卡", "Next achievement", "다음 업적", "次の実績"],
   ticketClose: ["关闭", "Close", "닫기", "閉じる"],
   ticketEmpty: ["这里暂时没有成就", "No matching achievements", "해당 업적이 없습니다", "該当する実績はありません"],
   ticketWorn: ["已穿戴", "Equipped", "착용 완료", "着用中"],
