@@ -110,6 +110,25 @@ export async function saveSyncSession(
   }
 }
 
+interface PassportMetadata {
+  createdAt?: number;
+  emailState?: 'none' | 'unverified' | 'verified';
+  publicId?: string;
+}
+
+export function publicPassportId(userId: string): string {
+  return userId.replace(/^usr_/, '').toUpperCase();
+}
+
+export async function passportDetails(): Promise<{ userId: string } & PassportMetadata> {
+  const { state, data } = await authedApiJson<{ userId: string } & PassportMetadata>(
+    '/api/passport/profile',
+  );
+  if (data.userId !== state.passport?.userId) throw new Error('Session changed');
+  const { userId, createdAt, emailState, publicId } = data;
+  return { userId, createdAt, emailState, publicId };
+}
+
 export async function identity(patch?: { nickname?: string; portrait?: string }) {
   const { state, data } = await authedApiJson<Pick<PassportSession, 'userId' | 'nickname' | 'portrait'>>(
     '/api/passport/profile',
@@ -256,22 +275,14 @@ async function authedApiJson<T>(
   }
 }
 
-/**
- * Create a passport from nickname + email only. The email is not verified:
- * there is no OTP step and no code is sent in this request.
- *
- * Contract: POST /api/passport/create
- *   body: { deviceId, nickname, email, platform }
- *   -> { userId, nickname, passportCode, cardSent, accessToken, refreshToken }
- */
-export async function createPassport(nickname: string, email: string): Promise<{
+export async function createPassport(nickname: string, email?: string): Promise<PassportMetadata & {
   cardSent: boolean;
   session: PassportSession;
   passportCode: string;
 }> {
-  if (!nickname.trim() || !email.trim()) throw new Error('Nickname and email required');
+  if (!nickname.trim()) throw new Error('Nickname required');
   const current = await getSyncState();
-  const { data } = await apiJson<{
+  const { data } = await apiJson<PassportMetadata & {
     userId: string;
     nickname: string;
     passportCode: string;
@@ -283,7 +294,7 @@ export async function createPassport(nickname: string, email: string): Promise<{
     body: {
       deviceId: current.deviceId,
       nickname: nickname.trim(),
-      email,
+      email: email?.trim() || undefined,
       platform: detectPlatform(),
     },
   });
@@ -295,7 +306,8 @@ export async function createPassport(nickname: string, email: string): Promise<{
     lastSyncAt: 0,
     profileUpdatedAt: 0,
   };
-  return { session, passportCode: data.passportCode, cardSent: data.cardSent };
+  const { passportCode, cardSent, createdAt, emailState, publicId } = data;
+  return { session, passportCode, cardSent, createdAt, emailState, publicId };
 }
 
 /**

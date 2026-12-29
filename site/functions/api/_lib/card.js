@@ -204,12 +204,12 @@ export async function buildCardPng(env, { nickname, issued, serial, portrait }) 
   const lines = [
     ['泰蛋通行证', 180, 74, 54, '#462e21'],
     ['T A E N G G E U    /    P A S S P O R T', 786, 96, 22, '#94613b'],
-    ['昵称', 568, 230, 27, '#97613a'],
+    ['宠物名', 568, 230, 27, '#97613a'],
     ...name.map((line,i) => [line,568,284+i*59,name.length === 1 ? 64 : 46,'#382821']),
     ['公开编号',568,452,26,'#97613a'],
-    [serial,568,498,42,'#382821'],
-    ['签发日期',870,452,26,'#97613a'],
-    [issued,870,498,39,'#382821'],
+    [serial,568,498,27,'#382821',394],
+    ['签发日期',990,452,26,'#97613a'],
+    [issued,990,498,30,'#382821'],
     ['展示卡 · 可分享',568,627,24,'#97613a'],
   ];
   const pages = new Map();
@@ -255,14 +255,14 @@ export async function buildCardPng(env, { nickname, issued, serial, portrait }) 
     }
   }
   for(let i=0;i<3;i++) c.circle(1140+20*i,642,5,'#d49d54');
-  for (const [text, x, y, size, hex] of lines) {
+  for (const [text, x, y, size, hex, maxWidth] of lines) {
     const glyphs = [...text].map((char) => {
       const cp = char.codePointAt(0);
       const start = (cp % 2048) * 449;
       return pages.get(cp >> 11).subarray(start, start + 449);
     });
     const width = glyphs.reduce((total, g) => total + g[0], 0);
-    const scale = Math.min(size / 26, (x === 568 ? 620 : WIDTH - x - 80) / width);
+    const scale = Math.min(size / 26, (maxWidth ?? (x === 568 ? 620 : WIDTH - x - 80)) / width);
     let cursor = x;
     const top = Math.round(y + (size / 26 - scale) * 16);
     const color = parseHex(hex);

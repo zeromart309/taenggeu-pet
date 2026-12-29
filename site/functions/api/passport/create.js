@@ -11,6 +11,7 @@ import {
   json,
   optionsResponse,
   passportLookupHex,
+  publicPassportId,
   randomBytes,
   randomId,
   readJson,
@@ -115,6 +116,9 @@ export async function onRequestPost({ request, env }) {
     return json(
       {
         userId,
+        createdAt: Math.floor(now / 1000),
+        emailState: email ? 'unverified' : 'none',
+        publicId: publicPassportId(userId),
         nickname,
         passportCode,
         cardSent,

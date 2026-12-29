@@ -1,3 +1,5 @@
+import { bindSettingsSearch } from './settingsSearch';
+import { SoundFx } from '../engine/audio/soundFx';
 import { bindPortablePreferences } from './portablePreferences';
 import { windowsRendering } from '../engine/windowsRendering';
 import { bindRenderSettings } from './renderSettings';
@@ -234,7 +236,7 @@ function addSelect<K extends SettingKey>(
   let syncSegments: (() => void) | undefined;
   renderControls.push((settings) => {
     select.value = String(settings[key]);
-    if (key === 'soundProfile' && settings.soundEnabled) {
+    if (key === 'theme' || key === 'fpsCap' || (key === 'soundProfile' && settings.soundEnabled)) {
       syncSegments ??= enhanceSegments(select);
       syncSegments();
     }
@@ -1022,6 +1024,20 @@ async function bootstrap(): Promise<void> {
   addSelect('sound-controls', 'soundProfile', [['cream', 'creamSound'], ['walnut', 'walnutSound'], ['thock', 'thockSound']]);
   addRange('keyboardVolume', 0, 100, 'sound-controls');
   addRange('interactionVolume', 0, 100, 'sound-controls');
+  const sample = document.createElement('div');
+  sample.className = 'settings-row sound-samples';
+  sample.innerHTML = '<span data-i18n="testSound"></span><button type="button" data-i18n="tryKey"></button><button type="button" data-i18n="tryPet"></button>';
+  let preview: SoundFx | undefined;
+  sample.querySelectorAll('button').forEach((button, index) => {
+    button.onclick = () => {
+      preview ??= new SoundFx(true);
+      preview.configure({ ...saved, ...inFlight, ...pending });
+      preview.setEnabled(true);
+      preview.play(index ? 'pet' : 'key');
+    };
+  });
+  window.addEventListener('pagehide', () => { preview?.dispose(); preview = undefined; });
+  document.getElementById('sound-controls')!.append(sample);
   const soundDetails = document.querySelectorAll<HTMLElement>('#sound-controls > :not(:first-child)');
   renderControls.push(settings => {
     for (const row of soundDetails) row.hidden = !settings.soundEnabled;
@@ -1048,6 +1064,7 @@ async function bootstrap(): Promise<void> {
     }).catch(console.error);
   }
 
+  bindSettingsSearch();
   translatePage();
   window.addEventListener('languagechange', render);
   await subscribeRuntimeEvents({

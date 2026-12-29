@@ -297,6 +297,9 @@ export function bindTickets(
         filters.append(b);
       }
     const ordered = badgeIds.flatMap((id) => data.achievements.filter((a) => a.id === id));
+    window.dispatchEvent(new CustomEvent('taenggeu:card-highlights', {
+      detail: { owner, ids: highlights(ordered, signedIn ? pins : []).map(item => item.id) },
+    }));
     const items = expanded
       ? ordered.filter((a) => filter === 'ticketAll' || filter === state(a))
       : highlights(ordered, signedIn ? pins : []);

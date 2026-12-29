@@ -1,3 +1,4 @@
+import { trustedEmail } from '../_lib/reissue.js';
 import {
   authenticateRequest,
   configureCors,
@@ -5,6 +6,7 @@ import {
   json,
   limit,
   optionsResponse,
+  publicPassportId,
   readJson,
   requireDb,
   sanitizeNickname,
@@ -52,10 +54,12 @@ async function profile({ request, env }) {
         .run();
     }
     const user = await db
-      .prepare('SELECT id AS userId,nickname,portrait FROM users WHERE id=?1')
+      .prepare(`SELECT id AS userId, nickname, portrait, created_at / 1000 AS createdAt,
+        CASE WHEN email IS NULL THEN 'none' WHEN ${trustedEmail} THEN 'verified'
+          ELSE 'unverified' END AS emailState FROM users WHERE id=?1`)
       .bind(userId)
       .first();
-    return json(user, 200, request);
+    return json({ ...user, publicId: publicPassportId(userId) }, 200, request);
   } catch (error) {
     return handleError(error, request);
   }

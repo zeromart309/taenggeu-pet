@@ -10,6 +10,8 @@ import {
   requestRecoverCode,
   getSyncState,
   identity,
+  passportDetails,
+  publicPassportId,
   managePassport,
   redeemPassport,
   saveSyncSession,
@@ -20,7 +22,7 @@ import {
   type SyncStateFile,
 } from '../sync/client';
 import { cloudText as t, type CloudKey } from '../sync/copy';
-import { renderPassportCardCanvas, savePassportFile } from '../sync/passportCard';
+import { attachFoil, renderPassportCardCanvas, savePassportFile } from '../sync/passportCard';
 
 export function bindPassportSettings(
   translate: (key: string) => string,
@@ -36,6 +38,23 @@ export function bindPassportSettings(
   const input = (id: string) => el(id) as HTMLInputElement;
   const section = el('section');
   let state: SyncStateFile | undefined;
+  let details: Awaited<ReturnType<typeof passportDetails>> | undefined;
+  let highlights: { owner: string; ids: string[] } | undefined;
+  window.addEventListener('taenggeu:card-highlights', e => {
+    highlights = (e as CustomEvent).detail;
+  });
+  async function loadDetails() {
+    if (import.meta.env.DEV && !state?.apiBase.startsWith('http://127.0.0.1:')) return;
+    const current = state?.passport;
+    if (!current || unsavedSession || details?.userId === current.userId) return;
+    try {
+      const data = await passportDetails();
+      if (!unsavedSession && state?.passport?.userId === data.userId) {
+        details = data;
+        render();
+      }
+    } catch { /* An offline member can still view and export a card. */ }
+  }
   let devices: ManagedDevice[] = [];
   let fresh = '';
   let correctedAddress = '';
@@ -46,6 +65,8 @@ export function bindPassportSettings(
   let offline = false,
     editing = false,
     refreshing = false;
+  const keepsake = el('keepsake') as HTMLDialogElement;
+  let previewOwner: string | undefined;
   const modal = el('dialog') as HTMLDialogElement;
   function changed() {
     window.dispatchEvent(new Event('taenggeu:collection-changed'));
@@ -115,7 +136,7 @@ export function bindPassportSettings(
     reset();
     issuedName = session.nickname;
     fresh = code;
-    issuedSerial = session.userId.slice(-8).toUpperCase();
+    issuedSerial = publicPassportId(session.userId);
     try {
       state = await saveSyncSession(session, state?.passport?.refreshToken ?? null);
       offline = false;
@@ -151,6 +172,8 @@ export function bindPassportSettings(
     else if (expanded) {
       render();
       modal.showModal();
+      if (state?.passport) void loadDetails();
+      else input(existing ? 'redeem-code' : 'nickname').focus();
     } else finish();
     el(id + '-toggle').setAttribute('aria-expanded', String(expanded));
   }
@@ -210,6 +233,13 @@ export function bindPassportSettings(
     return true;
   }
 
+  el('recovery-state').onclick = () => {
+    const verifyCurrent = details?.emailState === 'unverified';
+    security.open = true;
+    if (details?.emailState !== 'verified')
+      (el(verifyCurrent ? 'confirmEmail' : 'correct') as HTMLDetailsElement).open = true;
+    verify.focus();
+  };
   function selectMode(login: boolean, recover = false) {
     recovering = recover;
     el('form').hidden = recover;
@@ -224,16 +254,23 @@ export function bindPassportSettings(
     input('login').type = login ? 'submit' : 'button';
     el('email-field').hidden = login;
     input('email').value = '';
-    input('email').required = !login;
+    el('extra').hidden = el('join').hidden = login;
+    (el('extra') as HTMLDetailsElement).open = false;
     el('new-field').hidden = el('create').hidden = login;
     el('existing-field').hidden = el('login').hidden = !login;
-    input('nickname').required = !login;
+
     el('code-tools').hidden = !login;
     input('redeem-code').type = 'password';
     input('redeem-code').value = '';
     message = undefined;
     render();
   }
+  el('extra').addEventListener('toggle', () => {
+    if (!(el('extra') as HTMLDetailsElement).open && input('email').value) {
+      input('email').value = '';
+      render();
+    }
+  });
   input('nickname').oninput = input('email').oninput = () => {
     message = undefined;
     render();
@@ -260,7 +297,10 @@ export function bindPassportSettings(
       input('recover-email').value = input('recover-code').value = '';
       recoverNotice = undefined;
       await persistIssued(result.passportCode, result.session);
-      if (!unsavedSession) message ??= 'recoverDone';
+      if (!unsavedSession) {
+        message ??= 'recoverDone';
+        void loadDetails();
+      }
     });
   };
   const emailForms = ['confirmEmail', 'correct'] as const;
@@ -300,6 +340,8 @@ export function bindPassportSettings(
         if (confirming) {
           clearEmailForms();
           clearManagement();
+          details = undefined;
+          void loadDetails();
           message = 'emailConfirmed';
         } else if (!unsavedSession) {
           correctedAddress = target;
@@ -364,9 +406,20 @@ export function bindPassportSettings(
     input('auto').checked = !!state?.automatic;
     el('logout').hidden = !member;
 
+    const emailState = user && details?.userId === user.userId ? details.emailState : undefined;
+    el('recovery-state').hidden = !emailState;
+    el('recovery-state').setAttribute('aria-controls', 'passport-security');
+    el('recovery-state').textContent = emailState ? t(emailState) : '';
+    el('confirmEmail').hidden = emailState === 'none' || emailState === 'verified';
+    el('correct').querySelector('summary')!.textContent = t(emailState === 'none' ? 'none' : 'correct');
+    el('correct').querySelector('p')!.textContent = t(emailState === 'none' ? 'bindHint' : 'correctHint');
+    el('local').hidden = !!user;
+    el('id').hidden = !user;
+    el('id').textContent = user ? 'ID  ' + publicPassportId(user.userId) : '';
+    el('preview-label').textContent = t(user ? 'viewCard' : 'sampleCard');
     el('member-name').hidden = !user;
     el('member-name').textContent = user?.nickname ?? '';
-    el('summary').hidden = !unsavedSession && (!user || !state?.queue?.pending.length);
+    el('summary').hidden = !unsavedSession && !user;
     el('last').hidden = !user?.lastSyncAt;
     const queue = state?.queue;
     el('summary').textContent = !user
@@ -420,6 +473,10 @@ export function bindPassportSettings(
     input('picker-toggle').disabled = input('account-toggle').disabled = busy;
     input('member-name').disabled = input('picker-toggle').disabled = busy || offline || !user;
     portraits.render(busy || offline || !user, user?.portrait ?? '');
+    const mini = el('mini-photo') as HTMLImageElement;
+    if (mini.src !== portraits.portrait.src) mini.src = portraits.portrait.src;
+    input('png').disabled = busy || !user;
+    if (keepsake.open && previewOwner !== user?.userId) keepsake.close();
     for (const id of ['email', 'correct-email', 'confirmEmail-email', 'recover-email']) {
       const field = input(id);
       const typo = /@163\.cin$/i.test(field.value.trim());
@@ -429,10 +486,10 @@ export function bindPassportSettings(
         el('status').hidden = false;
       }
     }
+    input('email').disabled ||= existing || recovering;
     input('create').disabled = input('login').disabled =
       busy || !state;
-    input('create').disabled ||= recovering || existing || !input('nickname').value.trim() ||
-      !input('email').validity.valid || !input('email').value.trim();
+    input('create').disabled ||= recovering || existing || !input('email').validity.valid;
     input('login').disabled ||= !input('redeem-code').value.trim();
     input('recover-send').disabled = busy || !state ||
       !input('recover-email').validity.valid || !input('recover-email').value.trim();
@@ -483,6 +540,7 @@ export function bindPassportSettings(
     }
   }
   function reset() {
+    details = undefined;
     revealed = false;
     unsavedSession = false;
     correctedAddress = fresh = issuedSerial = issuedName = verify.value = confirm.value = '';
@@ -511,7 +569,10 @@ export function bindPassportSettings(
         accessToken: data.accessToken,
         refreshToken: data.refreshToken,
       });
-      if (!unsavedSession) message ??= 'recoverDone';
+      if (!unsavedSession) {
+        message ??= 'recoverDone';
+        void loadDetails();
+      }
     }
   }
 
@@ -567,16 +628,18 @@ export function bindPassportSettings(
         }
         modal.close();
         await syncAfterLogin();
+        void loadDetails();
         input('redeem-code').value = '';
         return;
       }
-      const result = await createPassport(
-        input('nickname').value, input('email').value.trim(),
-      );
+      const address = input('email').value.trim();
+      const result = await createPassport(input('nickname').value.trim() || t('nicknameHint'), address);
       input('email').value = '';
       input('nickname').value = '';
       await persistIssued(result.passportCode, result.session);
-      if (!result.cardSent && !unsavedSession) message = 'cardFailed';
+      details = { userId: result.session.userId, createdAt: result.createdAt,
+        emailState: result.emailState ?? (address ? 'unverified' : 'none') };
+      if (address && !result.cardSent && !unsavedSession) message ??= 'cardFailed';
     });
   };
   el('sync-now').onclick = () => {
@@ -611,6 +674,52 @@ export function bindPassportSettings(
         message = 'copyError';
       }
     });
+  function displayOptions() {
+    const user = unsavedSession ? undefined : state?.passport;
+    const guest = !fresh && !user;
+    return {
+      kind: 'display' as const, portrait: portraits.portrait,
+      nickname: fresh ? issuedName : user?.nickname ?? t('nicknameHint'),
+      serial: fresh ? issuedSerial : user ? publicPassportId(user.userId) : 'SAMPLE',
+      createdAt: details && details.userId === user?.userId ? details.createdAt : undefined,
+      badges: guest ? ['first-day', 'pet-bond-50', 'focus-first']
+        : highlights && highlights.owner === state?.owner ? highlights.ids : [],
+    };
+  }
+  let detach: (() => void) | undefined;
+  keepsake.onclose = () => {
+    detach?.();
+    detach = undefined;
+    el('canvas').replaceChildren();
+    el('card-result').textContent = '';
+  };
+  el('dismiss').onclick = () => keepsake.close();
+  el('preview').onclick = () => run(async () => {
+    previewOwner = state?.passport?.userId;
+    const canvas = await renderPassportCardCanvas(displayOptions());
+    if (previewOwner !== state?.passport?.userId) return;
+    el('canvas').replaceChildren(canvas);
+    el('caption').textContent = t(previewOwner ? 'displayLabel' : 'sample');
+    el('png').hidden = !previewOwner;
+    keepsake.showModal();
+    requestAnimationFrame(() => {
+      if (keepsake.open) el('dismiss').focus({ preventScroll: true });
+    });
+    detach = attachFoil(canvas);
+    if (previewOwner && !details) void loadDetails().then(async () => {
+      if (!keepsake.open || !details || !canvas.isConnected) return;
+      const replacement = await renderPassportCardCanvas(displayOptions());
+      if (canvas.isConnected && keepsake.open && previewOwner === state?.passport?.userId) {
+        detach?.();
+        canvas.replaceWith(replacement);
+        detach = attachFoil(replacement);
+      }
+    }).catch(() => { /* Keep the offline version. */ });
+  });
+  el('png').onclick = () => run(async () => {
+    await saveCard('display');
+    el('card-result').textContent = message ? t(message) : '';
+  });
   async function saveCard(kind: 'display' | 'private', code = '') {
     const user = state?.passport;
     if ((!fresh && !user) || (kind === 'private' && !code)) return;
@@ -621,7 +730,7 @@ export function bindPassportSettings(
     const portrait = portraits.portrait;
     try {
       const canvas = await renderPassportCardCanvas(kind === 'display'
-        ? { kind, nickname, portrait, serial: fresh ? issuedSerial : user!.userId.slice(-8).toUpperCase() }
+        ? displayOptions()
         : { kind, nickname, portrait, passportCode: code });
       await savePassportFile('png', canvas.toDataURL().split(',')[1], kind === 'display');
       message = !isTauriRuntime ? 'download' : kind === 'display' ? 'displaySaved' : 'saved';
@@ -725,7 +834,10 @@ export function bindPassportSettings(
   });
   section.hidden = false;
   render();
-  void reload().then(refresh);
+  void reload().then(async () => {
+    await refresh();
+    void loadDetails();
+  });
   if (isTauriRuntime)
     void listen('cloud-changed', () => {
       if (!busy) void reload();

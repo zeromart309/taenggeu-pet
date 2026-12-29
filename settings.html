@@ -14,6 +14,14 @@
           <h1 id="settings-title" data-i18n="settings">设置</h1>
           <span id="sidebar-version" class="sidebar-version" hidden></span>
         </div>
+        <button type="button" id="open-search" aria-haspopup="dialog" aria-keyshortcuts="Meta+k Control+k">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+          <span data-i18n="settingsSearch"></span>
+        </button>
+        <dialog id="settings-search" data-i18n-aria-label="settingsSearch">
+          <header><input type="search" autocomplete="off" data-i18n-placeholder="settingsSearch" data-i18n-aria-label="settingsSearch" /><button type="button" data-i18n="cancel"></button></header>
+          <p hidden data-i18n="searchEmpty"></p><div></div>
+        </dialog>
         <nav class="settings-tabs" role="tablist" aria-labelledby="settings-title">
           <button id="tab-myTaenggeu" type="button" role="tab" aria-controls="panel-myTaenggeu" aria-selected="true" tabindex="0">
             <svg class="tab-icon" viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -74,6 +82,8 @@
               <div class="pass-identity">
                 <small id="passport-title" data-i18n="passport"></small>
                 <button id="passport-member-name"></button>
+                <span id="passport-local" data-cloud="localOnly"></span>
+                <code id="passport-id" dir="ltr" hidden></code>
                 <span id="passport-summary"></span>
                 <div class="pass-tools">
                   <button type="button" id="passport-account-toggle" aria-controls="passport-account" aria-expanded="false"></button>
@@ -82,7 +92,17 @@
 
                 </div>
               </div>
+              <button id="passport-preview" type="button" aria-haspopup="dialog">
+                <span class="foil-mini" aria-hidden="true"><img alt="" id="passport-mini-photo" /></span>
+                <span id="passport-preview-label"></span>
+              </button>
             </header>
+            <dialog id="passport-keepsake" aria-labelledby="passport-keepsake-title">
+              <div class="pass-line"><h2 id="passport-keepsake-title" data-cloud="keepsake"></h2><button id="passport-dismiss" data-cloud="close"></button></div>
+              <div id="passport-canvas"></div>
+              <div class="pass-line"><small id="passport-caption"></small><button id="passport-png" class="pass-primary" data-cloud="displayCard"></button></div>
+              <output id="passport-card-result"></output>
+            </dialog>
             <div id="passport-picker" class="pass-picker" hidden>
               <div class="pass-picker-heading">
                 <strong id="passport-portrait-title" data-cloud="portrait"></strong>
@@ -101,8 +121,9 @@
               <p id="passport-status" role="status" hidden></p>
               <div id="passport-guest" class="pass-box">
                 <form id="passport-form">
-                  <label id="passport-new-field"><b data-cloud="name"></b><input id="passport-nickname" required maxlength="24" autocomplete="off" /></label>
-                  <label id="passport-email-field"><b data-cloud="email"></b><input id="passport-email" aria-describedby="passport-email-hint" type="email" maxlength="120" autocomplete="email" required /><small id="passport-email-hint" data-cloud="emailHint"></small></label>
+                  <label id="passport-new-field"><b data-cloud="name"></b><input id="passport-nickname" data-field="nicknameHint" maxlength="24" autocomplete="off" /></label>
+                  <details id="passport-extra"><summary data-cloud="optional"></summary><label id="passport-email-field"><b data-cloud="email"></b><input id="passport-email" aria-describedby="passport-email-hint" type="email" maxlength="120" autocomplete="email" /><small id="passport-email-hint" data-cloud="emailHint"></small></label></details>
+                  <small id="passport-join" data-cloud="joinHint"></small>
                   <label id="passport-existing-field" hidden><b><span data-cloud="code"></span></b><input id="passport-redeem-code" type="password" autocomplete="off" spellcheck="false" placeholder="TAENG-XXXX-XXXX-XXXX" /></label>
                   <div class="pass-actions" id="passport-code-tools" hidden><button type="button" id="passport-paste" data-cloud="paste"></button><button type="button" id="passport-show"></button></div>
                   <button class="pass-primary" id="passport-create" type="submit" data-cloud="create" disabled></button>
@@ -142,6 +163,7 @@
               <div id="passport-member" hidden>
                 <div class="pass-box pass-sync">
                   <small id="passport-last"></small>
+                  <button type="button" id="passport-recovery-state" hidden></button>
                   <div class="pass-actions"><button id="passport-display" data-cloud="displayCard"></button></div>
                   <label class="pass-line settings-toggle" id="passport-auto-row"><span data-cloud="auto"></span><input type="checkbox" role="switch" id="passport-auto" /></label>
                 </div>
@@ -263,6 +285,7 @@
                   <option value="mouseClicks" data-i18n="usageClicks">鼠标点击次数</option>
                 </select>
               </div>
+              <p id="trend-empty" data-i18n="trendEmpty" hidden></p>
               <ol class="my-trend" id="usage-trend" aria-labelledby="usage-chart-metric"></ol>
             </div>
             <dialog class="settings-update-dialog" id="usage-clear-dialog" aria-labelledby="usage-clear-question">
@@ -371,6 +394,7 @@
             <h2 id="section-about"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0 M10 6v.5 M10 9v5"/></svg><span data-i18n="about">关于</span></h2>
             <div class="settings-panel">
               <div class="settings-row settings-update">
+                <img class="version-icon" alt="" width="44" height="44" src="./src-tauri/icons/128x128.png" />
                 <div class="settings-update-info">
                   <span data-i18n="appVersion">当前版本</span>
                   <span id="app-version" class="settings-version">—</span>

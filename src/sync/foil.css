@@ -1,0 +1,16 @@
+canvas.passport-foil {
+  border-radius: 4.8% / 7.6%;
+  box-shadow: 0 6px 18px #69320e20;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  canvas.passport-foil {
+    transform: perspective(1100px) rotateX(var(--foil-pitch, 0deg)) rotateY(var(--foil-yaw, 0deg));
+    transition: transform 320ms ease-out, box-shadow 250ms ease-out;
+  }
+
+  canvas.passport-foil:hover {
+    box-shadow: 0 12px 26px #69320e30;
+    transition-duration: 100ms, 250ms;
+  }
+}

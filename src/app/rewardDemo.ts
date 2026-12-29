@@ -21,8 +21,12 @@ const totals = { seconds: 21600, keyPresses: 1000, mouseClicks: 380 };
 const data: Summary = {
   enabled: true,
   inputAvailable: true,
-  daily: [],
-  today: totals,
+  daily: [24, 52, 38, 80, 62, 44, 60].map((minutes, index) => ({
+    date: '2026-12-' + (12 + index), seconds: minutes * 60,
+    keyPresses: [40, 185, 130, 234, 112, 86, 213][index],
+    mouseClicks: [12, 51, 31, 83, 76, 45, 82][index],
+  })),
+  today: { seconds: 3600, keyPresses: 213, mouseClicks: 82 },
   lastSevenDays: totals,
   allTime: totals,
   achievements: badgeIds.map((id) => {
@@ -61,6 +65,8 @@ export async function demoUsage(command: string, args?: Record<string, unknown>)
       a.current = 0;
     }
     totals.seconds = totals.mouseClicks = totals.keyPresses = 0;
+    data.today = { ...totals };
+    data.daily = [];
   }
   for (const [part, goal] of Object.entries(rewards)) {
     if (data.achievements.some((a) => a.id === goal && a.unlockedOn)) data.collection[part] ??= Date.now();

@@ -2,7 +2,7 @@ import { windowsRendering } from '../engine/windowsRendering';
 import { createStage } from '../engine/createStage';
 import type { TaenggeuStage } from '../engine/stage';
 import type { AppSettings, PostureId } from '../state/types';
-import { BUILTIN_PARTS, BUILTIN_PRESETS, type BuiltinPreset } from '../workshop/catalog';
+import { BUILTIN_PRESETS, type BuiltinPreset } from '../workshop/catalog';
 
 export interface SkinPreviewOptions {
   previewHost: HTMLElement;
@@ -20,9 +20,9 @@ export interface SkinPreviewHandle {
   dispose: () => void;
 }
 
-const partColorMap = new Map(
-  BUILTIN_PARTS.map((part) => [part.partId, part.previewHex ?? '#f5e2a8']),
-);
+const portraits = import.meta.glob<string>('../sync/portraits/*.webp', {
+  eager: true, query: '?url', import: 'default',
+});
 
 function toPreviewSettings(settings: AppSettings): AppSettings {
   return {
@@ -163,12 +163,23 @@ export function createSkinPreview(options: SkinPreviewOptions): SkinPreviewHandl
   card.append(stageWrap);
   previewHost.replaceChildren(card);
 
-  // Build A-style 4x2 Compact Capsule Bar
+  // Preset gallery
   const grid = document.createElement('div');
   grid.className = 'skin-pill-grid';
   grid.setAttribute('role', 'radiogroup');
   cardsHost.replaceChildren(grid);
 
+  grid.addEventListener('keydown', event => {
+    const step = { ArrowLeft: -1, ArrowRight: 1, ArrowDown: 1, ArrowUp: -1 }[event.key];
+    if (!step) return;
+    const choices = [...grid.querySelectorAll<HTMLButtonElement>('button:enabled')];
+    const current = choices.findIndex(button => button === event.target);
+    if (current < 0) return;
+    event.preventDefault();
+    const next = choices[(current + choices.length + step) % choices.length];
+    next.focus();
+    next.click();
+  });
   const presetPills = new Map<string, HTMLButtonElement>();
   for (const preset of BUILTIN_PRESETS) {
     const btn = document.createElement('button');
@@ -178,20 +189,17 @@ export function createSkinPreview(options: SkinPreviewOptions): SkinPreviewHandl
     btn.setAttribute('aria-checked', 'false');
     btn.dataset.presetId = preset.presetId;
 
-    const { shell, bodyFinish } = preset.slots;
-    const dot = document.createElement('span');
-    dot.className = 'skin-pill-dot';
-    dot.setAttribute('aria-hidden', 'true');
-    dot.style.background = partColorMap.get(shell ?? '') ?? '#f5e2a8';
-    dot.style.boxShadow = `inset 0 0 0 1.5px ${partColorMap.get(bodyFinish ?? '') ?? '#fbfaf6'}`;
-
+    const portrait = new Image();
+    portrait.alt = '';
+    portrait.src = portraits['../sync/portraits/' + preset.presetId + '.webp'];
+    portrait.width = portrait.height = 36;
     const name = document.createElement('span');
     name.className = 'skin-pill-name';
     name.dataset.i18n = preset.presetId;
 
     const lock = createLockIcon();
 
-    btn.append(dot, name, lock);
+    btn.append(portrait, name, lock);
     btn.addEventListener('click', () => selectPreset(preset));
     presetPills.set(preset.presetId, btn);
     grid.append(btn);
@@ -274,7 +282,7 @@ export function createSkinPreview(options: SkinPreviewOptions): SkinPreviewHandl
     standBtn.setAttribute('aria-pressed', String(settings.posture === 'standing'));
     sitBtn.setAttribute('aria-pressed', String(settings.posture === 'sitting'));
 
-    // Update 4x2 skin capsules
+    // Update access and selection without rebuilding controls.
     for (const [presetId, btn] of presetPills) {
       const locked = isPresetLocked(presetId);
       btn.disabled = selectElement.disabled || locked;

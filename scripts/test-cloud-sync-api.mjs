@@ -138,7 +138,31 @@ assert.equal((await send(env)).status, 503);
 assert.equal((await send({ ...registration, RESEND_FROM: 'onboarding@resend.dev' })).status, 503);
 assert.equal((await register({ email: 'not-an-email' })).status, 400);
 assert.equal((await register({ email: '' })).status, 201);
-// ^ empty email = legacy v0.8.0 client (no email field) path: still creates an account.
+{
+  const account = await (await register({ email: undefined, deviceId: 'dev_optional_01' })).json();
+  assert.equal(account.emailState, 'none');
+  assert.equal(account.cardSent, false);
+  assert.equal(mail.length, 0);
+  assert.equal(account.publicId, account.userId.slice(4).toUpperCase());
+  const details = (token) => getIdentity({ request: req('/api/passport/profile', 'GET', undefined, token), env });
+  const bind = (action, otp) => manage({
+    request: req('/api/passport/manage', 'POST', {
+      action, target: email, passportCode: account.passportCode, otp,
+    }, account.accessToken), env: registration,
+  });
+  assert.equal((await bind('correctSend')).status, 200);
+  const otp = mail.pop().html.match(/<strong>([0-9]{6})<\/strong>/)[1];
+  assert.equal((await bind('correctVerify', otp === '000000' ? '000001' : '000000')).status, 422);
+  assert.equal((await (await details(account.accessToken)).json()).emailState, 'none');
+  const rotated = await (await bind('correctVerify', otp)).json();
+  assert.notEqual(rotated.passportCode, account.passportCode);
+  assert.equal((await details(account.accessToken)).status, 401);
+  const verified = await (await details(rotated.accessToken)).json();
+  assert.equal(verified.emailState, 'verified');
+  assert.equal(verified.publicId, account.publicId);
+  assert.equal(verified.createdAt, account.createdAt);
+  sqlite.exec('DELETE FROM email_codes');
+}
 sqlite.exec('DELETE FROM devices; DELETE FROM users; DELETE FROM request_limits');
 mailFailure = true;
 assert.equal((await send()).status, 502);
@@ -155,6 +179,10 @@ const dev1 = await dev1Res.json();
 assert.equal(dev1.cardSent, true);
 assert.equal(mail.length, 2);
 const cardMail = mail[1];
+assert.equal(dev1.emailState, 'unverified');
+assert.equal(dev1.createdAt, Math.floor(sqlite.prepare('SELECT created_at FROM users').get().created_at / 1000));
+assert.equal(dev1.publicId, dev1.userId.slice(4).toUpperCase());
+assert.ok(cardMail.html.includes('#' + dev1.publicId));
 // The join code issued before is still valid (registration no longer verifies emails).
 assert.equal(sqlite.prepare("SELECT COUNT(*) n FROM email_codes WHERE purpose='join' AND consumed_at IS NULL").get().n, 1);
 assert.ok(cardMail.html.includes('TaeyeonFan'));
@@ -213,9 +241,14 @@ const identity = (handler, method, body, token = dev1.accessToken) =>
   handler({request: req('/api/passport/profile', method, body, token), env});
 assert.equal((await identity(updateIdentity, 'PATCH', { nickname:'  ' })).status, 400);
 assert.equal((await identity(updateIdentity, 'PATCH', { portrait:'private-skin' })).status, 400);
-assert.equal((await identity(updateIdentity, 'PATCH', { nickname:'Hazel', portrait:'pingu-hood' })).status, 200);
+const expectedIdentity = {
+  userId: dev1.userId, nickname: 'Hazel', portrait: 'pingu-hood',
+  publicId: dev1.publicId, createdAt: dev1.createdAt, emailState: 'unverified',
+};
+const patched = await identity(updateIdentity, 'PATCH', { nickname:'Hazel', portrait:'pingu-hood' });
+assert.deepEqual(await patched.json(), expectedIdentity);
 const followed=await identity(getIdentity, 'GET', undefined, dev2Refreshed.accessToken);
-assert.deepEqual(await followed.json(),{userId:dev1.userId,nickname:'Hazel',portrait:'pingu-hood'});
+assert.deepEqual(await followed.json(), expectedIdentity);
 assert.equal(sqlite.prepare('SELECT profile_updated_at AS rev FROM users').get().rev,0);
 assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM daily_usage').get().n,0);
 await identity(updateIdentity,'PATCH',{nickname:'TaeyeonFan'});

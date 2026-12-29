@@ -1,3 +1,4 @@
+import { enhanceSegments } from './settingsSegments';
 import { bindTickets } from './rewardTickets';
 import { bounded, type Achievement } from './rewardState';
 import { BUILTIN_PRESETS, type BuiltinPreset } from '../workshop/catalog';
@@ -56,6 +57,12 @@ export function bindUsageSettings(translate: (key: string) => string,
 
   function renderTrend(days: Daily[], number: Intl.NumberFormat): void {
     const key = metric.value as keyof Totals;
+    const hasValues = days.some(day => day[key] > 0);
+    document.getElementById('trend-empty')!.hidden = hasValues;
+    if (!hasValues) {
+      trend.replaceChildren();
+      return;
+    }
     const max = Math.max(1, ...days.map((day) => day[key]));
     trend.replaceChildren(...days.map((day) => {
       const item = document.createElement('li');
@@ -103,6 +110,10 @@ export function bindUsageSettings(translate: (key: string) => string,
   const render = () => {
     const selected = period.value as 'today' | 'lastSevenDays' | 'allTime';
     const data = summary?.[selected];
+    const empty = !!summary && !summary.enabled && !Object.values(summary.allTime).some(Boolean);
+    period.closest<HTMLElement>('.settings-row')!.hidden = empty;
+    section.querySelector<HTMLElement>('.my-stats')!.hidden = empty;
+    metric.closest<HTMLElement>('.settings-row')!.hidden = empty;
     const number = new Intl.NumberFormat(document.documentElement.lang);
     enabled.checked = summary?.enabled ?? false;
     enabled.disabled = busy || !summary;
@@ -162,6 +173,8 @@ export function bindUsageSettings(translate: (key: string) => string,
   metric.addEventListener('change', render);
   enabled.addEventListener('change', () => void refresh('set_usage_enabled', { enabled: enabled.checked }));
   period.addEventListener('change', render);
+  enhanceSegments(period);
+  enhanceSegments(metric);
   clear.addEventListener('click', () => {
     dialog.returnValue = '';
     dialog.showModal();

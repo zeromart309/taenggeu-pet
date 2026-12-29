@@ -2,12 +2,15 @@ import { cardName } from '../../site/functions/api/_lib/cardName.js';
 import { invoke } from '@tauri-apps/api/core';
 import { isTauriRuntime } from '../platform/bridge';
 import { cloudText as t } from './copy';
+import { paintKeepsake } from './foilCard';
+
+export { attachFoil } from './foilMotion';
 
 export type PassportCardOptions = {
   portrait: HTMLImageElement;
   nickname: string;
 } & (
-  | { kind: 'display'; serial: string; passportCode?: never }
+  | { kind: 'display'; serial: string; createdAt?: number; badges?: string[]; passportCode?: never }
   | { kind: 'private'; passportCode: string }
 );
 
@@ -18,9 +21,13 @@ export async function renderPassportCardCanvas(options: PassportCardOptions): Pr
   canvas.width = 1272;
   canvas.height = 800;
   const ctx = canvas.getContext('2d')!;
+  if (options.kind === 'display') {
+    await paintKeepsake(ctx, options);
+    return canvas;
+  }
   const sans = '-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
   const ink = '#382821';
-  const accent = options.kind === 'private' ? '#993f2c' : '#97613a';
+  const accent = '#993f2c';
   function frame(x: number, y: number, w: number, h: number, radius: number, color: string, fill: string) {
     ctx.beginPath();
     ctx.roundRect(x, y, w, h, radius);
@@ -62,20 +69,11 @@ export async function renderPassportCardCanvas(options: PassportCardOptions): Pr
   const name = [...cardName(options.nickname)];
   const lines = name.length > 14 ? [name.slice(0, 12), name.slice(12)] : [name];
   lines.forEach((line, i) => label(line.join(''), 568, 340 + i * 58, lines.length === 1 ? 64 : 46, 620, ink));
-  if (options.kind === 'private') {
-    label(t('code'), 568, 475, 27, 620);
-    ctx.fillStyle = ink;
-    ctx.font = '700 46px ui-monospace, SFMono-Regular, Menlo, monospace';
-    ctx.fillText(options.passportCode, 568, 548, 620);
-    label(t('confidential'), 568, 654, 26, 610);
-  } else {
-    label(t('serial'), 568, 475, 27, 280);
-    label(options.serial, 568, 545, 42, 280, ink);
-    label(t('cardDate'), 870, 475, 27, 310);
-    label(new Date().toISOString().slice(0, 10), 870, 545, 39, 310, ink);
-    label(t('displayLabel'), 568, 654, 26, 550);
-    for (const x of [1140, 1160, 1180]) dot(x, 642, 5, '#d49d54');
-  }
+  label(t('code'), 568, 475, 27, 620);
+  ctx.fillStyle = ink;
+  ctx.font = '700 46px ui-monospace, SFMono-Regular, Menlo, monospace';
+  ctx.fillText(options.passportCode, 568, 548, 620);
+  label(t('confidential'), 568, 654, 26, 610);
   ctx.strokeStyle = '#dfb36c';
   ctx.lineWidth = 1;
   for (let i = -6; i <= 6; i++) {

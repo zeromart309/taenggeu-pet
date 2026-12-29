@@ -64,9 +64,10 @@
     if (code ? !text.includes(code) : text.some(line => /TAENG-|@/.test(line))) throw Error('wrong card fields');
   }
   try {
-    if (!get('create').disabled) throw Error('required');
+    if (get('create').disabled) throw Error('default pet name');
     input('nickname', '安安');
-    if (!get('create').disabled) throw Error('email required');
+    if (get('create').disabled) throw Error('optional email');
+    get('extra').open = true;
     input('email', 'test@163.cin');
     if (!get('create').disabled || get('status').hidden) throw Error('typo');
     input('email', 'simulator@example.invalid');

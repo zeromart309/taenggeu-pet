@@ -114,6 +114,10 @@ export function base64UrlDecode(str) {
   return bytes;
 }
 
+export function publicPassportId(userId) {
+  return userId.replace(/^usr_/, '').toUpperCase();
+}
+
 export function randomId(prefix = '') {
   return prefix + bytesToHex(randomBytes(12));
 }

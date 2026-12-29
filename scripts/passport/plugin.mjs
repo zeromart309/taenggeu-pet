@@ -39,12 +39,10 @@ export function integrate(source, id) {
         "onChangePosture: (posture) => change('posture', posture)",
         "onChangePosture: (posture) => member()?change('posture', posture):skinPreview.update({...saved,posture})",
       );
-      edit('if (!isTauriRuntime || import.meta.env.DEV) return;', 'if (!isTauriRuntime) return;');
       edit(
-        'if (isTauriRuntime && !import.meta.env.DEV) {',
-        "if (isTauriRuntime) { window.addEventListener('taenggeu:account-change',()=>void syncCollection());",
+        "window.addEventListener('taenggeu:collection-changed'",
+        "window.addEventListener('taenggeu:account-change',()=>void syncCollection()); window.addEventListener('taenggeu:collection-changed'",
       );
-
       return client + source;
     case 'rewardTickets.ts':
       edit(
@@ -85,10 +83,6 @@ export function integrate(source, id) {
         "      if(who!==owner()){summary=undefined;queueMicrotask(()=>refresh('get_usage'));return} if (previous && JSON.stringify",
       );
       return client + source;
-    case 'catalog.ts':
-      if (!id.endsWith('/workshop/catalog.ts')) return;
-      edit('!import.meta.env.DEV && isTauri && REWARD_GOALS', 'isTauri && REWARD_GOALS');
-      return source;
     case 'welcome.ts':
       edit(
         "skins.textContent = t('appearance') + ' › ' + t('skin');",

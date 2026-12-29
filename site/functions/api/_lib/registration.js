@@ -1,6 +1,6 @@
 import { cardName } from './cardName.js';
 import { mailConfig, sendTransactional } from './mail.js';
-import { sanitizeEmail } from './cloud.js';
+import { publicPassportId, sanitizeEmail } from './cloud.js';
 import { CARD_SUBJECT, buildCardPng } from './card.js';
 import { issueEmailCode } from './otp.js';
 
@@ -73,7 +73,7 @@ const escapeHtml = (value) =>
 export async function sendCard(env, address, nickname, userId, now, portrait) {
   nickname = cardName(nickname);
   const issued = new Date(now).toISOString().slice(0, 10);
-  const serial = userId.slice(-8).toUpperCase();
+  const serial = publicPassportId(userId);
   const content = await buildCardPng(env, { nickname, issued, serial, portrait }).catch(() => null);
   const html = `<div style="background:#fff8e9;padding:24px;color:#402c22">
     <h2>${escapeHtml(nickname)}，欢迎领证！</h2>

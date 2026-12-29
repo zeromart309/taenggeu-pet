@@ -3,6 +3,12 @@ import { createTranslator, type Language } from './index';
 
 // Columns follow the language order used to build the dictionaries below.
 const copy = {
+  settingsSearch: ['搜索设置', 'Search settings', '설정 검색', '設定を検索'],
+  searchEmpty: ['没有匹配的设置', 'No matching settings', '일치하는 설정이 없어요', '該当する設定がありません'],
+  testSound: ['试听', 'Preview', '미리 듣기', '試聴'],
+  tryKey: ['键盘', 'Keyboard', '키보드', 'キーボード'],
+  tryPet: ['轻触泰蛋', 'Pet tap', '탱그 터치', 'タップ'],
+  trendEmpty: ['记录后可在这里查看每日趋势。','Daily trends will appear here when recorded.','기록하면 일별 추이가 표시돼요.','記録すると日ごとの推移が表示されます。'],
   "albumBook": ["成就册", "Album", "업적 앨범", "実績帳"],
   "albumFeatured": ["我的精选", "Highlights", "내 하이라이트", "お気に入り"],
   "albumPin": ["固定到精选", "Pin to highlights", "하이라이트에 고정", "お気に入りに固定"],
@@ -104,7 +110,7 @@ const copy = {
   "mediaPlay": ["播放", "Play", "재생", "再生"],
   "mediaNext": ["下一首", "Next track", "다음 곡", "次の曲"],
   "passport": ["泰蛋通行证", "Taenggeu Passport", "탱그 패스포트", "テングパスポート"],
-  "myTaenggeu": ["我的", "My Space", "내 공간", "マイページ"],
+  "myTaenggeu": ["我的泰蛋", "My Taenggeu", "나의 탱그", "私のテング"],
   editAppearance: ["编辑外观", "Edit appearance", "외모 편집", "外観を編集"],
   recordPrivacy: ["记录与隐私", "Recording and privacy", "기록 및 개인정보", "記録とプライバシー"],
   usageOverview: ["使用概览", "Overview", "사용 개요", "利用状況"],
