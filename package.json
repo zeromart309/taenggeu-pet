@@ -20,6 +20,7 @@
     "tauri:build:unsigned": "APPLE_SIGNING_IDENTITY='-' pnpm tauri build --bundles app,dmg"
   },
   "dependencies": {
+    "@awesome.me/webawesome": "3.16.0",
     "@tauri-apps/api": "2.13.0",
     "three": "^0.175.0"
   },

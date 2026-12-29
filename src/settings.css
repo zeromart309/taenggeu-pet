@@ -20,7 +20,31 @@
   color: var(--desktop-text);
 }
 
-/* Two-Column Style D Shell: Warm Cream Sidebar + Scrollable Main Area */
+/* Settings-only palette. Keep the pet and workshop themes independent. */
+:root[data-theme='light'] .settings-body {
+  --desktop-bg: #fffcf7;
+  --desktop-bg-elevated: #f7f2e9;
+  --desktop-text: #352e26;
+  --desktop-muted: #75695e;
+  --desktop-border: #ece6dd;
+  --desktop-border-strong: #ddd4c7;
+  --desktop-emphasis: #ffe6ad;
+  --desktop-switch: #cdc6bd;
+  --desktop-accent: #eea129;
+}
+@media (prefers-color-scheme: light) {
+  :root[data-theme='system'] .settings-body {
+    --desktop-bg: #fffcf7;
+    --desktop-bg-elevated: #f7f2e9;
+    --desktop-text: #352e26;
+    --desktop-muted: #75695e;
+    --desktop-border: #ece6dd;
+    --desktop-border-strong: #ddd4c7;
+    --desktop-emphasis: #ffe6ad;
+    --desktop-switch: #cdc6bd;
+    --desktop-accent: #eea129;
+  }
+}
 .settings-shell {
   display: grid;
   grid-template-columns: 196px minmax(0, 1fr);
@@ -39,7 +63,7 @@
   flex-direction: column;
   gap: 18px;
   background: var(--desktop-bg-elevated);
-  border-right: 1.5px dashed var(--desktop-border-strong);
+  border-right: 1px solid var(--desktop-border-strong);
 }
 
 .sidebar-brand {
@@ -73,7 +97,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Navigation Pills */
+/* Navigation */
 .settings-tabs {
   display: flex;
   flex-direction: column;
@@ -88,7 +112,7 @@
   justify-content: flex-start;
   gap: 9px;
   width: 100%;
-  min-height: 38px;
+  min-height: 40px;
   padding: 8px 12px;
   border: 1.5px solid transparent;
   border-radius: 12px;
@@ -124,11 +148,9 @@
 }
 
 .settings-tabs button[aria-selected='true'] {
-  background: var(--desktop-panel);
-  border-color: var(--desktop-border);
+  background: var(--desktop-emphasis);
   color: var(--desktop-nav-active);
   font-weight: 680;
-  box-shadow: 0 3px 0 var(--desktop-border-strong);
 }
 
 .settings-tabs button[aria-selected='true'] .tab-icon {
@@ -157,8 +179,8 @@
 
 .sec-title {
   margin: 0;
-  font-size: 20px;
-  font-weight: 760;
+  font-size: 23px;
+  font-weight: 700;
   letter-spacing: -0.025em;
   line-height: 1.25;
   color: var(--desktop-text);
@@ -197,7 +219,7 @@
 .settings-grid {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 20px;
   max-width: 720px;
   min-width: 0;
 }
@@ -227,7 +249,7 @@
   margin: 0;
   padding: 10px 14px;
   border-radius: var(--radius-md);
-  border: 1.5px dashed var(--desktop-border-strong);
+  border: 1px solid var(--desktop-border-strong);
   background: var(--desktop-bg-elevated);
   color: var(--desktop-muted);
   font-size: 12.5px;
@@ -403,11 +425,10 @@
   -webkit-appearance: none;
   appearance: none;
   width: 100%;
-  height: 7px;
-  margin: 6px 0;
-  border-radius: var(--radius-pill);
-  background: var(--desktop-surface-soft);
-  border: 1.5px solid var(--desktop-border);
+  height: 24px;
+  margin: 0;
+  background: linear-gradient(to right, var(--desktop-accent) var(--progress, 0%), var(--desktop-border-strong) 0) center / 100% 5px no-repeat;
+  border: none;
   cursor: pointer;
 }
 
@@ -506,7 +527,7 @@
   outline-offset: 2px;
 }
 
-/* Tactile Micro-Skeuomorphic Toggle Switch */
+/* Native switch */
 .settings-toggle {
   cursor: pointer;
 }
@@ -520,8 +541,8 @@
   width: 42px;
   height: 24px;
   margin: 0;
-  padding: 2.5px;
-  border: 1.5px solid var(--desktop-border-strong);
+  padding: 3px;
+  border: 0;
   border-radius: var(--radius-pill);
   background: var(--desktop-switch);
   box-shadow: inset 0 1px 2px rgba(62, 49, 40, 0.1);
@@ -533,8 +554,8 @@
 
 .settings-toggle input::before {
   content: '';
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
   border-radius: 50%;
   background: var(--desktop-switch-knob);
   box-shadow: 0 1.5px 0 rgba(62, 49, 40, 0.16), 0 2px 4px rgba(62, 49, 40, 0.12);
@@ -672,7 +693,7 @@
   place-items: center;
   min-height: 118px;
   margin: 6px 0 10px;
-  border: 1.5px dashed var(--desktop-border-strong);
+  border: 1px solid var(--desktop-border-strong);
   border-radius: var(--radius-lg);
   background:
     radial-gradient(circle at 50% 50%, var(--desktop-emphasis), transparent 72%),
@@ -1172,7 +1193,7 @@
     height: auto;
     padding: 14px 16px;
     border-right: none;
-    border-bottom: 1.5px dashed var(--desktop-border-strong);
+    border-bottom: 1px solid var(--desktop-border-strong);
   }
 
   .sidebar-brand {
@@ -1256,16 +1277,16 @@
 
 .settings-grid .settings-panel:not(:where(#skin-controls)) {
   gap: 0;
-  padding: 0 14px;
+  padding: 0 16px;
   background: var(--desktop-panel);
   border: 1px solid var(--desktop-border);
   border-radius: var(--radius-md);
-  box-shadow: 0 2px 0 var(--desktop-border);
+  box-shadow: 0 2px 8px rgb(61 42 14 / 3%);
 }
 
 .settings-grid .settings-row {
-  padding: 7px 0;
-  min-height: 42px;
+  padding: 9px 0;
+  min-height: 46px;
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -1379,4 +1400,54 @@ details.settings-camera-row { display: block; }
 @media (max-width: 620px) {
   #quick-skins:not(.expanded) { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   #quick-skins:not(.expanded) button:nth-child(n+5):not(:last-child) { display: none; }
+}
+
+.settings-segments {
+  width: 100%;
+  font: inherit;
+  color: inherit;
+}
+.settings-segments::part(form-control) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.settings-segments::part(form-control-input) {
+  display: flex;
+  flex-wrap: wrap;
+  padding: 3px;
+  gap: 3px;
+  background: var(--desktop-bg-elevated);
+  border-radius: 10px;
+}
+.settings-segments wa-radio[appearance=button] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1 0 auto;
+  padding: 5px 12px;
+  font: 550 13px/1.5 var(--font-sans);
+  cursor: pointer;
+  color: var(--desktop-muted);
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+}
+.settings-segments wa-radio:hover { color: var(--desktop-text); }
+.settings-segments wa-radio[aria-checked=true] {
+  color: var(--desktop-nav-active);
+  background: var(--desktop-emphasis);
+  box-shadow: 0 1px 3px #0001;
+}
+.settings-segments wa-radio:focus-visible {
+  outline: 2px solid var(--desktop-focus);
+  outline-offset: 1px;
+}
+.settings-segments wa-radio::part(control) { display: none; }
+#panel-interaction .settings-row:focus-within { background: var(--desktop-hover); }
+@media (prefers-reduced-motion: reduce) {
+  .settings-tabs button, .settings-tabs .tab-icon,
+  .settings-toggle input, .settings-toggle input::before { transition: none; }
 }

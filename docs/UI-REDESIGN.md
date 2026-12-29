@@ -1,4 +1,14 @@
-# TaenggeuPet UI Redesign & Design System (`v050-ui-redesign`)
+# TaenggeuPet 界面设计
+
+## v0.10.0 候选 · 主设置第一批
+
+设置窗口采用原生分组布局和暖奶油色。侧栏选中态使用浅色底，设置行以细线分隔，减少叠层阴影。明暗色和跟随系统都沿用现有主题选择。样式限定在设置窗口，桌宠和工坊沿用原设计。
+
+- **组件选择**。保留原生 TypeScript、按钮、开关、范围输入和原有保存逻辑。用 [Web Awesome](https://webawesome.com/docs) 按需加载复杂组件。现有页面直接操作 DOM，迁移 [Base UI](https://base-ui.com/react/overview/about) 需要引入 React 并重新划分状态所有权，首批无需这一成本。
+- **音色选择**。`src/app/settingsSegments.ts` 从现有选项生成单选组，选中后沿用原生 change 事件。恢复偏好时从原控件同步，切换语言时原位更新文案。受[浏览器支持范围](https://webawesome.com/docs/resources/browser-support)限制，缺少所需能力或加载失败时继续使用原生下拉框。
+- **验证**。四语、浅色和深色、紧凑窗口、方向键切换音色、音效关闭后隐藏从属项、音量重置、Mac 原生窗口。Windows 实机需另验。首批不动账号、卡片、权限和同步协议。
+
+以下保留 v0.5.0 的设计记录。
 
 ## 1. 设计定调：风格 D（现代奶油微拟物治愈风）
 

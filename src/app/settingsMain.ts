@@ -3,6 +3,7 @@ import { windowsRendering } from '../engine/windowsRendering';
 import { bindRenderSettings } from './renderSettings';
 import { mountFocusSettings } from "./focusSettings";
 import '../settings.css';
+import { enhanceSegments } from './settingsSegments';
 import { effectOn } from './badges';
 import { bindUsageSettings } from './usageSettings';
 import { bindBackupSettings, bindWindowsStorage } from './backupSettings';
@@ -202,6 +203,7 @@ function addRange(key: ScaleKey, min: number, max: number, panel = 'size-control
     reset.setAttribute('aria-label', translate('resetSetting', { setting: translate(key) }));
     const percent = Math.round(settings[key] * 100);
     input.value = String(percent);
+    input.style.setProperty('--progress', ((input.valueAsNumber - min) * 100 / (max - min)) + '%');
     value.textContent = `${percent}%`;
     input.setAttribute('aria-valuetext', `${percent}%`);
   });
@@ -228,8 +230,15 @@ function addSelect<K extends SettingKey>(
     const value = options[select.selectedIndex]?.[0];
     if (value !== undefined) change(key, value);
   });
-  renderControls.push((settings) => { select.value = String(settings[key]); });
   row.append(label, select);
+  let syncSegments: (() => void) | undefined;
+  renderControls.push((settings) => {
+    select.value = String(settings[key]);
+    if (key === 'soundProfile' && settings.soundEnabled) {
+      syncSegments ??= enhanceSegments(select);
+      syncSegments();
+    }
+  });
   document.getElementById(panel)!.append(row);
 }
 
@@ -241,7 +250,7 @@ function addToggle(panel: string, key: ToggleKey, name: string, description: str
   const hint = document.createElement('small');
   hint.id = `${key}-hint`;
   hint.dataset.i18n = description;
-  const compact = panel !== 'privacy-controls' && key !== 'audioBeat' && key !== 'clickThrough';
+  const compact = panel !== 'feedback-controls' && panel !== 'privacy-controls' && key !== 'audioBeat' && key !== 'clickThrough';
   hint.hidden = compact;
   if (compact) row.dataset.i18nTitle = description;
   title.id = `${key}-label`;
