@@ -18,9 +18,16 @@ export function bindSettingsSearch() {
         const hidden = target.closest('[hidden]');
         if (target.closest('dialog, .sr-only-row') || (hidden && hidden !== panel)) continue;
         const text = target.matches('.settings-row')
-          ? target.querySelector('[data-i18n], #wear-parts .settings-row > span, .settings-toggle span')?.textContent
+          ? target.querySelector('[data-i18n], #wear-parts .settings-row > span, .focus-row .settings-toggle > span')?.textContent
           : target.textContent;
-        if (!text?.trim() || !normalize(text).includes(term)) continue;
+        if (!text?.trim()) continue;
+        // Toggle descriptions are searchable keywords, never part of the result title.
+        if (!normalize(text).includes(term)) {
+          const hint = target.matches('.settings-row.settings-toggle')
+            ? target.querySelector('small[data-i18n]')?.textContent
+            : null;
+          if (!hint || !normalize(hint).includes(term)) continue;
+        }
         const result = document.createElement('button');
         const category = document.createElement('small');
         category.textContent = tab.textContent?.trim() ?? '';
