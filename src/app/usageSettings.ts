@@ -1,3 +1,4 @@
+import { previewRewards } from '../platform/rewardPreview';
 import { notifySettings } from './settingsFeedback';
 import { enhanceSegments } from './settingsSegments';
 import { bindTickets } from './rewardTickets';
@@ -114,7 +115,7 @@ export function bindUsageSettings(translate: (key: string) => string,
     const number = new Intl.NumberFormat(document.documentElement.lang);
     enabled.checked = summary?.enabled ?? false;
     enabled.disabled = busy || !summary;
-    clear.disabled = busy || !summary;
+    clear.disabled = busy || !summary || previewRewards;
     document.getElementById('usage-time')!.textContent = data
       ? new Intl.NumberFormat(document.documentElement.lang, {
         style: 'unit', unit: 'minute', maximumFractionDigits: 1,
@@ -140,6 +141,7 @@ export function bindUsageSettings(translate: (key: string) => string,
       const operation = request(command, args);
       const previous = summary?.collection;
       summary = await (command === 'get_usage' ? bounded(operation) : operation);
+      if (previewRewards) summary = (await import('./rewardDemo')).previewSummary(summary);
       if (previous && JSON.stringify(previous) !== JSON.stringify(summary.collection)) {
         window.dispatchEvent(new Event('taenggeu:collection-changed'));
         localStorage.setItem('taenggeu.collectionChanged', String(Date.now()));

@@ -1,3 +1,4 @@
+import { previewOutfit, previewRewards, tryOn, watchTryOn } from './rewardPreview';
 import { normalizeCameraPreset, normalizeOrbit } from '../engine/cameraPresets';
 import { normalizeMouseGap } from '../engine/stage';
 import { normalizeLanguagePreference } from '../i18n';
@@ -103,6 +104,7 @@ export function normalizeFpsCap(value: unknown): number {
 }
 
 function normalizeStageSettings(settings: AppSettings): AppSettings {
+  settings = previewOutfit(settings);
   return {
     ...settings,
     tints: {},
@@ -213,6 +215,10 @@ export async function updateAppearance(params: {
   const scale = params.scale === undefined ? undefined : clampPetScale(params.scale);
   const opacity = params.opacity === undefined ? undefined : clampOpacity(params.opacity);
   const fpsCap = params.fpsCap === undefined ? undefined : normalizeFpsCap(params.fpsCap);
+  if (previewRewards) {
+    tryOn(params);
+    return getSettings();
+  }
   if (isTauriRuntime) {
     return normalizeStageSettings(await invoke<AppSettings>('update_appearance', {
       ...params,
@@ -302,16 +308,18 @@ export async function openSettings(target?: SettingsDestination): Promise<void> 
   });
 }
 
-export async function applyBuiltinPreset(preset: BuiltinPreset): Promise<AppSettings> {
-  const current = await getSettings();
-  return updateAppearance({
-    wearSlot: 'body',
+export function presetAppearance(current: AppSettings, preset: BuiltinPreset) {
+  return {
     activePreset: preset.presetId,
     bodyVariant: preset.bodyVariant,
-    slots: withSkinBody(current.slots, preset),
-    mouseTheme: current.mouseTheme,
+    slots: previewRewards ? { ...preset.slots } : withSkinBody(current.slots, preset),
+    mouseTheme: previewRewards ? preset.slots.keyboard : current.mouseTheme,
     tints: {},
-  });
+  };
+}
+
+export async function applyBuiltinPreset(preset: BuiltinPreset): Promise<AppSettings> {
+  return updateAppearance({ wearSlot: 'body', ...presetAppearance(await getSettings(), preset) });
 }
 
 export async function wearPart(wearSlot: WearSlot, id: string | null): Promise<AppSettings> {
@@ -504,6 +512,7 @@ export async function subscribeRuntimeEvents(handlers: {
       listen<PowerSavePayload>('taeng-power-save', (ev) => handlers.onPowerSave?.(ev.payload)),
       listen<string>('taeng-preview-state', (ev) => handlers.onPreviewState?.(ev.payload)),
     ]);
+    if (previewRewards) unsubs.push(watchTryOn(() => void getSettings().then(handlers.onSettings)));
     return () => {
       for (const u of unsubs) u();
     };

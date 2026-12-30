@@ -1,3 +1,4 @@
+import { readRewards } from '../platform/rewardPreview';
 import { listen } from '@tauri-apps/api/event';
 import { windowsRendering } from '../engine/windowsRendering';
 import { badgeIcon, badgeView, badgeIds } from './badges';
@@ -37,7 +38,7 @@ import {
   BUILTIN_PRESETS,
   SLOT_LABELS,
   isPartLocked,
-  lockedPresetPart, wearAccess, type RewardState,
+  lockedPresetPart, wearAccess,
 } from '../workshop/catalog';
 import type {
   AppSettings,
@@ -546,7 +547,7 @@ async function bootstrapWorkshop(): Promise<void> {
 
   const syncCollection = async () => {
     if (!isTauriRuntime) return;
-    const [unlocked, ids, member] = await invoke<RewardState>('reward_state');
+    const [unlocked, ids, member] = await readRewards();
     earned = new Set(unlocked);
     collected = wearAccess(ids, member);
     renderPresets();

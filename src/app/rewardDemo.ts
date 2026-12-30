@@ -1,4 +1,5 @@
-// Web DEV only. No IPC, statistics or persisted collection.
+// Development fixtures only. Never persist simulated achievements.
+import type { RewardState } from '../workshop/catalog';
 import type { Summary } from './usageSettings';
 import { badgeIds } from './badges';
 import rewards from '../workshop/rewards.json';
@@ -72,4 +73,19 @@ export async function demoUsage(command: string, args?: Record<string, unknown>)
     if (data.achievements.some((a) => a.id === goal && a.unlockedOn)) data.collection[part] ??= Date.now();
   }
   return structuredClone(data);
+}
+
+export function allRewards(): RewardState {
+  return [[...badgeIds], Object.keys(rewards), true];
+}
+
+const previewDate = Date.now();
+const previewCollection = Object.fromEntries(Object.keys(rewards).map(id => [id, previewDate]));
+export function previewSummary(actual: Summary): Summary {
+  const today = new Date(previewDate).toISOString().slice(0, 10);
+  return {
+    ...actual,
+    achievements: actual.achievements.map(a => ({ ...a, current: a.target, unlockedOn: a.unlockedOn ?? today })),
+    collection: { ...previewCollection, ...actual.collection },
+  };
 }

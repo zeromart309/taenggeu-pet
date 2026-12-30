@@ -1,3 +1,4 @@
+import { previewRewards, readRewards } from '../platform/rewardPreview';
 import { notifySettings } from './settingsFeedback';
 import { bindSettingsSearch } from './settingsSearch';
 import { SoundFx } from '../engine/audio/soundFx';
@@ -21,6 +22,7 @@ import { applyTranslations, LANGUAGE_NAMES, LANGUAGES, resolveLanguage } from '.
 import { createDesktopTranslator } from '../i18n/desktop';
 import {
   applyBuiltinPreset,
+  presetAppearance,
   checkForUpdates,
   defaultSettings,
   exportMacosCape,
@@ -49,7 +51,7 @@ import { permissionView } from './macPermissions';
 import type { AppSettings, PermissionStatus } from '../state/types';
 import { bakeCursorPack, CURSOR_FRAME_MS, CURSOR_ROLES, drawCursorPreviewCanvas, type CursorRole } from '../cursor/baker';
 import { CURSOR_AVAILABLE, BUILTIN_CURSOR_PRESETS } from '../cursor/catalog';
-import { BUILTIN_PRESETS, withSkinBody, lockedPresetPart, wearAccess, type RewardState } from '../workshop/catalog';
+import { BUILTIN_PRESETS, withSkinBody, lockedPresetPart, wearAccess } from '../workshop/catalog';
 import { bindSkinDirectory } from './skinDirectorySettings';
 import { createCameraSelector } from './cameraSelector';
 import { createSkinPreview } from './skinPreview';
@@ -547,7 +549,7 @@ async function bindAbout(): Promise<void> {
   document.getElementById('app-version')!.textContent = `v${version}`;
   const sidebarVersion = document.getElementById('sidebar-version');
   if (sidebarVersion) {
-    sidebarVersion.textContent = `v${version}`;
+    sidebarVersion.textContent = previewRewards ? 'DEV · ALL' : `v${version}`;
     sidebarVersion.hidden = false;
   }
 }
@@ -826,7 +828,7 @@ async function bootstrap(): Promise<void> {
   bindPortablePreferences(key=>translate(key));
   if (isTauriRuntime) {
     renderControls.push(bindUsageSettings(key => translate(key), () => saved, async preset => {
-      const [, ids, member] = await invoke<RewardState>('reward_state');
+      const [, ids, member] = await readRewards();
       if (lockedPresetPart(preset, wearAccess(ids, member), isTauriRuntime)) throw new Error('Reward is no longer available');
       const revision = settingsRevision;
       const next = await applyBuiltinPreset(preset);
@@ -876,7 +878,7 @@ async function bootstrap(): Promise<void> {
     if (!isTauriRuntime) return;
     const revision = ++accessRevision;
     try {
-      const [, ids, member] = await invoke<RewardState>('reward_state');
+      const [, ids, member] = await readRewards();
       if (revision !== accessRevision) return;
       collected = wearAccess(ids, member);
       render();
@@ -908,10 +910,7 @@ async function bootstrap(): Promise<void> {
       ...saved,
       ...inFlight,
       ...pending,
-      activePreset: preset.presetId,
-      bodyVariant: preset.bodyVariant,
-      slots: withSkinBody(saved.slots, preset),
-      tints: {},
+      ...presetAppearance(saved, preset),
     });
     const revision = settingsRevision;
     try {

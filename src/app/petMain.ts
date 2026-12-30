@@ -1,3 +1,4 @@
+import { readRewards } from '../platform/rewardPreview';
 import { CURSOR_AVAILABLE } from '../cursor/catalog';
 import { rememberSkin } from './recentSkins';
 import { mountPetHit } from './petHit';
@@ -37,7 +38,7 @@ import {
   updatePreferences,
   type PreferencesPatch,
 } from '../platform/bridge';
-import { BUILTIN_PARTS, BUILTIN_PRESETS, lockedPresetPart, wearAccess, type RewardState } from '../workshop/catalog';
+import { BUILTIN_PARTS, BUILTIN_PRESETS, lockedPresetPart, wearAccess } from '../workshop/catalog';
 import type {
   AppSettings,
   CameraPresetId,
@@ -383,7 +384,7 @@ async function bootstrap(): Promise<void> {
       if (pending) return;
       pending = true;
       try {
-        const [, collectedIds, member] = await invoke<RewardState>('reward_state');
+        const [, collectedIds, member] = await readRewards();
         if (collected.signedIn !== member || collected.size !== collectedIds.length || collectedIds.some(id => !collected.has(id))) {
           collected = wearAccess(collectedIds, member);
           refreshNativeMenu();

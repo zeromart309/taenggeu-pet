@@ -1,3 +1,5 @@
+import { presetAppearance } from '../platform/bridge';
+import { previewRewards } from '../platform/rewardPreview';
 import { animateCard, bindCardDismiss, notifySettings } from './settingsFeedback';
 import {getSyncState,setSyncPreferences} from '../sync/client';
 import './rewardTickets.css';
@@ -5,7 +7,7 @@ import { badgeIcon, badgeView, badgeIds, specialBadge } from './badges';
 import { createStage } from '../engine/createStage';
 import type { TaenggeuStage } from '../engine/stage';
 import type { AppSettings } from '../state/types';
-import { BUILTIN_PRESETS, withSkinBody, type BuiltinPreset } from '../workshop/catalog';
+import { BUILTIN_PRESETS, type BuiltinPreset } from '../workshop/catalog';
 import rewards from '../workshop/rewards.json';
 import { highlights, type Achievement, type Snapshot } from './rewardState';
 
@@ -149,10 +151,7 @@ export function bindTickets(
       stage = instance;
       const config = {
         ...settings(),
-        activePreset: p.presetId,
-        slots: withSkinBody(settings().slots, p),
-        bodyVariant: p.bodyVariant,
-        tints: {},
+        ...presetAppearance(settings(), p),
         scale: 1,
         petScale: 1.4,
         keyboardScale: 1.18,
@@ -201,7 +200,7 @@ export function bindTickets(
     const earned = !!a.unlockedOn;
     const badge = badgeView(a.id, earned);
     const p = badge.secret ? undefined : outfit(a.id);
-    const canWear = (signedIn || (import.meta.env.DEV && new URLSearchParams(location.search).has("rewardDemo"))) && earned && p && parts(a.id).every((k) => Object.hasOwn(data.collection, k));
+    const canWear = (previewRewards || signedIn || (import.meta.env.DEV && new URLSearchParams(location.search).has("rewardDemo"))) && earned && p && parts(a.id).every((k) => Object.hasOwn(data.collection, k));
     const n = badgeIds.indexOf(a.id);
     lastCard = n + 1;
     title.textContent = badge.secret ? '???' : t(badge.label);
@@ -263,7 +262,7 @@ export function bindTickets(
       }
     }
 
-    if (earned && (signedIn || new URLSearchParams(location.search).has("rewardDemo"))) {
+    if (!previewRewards && earned && (signedIn || new URLSearchParams(location.search).has("rewardDemo"))) {
       const pinned = pins.includes(a.id);
       const pin = button(t(pinned ? 'albumUnpin' : 'albumPin'), () => {
         if (!pinned && pins.length >= 3) {
