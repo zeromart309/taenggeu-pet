@@ -339,7 +339,7 @@ const copy = {
   'patchwork-egg.tag': ['拼布', 'Patchwork', '패치워크', 'パッチワーク'],
   'patchwork-egg.subtitle': ['Unspecial 补丁', 'Unspecial patches', 'Unspecial 패치', 'Unspecial パッチ'],
   'patchwork-egg': ["补丁蛋", "Patchwork Egg", "조각보달걀", "パッチ卵"],
-  style: ["主题与视角", "Theme and view", "테마 및 시점", "テーマと視点"],
+  style: ["大小与视角", "Size and view", "크기 및 시점", "サイズと視点"],
   sound: ["音效", "Sound effects", "효과음", "効果音"],
   input: ["输入与隐私", "Input and privacy", "입력 및 개인정보 보호", "入力とプライバシー"],
   permissions: ["系统权限", "System permissions", "시스템 권한", "システム権限"],

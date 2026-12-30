@@ -888,7 +888,6 @@ async function bootstrap(): Promise<void> {
     }, demoUsage));
     requestAnimationFrame(() => document.getElementById('my-achievements')!.scrollIntoView());
   }
-  addSelect('appearance-controls', 'theme', [['system', 'followSystem'], ['light', 'light'], ['dark', 'dark']]);
   addRange('scale', 40, 160, 'appearance-controls');
   addRange('petScale', 65, 145);
   addRange('keyboardScale', 65, 145);
@@ -900,6 +899,7 @@ async function bootstrap(): Promise<void> {
     ['system', 'followSystem'],
     ...LANGUAGES.map((locale) => [locale, LANGUAGE_NAMES[locale], true] as const),
   ]);
+  addSelect('general-controls', 'theme', [['system', 'followSystem'], ['light', 'light'], ['dark', 'dark']]);
   const cameraSelector = createCameraSelector({
     labelKey: 'cameraPreset',
     onChange: (preset) => change('cameraPreset', preset),
