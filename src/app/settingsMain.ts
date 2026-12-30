@@ -2,7 +2,7 @@ import { previewRewards, readRewards } from '../platform/rewardPreview';
 import { notifySettings } from './settingsFeedback';
 import { bindSettingsSearch } from './settingsSearch';
 import { SoundFx } from '../engine/audio/soundFx';
-import { bindPortablePreferences } from './portablePreferences';
+import { bindPortablePreferences, restoreLocal } from './portablePreferences';
 import { windowsRendering } from '../engine/windowsRendering';
 import { bindRenderSettings } from './renderSettings';
 import { mountFocusSettings } from "./focusSettings";
@@ -554,8 +554,52 @@ async function bindAbout(): Promise<void> {
   }
 }
 
+function bindSettingsReset(): void {
+  // Keep consent, onboarding, position, outfit and account data outside the reset.
+  const keys = [
+    'scale', 'petScale', 'keyboardScale', 'mouseScale', 'mouseGap', 'opacity',
+    'showMouseClickHints', 'showMouseWheelHints', 'showKeyBubbles', 'keyboardHorizontal',
+    'positionLocked', 'clickThrough', 'alwaysOnTop', 'cameraPreset', 'keyboardLayout', 'posture',
+    'fpsCap', 'theme', 'language', 'soundEnabled', 'keyboardVolume', 'interactionVolume',
+    'soundProfile', 'powerSaveFullscreen', 'hideOnFullscreen', 'musicHeadphones', 'audioBeat',
+    'taeyeonStars', 'cursorEnabled', 'cursorSkinMode', 'cursorPresetId', 'cursorSize',
+  ] as const satisfies readonly (keyof PreferencesPatch)[];
+  const dialog = document.querySelector<HTMLDialogElement>('#reset-settings-dialog')!;
+  const open = document.querySelector<HTMLButtonElement>('#reset-settings')!;
+  const cancel = document.querySelector<HTMLButtonElement>('#cancel-reset-settings')!;
+  const confirm = document.querySelector<HTMLButtonElement>('#confirm-reset-settings')!;
+  renderControls.push(() => {
+    open.disabled = !!inFlight || Object.keys(pending).length > 0;
+  });
+  open.onclick = () => dialog.showModal();
+  cancel.onclick = () => dialog.close();
+  dialog.oncancel = event => { if (confirm.disabled) event.preventDefault(); };
+  confirm.onclick = async () => {
+    confirm.disabled = cancel.disabled = true;
+    const revision = settingsRevision;
+    const patch = Object.fromEntries(keys
+      .filter(key => saved[key] !== defaults[key] || (key === 'cameraPreset' && saved.customCameraOrbit))
+      .map(key => [key, defaults[key]]));
+    try {
+      if (Object.keys(patch).length) {
+        const next = await updatePreferences(patch);
+        if (revision === settingsRevision) saved = next;
+      }
+      restoreLocal({});
+      window.dispatchEvent(new Event('taenggeu:option-edit'));
+      render();
+      dialog.close();
+      notifySettings(translate('settingsResetDone'), 'success');
+    } catch (error) {
+      showError('saveError', error);
+    } finally {
+      confirm.disabled = cancel.disabled = false;
+    }
+  };
+}
+
 function bindMaintenance(): void {
-  document.getElementById('maintenance-section')!.hidden = false;
+  document.getElementById('position-row')!.hidden = false;
   const reset = document.querySelector<HTMLButtonElement>('#reset-position')!;
   reset.addEventListener('click', async () => {
     reset.disabled = true;
@@ -969,6 +1013,7 @@ async function bootstrap(): Promise<void> {
     else localStorage.setItem('taenggeu.replayWelcome', String(Date.now()));
   };
 
+  bindSettingsReset();
   if (windowsRendering) renderControls.push(bindRenderSettings(key => translate(key)));
   if (isTauriRuntime) {
     bindMaintenance();

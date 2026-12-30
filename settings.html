@@ -421,17 +421,30 @@
             <div class="settings-details-body">
               <div class="settings-panel" id="system-advanced-controls">
                 <div class="settings-row">
-                  <button type="button" id="replay-welcome" data-i18n="replayWelcome">重播开箱与引导</button>
+                  <span><span data-i18n="replayWelcome">重播开箱与引导</span><small id="replay-hint" data-i18n="replayHint"></small></span>
+                  <button type="button" id="replay-welcome" aria-describedby="replay-hint" data-i18n="replayTour">重播</button>
                 </div>
               </div>
-              <section class="settings-section" id="maintenance-section" hidden aria-labelledby="section-maintenance">
+              <section class="settings-section" id="maintenance-section" aria-labelledby="section-maintenance">
                 <h2 id="section-maintenance"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M17 4l-4 4-2-2 4-4a5 5 0 0 0-6 6l-7 7 3 3 7-7a5 5 0 0 0 5-7z"/></svg><span data-i18n="maintenance">维护</span></h2>
                 <div class="settings-panel" id="maintenance-controls">
-                  <div class="settings-row">
+                  <div class="settings-row" id="position-row" hidden>
                     <span data-i18n="desktopPosition">桌面位置</span>
                     <button id="reset-position" type="button" data-i18n="resetPosition">重置位置</button>
                   </div>
+                  <div class="settings-row">
+                    <span><span data-i18n="resetSettings">初始化设置</span><small id="reset-hint" data-i18n="resetHint"></small></span>
+                    <button id="reset-settings" type="button" aria-haspopup="dialog" aria-describedby="reset-hint" data-i18n="reset">重置</button>
+                  </div>
                 </div>
+                <dialog id="reset-settings-dialog" class="settings-update-dialog" aria-labelledby="reset-title" aria-describedby="reset-description">
+                  <h3 id="reset-title" data-i18n="resetSettings"></h3>
+                  <p id="reset-description" data-i18n="resetDescription"></p>
+                  <div class="settings-row settings-update-actions">
+                    <button type="button" autofocus data-i18n="cancel" id="cancel-reset-settings">取消</button>
+                    <button type="button" value="restore" id="confirm-reset-settings" data-i18n="confirmResetSettings"></button>
+                  </div>
+                </dialog>
               </section>
               <section class="settings-section" id="backup-section" aria-labelledby="backup-title" hidden>
                 <h2 id="backup-title"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M2 3h16v4H2z M4 7v10h12V7 M8 11h4"/></svg><span data-i18n="backupTitle">数据与备份</span></h2>
@@ -445,7 +458,7 @@
                       <span><span data-i18n="webCache">网页缓存（估算）</span><small id="cache-size"></small></span>
                       <button type="button" data-action="clear" data-i18n="clearCache">清理缓存</button>
                     </div>
-                    <small id="storage-status" role="status" hidden></small>
+                    <small id="storage-status" class="settings-help" role="status" hidden></small>
                   </div>
                   <div class="settings-row">
                     <label for="backup-include-usage" data-i18n="backupIncludeUsage">备份中包含使用统计</label>

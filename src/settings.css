@@ -230,12 +230,24 @@
 
 .settings-help {
   margin: 0;
-  padding: 10px 14px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--desktop-border-strong);
-  background: var(--desktop-bg-elevated);
+  padding: 8px 2px;
   color: var(--desktop-muted);
   font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.settings-panel .settings-help:not([hidden]):not(:empty) {
+  display: block;
+  padding: 4px 0 14px;
+}
+
+#reset-description {
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+#reset-settings, #replay-welcome {
+  flex: none;
 }
 
 .settings-section h2 {
