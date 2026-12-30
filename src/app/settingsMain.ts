@@ -699,16 +699,22 @@ async function bindUpdates(): Promise<void> {
     if (!activeDialog) return;
     const installed = activeDialog.mode === 'installed';
     const actionLabel = activeDialog.mode === 'install' ? installLabel : translate('openReleasePage');
-    confirmTitle.textContent = installed ? translate('releaseNotes') : actionLabel;
-    confirmMessage.textContent = installed
-      ? `${translate('appVersion')} v${installedVersion}`
-      : translate(activeDialog.mode === 'download' ? 'updateAvailable' : isMac() ? 'confirmMacUpdate' : 'confirmUpdate', {
-        version: activeDialog.release.latestVersion,
-      });
+    confirm.dataset.mode = activeDialog.mode;
+    confirmTitle.textContent = installed
+      ? `${translate('releaseNotes')} · v${installedVersion}`
+      : translate('updateAvailable', { version: activeDialog.release.latestVersion });
+    confirmMessage.hidden = activeDialog.mode !== 'install';
+    confirmMessage.textContent = activeDialog.mode === 'install'
+      ? translate(isMac() ? 'confirmMacUpdate' : 'confirmUpdate', { version: activeDialog.release.latestVersion })
+      : '';
     notesLabel.hidden = installed;
     notesText.setAttribute('aria-labelledby', installed ? confirmTitle.id : notesLabel.id);
     const markdown = localizeReleaseNotes(installed ? activeDialog.notes : activeDialog.release, language);
-    renderReleaseNotesMarkdown(notesText, markdown);
+    if (notesText.dataset.language !== language || !confirm.open) {
+      renderReleaseNotesMarkdown(notesText, markdown);
+      notesText.dataset.language = language;
+      notesText.scrollTop = 0;
+    }
     notes.hidden = !notesText.hasChildNodes();
     confirmAction.textContent = actionLabel;
     confirmAction.hidden = installed;

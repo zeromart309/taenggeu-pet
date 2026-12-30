@@ -590,13 +590,73 @@
   display: none;
 }
 
-#update-notes-text {
-  max-height: 12em;
-  overflow: auto;
+#confirm-update {
+  width: min(480px, calc(100% - 32px));
+  max-height: calc(100% - 32px);
+  padding: 0;
+  border-radius: 20px;
+}
+
+#confirm-update form {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 36px);
+  gap: 14px;
+  padding: clamp(16px, 4vw, 24px);
+}
+
+#confirm-update header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+#confirm-update-title {
+  margin: 0;
+  font-size: 18px;
   overflow-wrap: anywhere;
-  margin: 4px 0 0;
+}
+
+#confirm-update-message {
+  margin: 0;
   color: var(--desktop-muted);
-  font-size: 12px;
+  font-size: 13px;
+}
+
+#update-notes:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--desktop-surface-soft);
+}
+
+#update-notes-label {
+  font-weight: 650;
+  margin-bottom: 6px;
+}
+
+#update-notes-text {
+  max-height: min(42vh, 360px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+#update-notes-text li + li { margin-top: 6px; }
+#update-notes-text li::marker { color: var(--desktop-caramel); }
+#update-notes-text > :first-child { margin-top: 0; }
+#update-notes-text > :last-child { margin-bottom: 0; }
+#confirm-update .settings-update-actions { margin-top: 2px; }
+#confirm-update button { min-height: 36px; border-radius: 10px; padding-inline: 18px; }
+#confirm-update button:hover { filter: brightness(1.05); }
+#confirm-update:not([data-mode='installed']) button[value='cancel'] {
+  background: transparent;
+  box-shadow: none;
+  color: var(--desktop-muted);
 }
 
 #update-notes-text :is(h1, h2, h3, h4, h5, h6, p, ul, ol, pre) {
@@ -666,6 +726,7 @@
   box-shadow: 0 1px 0 var(--desktop-border);
 }
 
+#confirm-update[data-mode='installed'] button[value='cancel'],
 .settings-update-dialog button[value='proceed'],
 .settings-update-dialog button[value='clear'],
 .settings-update-dialog button[value='delete'],

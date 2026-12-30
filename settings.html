@@ -494,15 +494,18 @@
     </main>
     <dialog class="settings-update-dialog" id="confirm-update" aria-labelledby="confirm-update-title" aria-describedby="confirm-update-message">
       <form method="dialog">
-        <h3 id="confirm-update-title"></h3>
+        <header>
+          <img src="./src-tauri/icons/128x128.png" alt="" width="42" height="42" />
+          <h3 id="confirm-update-title"></h3>
+        </header>
         <p id="confirm-update-message"></p>
         <div id="update-notes" hidden>
           <span id="update-notes-label" data-i18n="releaseNotes">更新日志</span>
-          <div id="update-notes-text" tabindex="0" aria-labelledby="update-notes-label"></div>
+          <div id="update-notes-text" role="region" tabindex="0" aria-labelledby="update-notes-label"></div>
         </div>
-        <div class="settings-row settings-update-actions">
-          <button value="cancel" autofocus>取消</button>
-          <button value="proceed">继续</button>
+        <div class="settings-update-actions">
+          <button value="cancel" autofocus>稍后</button>
+          <button value="proceed">下载并重启</button>
         </div>
       </form>
     </dialog>
