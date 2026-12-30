@@ -8,8 +8,8 @@ base=Path.home()/'Library/Application Support/com.taenggeu.pet'
 assert not base.exists()
 def run(*a): sp.run(a,check=True,timeout=90,stdout=sp.DEVNULL)
 old=root/'old.dmg'
-run('curl','-fsSL','--retry','2','https://github.com/zeromart309/taenggeu-pet-releases/releases/download/v0.8.0/TaenggeuPet-0.8.0-macos-universal.dmg','-o',old)
-assert hashlib.sha256(old.read_bytes()).hexdigest()=='f631207ff1d3db4c2afc74168f815c1178cdeab89b7e84279a192cad1429a286'
+run('curl','-fsSL','--retry','2','https://github.com/zeromart309/taenggeu-pet-releases/releases/download/v0.9.0/TaenggeuPet-0.9.0-macos-universal.dmg','-o',old)
+assert hashlib.sha256(old.read_bytes()).hexdigest()=='c43b6d02b5eb93889b0c1ec22881599e2a22fa6c22088af37214c10304a5e358'
 app=root/'TaenggeuPet.app'
 mount=root/'mounted'
 mount.mkdir()
@@ -50,7 +50,7 @@ marker=base/'retention.txt'
 marker.write_text('preserve')
 backup=root/'rollback.app'
 app.rename(backup)
-install(next(Path('release-assets').glob('*.dmg')))
+install(next(Path('release-assets').rglob('*.dmg')))
 req=sp.check_output(['scripts/macos-codesign.sh','requirement',backup],text=True).strip()
 run('codesign','--verify','--strict','--all-architectures','-R','='+req,app)
 launch()
@@ -60,7 +60,18 @@ assert all(a[k]==s[k] for k in ['deviceId','apiBase','automatic','choices','pins
 assert v['theme']=='dark' and 'albumMotion' not in v and 'cursorKeepTextBeam' not in v
 assert marker.read_text()=='preserve'
 print('Candidate launch, requirement, settings cleanup and state retention passed',flush=True)
+v.update(autoUpdateCheck=False,updateCheckHours=24)
+settings.write_text(json.dumps(v))
 app.rename(root/'candidate.app')
+run('tar','-xzf',next(Path('release-assets').rglob('*.app.tar.gz')),'-C',root)
+run('codesign','--verify','--strict','--all-architectures','-R','='+req,app)
+assert (app/'Contents/MacOS/TaenggeuPet').read_bytes()==(root/'candidate.app/Contents/MacOS/TaenggeuPet').read_bytes()
+launch()
+saved=json.loads(settings.read_text())
+assert saved['autoUpdateCheck'] is False and saved['updateCheckHours']==24 and saved['theme']=='dark'
+assert json.loads(sync.read_text())['deviceId']==s['deviceId']
+print('Signed archive relaunch and preference file retention passed',flush=True)
+app.rename(root/'archive.app')
 backup.rename(app)
 launch()
 assert marker.read_text()=='preserve'

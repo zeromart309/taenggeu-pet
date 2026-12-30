@@ -21,7 +21,7 @@ $env:TEMP = $env:TMP = (New-Item -Force -ItemType Directory "$root\temp").FullNa
 if ($Phase -eq 'Build') {
     pnpm.cmd install --frozen-lockfile
     cargo test --locked --manifest-path src-tauri/Cargo.toml
-    pnpm.cmd tauri build --no-bundle -- --locked
+
     exit 0
 }
 
@@ -40,9 +40,9 @@ $profileDir = Join-Path $env:APPDATA 'com.taenggeu.pet'
 New-Item -Path $profileDir -ItemType Directory -Force | Out-Null
 $marker = Join-Path $profileDir 'retention-test.txt'
 [IO.File]::WriteAllText($marker, 'preserve')
-$old = Join-Path $root 'official080.exe'
-Invoke-WebRequest 'https://github.com/zeromart309/taenggeu-pet-releases/releases/download/v0.8.0/TaenggeuPet-0.8.0-windows-x64.exe' -OutFile $old
-if ((Get-FileHash $old).Hash -ne '293632131b439f042d7c054f600098b95534914bced6608544867b39e4fd7f1a') { throw 'Unexpected old package' }
+$old = Join-Path $root 'official090.exe'
+Invoke-WebRequest 'https://github.com/zeromart309/taenggeu-pet-releases/releases/download/v0.9.0/TaenggeuPet-0.9.0-windows-x64.exe' -OutFile $old
+if ((Get-FileHash $old).Hash -ne '3479ce922411723b139ede1316f6680d5454ca37d55f3249d979ef25a533ae6c') { throw 'Unexpected old package' }
 $target = Join-Path $folder $exe[0].Name
 Copy-Item $old $target -Force
 # A live process alone is not evidence that Tauri setup has persisted a profile.
@@ -69,17 +69,17 @@ function Wait-PetReady($process, $phase) {
     throw "$phase failed to reach WebView2 and sync readiness"
 }
 # The old executable must rewrite the synthetic legacy fixture before it is accepted.
-@{deviceId='upgrade_device_080';fixturePending=$true;automatic=$false;choices=@{fixture='later'};pins=@('first-day')} |
+@{deviceId='upgrade_device_090';fixturePending=$true;automatic=$false;choices=@{fixture='later'};pins=@('first-day')} |
     ConvertTo-Json | Set-Content -LiteralPath $syncFile -Encoding utf8NoBOM
 $previous = Start-Process -FilePath $target -WorkingDirectory $folder -PassThru
 try {
-    Wait-PetReady $previous 'Official v0.8.0'
+    Wait-PetReady $previous 'Official v0.9.0'
 } finally {
     if (!$previous.HasExited) { $previous.Kill($true) }
     if (!$previous.WaitForExit(10000)) { throw 'Old exit timeout' }
 }
 $state = Get-Content $syncFile -Raw | ConvertFrom-Json -AsHashtable
-if ($state.deviceId -ne 'upgrade_device_080' -or $state.choices.fixture -ne 'later') { throw 'Old app failed to retain fixture' }
+if ($state.deviceId -ne 'upgrade_device_090' -or $state.choices.fixture -ne 'later') { throw 'Old app failed to retain fixture' }
 $state.fixturePending = $true
 $state | ConvertTo-Json -Depth 60 | Set-Content $syncFile
 $settingsFile = Join-Path $profileDir 'settings.json'
@@ -105,7 +105,7 @@ fn fixture_vault_upgrade() {
 $env:RC_FIXTURE_FILE=$syncFile
 $env:RC_PHASE='seed'
 cargo test --lib --locked --manifest-path src-tauri/Cargo.toml fixture_vault_upgrade
-Write-Host 'Official v0.8.0 launched, synthetic settings staged'
+Write-Host 'Official v0.9.0 launched, synthetic settings staged'
 Copy-Item $env:TAENGGEU_SMOKE_EXE $target -Force
 $app = Start-Process -FilePath (Join-Path $folder $exe[0].Name) -WorkingDirectory $folder -PassThru
 try {

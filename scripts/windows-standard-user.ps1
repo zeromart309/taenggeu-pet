@@ -37,10 +37,7 @@ try {
     Get-Content $log
     Get-Content $err
     if ($process.ExitCode -ne 0) { throw "$Phase failed under standard account ($($process.ExitCode))" }
-    if ($Phase -eq 'Build') {
-        New-Item -ItemType Directory release-assets | Out-Null
-        Copy-Item "$root\src-tauri\target\release\TaenggeuPet.exe" "release-assets\TaenggeuPet-$env:VERSION-windows-x64.exe"
-    }
+
 } finally {
     if ($Phase -eq 'Smoke') {
         Remove-LocalUser -Name ($credential.GetNetworkCredential().UserName)
