@@ -1,3 +1,4 @@
+import { notifySettings } from './settingsFeedback';
 import { bindSettingsSearch } from './settingsSearch';
 import { SoundFx } from '../engine/audio/soundFx';
 import { bindPortablePreferences } from './portablePreferences';
@@ -74,7 +75,6 @@ const nativeVersion = isTauriRuntime ? getVersion().catch((error) => {
 }) : Promise.resolve(null);
 const appVersion = nativeVersion.then((version) => version ?? buildVersion);
 const controls = document.getElementById('settings-controls')!;
-const errorMessage = document.getElementById('settings-error')!;
 const renderControls: Array<(settings: AppSettings) => void> = [];
 let saved = defaults;
 let pending: PreferencesPatch = {};
@@ -83,7 +83,6 @@ let settingsRevision = 0;
 const renderFocus = mountFocusSettings();
 let language = resolveLanguage(defaults.language);
 let translate = createDesktopTranslator(language);
-let errorKey = '';
 let permissions: PermissionStatus | undefined;
 let renderUpdates = () => {};
 
@@ -146,16 +145,13 @@ function translatePage(): void {
   document.documentElement.lang = language;
   renderFocus(language);
   applyTranslations(document, translate);
-  if (errorKey) errorMessage.textContent = translate(errorKey);
   if (permissions) translatePermissionStatus(permissions);
   renderUpdates();
 }
 
 function showError(key: string, error: unknown): void {
   console.error(error);
-  errorKey = key;
-  errorMessage.textContent = translate(key);
-  errorMessage.hidden = false;
+  notifySettings(translate(key), 'error');
 }
 
 async function savePending(): Promise<void> {
@@ -176,7 +172,6 @@ async function savePending(): Promise<void> {
 }
 
 function change<K extends SettingKey>(key: K, value: AppSettings[K]): void {
-  errorMessage.hidden = true;
   pending[key] = value;
   render();
   void savePending();
@@ -362,7 +357,6 @@ function bindCursorControls(): void {
   const run = (button: HTMLButtonElement, action: () => Promise<void>) => {
     button.addEventListener('click', async () => {
       button.disabled = true;
-      errorMessage.hidden = true;
       try {
         await action();
       } catch (error) {
@@ -565,6 +559,7 @@ function bindMaintenance(): void {
     reset.disabled = true;
     try {
       await resetPetPosition();
+      notifySettings(translate('positionResetDone'), 'success');
     } catch (error) {
       showError('resetPositionError', error);
     } finally {
@@ -711,6 +706,7 @@ async function bindUpdates(): Promise<void> {
     } finally {
       checking = false;
       renderUpdates();
+      if (statusKey !== 'updateAvailable' && statusKey !== 'upToDate') notifySettings(status.textContent ?? '', 'error');
       showInstalledNotes();
     }
   });
@@ -750,6 +746,7 @@ async function bindUpdates(): Promise<void> {
       statusKey = installFailure(error);
     }
     renderUpdates();
+    if (!installing) notifySettings(status.textContent ?? '', 'error');
     showInstalledNotes();
   };
   confirmForm.addEventListener('submit', (event) => {
@@ -906,7 +903,6 @@ async function bootstrap(): Promise<void> {
     if (!preset || lockedPresetPart(preset, collected, isTauriRuntime)) return;
     skin.disabled = true;
     skinPreview.setBusy(true);
-    errorMessage.hidden = true;
     // Optimistically update the live preview before IPC completes
     skinPreview.update({
       ...saved,

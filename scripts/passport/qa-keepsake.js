@@ -28,6 +28,19 @@
   fill('redeem-code', 'visitor@example.invalid');
   await click('login');
   check(get('redeem-code').getAttribute('aria-invalid') === 'true' && !get('status').hidden, 'reject email login');
+  const originalFetch = window.fetch;
+  try {
+    window.fetch = async () => { throw Error('Simulated network failure'); };
+    fill('redeem-code', 'TAENG-TEST-TEST-TEST');
+    await click('login');
+    const toast = get('dialog').querySelector('.settings-toast[data-tone="error"]');
+    check(toast?.querySelector('[role="alert"]')?.textContent && get('status').hidden, 'modal alert');
+    check(!toast.textContent.includes('TAENG-'), 'no credentials in toast');
+    toast.querySelector('button').click();
+    check(!toast.isConnected, 'dismiss alert');
+  } finally {
+    window.fetch = originalFetch;
+  }
   await click('to-recover');
   check(!get('recover').hidden && get('guide').textContent, 'recovery guide');
   await click('to-create');
@@ -44,6 +57,7 @@
   const alt = card.getAttribute('aria-label');
   check(alt.includes(serial) && !alt.includes(secret), 'public only');
   await click('dismiss');
+  await wait(() => !get('keepsake').open);
   await click('account-toggle');
   await click('recovery-state');
   check(get('correct').open, 'bind');
@@ -53,6 +67,7 @@
   await click('correct-send');
   const mail = (await (await fetch('/api/mock-inbox', { method: 'POST' })).json()).find(m => m.address === address);
   check(!!mail, 'mock mail');
+  check(get('dialog').querySelector('.settings-toast[data-tone="success"] [role="status"]'), 'mail feedback');
   fill('correct-code', mail.text.match(/\d{6}/)[0]);
   await click('correct-submit');
   await click('reveal');
@@ -61,5 +76,5 @@
   await click('account-toggle');
   await wait(() => !get('recovery-state').hidden);
   check(get('id').textContent.endsWith(serial) && get('confirmEmail').hidden, 'unchanged id after verification');
-  return { guestGuide: true, withoutEmail: true, card: true, verified: true, stableId: true };
+  return { toast: true, guestGuide: true, withoutEmail: true, card: true, verified: true, stableId: true };
 })();

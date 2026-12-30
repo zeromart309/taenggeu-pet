@@ -588,7 +588,7 @@ details[open] > summary::after {
 #passport-section #passport-title { font-size: 19px; font-weight: 700; color: var(--desktop-text); }
 #passport-section #passport-member-name::after { content: '✎'; font-size: 15px; color: var(--desktop-caramel); margin-inline-start: 8px; }
 #passport-id { color: var(--desktop-muted); font: 12px/1.6 var(--font-mono); user-select: all; }
-#passport-local, #passport-summary, #passport-caption, #passport-join, #passport-card-result {
+#passport-local, #passport-summary, #passport-caption, #passport-join {
   color: var(--desktop-muted); font-size: 13px; line-height: 1.55;
 }
 #passport-preview {
@@ -640,7 +640,7 @@ details[open] > summary::after {
 }
 #passport-keepsake::backdrop { background: rgb(25 19 12 / 65%); backdrop-filter: blur(5px); }
 .keepsake-tools { display: flex; align-items: center; gap: 10px; margin-top: 16px; }
-#passport-keepsake :is(#passport-caption,#passport-card-result) { color: white; }
+#passport-keepsake #passport-caption { color: white; }
 #passport-caption { margin-right: auto; }
 #passport-keepsake #passport-dismiss {
   border-radius: 50%;

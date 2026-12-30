@@ -1,3 +1,4 @@
+import { animateCard, bindCardDismiss, notifySettings } from './settingsFeedback';
 import {getSyncState,setSyncPreferences} from '../sync/client';
 import './rewardTickets.css';
 import { badgeIcon, badgeView, badgeIds, specialBadge } from './badges';
@@ -101,9 +102,7 @@ export function bindTickets(
   // for a keyboard dismissal, otherwise the card gets a spurious focus ring.
   let keyboardDismissal = false;
   dialog.onpointerdown = () => { keyboardDismissal = false; };
-  dialog.oncancel = (e) => {
-    if (busy) e.preventDefault();
-  };
+  const dismissCard = bindCardDismiss(dialog, () => busy);
   // A queued close event can arrive after the next keyboard-opened card.
   dialog.onclose = () => {
     if (dialog.open) return;
@@ -131,7 +130,7 @@ export function bindTickets(
     if (event.target !== dialog || busy) return;
     const box = dialog.getBoundingClientRect();
     if (event.clientX < box.left || event.clientX > box.right ||
-        event.clientY < box.top || event.clientY > box.bottom) dialog.close();
+        event.clientY < box.top || event.clientY > box.bottom) dismissCard();
   };
   function dispose() {
     generation++;
@@ -207,11 +206,9 @@ export function bindTickets(
     lastCard = n + 1;
     title.textContent = badge.secret ? '???' : t(badge.label);
     const actions = el('div', '', 'ticket-line');
-    const message = el('p');
-    message.setAttribute('role', 'status');
     dialog.classList.toggle('unlit', !earned);
     dialog.style.setProperty('--h', String(badge.secret ? 268 : (tones[n] ?? 36)));
-    const close = button('×', () => dialog.close());
+    const close = button('×', dismissCard);
     close.setAttribute('aria-label', t('ticketClose'));
     const top = el('div', '', 'ticket-top');
     top.append(el('small', '№ ' + String(n + 1).padStart(2, '0'), 'ticket-number'),
@@ -270,11 +267,14 @@ export function bindTickets(
       const pinned = pins.includes(a.id);
       const pin = button(t(pinned ? 'albumUnpin' : 'albumPin'), () => {
         if (!pinned && pins.length >= 3) {
-          message.textContent = t('albumLimit');
+          notifySettings(t('albumLimit'));
           return;
         }
         pins = pinned ? pins.filter((id) => id !== a.id) : [...pins, a.id];
-        void setSyncPreferences({owner,pins}).catch(()=>void loadPins());
+        void setSyncPreferences({owner,pins}).catch(async () => {
+          await loadPins().catch(() => {});
+          notifySettings(t('saveError'), 'error');
+        });
         draw();
         show(a);
       });
@@ -293,8 +293,9 @@ export function bindTickets(
               try {
                 await wear(p);
                 dialog.close();
+                notifySettings(t('outfitApplied'), 'success');
               } catch {
-                message.textContent = t('skinError');
+                notifySettings(t('skinError'), 'error');
               } finally {
                 busy = false;
                 for (const b of dialog.querySelectorAll('button')) b.disabled = false;
@@ -305,10 +306,15 @@ export function bindTickets(
         );
       } else actions.append(button(t('ticketTry'), () => show(a, true), true));
     }
-    dialog.append(message, actions);
+    dialog.append(actions);
     if (!dialog.open) {
       keyboardDismissal = false;
       dialog.showModal();
+      animateCard(dialog);
+    } else if (direction) {
+      animateCard(art, direction);
+    } else if (tryOn) {
+      animateCard(host);
     }
     (direction < 0 ? prev : direction > 0 ? next : title).focus({ preventScroll: true });
     dialog.scrollTop = 0;

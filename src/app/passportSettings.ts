@@ -1,3 +1,4 @@
+import { animateCard, bindCardDismiss, notifySettings } from './settingsFeedback';
 import { invoke } from '@tauri-apps/api/core';
 import './passport.css';
 import { bindPortrait } from './passportPortrait';
@@ -405,7 +406,7 @@ export function bindPassportSettings(
       el('picker').hidden = true;
       el('picker-toggle').setAttribute('aria-expanded', 'false');
     }
-    el('notice').hidden = !offline && (!message || message === 'done');
+    el('notice').hidden = !offline && (modal.open || !message || ['done', 'cancelled', 'wrongCode', 'codeFormat'].includes(message));
     el('notice').textContent = offline ? t('offline') : message ? t(message) : '';
 
     el('guest').hidden = !!user || !!fresh;
@@ -457,7 +458,7 @@ export function bindPassportSettings(
       !!message && ['error', 'wrongCode', 'codeFormat', 'copyError', 'saveError', 'displayError', 'cardFailed', 'locked'].includes(message),
     );
     el('status').textContent = message ? t(message) : '';
-    el('status').hidden = !message || message === 'done';
+    el('status').hidden = !message || ['done', 'wrongCode', 'cancelled'].includes(message);
     el('list').replaceChildren(
       ...devices.map((device) => {
         const row = document.createElement('div');
@@ -479,7 +480,7 @@ export function bindPassportSettings(
       }),
     );
     section
-      .querySelectorAll<HTMLInputElement | HTMLButtonElement>('input,button')
+      .querySelectorAll<HTMLInputElement | HTMLButtonElement>('input,button:not(.settings-toast button)')
       .forEach((node) => (node.disabled = busy || !state));
     input('picker-toggle').disabled = input('account-toggle').disabled = busy;
     input('member-name').disabled = input('picker-toggle').disabled = busy || offline || !user;
@@ -523,14 +524,23 @@ export function bindPassportSettings(
     input('destroy').disabled = busy || !verify.value.trim() || confirm.value !== 'DELETE';
   }
 
-  async function run(work: () => Promise<void>) {
+  const successKeys = new Set<CloudKey>(['copied', 'saved', 'displaySaved', 'download', 'emailConfirmed',
+    'emailCodeSent', 'cardAccepted', 'recoverDone', 'synced', 'signedIn', 'signedOut']);
+  function reportResult(key: CloudKey | undefined) {
+    // Keep validation and unsaved credentials visible until the user acts.
+    if (!key || ['done', 'cancelled', 'saving', 'codeFormat', 'locked'].includes(key)) return;
+    notifySettings(t(key), successKeys.has(key) ? 'success' : key === 'pending' ? 'info' : 'error');
+    if (key !== 'wrongCode') message = undefined;
+  }
+
+  async function run(work: () => Promise<void>, success?: CloudKey) {
     if (busy) return;
     busy = true;
     message = undefined;
     render();
     try {
       await work();
-      message ??= 'done';
+      message ??= success ?? 'done';
     } catch (error) {
       const status = (error as { status?: number })?.status;
       message =
@@ -549,6 +559,7 @@ export function bindPassportSettings(
                   : 'error';
     } finally {
       busy = false;
+      reportResult(message);
       render();
     }
   }
@@ -652,6 +663,7 @@ export function bindPassportSettings(
         }
         modal.close();
         await syncAfterLogin();
+        message ??= 'signedIn';
         void loadDetails();
         input('redeem-code').value = '';
         return;
@@ -667,7 +679,7 @@ export function bindPassportSettings(
     });
   };
   el('sync-now').onclick = () => {
-    void run(sync);
+    void run(sync, 'synced');
   };
   el('logout').onclick = () =>
     run(async () => {
@@ -676,7 +688,7 @@ export function bindPassportSettings(
       offline = false;
       changed();
       reset();
-    });
+    }, 'signedOut');
   el('reveal').onclick = () => {
     revealed = !revealed;
     message = undefined;
@@ -714,12 +726,12 @@ export function bindPassportSettings(
     detach?.();
     detach = undefined;
     el('canvas').replaceChildren();
-    el('card-result').textContent = '';
   };
+  const dismissCard = bindCardDismiss(keepsake, () => busy);
   keepsake.onclick = event => {
-    if (event.target === keepsake) keepsake.close();
+    if (event.target === keepsake) dismissCard();
   };
-  el('dismiss').onclick = () => keepsake.close();
+  el('dismiss').onclick = dismissCard;
   el('preview').onclick = () => {
     if (!state?.passport || unsavedSession) {
       el('existing').click();
@@ -734,6 +746,7 @@ export function bindPassportSettings(
     el('canvas').replaceChildren(canvas);
     el('caption').textContent = t('displayLabel');
     keepsake.showModal();
+    animateCard(el('canvas'));
     requestAnimationFrame(() => {
       if (keepsake.open) el('dismiss').focus({ preventScroll: true });
     });
@@ -750,7 +763,6 @@ export function bindPassportSettings(
   }
   el('png').onclick = () => run(async () => {
     await saveCard('display');
-    el('card-result').textContent = message ? t(message) : '';
   });
   async function saveCard(kind: 'display' | 'private', code = '') {
     const user = state?.passport;

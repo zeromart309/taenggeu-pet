@@ -1,3 +1,4 @@
+import { notifySettings } from './settingsFeedback';
 import { enhanceSegments } from './settingsSegments';
 import { bindTickets } from './rewardTickets';
 import { bounded, type Achievement } from './rewardState';
@@ -42,7 +43,7 @@ export function bindUsageSettings(translate: (key: string) => string,
     if (!confirm(translate('albumReset') + '?')) return;
     reset.disabled = true;
     try { await wear(BUILTIN_PRESETS.find(p => p.presetId === 'classic-fresh-taenggeu')!); }
-    catch { achievementsStatus.textContent = translate('skinError'); }
+    catch { notifySettings(translate('skinError'), 'error'); }
     finally { reset.disabled = false; }
   };
   const achievementsStatus = document.getElementById('my-achievements-status')!;
@@ -154,8 +155,10 @@ export function bindUsageSettings(translate: (key: string) => string,
         destination = undefined;
       }
       failed = false;
+      if (command === 'clear_usage') notifySettings(translate('usageCleared'), 'success');
     } catch (error) {
       console.error(error);
+      if (command !== 'get_usage') notifySettings(translate('usageError'), 'error');
       failed = true;
     } finally {
       busy = false;

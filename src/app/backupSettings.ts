@@ -1,3 +1,4 @@
+import { notifySettings } from './settingsFeedback';
 import { invoke } from '@tauri-apps/api/core';
 
 type BackupPreview = {
@@ -59,6 +60,8 @@ export function bindBackupSettings(translate: (key: string) => string): () => vo
       statusKey = String(error).includes('Close the workshop') ? 'backupCloseWorkshop' : 'backupError';
     } finally {
       busy = false;
+      if (statusKey) notifySettings(translate(statusKey), statusKey === 'backupExported' ? 'success' : 'error');
+      statusKey = '';
       render();
     }
   }
@@ -123,6 +126,10 @@ export function bindWindowsStorage(translate: (key: string) => string): () => vo
     } catch {
       message = 'storageError';
     } finally {
+      if (action !== 'measure' && message) {
+        notifySettings(translate(message), message === 'cacheCleared' ? 'success' : 'error');
+        message = '';
+      }
       buttons.forEach(button => { button.disabled = false; });
       render();
     }

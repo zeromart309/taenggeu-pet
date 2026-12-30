@@ -1,0 +1,64 @@
+body.settings-body .settings-toast {
+  --tone: var(--desktop-caramel-ink);
+  position: fixed;
+  z-index: 100;
+  inset: auto 0 max(18px, env(safe-area-inset-bottom));
+  margin-inline: auto;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(420px, calc(100vw - 28px));
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  text-align: start;
+  overflow-wrap: anywhere;
+  font: 550 13px/1.5 var(--font-sans);
+  color: var(--desktop-text);
+  padding: 9px 9px 9px 14px;
+  background: var(--desktop-panel);
+  border: 1px solid color-mix(in srgb, var(--tone) 28%, var(--desktop-border));
+  border-radius: 16px;
+  box-shadow: 0 8px 32px #1e110d30, 0 2px 5px #1e110d1c;
+}
+body.settings-body .settings-toast[data-tone='error'] { --tone: var(--desktop-error); }
+body.settings-body .settings-toast[data-tone='success'] { --tone: color-mix(in srgb, #2e9165 75%, var(--desktop-text)); }
+.settings-toast > span:first-child {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 21px;
+  height: 21px;
+  color: var(--tone);
+  background: color-mix(in srgb, var(--tone) 14%, var(--desktop-panel));
+  border-radius: 50%;
+  font-weight: 800;
+}
+.settings-body .settings-toast > button,
+#passport-section .settings-toast > button {
+  flex: none;
+  background: transparent;
+  color: var(--desktop-muted);
+  border: 0;
+  border-radius: 50%;
+  padding: 0;
+  width: 28px;
+  height: 28px;
+  box-shadow: none;
+  font: 18px/1 var(--font-sans);
+  cursor: pointer;
+}
+.settings-body .settings-toast > button:hover,
+#passport-section .settings-toast > button:hover { background: var(--desktop-hover); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .settings-toast { animation: settings-rise 180ms ease-out; }
+  .settings-body dialog[open]::backdrop { animation: settings-fade 160ms ease-out; }
+  .settings-body dialog[open]:not(.ticket-dialog, #passport-keepsake),
+  .settings-grid:not([hidden]) { animation: settings-fade 160ms ease-out; }
+  .skin-pill:not(:disabled):hover { translate: 0 -1px; }
+  .skin-pill { transition-property: background-color, border-color, translate, box-shadow; }
+}
+@keyframes settings-rise {
+  from { opacity: 0; transform: translateY(8px); }
+}
+@keyframes settings-fade { from { opacity: 0; } }

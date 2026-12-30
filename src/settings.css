@@ -204,17 +204,6 @@
   stroke-linejoin: round;
 }
 
-.settings-main .settings-error {
-  max-width: 720px;
-  margin: 0;
-  padding: 9px 14px;
-  border-radius: var(--radius-md);
-  border: 1.5px solid color-mix(in srgb, var(--desktop-error) 35%, transparent);
-  background: color-mix(in srgb, var(--desktop-error) 9%, var(--desktop-panel));
-  color: var(--desktop-error);
-  box-shadow: var(--shadow-control);
-}
-
 /* Grid & Panels */
 .settings-grid {
   display: flex;
