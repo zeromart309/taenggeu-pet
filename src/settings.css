@@ -97,6 +97,22 @@
   font-variant-numeric: tabular-nums;
 }
 
+#sidebar-update {
+  flex: none;
+  margin-top: -6px;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 11px;
+  background: var(--desktop-accent);
+  color: var(--desktop-accent-ink);
+  box-shadow: 0 2px 0 var(--desktop-accent-lip);
+  font: 650 13px/1.35 var(--font-sans);
+  cursor: pointer;
+}
+#sidebar-update:hover { filter: brightness(1.06); }
+#sidebar-update:disabled { opacity: .72; cursor: default; }
+#sidebar-update:focus-visible { outline: 2px solid var(--desktop-text); outline-offset: 3px; }
+
 /* Navigation */
 .settings-tabs {
   display: flex;
@@ -571,6 +587,8 @@
 .settings-update {
   flex-wrap: wrap;
 }
+
+#update-panel { margin-bottom: 12px; }
 
 .settings-update-info {
   min-width: 0;
@@ -1608,6 +1626,8 @@ details.settings-camera-row { display: block; }
   .settings-tabs { grid-column: 1 / -1; display: flex; flex-direction: row; flex-wrap: wrap; gap: 4px; }
   .settings-tabs button { font-size: 12px; width: auto; flex: 1 0 auto; padding: 5px; min-height: 32px; }
   #open-search { padding: 7px 10px; }
+  #sidebar-update { margin-top: 0; }
+  #sidebar-update:not([hidden]) + #open-search { grid-column: 1 / -1; }
   .skin-pill-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   #usage-section .my-stats > div { padding: 10px 6px; }
   .my-trend small { font-size: 10px; }

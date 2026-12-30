@@ -31,6 +31,8 @@ export function defaultSettings(): AppSettings {
     onboardingShown: false,
     petScale: 1.0,
     theme: 'system',
+    autoUpdateCheck: true,
+    updateCheckHours: 6,
     language: 'system',
     keyboardVolume: 1,
     interactionVolume: .65,
@@ -114,6 +116,8 @@ function normalizeStageSettings(settings: AppSettings): AppSettings {
     mouseScale: clampDeskScale(settings.mouseScale),
     mouseGap: normalizeMouseGap(settings.mouseGap),
     theme: settings.theme === 'dark' || settings.theme === 'light' ? settings.theme : 'system',
+    autoUpdateCheck: settings.autoUpdateCheck !== false,
+    updateCheckHours: [0, 1, 6, 24].includes(settings.updateCheckHours) ? settings.updateCheckHours : 6,
     language: normalizeLanguagePreference(settings.language),
     keyboardVolume: Number.isFinite(settings.keyboardVolume) ? Math.min(1, Math.max(0, settings.keyboardVolume)) : 1,
     interactionVolume: Number.isFinite(settings.interactionVolume) ? Math.min(1, Math.max(0, settings.interactionVolume)) : .65,
@@ -267,6 +271,7 @@ export type PreferencesPatch = Partial<Pick<AppSettings,
   | 'customCameraOrbit' | 'cameraPreset' | 'keyboardLayout' | 'posture' | 'fpsCap'
   | 'keyboardVolume' | 'interactionVolume' | 'soundProfile'
   | 'theme' | 'language' | 'soundEnabled' | 'alwaysOnTop' | 'clickThrough' | 'globalInputEnabled'
+  | 'autoUpdateCheck' | 'updateCheckHours'
   | 'privacyPasswordGuard' | 'powerSaveFullscreen' | 'hideOnFullscreen' | 'musicHeadphones' | 'audioBeat' | 'taeyeonStars'
   | 'cursorEnabled' | 'cursorSkinMode' | 'cursorPresetId' | 'cursorSize'
 >>;

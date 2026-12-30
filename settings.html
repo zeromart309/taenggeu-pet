@@ -14,6 +14,7 @@
           <h1 id="settings-title" data-i18n="settings">设置</h1>
           <span id="sidebar-version" class="sidebar-version" hidden></span>
         </div>
+        <button id="sidebar-update" type="button" aria-haspopup="dialog" hidden></button>
         <button type="button" id="open-search" aria-haspopup="dialog" aria-keyshortcuts="Meta+k Control+k">
           <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
           <span data-i18n="settingsSearch"></span>
@@ -394,7 +395,7 @@
           </section>
           <section class="settings-section settings-about" aria-labelledby="section-about">
             <h2 id="section-about"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0 M10 6v.5 M10 9v5"/></svg><span data-i18n="about">关于</span></h2>
-            <div class="settings-panel">
+            <div class="settings-panel" id="update-panel">
               <div class="settings-row settings-update">
                 <img class="version-icon" alt="" width="44" height="44" src="./src-tauri/icons/128x128.png" />
                 <div class="settings-update-info">
@@ -408,6 +409,8 @@
                   <button id="open-release" type="button" hidden data-i18n="openReleasePage">打开下载页</button>
                 </div>
               </div>
+            </div>
+            <div class="settings-panel">
               <div class="settings-row">
                 <span data-i18n="officialWebsite">官网</span>
                 <a id="official-website" class="settings-link" href="https://taenggeu.zeromart.cc.cd/" target="_blank" rel="noopener noreferrer">taenggeu.zeromart.cc.cd</a>

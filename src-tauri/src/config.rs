@@ -59,6 +59,8 @@ pub struct AppSettings {
     pub onboarding_shown: bool,
     pub pet_scale: f64,
     pub theme: String,
+    pub auto_update_check: bool,
+    pub update_check_hours: u32,
     #[serde(deserialize_with = "deserialize_language")]
     pub language: String,
     pub keyboard_volume: f64,
@@ -117,6 +119,8 @@ impl Default for AppSettings {
             onboarding_shown: false,
             pet_scale: 1.0,
             theme: "system".to_string(),
+            auto_update_check: true,
+            update_check_hours: 6,
             language: SYSTEM.to_string(),
             keyboard_volume: 1.0,
             interaction_volume: 0.65,
@@ -180,6 +184,8 @@ pub struct PreferencesPatch {
     pub cursor_preset_id: Option<String>,
     pub cursor_size: Option<u32>,
     pub theme: Option<String>,
+    pub auto_update_check: Option<bool>,
+    pub update_check_hours: Option<u32>,
     pub language: Option<String>,
     pub keyboard_volume: Option<f64>,
     pub interaction_volume: Option<f64>,
@@ -257,6 +263,12 @@ impl PreferencesPatch {
         if let Some(value) = self.theme {
             settings.theme = normalize_theme(&value);
         }
+        if let Some(enabled) = self.auto_update_check {
+            settings.auto_update_check = enabled;
+        }
+        if let Some(hours) = self.update_check_hours {
+            settings.update_check_hours = normalize_update_hours(hours);
+        }
         if let Some(value) = self.language {
             settings.language = normalize_language(&value).to_string();
         }
@@ -320,6 +332,13 @@ impl PreferencesPatch {
 fn deserialize_language<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
     let raw = serde_json::Value::deserialize(deserializer)?;
     Ok(normalize_language(raw.as_str().unwrap_or(SYSTEM)).to_string())
+}
+
+fn normalize_update_hours(hours: u32) -> u32 {
+    match hours {
+        0 | 1 | 6 | 24 => hours,
+        _ => 6,
+    }
 }
 
 fn normalize_theme(raw: &str) -> String {
@@ -481,6 +500,7 @@ pub fn normalize_loaded_settings(mut parsed: AppSettings) -> AppSettings {
     parsed.scale = clamp_scale(parsed.scale);
     parsed.pet_scale = clamp_desk_scale(parsed.pet_scale);
     parsed.theme = normalize_theme(&parsed.theme);
+    parsed.update_check_hours = normalize_update_hours(parsed.update_check_hours);
     parsed.opacity = clamp_opacity(parsed.opacity);
     parsed.keyboard_scale = clamp_desk_scale(parsed.keyboard_scale);
     parsed.mouse_scale = clamp_desk_scale(parsed.mouse_scale);
@@ -565,6 +585,22 @@ mod tests {
             let bytes = serde_json::to_vec(&settings).unwrap();
             let restored: AppSettings = serde_json::from_slice(&bytes).unwrap();
             assert_eq!(restored.onboarding_completed, completed);
+        }
+    }
+
+    #[test]
+    fn update_preferences_round_trip_and_normalize() {
+        let mut settings: AppSettings = serde_json::from_str("{}").unwrap();
+        assert!(settings.auto_update_check);
+        assert_eq!(settings.update_check_hours, 6);
+        for hours in [0, 1, 6, 24, 99] {
+            let patch: PreferencesPatch = serde_json::from_value(serde_json::json!({
+                "autoUpdateCheck": false, "updateCheckHours": hours
+            })).unwrap();
+            patch.apply(&mut settings);
+            let saved = serde_json::to_value(&settings).unwrap();
+            assert_eq!(saved["autoUpdateCheck"], false);
+            assert_eq!(saved["updateCheckHours"], if hours == 99 { 6 } else { hours });
         }
     }
 

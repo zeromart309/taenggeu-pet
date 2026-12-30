@@ -10,7 +10,7 @@ use std::{
     },
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
-use tauri::{AppHandle, Emitter, Url};
+use tauri::{AppHandle, Emitter, Manager, Url};
 
 #[cfg(target_os = "macos")]
 mod macos;
@@ -960,21 +960,70 @@ async fn install_update(app: &AppHandle, expected_version: &str) -> Result<(), &
     Err("manual")
 }
 
+fn next_check_delay(enabled: bool, hours: u32, elapsed: Option<Duration>) -> Option<Duration> {
+    if !enabled {
+        return None;
+    }
+    match elapsed {
+        None => Some(Duration::from_secs(5)),
+        Some(_) if hours == 0 => None,
+        Some(age) => Some(Duration::from_secs(u64::from(hours) * 3600).saturating_sub(age)),
+    }
+}
+
+pub struct UpdateTimer(pub std::thread::Thread);
+
 pub fn start_background_update_check(app: AppHandle) {
     let _ = std::thread::Builder::new()
         .name("taeng-update-check".into())
         .spawn(move || {
-            std::thread::sleep(Duration::from_secs(5));
-            let Ok(_flight) = UpdateFlight::acquire() else {
-                return;
-            };
-            let _ = check_and_report(&app);
+            app.manage(UpdateTimer(std::thread::current()));
+            let mut last_check: Option<std::time::Instant> = None;
+            let started = std::time::Instant::now();
+            loop {
+                let delay = {
+                    let state = app.state::<crate::AppState>();
+                    let Ok(settings) = state.settings.lock() else { return };
+                    next_check_delay(
+                        settings.auto_update_check,
+                        settings.update_check_hours,
+                        last_check.map(|time| time.elapsed()),
+                    )
+                };
+                let Some(mut delay) = delay else {
+                    std::thread::park();
+                    continue;
+                };
+                if last_check.is_none() {
+                    delay = delay.saturating_sub(started.elapsed());
+                }
+                if !delay.is_zero() {
+                    std::thread::park_timeout(delay);
+                    continue;
+                }
+                if let Ok(_flight) = UpdateFlight::acquire() {
+                    let _ = check_and_report(&app);
+                }
+                last_check = Some(std::time::Instant::now());
+            }
         });
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn update_check_schedule_respects_preferences() {
+        let age = Some(Duration::from_secs(3600));
+        assert_eq!(next_check_delay(false, 6, None), None);
+        assert_eq!(next_check_delay(false, 1, age), None);
+        assert_eq!(next_check_delay(true, 0, None), Some(Duration::from_secs(5)));
+        assert_eq!(next_check_delay(true, 0, age), None);
+        assert_eq!(next_check_delay(true, 1, age), Some(Duration::ZERO));
+        assert_eq!(next_check_delay(true, 6, age), Some(Duration::from_secs(18000)));
+        assert_eq!(next_check_delay(true, 24, age), Some(Duration::from_secs(82800)));
+    }
 
     #[cfg(not(target_os = "windows"))]
     #[test]

@@ -28,6 +28,9 @@ import {
   applyBakedCursorPack,
   recordCursorFrontendFailure,
   getPermissionStatus,
+  getCachedUpdateInfo,
+  subscribeUpdateProgress,
+  type UpdateInfo,
   getWindowsElevationStatus,
   getSettings,
   isTauriRuntime,
@@ -1219,6 +1222,7 @@ async function bootstrap(): Promise<void> {
     clickThrough: CheckMenuItem;
     cursor?: CheckMenuItem;
     visibility: MenuItem;
+    updates: MenuItem;
     positionLock: MenuItem;
     free: MenuItem;
     sizes: Array<[number, CheckMenuItem]>;
@@ -1226,6 +1230,7 @@ async function bootstrap(): Promise<void> {
     resources: Resource[];
   };
   let nativeMenu: NativeMenu | undefined;
+  let updateInfo: UpdateInfo | null = null;
   let nativePopupRequest = 0;
   let nativePopup = Promise.resolve();
 
@@ -1317,7 +1322,7 @@ async function bootstrap(): Promise<void> {
           { item: 'Separator' }, clickThrough, ...(cursor ? [cursor] : []), positionLock, visibility,
           { item: 'Separator' }, updates, restart, ...elevation, quit],
       }));
-      return { language: locale, collectionKey, menu, clickThrough, cursor, visibility, positionLock, cameras, free, sizes, resources };
+      return { language: locale, collectionKey, menu, clickThrough, cursor, visibility, updates, positionLock, cameras, free, sizes, resources };
     } catch (error) {
       await releaseResources(resources);
       throw error;
@@ -1338,6 +1343,8 @@ async function bootstrap(): Promise<void> {
         next.cursor?.setChecked(settings.cursorEnabled),
         next.positionLock.setText(label(settings.positionLocked ? 'unlockPosition' : 'lockPosition')),
         next.visibility.setText(label(manuallyHidden ? 'showPet' : 'hidePet')),
+        next.updates.setText(!updateInfo?.hasUpdate ? label('checkUpdates')
+          : label(updateInfo.canInstall ? 'updateAndRestart' : 'openReleasePage') + ' · v' + updateInfo.latestVersion),
         ...next.sizes.map(([percent, entry]) => entry.setChecked(percent === Math.round(settings.scale * 100))),
         ...next.cameras.map(([id, entry]) => entry.setChecked(id === settings.cameraPreset)),
       ]);
@@ -1369,6 +1376,17 @@ async function bootstrap(): Promise<void> {
       }).catch(console.error);
     };
     refreshNativeMenu();
+    void subscribeUpdateProgress(({ stage, info }) => {
+      if (!info || (stage !== 'available' && stage !== 'up-to-date')) return;
+      updateInfo = info;
+      refreshNativeMenu();
+    }).then(async () => {
+      const cached = await getCachedUpdateInfo();
+      if (!updateInfo && cached) {
+        updateInfo = cached;
+        refreshNativeMenu();
+      }
+    }).catch(console.error);
   }
 
   const openContextMenu = (x: number, y: number) => {

@@ -192,6 +192,13 @@ fn apply_preferences(app: &AppHandle, patch: PreferencesPatch) -> Result<AppSett
     };
     drop(guard);
 
+    if previous.auto_update_check != snapshot.auto_update_check
+        || previous.update_check_hours != snapshot.update_check_hours
+    {
+        if let Some(timer) = app.try_state::<updater::UpdateTimer>() {
+            timer.0.unpark();
+        }
+    }
     if previous.audio_beat && !snapshot.audio_beat {
         app.state::<guards::audio_beat::Monitor>().disable();
     }

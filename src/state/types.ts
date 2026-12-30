@@ -67,6 +67,8 @@ export interface AppSettings {
   onboardingShown: boolean;
   petScale: number;
   theme: ThemePreference;
+  autoUpdateCheck: boolean;
+  updateCheckHours: 0 | 1 | 6 | 24;
   language: LanguagePreference;
   keyboardVolume: number;
   interactionVolume: number;

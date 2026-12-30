@@ -69,7 +69,7 @@ type ScaleKey = 'keyboardVolume' | 'interactionVolume' | 'scale' | 'petScale' | 
 type ToggleKey = 'showMouseClickHints' | 'showMouseWheelHints' | 'showKeyBubbles' | 'keyboardHorizontal'
   | 'positionLocked' | 'clickThrough' | 'alwaysOnTop' | 'soundEnabled' | 'globalInputEnabled'
   | 'privacyPasswordGuard' | 'powerSaveFullscreen' | 'hideOnFullscreen' | 'musicHeadphones' | 'audioBeat'
-  | 'cursorEnabled';
+  | 'cursorEnabled' | 'autoUpdateCheck';
 
 const defaults = defaultSettings();
 const nativeVersion = isTauriRuntime ? getVersion().catch((error) => {
@@ -250,7 +250,7 @@ function addToggle(panel: string, key: ToggleKey, name: string, description: str
   const hint = document.createElement('small');
   hint.id = `${key}-hint`;
   hint.dataset.i18n = description;
-  const compact = panel !== 'feedback-controls' && panel !== 'privacy-controls' && key !== 'audioBeat' && key !== 'clickThrough';
+  const compact = panel !== 'feedback-controls' && panel !== 'privacy-controls' && key !== 'audioBeat' && key !== 'clickThrough' && key !== 'autoUpdateCheck';
   hint.hidden = compact;
   if (compact) row.dataset.i18nTitle = description;
   title.id = `${key}-label`;
@@ -562,6 +562,7 @@ function bindSettingsReset(): void {
     'showMouseClickHints', 'showMouseWheelHints', 'showKeyBubbles', 'keyboardHorizontal',
     'positionLocked', 'clickThrough', 'alwaysOnTop', 'cameraPreset', 'keyboardLayout', 'posture',
     'fpsCap', 'theme', 'language', 'soundEnabled', 'keyboardVolume', 'interactionVolume',
+    'autoUpdateCheck', 'updateCheckHours',
     'soundProfile', 'powerSaveFullscreen', 'hideOnFullscreen', 'musicHeadphones', 'audioBeat',
     'taeyeonStars', 'cursorEnabled', 'cursorSkinMode', 'cursorPresetId', 'cursorSize',
   ] as const satisfies readonly (keyof PreferencesPatch)[];
@@ -652,6 +653,7 @@ async function bindUpdates(): Promise<void> {
   document.getElementById('update-actions')!.hidden = false;
   const check = document.querySelector<HTMLButtonElement>('#check-update')!;
   const install = document.querySelector<HTMLButtonElement>('#install-update')!;
+  const shortcut = document.querySelector<HTMLButtonElement>('#sidebar-update')!;
   const release = document.querySelector<HTMLButtonElement>('#open-release')!;
   const confirm = document.querySelector<HTMLDialogElement>('#confirm-update')!;
   const confirmForm = confirm.querySelector('form')!;
@@ -693,6 +695,10 @@ async function bindUpdates(): Promise<void> {
     check.disabled = checking || installing;
     install.hidden = !installable();
     install.disabled = check.disabled;
+    shortcut.hidden = !info?.hasUpdate;
+    shortcut.disabled = check.disabled;
+    shortcut.textContent = installing ? status.textContent : translate(installable() ? 'updateAndRestart' : 'openReleasePage');
+    shortcut.title = info?.hasUpdate ? translate('updateAvailable', { version: info.latestVersion }) : '';
     release.hidden = !info?.hasUpdate;
     release.disabled = check.disabled;
     const activeDialog = dialog;
@@ -770,6 +776,7 @@ async function bindUpdates(): Promise<void> {
   };
   release.addEventListener('click', () => confirmAvailable('download'));
   install.addEventListener('click', () => confirmAvailable('install'));
+  shortcut.addEventListener('click', () => confirmAvailable(installable() ? 'install' : 'download'));
   const finishConfirmation = async (proceed: boolean) => {
     const confirmed = dialog;
     dialog = null;
@@ -820,18 +827,6 @@ async function bindUpdates(): Promise<void> {
     showInstalledNotes();
   });
 
-  const consumeTrayRequest = async () => {
-    if (!await invoke<boolean>('take_tray_update_request')) return;
-    document.getElementById('tab-systemTab')!.click();
-    check.click();
-  };
-  try {
-    await listen('taeng-tray-update', () => void consumeTrayRequest().catch(console.error));
-    await consumeTrayRequest();
-  } catch (error) {
-    console.error(error);
-  }
-
   const cacheRevision = revision;
   try {
     await subscribeUpdateProgress(({ stage, message, info: result }) => {
@@ -856,6 +851,24 @@ async function bindUpdates(): Promise<void> {
   try {
     const cached = await getCachedUpdateInfo();
     if (cached && revision === cacheRevision && !info && !checking) showResult(cached);
+  } catch (error) {
+    console.error(error);
+  }
+
+  const consumeTrayRequest = async () => {
+    if (!await invoke<boolean>('take_tray_update_request')) return;
+    document.getElementById('tab-systemTab')!.click();
+    check.scrollIntoView({ block: 'center' });
+    if (checking || installing) return;
+    if (!permissions) await refreshPermissions();
+    if (dialog?.mode === 'installed') await finishConfirmation(false);
+    if (dialog || checking || installing) return;
+    if (info?.hasUpdate) confirmAvailable(installable() ? 'install' : 'download');
+    else check.click();
+  };
+  try {
+    await listen('taeng-tray-update', () => void consumeTrayRequest().catch(console.error));
+    await consumeTrayRequest();
   } catch (error) {
     console.error(error);
   }
@@ -1021,6 +1034,12 @@ async function bootstrap(): Promise<void> {
   };
 
   bindSettingsReset();
+  addToggle('update-panel', 'autoUpdateCheck', 'autoUpdateCheck', 'autoUpdateHint');
+  addSelect('update-panel', 'updateCheckHours', [
+    [0, 'updateAtStartup'], [1, 'updateHourly'], [6, 'updateSixHours'], [24, 'updateDaily'],
+  ]);
+  const frequency = document.querySelector<HTMLSelectElement>('#updateCheckHours')!;
+  renderControls.push(settings => { frequency.disabled = !settings.autoUpdateCheck; });
   if (windowsRendering) renderControls.push(bindRenderSettings(key => translate(key)));
   if (isTauriRuntime) {
     bindMaintenance();
