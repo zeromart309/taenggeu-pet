@@ -1493,7 +1493,11 @@ details.settings-camera-row { display: block; }
 }
 #settings-search small { color: var(--desktop-muted); flex-shrink: 0; }
 #settings-search button:is(:hover,:focus-visible), #open-search:hover { background: var(--desktop-emphasis); }
-.settings-row:focus, .settings-section h2:focus { outline: 2px solid var(--desktop-focus); outline-offset: 2px; }
+/* Search moves the reading position here. Keep keyboard rings on the controls themselves. */
+.settings-section > h2[tabindex="-1"]:focus,
+.settings-row[tabindex="-1"]:focus {
+  outline: none;
+}
 .settings-grid .settings-row:not(.settings-camera-row) :is(button, select),
 .settings-grid .settings-details { border-radius: 10px; border-width: 1px; box-shadow: none; }
 .settings-grid .settings-details > summary { padding: 14px 16px; font-size: 14px; color: var(--desktop-text); }
