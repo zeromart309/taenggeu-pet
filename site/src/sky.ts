@@ -1,3 +1,5 @@
+import { isWinter } from '../../src/season';
+
 const root = document.documentElement;
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -5,8 +7,7 @@ export function sceneAt(date: Date) {
   const minutes = date.getHours() * 60 + date.getMinutes();
   const theme = minutes < 300 || minutes >= 1110 ? 'night'
     : minutes < 420 ? 'dawn' : minutes < 990 ? 'day' : 'dusk';
-  const christmas = date.getMonth() === 11 || (date.getMonth() === 0 && date.getDate() <= 5);
-  return { theme, christmas };
+  return { theme, winter: isWinter(date) };
 }
 
 function snow(sky: HTMLElement) {
@@ -20,7 +21,7 @@ function snow(sky: HTMLElement) {
   });
   let pending = false;
   window.addEventListener('pointermove', event => {
-    if (pending || reduced.matches || event.pointerType === 'touch' || root.dataset.season !== 'christmas') return;
+    if (pending || reduced.matches || event.pointerType === 'touch' || root.dataset.season !== 'winter') return;
     pending = true;
     requestAnimationFrame(() => {
       pending = false;
@@ -39,24 +40,22 @@ function snow(sky: HTMLElement) {
 export function startSky(change?: () => void) {
   const sky = document.querySelector<HTMLElement>('.sky')!;
   const preview = import.meta.env.DEV && new URLSearchParams(location.search).get('preview');
-  let hasSnow = false;
+  let initialized = false;
   function update() {
     if (document.hidden) return;
-    const { theme, christmas } = sceneAt(preview && Number.isFinite(Date.parse(preview)) ? new Date(preview) : new Date());
-    const season = christmas ? 'christmas' : 'classic';
-    if (theme === root.dataset.theme && season === root.dataset.season) return;
+    const { theme, winter } = sceneAt(preview && Number.isFinite(Date.parse(preview)) ? new Date(preview) : new Date());
+    const season = winter ? 'winter' : 'classic';
+    if (initialized && theme === root.dataset.theme && season === root.dataset.season) return;
     const apply = () => {
       root.dataset.theme = theme;
       root.dataset.season = season;
-      if (christmas && !hasSnow) {
-        snow(sky);
-        hasSnow = true;
-      }
+      if (winter && !sky.querySelector('i')) snow(sky);
+      initialized = true;
       const color = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
       if (color) color.content = getComputedStyle(root).getPropertyValue('--paper').trim();
       change?.();
     };
-    if (root.dataset.theme && !reduced.matches && document.startViewTransition) {
+    if (initialized && !reduced.matches && document.startViewTransition) {
       document.startViewTransition(apply);
     } else {
       apply();

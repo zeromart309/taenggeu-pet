@@ -9,12 +9,34 @@
   isolation: isolate;
   overflow: hidden;
 }
+.snow-cabin { display: none; }
+[data-season=winter] .snow-cabin {
+  display: block;
+  position: absolute;
+  pointer-events: none;
+  left: 3%;
+  bottom: min(11vh, 15vw);
+  width: min(22vw, 28vh, 280px);
+  z-index: -1;
+}
+[data-theme=night] .cabin-light { filter: drop-shadow(0 0 6px #ffc568); }
 .drifts { inset: auto 0 -1px; width: 100%; height: min(25vh, 34vw); }
 .hero { width: 100%; }
 #gift { display: block; position: relative; width: min(100%, 82vh, 720px); margin: auto; }
 .scene { display: block; width: 100%; height: auto; }
 #gift canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 #gift.live img { visibility: hidden; }
+#gift.live::before {
+  content: "";
+  position: absolute;
+  inset: 74% 32% 12%;
+  background: radial-gradient(ellipse, #3b384344, transparent 70%);
+}
+[data-season=winter] #gift i { box-shadow: 0 0 9px 3px #aadeff; }
+[data-season=winter] .drifts path:not(:last-child) {
+  stroke: #ffffff80;
+  stroke-width: 3;
+}
 #gift i {
   position: absolute;
   left: 50%;

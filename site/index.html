@@ -2,6 +2,17 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
+  <script>
+    (() => {
+      const date = new Date();
+      const month = date.getMonth();
+      const minutes = date.getHours() * 60 + date.getMinutes();
+      const data = document.documentElement.dataset;
+      data.season = month === 11 || month < 2 ? 'winter' : 'classic';
+      data.theme = minutes < 300 || minutes >= 1110 ? 'night'
+        : minutes < 420 ? 'dawn' : minutes < 990 ? 'day' : 'dusk';
+    })();
+  </script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="下载泰蛋桌面打字伴侣，支持 macOS 和 Windows。" data-i18n-content="homeDescription">
   <title data-i18n="homeTitle">泰蛋桌面打字伴侣</title>
@@ -20,7 +31,7 @@
   <meta property="og:image" content="https://taenggeu.zeromart.cc.cd/assets/share.jpg">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="TaenggeuPet · 圣诞蛋壳和姜饼屋">
+  <meta property="og:image:alt" content="TaenggeuPet · 经典蛋壳">
   <meta name="twitter:card" content="summary_large_image">
 </head>
 <body>
@@ -28,8 +39,8 @@
     <section class="winter" id="top">
       <div class="sky" aria-hidden="true"><div class="orb"></div></div>
       <div class="hero">
-        <button id="gift" type="button" data-i18n-aria-label="playGift" aria-label="点亮圣诞蛋壳">
-          <img class="scene" src="/assets/christmas-shell.webp" alt="" width="1920" height="1200">
+        <button id="gift" type="button" data-i18n-aria-label="playShell" aria-label="轻摇蛋壳">
+          <img class="scene" src="/assets/classic-shell.webp" alt="" width="1920" height="1200">
         </button>
         <div id="downloads">
           <a href="#macos" data-platform="macos">
@@ -46,6 +57,23 @@
         <path fill="var(--far)" d="M0 43C402 40 595 237 1440 20V240H0Z"/>
         <path fill="var(--near)" d="M0 86C392 84 727 275 1440 57V240H0Z"/>
         <path fill="var(--paper)" d="M0 174C416 62 721 263 1440 147V240H0Z"/>
+      </svg>
+      <svg class="snow-cabin" aria-hidden="true" viewBox="0 0 240 104">
+        <defs>
+          <g id="pine">
+            <path fill="#285366" d="M0-76L-15-45H-9L-21-23H-13L-26-4Q0 4 26-4L13-23H21L9-45H15Z"/>
+            <path fill="#effaff" d="M0-76L-13-49 0-55 13-49ZM-10-44L-18-27 0-33 18-27 10-44 12-35 0-40-12-35ZM-16-20L-24-6 0-14 24-6 16-20 17-14 0-20-17-14Z"/>
+          </g>
+        </defs>
+        <use href="#pine" transform="translate(40 91) scale(1.12)"/>
+        <use href="#pine" transform="translate(74 95) scale(.73)"/>
+        <use href="#pine" transform="translate(194 91) scale(.87)"/>
+        <path fill="#945641" d="M98 91V62L121 41H144L167 64V91Z"/>
+        <path fill="#bc7a51" d="M98 91V62L121 41 144 62V91Z"/>
+        <path fill="#552f2a" d="M91 63L118 36H147L174 63H143L121 45 98 66Z"/>
+        <path fill="#fff" d="M92 58L116 33Q120 30 126 30H147L176 58Q177 62 171 62H146L121 39 96 63Q87 64 92 58"/>
+        <path class="cabin-light" fill="#ffde82" d="M109 65H119V78H109ZM123 65H133V78H123ZM151 68H160V79H151Z"/>
+        <path fill="var(--near)" d="M0 94Q120 77 240 96V104H0Z"/>
       </svg>
     </section>
     <section class="release-main" id="release" aria-label="其他下载与安装帮助" data-i18n-aria-label="options">

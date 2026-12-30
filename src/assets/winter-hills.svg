@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="196" height="154" viewBox="0 0 196 154">
+  <defs>
+    <g id="fir">
+      <path fill="#35596c" d="M-2 2h4v-13h-4z"/>
+      <path fill="#376979" d="M0-54l-12 23h5l-10 17h7l-11 12Q0 4 21-2L10-14h7L7-31h5z"/>
+      <path fill="#f5fcff" d="M0-55l-10 20 10-4 10 4zM-7-31l-8 14 15-5 15 5-8-14 4 8-11-4-11 4zM-11-14l-8 10 19-6 19 6-8-10 2 4-13-4-13 4z"/>
+    </g>
+    <radialGradient id="light"><stop stop-color="#ffd28a" stop-opacity=".65"/><stop offset="1" stop-color="#ffd28a" stop-opacity="0"/></radialGradient>
+  </defs>
+  <path d="M133 12a13 13 0 1 0 16 17 13 13 0 0 1-16-17" fill="#fff2c2"/>
+  <path fill="#fffdf2" d="M49 17l1 5 4 1-4 1-1 5-1-5-4-1 4-1zM164 38l1 4 3 1-3 1-1 4-1-4-3-1 3-1z"/>
+  <path fill="#a4c4dc" d="M0 90Q32 53 61 72T133 79Q168 48 196 63V154H0Z"/>
+  <path fill="#d3e7f5" d="M0 77Q46 67 91 95T196 75V154H0Z"/>
+  <use href="#fir" transform="translate(160 105) scale(.83)"/>
+  <use href="#fir" transform="translate(181 103) scale(1.23)"/>
+  <path fill="#effaff" d="M0 92Q41 82 90 100T196 91V154H0Z"/>
+  <g transform="translate(80 77)">
+    <path fill="#935a43" d="M30 3h7v16h-7zM0 16L18 1h17l17 18v20H0Z"/>
+    <path fill="#bd805c" d="M0 16L18 0l18 16v23H0Z"/>
+    <path fill="#623f38" d="M-5 18L16-3h20l22 21H35L17 3-1 21Z"/>
+    <path fill="#fff" d="M-6 14L14-6Q16-8 21-8h15l22 22q0 3-4 3H37L17-1-3 18q-5 1-3-4"/>
+    <circle fill="url(#light)" cx="18" cy="24" r="30"/>
+    <path fill="#ffdf85" d="M8 20h8v9H8zm11 0h8v9h-8zm23 2h6v7h-6z"/>
+    <path d="M34-10q-9-7 0-15t0-14" fill="none" stroke="white" opacity=".55" stroke-width="4" stroke-linecap="round"/>
+  </g>
+  <path fill="#bfd9ed" d="M0 113q22 14 77 2t119 16v23H0Z"/>
+  <use href="#fir" transform="translate(20 128) scale(1.35)"/>
+  <use href="#fir" transform="translate(47 132) scale(.9)"/>
+  <path fill="#f6fcff" d="M0 121q37 15 97 12t99-20v41H0Z"/>
+</svg>

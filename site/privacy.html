@@ -2,6 +2,17 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
+  <script>
+    (() => {
+      const date = new Date();
+      const month = date.getMonth();
+      const minutes = date.getHours() * 60 + date.getMinutes();
+      const data = document.documentElement.dataset;
+      data.season = month === 11 || month < 2 ? 'winter' : 'classic';
+      data.theme = minutes < 300 || minutes >= 1110 ? 'night'
+        : minutes < 420 ? 'dawn' : minutes < 990 ? 'day' : 'dusk';
+    })();
+  </script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="了解泰蛋桌面版和官网如何处理信息，以及如何管理权限、导出和删除数据。">
   <title>隐私政策 · TaenggeuPet</title>
@@ -20,7 +31,7 @@
   <meta property="og:image" content="https://taenggeu.zeromart.cc.cd/assets/share.jpg">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="TaenggeuPet · 圣诞蛋壳和姜饼屋">
+  <meta property="og:image:alt" content="TaenggeuPet · 经典蛋壳">
   <meta name="twitter:card" content="summary_large_image">
 </head>
 <body id="top">

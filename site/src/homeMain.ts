@@ -12,10 +12,9 @@ let repaint: (() => void) | undefined;
 let lastStreakTap = 0;
 let tapStreak = 0;
 
-const poster = gift.querySelector('img')!;
 const charmsBySeason = {
-  christmas: [['🎄', ['🎄', '✨', '🌟']], ['🎁', ['🎁', '🎀', '✨']], ['🍪', ['🍪', '🥛', '✨']],
-    ['⛄', ['❄️', '⛄', '🧣']], ['🔔', ['🔔', '✨', '🎵']], ['❄️', ['❄️', '❄️', '✨']]],
+  winter: [['⛄', ['⛄', '❄️', '🥕']], ['🧤', ['🧤', '🧶', '✨']], ['🧣', ['🧣', '🧶', '🤍']],
+    ['❄️', ['❄️', '💎', '✨']], ['⛸️', ['⛸️', '❄️', '💫']], ['☕', ['☕', '🍫', '🤎']]],
   classic: [['🌱', ['🌱', '🍃', '✨']], ['🌤️', ['☀️', '🌤️', '✨']], ['🍋', ['🍋', '💛', '✨']],
     ['✨', ['✨', '🌟', '💫']], ['🌼', ['🌼', '🌸', '🌿']], ['🫧', ['🫧', '💧', '✨']]],
 } as const;
@@ -26,7 +25,7 @@ gift.closest('.winter')!.append(floaties);
 function renderCharms(season: string) {
   if (floaties.dataset.season === season) return;
   floaties.dataset.season = season;
-  const charms = season === 'christmas' ? charmsBySeason.christmas : charmsBySeason.classic;
+  const charms = season === 'winter' ? charmsBySeason.winter : charmsBySeason.classic;
   floaties.replaceChildren(...charms.map(([icon, palette]) => {
     const button = document.createElement('button');
     button.type = 'button';
@@ -50,11 +49,9 @@ function rockGift() {
 }
 
 function updateGift() {
-  const festive = root.dataset.season === 'christmas';
-  gift.setAttribute('aria-label', t(festive ? 'playGift' : 'playShell'));
-  const src = festive ? '/assets/christmas-shell.webp' : '/assets/classic-shell.webp';
-  if (poster.getAttribute('src') !== src) poster.src = src;
-  renderCharms(festive ? 'christmas' : 'classic');
+  const isWinter = root.dataset.season === 'winter';
+  gift.setAttribute('aria-label', t(isWinter ? 'playWinter' : 'playShell'));
+  renderCharms(isWinter ? 'winter' : 'classic');
   repaint?.();
 }
 startSky(updateGift);
@@ -65,7 +62,7 @@ initSiteLanguage(() => {
 
 gift.addEventListener('click', event => {
   if (event.detail && Math.abs(event.offsetX / gift.clientWidth - .5) > .2) return;
-  const festive = root.dataset.season === 'christmas';
+  const isWinter = root.dataset.season === 'winter';
   const box = gift.getBoundingClientRect();
   const x = event.detail ? box.left + (event.clientX - box.left) : box.left + box.width / 2;
   const y = event.detail ? box.top + (event.clientY - box.top) : box.top + box.height * .45;
@@ -74,9 +71,9 @@ gift.addEventListener('click', event => {
   lastStreakTap = now;
   if (tapStreak === 3) {
     tapStreak = 0;
-    burstEmojis(x, y, ['🎉', '🌈', '✨', '💖', '🎄', '⭐'], 26);
+    burstEmojis(x, y, isWinter ? ['❄️', '🧣', '☕', '⛄', '💫'] : ['🎉', '🌈', '✨', '💖', '⭐'], 26);
   } else {
-    burstEmojis(x, y, festive ? ['❄️', '✨', '🎄', '⭐', '🎁', '🍪'] : ['✨', '💛', '🌟', '🫧', '🌼'], 13);
+    burstEmojis(x, y, isWinter ? ['❄️', '✨', '⛄', '🧣', '☕'] : ['✨', '💛', '🌟', '🫧', '🌼'], 13);
   }
   if (reduced.matches) return;
   if (!repaint) gift.animate([
@@ -104,7 +101,7 @@ winter.addEventListener('pointermove', event => {
   const now = performance.now();
   if (now - lastTrail < 130) return;
   lastTrail = now;
-  const spark = emojiSpan(root.dataset.season === 'christmas' ? (Math.random() > .5 ? '✨' : '❄️') : '✨', 'fx-emoji trail');
+  const spark = emojiSpan(root.dataset.season === 'winter' ? (Math.random() > .5 ? '✨' : '❄️') : '✨', 'fx-emoji trail');
   spark.style.cssText = `left:${event.clientX + (Math.random() - .5) * 16}px;top:${event.clientY + (Math.random() - .5) * 16}px;font-size:${10 + Math.random() * 6}px`;
   document.body.append(spark);
   spark.animate([
@@ -116,4 +113,4 @@ winter.addEventListener('pointermove', event => {
 // Keep the pre-rendered shell and all downloads usable without WebGL.
 void import('./winterScene').then(({ mountGift }) => mountGift(gift, reduced))
   .then(draw => { repaint = draw; })
-  .catch(error => console.warn('Using the static Christmas shell', error));
+  .catch(error => console.warn('Using the static classic shell', error));

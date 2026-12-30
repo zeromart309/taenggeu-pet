@@ -22,7 +22,7 @@ const messages = {
   ],
   backTop: ["回到顶部", "Back to top", "맨 위로", "ページ上部へ"],
   playShell: ["轻摇蛋壳", "Rock the egg", "알 흔들기", "たまごを揺らす"],
-  playGift: ["轻摇圣诞蛋壳，点亮灯串", "Rock the egg and light the garland", "알을 흔들어 전구 켜기", "たまごを揺らしてライトを点灯"],
+  playWinter: ["轻摇蛋壳，抖落雪花", "Rock the egg to scatter snowflakes", "알을 흔들어 눈꽃 흩날리기", "たまごを揺らして雪を舞わせる"],
   options: ["其他下载与安装帮助", "More downloads & install help", "다른 다운로드 및 설치 도움말", "その他のダウンロードとインストール方法"],
   feedbackLink: ["意见反馈", "Feedback", "의견 보내기", "フィードバック"],
   privacy: ["隐私政策", "Privacy", "개인정보 처리방침", "プライバシー"],

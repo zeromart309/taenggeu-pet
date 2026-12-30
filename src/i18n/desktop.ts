@@ -72,6 +72,7 @@ const copy = {
   render_failed: ["复制失败", "Copy failed", "복사 실패", "コピー失敗"],
   render_wait: ["等待桌宠数据…", "Waiting for pet data…", "펫 정보 대기 중…", "ペットの情報を待機中…"],
   ...cameraCopy,
+  winterCharm: ["切换冬日表情", "Change winter emoji", "겨울 이모지 바꾸기", "冬の絵文字を切り替える"],
   replayTour: ["重播", "Replay", "다시 보기", "再生"],
   replayHint: ["重新观看开箱动画，回顾权限和互动设置。", "Watch the unboxing again and review permissions and interactions.", "개봉 애니메이션을 다시 보고 권한과 상호작용 설정을 확인합니다.", "開封アニメーションをもう一度見て、権限と操作設定を確認します。"],
   resetSettings: ["初始化设置", "Reset settings", "설정 초기화", "設定の初期化"],

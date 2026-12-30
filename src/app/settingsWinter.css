@@ -1,0 +1,70 @@
+/* A cold sky around the existing warm controls, following the selected color scheme. */
+@supports (color: light-dark(black, white)) {
+  :root[data-winter][data-theme] .settings-body {
+    --desktop-bg: light-dark(#f6f9fb, #142238);
+    --desktop-bg-elevated: light-dark(#e7f1f7, #192c45);
+    --desktop-panel: light-dark(#fff, #203550);
+    --desktop-control-border: var(--desktop-border-strong);
+    --desktop-switch: light-dark(#adbfcf, #476078);
+    --desktop-surface-soft: light-dark(#eff6fb, #1a2d44);
+    --desktop-surface-inset: light-dark(#e1edf4, #122239);
+    --desktop-text: light-dark(#233c51, #fff9ed);
+    --desktop-muted: light-dark(#50697b, #c3d4e2);
+    --desktop-border: light-dark(#dce6ec, #344b65);
+    --desktop-border-strong: light-dark(#c5d6e1, #435b73);
+    --desktop-hover: light-dark(#edf6fb, #2c4663);
+    --desktop-emphasis: light-dark(#ffe7b3, #4a4134);
+  }
+  [data-winter] .settings-main {
+    background: radial-gradient(ellipse 640px 200px at 85% 0, light-dark(#deedf8, #254261), transparent), var(--desktop-bg);
+  }
+  [data-winter] .settings-sidebar {
+    background: linear-gradient(175deg, light-dark(#f9fcff, #12223b), var(--desktop-bg-elevated) 65%, light-dark(#bedbec, #395775));
+  }
+}
+#winter-charm {
+  padding: 0;
+  width: 36px;
+  height: 36px;
+  font-size: 23px;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  border-radius: 50%;
+}
+#winter-charm:hover { background: var(--desktop-hover); }
+.settings-body > .fx-emoji {
+  position: fixed;
+  z-index: 60;
+  pointer-events: none;
+  line-height: 1;
+}
+.winter-landscape {
+  margin: auto -12px -20px;
+  --snow-height: clamp(154px, 30vh, 240px);
+  height: var(--snow-height);
+  flex-shrink: 0;
+  pointer-events: none;
+  position: relative;
+  overflow: hidden;
+  background: url('../assets/winter-hills.svg') center bottom / 100% auto no-repeat;
+}
+.winter-landscape i {
+  position: absolute;
+  border-radius: 50%;
+  background: white;
+  opacity: 0;
+  animation: settings-snow linear infinite;
+}
+.winter-landscape.paused i { animation-play-state: paused; }
+@keyframes settings-snow {
+  10%, 76% { opacity: .8; }
+  55% { transform: translate(10px, calc(var(--snow-height) * .55)); }
+  to { transform: translate(-6px, var(--snow-height)); }
+}
+@media (max-width: 640px), (max-height: 560px) {
+  .winter-landscape { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .settings-body > .fx-emoji, .winter-landscape i { display: none; }
+}

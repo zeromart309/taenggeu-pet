@@ -1,3 +1,4 @@
+import { bindSettingsWinter } from './settingsWinter';
 import { previewRewards, readRewards } from '../platform/rewardPreview';
 import { notifySettings } from './settingsFeedback';
 import { bindSettingsSearch } from './settingsSearch';
@@ -1105,6 +1106,7 @@ async function bootstrap(): Promise<void> {
   }
 
   bindSettingsSearch();
+  bindSettingsWinter();
   translatePage();
   window.addEventListener('languagechange', render);
   await subscribeRuntimeEvents({
