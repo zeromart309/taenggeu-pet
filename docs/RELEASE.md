@@ -9,6 +9,8 @@ TaenggeuPet 从 `v0.1.0` 开始独立编号和分发。旧 `taenggeu`、`taengge
 
 ## 正式版本发布顺序
 
+自 v0.10.0 起，Windows 默认以正式 EXE 更新签名、普通账户 CI 冒烟及上一正式版升级、重启、回滚和数据保留测试作为放行依据。记录运行 ID 和产物摘要，复用已验收的文件。真机主题和设置检查可在发布后补验，不将 CI 结果记为真机实测。
+
 1. 在源码仓更新版本号（`package.json`、`src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml` 和 `src-tauri/Cargo.lock`）、官网下载页的版本回退值以及 `docs/releases/v<版本>.{zh-CN,en}.md`。通过类型检查、构建、官方皮肤包校验和 Rust 检查后合入 `main`。
 2. 在源码仓为该提交创建 annotated tag 并推送。`vMAJOR.MINOR.PATCH` tag 会自动触发双平台正式构建。工作流校验 tag、源码版本和双语发布说明。
 
