@@ -43,6 +43,8 @@ export function bindTickets(
   const dialog = el('dialog', '', 'settings-update-dialog ticket-dialog');
   const title = el('h3');
   title.id = 'ticket-title';
+  title.tabIndex = -1;
+  title.autofocus = true;
   dialog.setAttribute('aria-labelledby', title.id);
   const host = el('div', '', 'ticket-model');
 
@@ -61,8 +63,6 @@ export function bindTickets(
   }
   document.body.append(dialog);
   let data: Snapshot = { achievements: [], collection: {} };
-  let expanded =
-    location.hash === '#my-achievements' || (new URLSearchParams(location.search).has('rewardDemo') && location.hash !== '#myTaenggeu');
   let filter = 'ticketAll';
   let signature = '';
   let busy = false;
@@ -97,6 +97,10 @@ export function bindTickets(
   const syncPause = () => stage?.setPaused(document.hidden || reduced.matches);
   document.addEventListener('visibilitychange', syncPause);
   reduced.addEventListener('change', syncPause);
+  // WebKit pointer clicks can leave focus on body. Only restore it manually
+  // for a keyboard dismissal, otherwise the card gets a spurious focus ring.
+  let keyboardDismissal = false;
+  dialog.onpointerdown = () => { keyboardDismissal = false; };
   dialog.oncancel = (e) => {
     if (busy) e.preventDefault();
   };
@@ -104,7 +108,7 @@ export function bindTickets(
   dialog.onclose = () => {
     if (dialog.open) return;
     dispose();
-    if (document.activeElement === document.body)
+    if (keyboardDismissal && document.activeElement === document.body)
       list
         .querySelector<HTMLButtonElement>('[data-ticket="' + lastCard + '"]')
         ?.focus({ preventScroll: true });
@@ -117,6 +121,7 @@ export function bindTickets(
     if (i >= 0) show(visible[(i + step + visible.length) % visible.length], false, step);
   }
   dialog.onkeydown = event => {
+    keyboardDismissal = true;
     if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
       event.preventDefault();
       turn(event.key === 'ArrowLeft' ? -1 : 1);
@@ -244,7 +249,7 @@ export function bindTickets(
             (earned ? t('myAchievementUnlocked').replace('{date}', a.unlockedOn!) : progress(a)),
         ),
       );
-      if (p) {
+      if (p && earned) {
         const reward = el('div', '', 'album-reward');
         reward.append(badgeIcon(portrait(p)), el('strong', t(p.presetId)));
         dialog.append(
@@ -301,8 +306,11 @@ export function bindTickets(
       } else actions.append(button(t('ticketTry'), () => show(a, true), true));
     }
     dialog.append(message, actions);
-    if (!dialog.open) dialog.showModal();
-    (direction < 0 ? prev : direction > 0 ? next : close).focus({ preventScroll: true });
+    if (!dialog.open) {
+      keyboardDismissal = false;
+      dialog.showModal();
+    }
+    (direction < 0 ? prev : direction > 0 ? next : title).focus({ preventScroll: true });
     dialog.scrollTop = 0;
     if (tryOn && canWear && p) void preview(p);
   }
@@ -314,34 +322,24 @@ export function bindTickets(
         ? 'ticketProgress'
         : 'ticketLocked';
   function draw() {
-    const heading = document.getElementById('my-achievements-title')!;
-    heading.textContent = t(expanded ? 'albumBook' : 'albumFeatured');
     const focus =
       document.activeElement instanceof HTMLElement ? document.activeElement.dataset.ticket : undefined;
-    const toggle = button(t(expanded ? 'albumFeatured' : 'albumBook') + (expanded ? ' ↑' : ' →'), () => {
-      expanded = !expanded;
-      filter = 'ticketAll';
-      draw();
-      filters.querySelector('button')?.focus();
-    });
-    filters.replaceChildren(toggle);
-    if (expanded)
-      for (const key of ['ticketAll', 'ticketEarned', 'ticketProgress', 'ticketLocked']) {
-        const b = button(t(key), () => {
-          filter = key;
-          draw();
-          filters.querySelector<HTMLButtonElement>('[aria-pressed=true]')?.focus();
-        });
-        b.setAttribute('aria-pressed', String(filter === key));
-        filters.append(b);
-      }
+    filters.replaceChildren();
+    for (const key of ['ticketAll', 'ticketEarned', 'ticketProgress', 'ticketLocked']) {
+      const b = button(t(key), () => {
+        const refocus = b.matches(':focus-visible');
+        filter = key;
+        draw();
+        if (refocus) filters.querySelector<HTMLButtonElement>('[aria-pressed=true]')?.focus();
+      });
+      b.setAttribute('aria-pressed', String(filter === key));
+      filters.append(b);
+    }
     const ordered = badgeIds.flatMap((id) => data.achievements.filter((a) => a.id === id));
     window.dispatchEvent(new CustomEvent('taenggeu:card-highlights', {
       detail: { owner, ids: highlights(ordered, signedIn ? pins : []).map(item => item.id) },
     }));
-    const items = expanded
-      ? ordered.filter((a) => filter === 'ticketAll' || filter === state(a))
-      : highlights(ordered, signedIn ? pins : []);
+    const items = ordered.filter(a => filter === 'ticketAll' || filter === state(a));
     visible = items;
     list.replaceChildren();
     if (!items.length) list.append(el('li', t('ticketEmpty'), 'my-status'));
@@ -372,7 +370,7 @@ export function bindTickets(
         card.append(el('small', progress(a)), bar);
       }
       const p = badge.secret ? undefined : outfit(a.id);
-      if (p) {
+      if (p && a.unlockedOn) {
         const reward = el('span', '', 'album-reward');
         reward.append(badgeIcon(portrait(p)), el('span', t(p.presetId)));
         card.append(reward);
@@ -412,7 +410,6 @@ export function bindTickets(
     }
   }
   function open(destination: string) {
-    expanded = true;
     filter = 'ticketAll';
     draw();
     const [id, action] = destination.split('/');

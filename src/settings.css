@@ -232,12 +232,6 @@
   grid-column: 1 / -1;
 }
 
-.settings-grid:focus-visible {
-  outline: 2px solid var(--desktop-focus);
-  outline-offset: 4px;
-  border-radius: var(--radius-lg);
-}
-
 .settings-stack {
   display: flex;
   flex-direction: column;

@@ -93,7 +93,7 @@ const copy = {
   idTitle: ['泰蛋通行证', 'Taenggeu Passport', 'テングパスポート', '탱구 패스포트'],
   passportTitle: ['通行证', 'Passport', 'パスポート', '패스포트'],
   hint: [
-    '用私密口令找回收藏、精选、偏好、外观和陪伴记录。',
+    '用私密口令找回收藏、偏好、外观和陪伴记录。',
     'Restore your collection, look and history with a private code.',
     '秘密コードでコレクションや外観、記録を復元。',
     '비밀 코드로 컬렉션, 즐겨찾기, 설정, 외형, 기록을 복원하세요.',

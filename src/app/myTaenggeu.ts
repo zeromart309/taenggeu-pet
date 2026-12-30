@@ -124,7 +124,7 @@ export function bindMyTaenggeu(
       button.setAttribute('aria-pressed', String(id === activePreset));
       const locked = !!lockedPresetPart(p, collected(), isTauriRuntime);
       button.disabled = busy || locked;
-      button.title = name(p) + (locked ? ' · ' + lockLabel : '');
+      button.title = locked ? lockLabel : name(p);
       button.setAttribute('aria-label', button.title);
       const portrait = BUILTIN_PRESETS.includes(p) ? p :
         BUILTIN_PRESETS.find(item => item.slots.shell === p.slots.shell) ?? BUILTIN_PRESETS[0];
@@ -132,7 +132,7 @@ export function bindMyTaenggeu(
       img.src = portraits['../sync/portraits/' + portrait.presetId + '.webp'];
       img.alt = '';
       const caption = document.createElement('span');
-      caption.textContent = name(p);
+      caption.textContent = locked ? '' : name(p);
       button.append(img, caption);
       if (locked) button.classList.add('locked');
       button.onclick = () => {

@@ -92,14 +92,10 @@ export function bindUsageSettings(translate: (key: string) => string,
     achievementsStatus.textContent = items.length
         ? translate('myAchievementsCount').replace('{count}', String(items.filter((item) => item.unlockedOn).length)).replace('{total}', String(items.length))
         : '';
-    if (data && !data.enabled) achievementsStatus.textContent += ' · ' + translate('myAchievementsDisabled');
-    if (items.some(item => item.id.startsWith('album-') && !item.unlockedOn)) {
-      achievementsStatus.textContent += ' · ' + translate('albumTracking');
-    }
     reset.textContent = translate('albumReset');
     actions.hidden = !Object.keys(data?.collection ?? {}).length;
     reset.disabled = busy;
-    if (failed) achievementsStatus.textContent += ' · ' + translate('usageError');
+    if (failed) achievementsStatus.textContent = translate('usageError');
     if (data) tickets.render(data);
   }
 

@@ -891,13 +891,13 @@ async function bootstrap(): Promise<void> {
   const skin = document.querySelector<HTMLSelectElement>('#skin-preset')!;
   const skinOptions = BUILTIN_PRESETS.map((preset) => {
     const option = new Option('', preset.presetId);
-    option.dataset.i18n = preset.presetId;
     skin.add(option);
     return [preset, option] as const;
   });
   renderControls.push((settings) => {
     for (const [preset, option] of skinOptions) {
       const locked = Boolean(lockedPresetPart(preset, collected, isTauriRuntime));
+      option.text = translate(locked ? 'skinLocked' : preset.presetId);
       option.disabled = locked;
       option.hidden = locked && settings.activePreset !== preset.presetId;
     }

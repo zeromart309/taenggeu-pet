@@ -195,7 +195,7 @@ export function createSkinPreview(options: SkinPreviewOptions): SkinPreviewHandl
     portrait.width = portrait.height = 36;
     const name = document.createElement('span');
     name.className = 'skin-pill-name';
-    name.dataset.i18n = preset.presetId;
+
 
     const lock = createLockIcon();
 
@@ -287,6 +287,8 @@ export function createSkinPreview(options: SkinPreviewOptions): SkinPreviewHandl
       const locked = isPresetLocked(presetId);
       btn.disabled = selectElement.disabled || locked;
       btn.classList.toggle('locked', locked);
+      btn.querySelector<HTMLElement>('.skin-pill-name')!.textContent = locked ? '' : translate(presetId);
+      btn.setAttribute('aria-label', translate(locked ? 'skinLocked' : presetId));
       const lockIcon = btn.querySelector<HTMLElement>('.skin-pill-lock');
       if (lockIcon) lockIcon.hidden = !locked;
       const active = presetId === settings.activePreset;

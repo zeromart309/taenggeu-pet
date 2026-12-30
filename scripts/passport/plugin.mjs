@@ -55,7 +55,7 @@ export function integrate(source, id) {
       edit(
         '    list.replaceChildren();',
         `    list.replaceChildren();
-    if(expanded && member() && ['ticketAll','ticketEarned'].includes(filter)){
+    if(member() && ['ticketAll','ticketEarned'].includes(filter)){
       const row=el('li')
       const card=button('',()=>document.querySelector('[data-act=pin]')?.scrollIntoView({block:'center'}))
       card.className='album-card foil'
